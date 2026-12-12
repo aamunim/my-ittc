@@ -52,6 +52,18 @@ begin
 end
 $$;
 
+-- created_by always names whoever is really signed in, whatever the client sends.
+create function public.stamp_created_by()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.created_by := auth.uid();
+  return new;
+end
+$$;
+
 -- Attached to tables whose rows must never change or disappear (ledger, audit log ...).
 create function public.forbid_change()
 returns trigger
@@ -130,11 +142,16 @@ create table public.staff (
   user_id uuid primary key references auth.users (id) on delete cascade,
   full_name text not null check (btrim(full_name) <> ''),
   role public.staff_role not null,
+  -- Not enforced yet: there is one campus. Enforce it before adding a second.
   campus_id uuid references public.campuses (id), -- null: every campus
   active boolean not null default true,
   created_at timestamptz not null default now(),
   created_by uuid
 );
+
+create trigger staff_created_by
+  before insert on public.staff
+  for each row execute function public.stamp_created_by();
 
 -- The caller's staff role, or null (not staff, inactive, or not on a 2FA session when 2FA is required).
 create function public.current_staff_role()

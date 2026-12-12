@@ -23,7 +23,11 @@ create extension pgcrypto with schema extensions;
 create table auth.users (
   id uuid primary key,
   phone text,
-  email text
+  phone_confirmed_at timestamptz,
+  email text,
+  banned_until timestamptz,
+  deleted_at timestamptz,
+  is_anonymous boolean not null default false
 );
 
 -- Supabase reads the caller's JWT claims from request.jwt.claims.

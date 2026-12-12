@@ -91,7 +91,8 @@ select tests.eq(public.normalize_bd_phone(null), null::text, 'phone: null');
 -- ---------------------------------------------------------------------------
 -- People. Staff phones are not student phones.
 -- ---------------------------------------------------------------------------
-insert into auth.users (id, phone) values
+insert into auth.users (id, phone, phone_confirmed_at)
+select id::uuid, phone, now() from (values
   ('00000000-0000-0000-0000-0000000000a1', '8801900000001'), -- super admin
   ('00000000-0000-0000-0000-0000000000a2', '8801900000002'), -- accounts
   ('00000000-0000-0000-0000-0000000000a3', '8801900000003'), -- accounts (second person)
@@ -99,7 +100,10 @@ insert into auth.users (id, phone) values
   ('00000000-0000-0000-0000-0000000000a5', '8801900000005'), -- viewer
   ('00000000-0000-0000-0000-0000000000b1', '8801711111111'), -- student A
   ('00000000-0000-0000-0000-0000000000b2', '8801722222222'), -- student A's guardian
-  ('00000000-0000-0000-0000-0000000000b3', '8801799999999'); -- nobody
+  ('00000000-0000-0000-0000-0000000000b3', '8801799999999') -- nobody
+) as v (id, phone);
+-- Signed up with student A's number but never confirmed it by OTP.
+insert into auth.users (id, phone) values ('00000000-0000-0000-0000-0000000000b4', '8801711111111');
 
 insert into public.staff (user_id, full_name, role) values
   ('00000000-0000-0000-0000-0000000000a1', 'Super Admin', 'super_admin'),
@@ -394,6 +398,14 @@ end $$;
 select tests.throws($$select public.add_charge(tests.id('a'), (select id from public.fee_heads where code = 'EXAM'),
   100)$$, 'due_date_required', 'a new installment needs a date');
 
+-- A big discount cannot be split into small ones on the same day.
+select tests.eq(public.give_discount(tests.id('a'), 1, 'one more') ->> 'status', 'pending_approval',
+  'today''s direct reductions already reach the threshold');
+
+-- A plan in use cannot be deleted (that would let it be assigned twice).
+select tests.throws(format('delete from public.fee_plans where id = %L', tests.id('plan')),
+  '%violates foreign key constraint%', 'plan in use cannot be deleted');
+
 -- A whole batch at once.
 select tests.eq(public.add_batch_charge(tests.id('batch'), (select id from public.fee_heads where code = 'ID_CARD'),
   200, 'ID card', public.today_dhaka() + 5), 2, 'batch charge reaches both students');
@@ -469,10 +481,29 @@ select tests.login('00000000-0000-0000-0000-0000000000b2');
 select tests.eq((select array_agg(student_code) from public.students), array['ITTC-24-0001'], 'guardian sees child');
 select tests.logout();
 
--- Someone else sees nothing.
+-- Someone else sees nothing, not even course names or settings.
 select tests.login('00000000-0000-0000-0000-0000000000b3');
 select tests.eq((select count(*) from public.students), 0::bigint, 'stranger sees no students');
 select tests.eq((select count(*) from public.receipts), 0::bigint, 'stranger sees no receipts');
+select tests.eq((select count(*) from public.courses), 0::bigint, 'stranger sees no courses');
+select tests.eq((select count(*) from public.app_settings), 0::bigint, 'stranger sees no settings');
+-- A token that claims student A's phone is not enough: the phone is read from the auth user.
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000000000b3',
+  'role', 'authenticated', 'aal', 'aal2', 'phone', '8801711111111')::text, false);
+select tests.eq((select count(*) from public.students), 0::bigint, 'phone claim in the token is not trusted');
+select tests.logout();
+
+-- An unconfirmed phone sees nothing; once confirmed, it does; banned again, nothing.
+select tests.login('00000000-0000-0000-0000-0000000000b4');
+select tests.eq((select count(*) from public.students), 0::bigint, 'unconfirmed phone sees nothing');
+select tests.logout();
+update auth.users set phone_confirmed_at = now() where id = '00000000-0000-0000-0000-0000000000b4';
+select tests.login('00000000-0000-0000-0000-0000000000b4');
+select tests.eq((select count(*) from public.students), 1::bigint, 'confirmed phone sees the student');
+select tests.logout();
+update auth.users set banned_until = now() + interval '1 day' where id = '00000000-0000-0000-0000-0000000000b4';
+select tests.login('00000000-0000-0000-0000-0000000000b4');
+select tests.eq((select count(*) from public.students), 0::bigint, 'banned user sees nothing');
 select tests.logout();
 
 -- Staff without 2FA see nothing either, until 2FA is switched off.
@@ -556,5 +587,31 @@ begin
   perform tests.eq(v.student_name, 'Student A. T.', 'name is masked');
   perform tests.eq(v.cancelled, true, 'cancelled receipt shows as cancelled');
 end $$;
+
+-- Functions added by later migrations are not callable until granted.
+create function public.zz_later_function() returns integer language sql security definer as $$ select 1 $$;
+select tests.ok(not has_function_privilege('anon', 'public.zz_later_function()', 'execute'),
+  'anon cannot call a new function');
+select tests.ok(not has_function_privilege('authenticated', 'public.zz_later_function()', 'execute'),
+  'authenticated cannot call a new function');
+drop function public.zz_later_function();
+
+-- Nothing but the listed RPCs and policy helpers is callable from the apps.
+select tests.eq((
+  select array_agg(p.proname::text order by p.proname)
+  from pg_proc p
+  where p.pronamespace = 'public'::regnamespace
+    and has_function_privilege('authenticated', p.oid, 'execute')
+), array[
+  'add_batch_charge', 'add_charge', 'assign_fee_plan', 'current_staff_role', 'decide_approval', 'default_campus_id',
+  'give_discount', 'has_staff_role', 'is_staff', 'my_student_ids', 'normalize_bd_phone', 'record_payment',
+  'request_receipt_cancel', 'request_refund', 'reverse_entry', 'today_dhaka', 'verify_receipt', 'withdraw_approval'
+], 'callable functions for signed-in users');
+select tests.eq((
+  select array_agg(p.proname::text order by p.proname)
+  from pg_proc p
+  where p.pronamespace = 'public'::regnamespace
+    and has_function_privilege('anon', p.oid, 'execute')
+), array['verify_receipt'], 'callable functions for anon');
 
 \echo '01_fees: ok'

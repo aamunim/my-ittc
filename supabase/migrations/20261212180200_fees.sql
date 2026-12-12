@@ -49,6 +49,10 @@ create table public.fee_plans (
   unique (course_id, name)
 );
 
+create trigger fee_plans_created_by
+  before insert on public.fee_plans
+  for each row execute function public.stamp_created_by();
+
 create table public.fee_plan_installments (
   id uuid primary key default gen_random_uuid(),
   fee_plan_id uuid not null references public.fee_plans (id) on delete cascade,
@@ -78,7 +82,7 @@ create table public.student_installments (
   seq integer not null check (seq >= 1),
   label text not null check (btrim(label) <> ''),
   due_on date not null,
-  fee_plan_id uuid references public.fee_plans (id) on delete set null,
+  fee_plan_id uuid references public.fee_plans (id), -- a plan in use cannot be deleted
   created_at timestamptz not null default now(),
   created_by uuid default auth.uid(),
   unique (student_id, seq),

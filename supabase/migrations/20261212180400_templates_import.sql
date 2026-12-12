@@ -16,6 +16,10 @@ create table public.receipt_templates (
   created_by uuid default auth.uid()
 );
 
+create trigger receipt_templates_created_by
+  before insert on public.receipt_templates
+  for each row execute function public.stamp_created_by();
+
 create unique index receipt_templates_one_default on public.receipt_templates (is_default) where is_default;
 
 create table public.receipt_template_versions (
@@ -27,6 +31,10 @@ create table public.receipt_template_versions (
   created_by uuid default auth.uid(),
   unique (template_id, version)
 );
+
+create trigger receipt_template_versions_created_by
+  before insert on public.receipt_template_versions
+  for each row execute function public.stamp_created_by();
 
 create trigger receipt_template_versions_no_change
   before update or delete on public.receipt_template_versions
@@ -56,6 +64,10 @@ create table public.import_batches (
   undone_by uuid,
   check ((status = 'undone') = (undone_at is not null))
 );
+
+create trigger import_batches_created_by
+  before insert on public.import_batches
+  for each row execute function public.stamp_created_by();
 
 create table public.import_rows (
   id bigint generated always as identity primary key,

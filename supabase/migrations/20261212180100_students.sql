@@ -61,6 +61,10 @@ create index students_guardian_phone_idx on public.students (guardian_phone);
 create index students_batch_idx on public.students (batch_id);
 create index students_course_idx on public.students (course_id);
 
+create trigger students_created_by
+  before insert on public.students
+  for each row execute function public.stamp_created_by();
+
 create trigger students_updated_at
   before update on public.students
   for each row execute function public.set_updated_at();
@@ -78,8 +82,10 @@ create trigger students_audit
   after insert or update or delete on public.students
   for each row execute function public.audit_trigger();
 
--- Students a signed-in phone may see: their own record, and their children's as guardian.
--- The phone comes from the verified phone-OTP session; archived students are hidden.
+-- Students a signed-in user may see: their own record, and their children's as guardian.
+-- The phone is read from the live auth user, not the token, and counts only once it has
+-- been confirmed by OTP; deleted, banned and anonymous users get nothing.
+-- Archived students are hidden.
 create function public.my_student_ids()
 returns setof uuid
 language sql
@@ -88,9 +94,14 @@ security definer
 set search_path = ''
 as $$
   select s.id
-  from public.students s,
-       (select public.normalize_bd_phone(auth.jwt() ->> 'phone') as phone) me
-  where me.phone is not null
-    and (s.phone = me.phone or s.guardian_phone = me.phone)
+  from auth.users u
+  cross join lateral (select public.normalize_bd_phone(u.phone) as phone) me
+  join public.students s on s.phone = me.phone or s.guardian_phone = me.phone
+  where u.id = auth.uid()
+    and u.phone_confirmed_at is not null
+    and u.deleted_at is null
+    and (u.banned_until is null or u.banned_until < now())
+    and not coalesce(u.is_anonymous, false)
+    and me.phone is not null
     and s.status <> 'archived'
 $$;

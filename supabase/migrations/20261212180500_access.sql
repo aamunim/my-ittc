@@ -17,7 +17,10 @@
 
 alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated;
 alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated;
-alter default privileges for role postgres in schema public revoke execute on functions from public, anon, authenticated;
+alter default privileges for role postgres in schema public revoke execute on functions from anon, authenticated;
+-- Postgres itself grants EXECUTE on every new function to PUBLIC; a per-schema default cannot
+-- take that away, only this one can.
+alter default privileges for role postgres revoke execute on functions from public;
 
 revoke all on all tables in schema public from anon, authenticated;
 revoke all on all sequences in schema public from anon, authenticated;
@@ -58,8 +61,8 @@ grant execute on function public.normalize_bd_phone(text) to authenticated;
 grant execute on function public.default_campus_id() to authenticated;
 
 -- ---------------------------------------------------------------------------
--- Reference data: everyone signed in reads it (the app shows course and fee names);
--- accounts and super admins change it.
+-- Reference data: staff, and students with a record here, read it (the app shows course and
+-- fee names); accounts and super admins change it. Someone who merely signed up reads nothing.
 -- ---------------------------------------------------------------------------
 grant select on public.campuses, public.courses, public.academic_sessions, public.batches, public.fee_heads
   to authenticated;
@@ -67,33 +70,38 @@ grant insert, update, delete on public.courses, public.academic_sessions, public
   to authenticated;
 grant update (name) on public.campuses to authenticated;
 
-create policy campuses_read on public.campuses for select to authenticated using (true);
+create policy campuses_read on public.campuses for select to authenticated
+  using ((select public.is_staff()) or exists (select public.my_student_ids()));
 create policy campuses_update on public.campuses for update to authenticated
   using ((select public.has_staff_role('super_admin')))
   with check ((select public.has_staff_role('super_admin')));
 
-create policy courses_read on public.courses for select to authenticated using (true);
+create policy courses_read on public.courses for select to authenticated
+  using ((select public.is_staff()) or exists (select public.my_student_ids()));
 create policy courses_write on public.courses for all to authenticated
   using ((select public.has_staff_role('super_admin', 'accounts')))
   with check ((select public.has_staff_role('super_admin', 'accounts')));
 
-create policy academic_sessions_read on public.academic_sessions for select to authenticated using (true);
+create policy academic_sessions_read on public.academic_sessions for select to authenticated
+  using ((select public.is_staff()) or exists (select public.my_student_ids()));
 create policy academic_sessions_write on public.academic_sessions for all to authenticated
   using ((select public.has_staff_role('super_admin', 'accounts')))
   with check ((select public.has_staff_role('super_admin', 'accounts')));
 
-create policy batches_read on public.batches for select to authenticated using (true);
+create policy batches_read on public.batches for select to authenticated
+  using ((select public.is_staff()) or exists (select public.my_student_ids()));
 create policy batches_write on public.batches for all to authenticated
   using ((select public.has_staff_role('super_admin', 'accounts')))
   with check ((select public.has_staff_role('super_admin', 'accounts')));
 
-create policy fee_heads_read on public.fee_heads for select to authenticated using (true);
+create policy fee_heads_read on public.fee_heads for select to authenticated
+  using ((select public.is_staff()) or exists (select public.my_student_ids()));
 create policy fee_heads_write on public.fee_heads for all to authenticated
   using ((select public.has_staff_role('super_admin', 'accounts')))
   with check ((select public.has_staff_role('super_admin', 'accounts')));
 
 -- ---------------------------------------------------------------------------
--- Settings: everyone signed in reads (the app needs partial-payment etc.); super admin changes.
+-- Settings: staff and students read (the app needs partial-payment etc.); super admin changes.
 -- ---------------------------------------------------------------------------
 grant select on public.app_settings to authenticated;
 grant update (
@@ -101,7 +109,8 @@ grant update (
   discount_approval_threshold, receipt_prefix, require_staff_mfa
 ) on public.app_settings to authenticated;
 
-create policy app_settings_read on public.app_settings for select to authenticated using (true);
+create policy app_settings_read on public.app_settings for select to authenticated
+  using ((select public.is_staff()) or exists (select public.my_student_ids()));
 create policy app_settings_update on public.app_settings for update to authenticated
   using ((select public.has_staff_role('super_admin')))
   with check ((select public.has_staff_role('super_admin')));

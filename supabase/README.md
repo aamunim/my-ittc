@@ -28,14 +28,19 @@ migrations and the tests that check them.
   `receipts` or `approvals`. Each RPC locks the student first, so two counters can never take
   the same due twice; `record_payment` with the same `p_client_request_id` twice returns the
   first receipt.
-- **Maker-checker.** Discounts above `app_settings.discount_approval_threshold` (৳2,000), every
-  refund, every receipt cancellation, and charge reversals above the threshold wait in
-  `approvals` for a second person (accounts or super admin). Nobody approves their own request.
-  On approval the action is checked again against the ledger as it is then.
+- **Maker-checker.** Discounts and charge reversals wait in `approvals` for a second person
+  (accounts or super admin) once they, together with what was already lowered for that student
+  the same day without approval, pass `app_settings.discount_approval_threshold` (৳2,000), so a
+  big discount cannot be split into small ones. Every refund and every receipt cancellation
+  waits too. Nobody approves their own request. On approval the action is checked again against
+  the ledger as it is then.
 - **Staff need 2FA.** While `app_settings.require_staff_mfa` is on, a staff member has their
   role only on an `aal2` session.
 - **Students** sign in with phone OTP and see only the students whose `phone` or
-  `guardian_phone` is their verified phone. They never see approvals, fee plans or the audit log.
+  `guardian_phone` is their phone. The phone is read from `auth.users` (never from the token)
+  and counts only once `phone_confirmed_at` is set; deleted, banned and anonymous users see
+  nothing. They never see approvals, fee plans, staff or the audit log. Someone who signs up
+  without being a student (or staff) sees nothing at all, not even course names.
 - **Anyone** (no sign-in) can call `verify_receipt(token)` with the token from a receipt's QR;
   it shows the receipt number, amount, date, whether it was cancelled or refunded, and the
   student's first name with initials.
@@ -75,6 +80,18 @@ supabase/tests/run.sh
 
 CI runs the same script on every push and pull request (`.github/workflows/database.yml`).
 
+## Supabase project settings this relies on
+
+- **Auth → Phone:** "Confirm phone" on (SMS OTP). Students sign in by OTP only.
+- **Anonymous sign-ins:** off.
+- Never create users with an unconfirmed phone through the admin API.
+- **Staff 2FA is set up in person:** a super admin adds someone to `staff` only after watching
+  them enroll their own authenticator, so nobody else can enroll a factor on their account first.
+  Staff changes are in the audit log; review new staff rows.
+- `staff.campus_id` is not enforced yet (there is one campus). Enforce it before adding a second.
+- Filling a receipt's `pdf_path` and `template_version_id` needs the service role (server side
+  only); nobody else may update receipts.
+
 ## Applying to the Supabase project
 
 With the Supabase CLI linked to the project: `supabase db push`. Never apply
@@ -93,7 +110,9 @@ They then set up 2FA in the admin panel before they can do anything.
 
 - Name it `supabase/migrations/YYYYMMDDHHMMSS_name.sql`. Never edit one that has been applied.
 - Functions: `set search_path = ''` and schema-qualified names.
-- New tables: enable row level security, and grant only what is needed. The access migration
-  removed Supabase's default grants to `anon` and `authenticated`, so nothing is reachable
-  until a migration grants it.
+- New tables and functions: enable row level security, and grant only what is needed. The
+  access migration removed Supabase's default grants to `anon` and `authenticated` (and
+  Postgres's own EXECUTE-to-PUBLIC on new functions), so nothing is reachable until a migration
+  grants it. A test lists every function the apps can call; update it when you add an RPC.
+- Tables with `created_by` get the `stamp_created_by` trigger, so it always names the real user.
 - Add tests to `tests/` for anything that touches money or access.

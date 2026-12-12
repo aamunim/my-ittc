@@ -292,6 +292,23 @@ begin
 end
 $$;
 
+-- How much this student's dues were lowered today without a second person: discounts and
+-- charge reversals that went through directly. Counted against the approval threshold so a
+-- big discount cannot be split into small ones.
+create function public._direct_reductions_today(p_student_id uuid)
+returns numeric
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(sum(e.amount), 0)
+  from public.ledger_entries e
+  where e.student_id = p_student_id
+    and e.entry_date = public.today_dhaka()
+    and e.approval_id is null
+    and ((e.kind = 'discount' and not e.is_reversal) or (e.kind = 'charge' and e.is_reversal))
+$$;
+
 create function public._new_approval(
   p_kind public.approval_kind,
   p_student_id uuid,
@@ -540,7 +557,8 @@ $$;
 -- Discounts, refunds, cancellations, reversals (with maker-checker)
 -- ---------------------------------------------------------------------------
 
--- Up to the threshold it applies at once; above it, it waits for a second person.
+-- Up to the threshold it applies at once; above it (counting what was already lowered for this
+-- student today without approval), it waits for a second person.
 create function public.give_discount(
   p_student_id uuid,
   p_amount numeric,
@@ -569,7 +587,7 @@ begin
   end if;
 
   select a.discount_approval_threshold into v_threshold from public.app_settings a;
-  if p_amount > v_threshold then
+  if p_amount + public._direct_reductions_today(s.id) > v_threshold then
     -- Check now too, so nobody is asked to approve something that cannot apply.
     select coalesce(sum(d.due), 0) into v_due
     from public._due_lines(s.id) d
@@ -642,8 +660,8 @@ begin
 end
 $$;
 
--- Undo a charge or a discount. Undoing a discount, or a charge up to the threshold, applies
--- at once; a bigger charge reversal lowers what is owed like a discount, so it waits for approval.
+-- Undo a charge or a discount. Undoing a discount applies at once. Undoing a charge lowers what
+-- is owed like a discount does, so it follows the same threshold and waits for approval above it.
 create function public.reverse_entry(p_entry_id uuid, p_reason text)
 returns jsonb
 language plpgsql
@@ -665,7 +683,7 @@ begin
 
   perform public._assert_reversible(e);
 
-  if e.kind = 'charge' and e.amount > v_threshold then
+  if e.kind = 'charge' and e.amount + public._direct_reductions_today(e.student_id) > v_threshold then
     return jsonb_build_object('status', 'pending_approval', 'approval_id',
       public._new_approval('reverse_entry', e.student_id, e.amount, v_reason, null, e.id, '{}'::jsonb));
   end if;
