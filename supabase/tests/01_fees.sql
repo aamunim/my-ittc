@@ -424,6 +424,44 @@ begin
 end $$;
 select tests.logout();
 
+-- Undoing a refund after the student paid that money again would overpay them.
+select tests.login('00000000-0000-0000-0000-0000000000a4');
+select tests.keep('rb1', (public.record_payment(tests.id('b'), 200, 'cash') ->> 'receipt_id')::uuid);
+select tests.logout();
+select tests.login('00000000-0000-0000-0000-0000000000a2');
+select tests.keep('ap6', public.request_refund(tests.id('rb1'), 200, 'cash', 'Paid by mistake'));
+select tests.throws($$select public.give_discount(tests.id('b'), 1, 'x', null,
+  '00000000-0000-0000-0000-000000000000')$$, 'fee_head_not_found', 'unknown fee head');
+select tests.throws($$select public.add_batch_charge('00000000-0000-0000-0000-000000000000',
+  (select id from public.fee_heads where code = 'EXAM'), 10, 'x', public.today_dhaka())$$, 'batch_not_found',
+  'unknown batch');
+select tests.logout();
+select tests.login('00000000-0000-0000-0000-0000000000a3');
+select tests.keep('rfb', (public.decide_approval(tests.id('ap6'), true) ->> 'refund_receipt_id')::uuid);
+select tests.logout();
+select tests.login('00000000-0000-0000-0000-0000000000a2');
+select tests.throws($$select public.request_refund(tests.id('rb1'), 1, 'cash', 'x')$$, 'amount_exceeds_refundable',
+  'nothing left to refund is checked when asking');
+select tests.keep('ap7', public.request_receipt_cancel(tests.id('rfb'), 'Refund was a mistake'));
+select tests.logout();
+select tests.login('00000000-0000-0000-0000-0000000000a4');
+select public.record_payment(tests.id('b'), 200, 'cash');
+select tests.throws($$select public.record_payment(tests.id('b'), 1, 'cash')$$, 'amount_exceeds_due', 'B paid up');
+select tests.logout();
+select tests.login('00000000-0000-0000-0000-0000000000a3');
+select tests.throws($$select public.decide_approval(tests.id('ap7'), true)$$, 'refund_already_repaid',
+  'cannot undo a refund the student has paid back');
+select public.decide_approval(tests.id('ap7'), false);
+select tests.logout();
+select tests.eq((select balance from public.student_balances where student_id = tests.id('b')), 0.00::numeric,
+  'B owes nothing and is not overpaid');
+
+-- A retry reports whether that receipt has been cancelled since.
+select tests.login('00000000-0000-0000-0000-0000000000a4');
+select tests.eq((public.record_payment(tests.id('a'), 6000, 'cash', null, null, null,
+  '11111111-1111-1111-1111-111111111111') ->> 'cancelled')::boolean, false, 'replay of a live receipt');
+select tests.logout();
+
 -- Archived students are frozen.
 update public.students set status = 'archived' where id = tests.id('b');
 select tests.login('00000000-0000-0000-0000-0000000000a4');

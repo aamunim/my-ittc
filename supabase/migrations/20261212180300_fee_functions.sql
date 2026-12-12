@@ -72,6 +72,20 @@ as $$
   having sum(e.signed_amount) > 0
 $$;
 
+-- The most a student can pay or be let off right now: what is due on their lines, but never
+-- more than their net balance (a credit on one line lowers it).
+create function public._payable(p_student_id uuid)
+returns numeric
+language sql
+stable
+set search_path = ''
+as $$
+  select greatest(0, least(
+    (select coalesce(sum(d.due), 0) from public._due_lines(p_student_id) d),
+    (select coalesce(sum(e.signed_amount), 0) from public.ledger_entries e where e.student_id = p_student_id)
+  ))
+$$;
+
 create function public._post(
   p_student_id uuid,
   p_kind public.entry_kind,
@@ -112,7 +126,7 @@ declare
   v_take numeric;
   r record;
 begin
-  select coalesce(sum(d.due), 0) into v_due
+  select least(coalesce(sum(d.due), 0), public._payable(p_student_id)) into v_due
   from public._due_lines(p_student_id) d
   where (p_installment_id is null or d.installment_id = p_installment_id)
     and (p_fee_head_id is null or d.fee_head_id = p_fee_head_id);
@@ -161,6 +175,14 @@ begin
       and not exists (select 1 from public.ledger_entries y where y.reverses_id = x.id)
     order by x.seq
   loop
+    -- Undoing a refund lowers what is owed on its line again; refuse if the student has
+    -- meanwhile paid that line (or it was discounted or its charge reversed), or they would be overpaid.
+    if rc.kind = 'refund' and (
+      select coalesce(sum(y.signed_amount), 0) from public.ledger_entries y
+      where y.installment_id = e.installment_id and y.fee_head_id = e.fee_head_id
+    ) < e.amount then
+      raise exception 'refund_already_repaid' using errcode = 'P0001';
+    end if;
     insert into public.ledger_entries
       (student_id, kind, amount, is_reversal, reverses_id, installment_id, fee_head_id, receipt_id, note, approval_id)
     values
@@ -292,10 +314,10 @@ begin
 end
 $$;
 
--- How much this student's dues were lowered today without a second person: discounts and
--- charge reversals that went through directly. Counted against the approval threshold so a
--- big discount cannot be split into small ones.
-create function public._direct_reductions_today(p_student_id uuid)
+-- How much this student's dues were lowered in the last 30 days without a second person:
+-- discounts and charge reversals that went through directly. Counted against the approval
+-- threshold so a big discount cannot be split into small ones, today or over several days.
+create function public._direct_reductions_recent(p_student_id uuid)
 returns numeric
 language sql
 stable
@@ -304,7 +326,7 @@ as $$
   select coalesce(sum(e.amount), 0)
   from public.ledger_entries e
   where e.student_id = p_student_id
-    and e.entry_date = public.today_dhaka()
+    and e.entry_date > public.today_dhaka() - 30
     and e.approval_id is null
     and ((e.kind = 'discount' and not e.is_reversal) or (e.kind = 'charge' and e.is_reversal))
 $$;
@@ -464,6 +486,12 @@ begin
   if p_due_on is null then
     raise exception 'due_date_required' using errcode = '22023';
   end if;
+  if not exists (select 1 from public.fee_heads where id = p_fee_head_id and active) then
+    raise exception 'fee_head_not_found' using errcode = 'P0002';
+  end if;
+  if not exists (select 1 from public.batches where id = p_batch_id) then
+    raise exception 'batch_not_found' using errcode = 'P0002';
+  end if;
   for v_id in
     select id from public.students where batch_id = p_batch_id and status = 'active' order by id
   loop
@@ -478,9 +506,33 @@ $$;
 -- Payments at the office
 -- ---------------------------------------------------------------------------
 
+-- The receipt an earlier call with this request id produced, or null. The same id for another
+-- student or amount is an error.
+create function public._payment_replay(p_client_request_id uuid, p_student_id uuid, p_amount numeric)
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  rc public.receipts;
+begin
+  select * into rc from public.receipts where client_request_id = p_client_request_id;
+  if not found then
+    return null;
+  end if;
+  if rc.student_id <> p_student_id or rc.amount <> p_amount or rc.kind <> 'payment' then
+    raise exception 'request_id_reused' using errcode = 'P0001';
+  end if;
+  return jsonb_build_object('receipt_id', rc.id, 'receipt_no', rc.receipt_no, 'replayed', true,
+    'cancelled', rc.cancelled_at is not null);
+end
+$$;
+
 -- Take money at the counter. Paid oldest installment first (a named installment first of all),
 -- one ledger row per (installment, head). The same p_client_request_id twice returns the
--- first receipt instead of taking the money again.
+-- first receipt instead of taking the money again. Part payments are always allowed here;
+-- app_settings.partial_payment_enabled governs what students may pay online.
 create function public.record_payment(
   p_student_id uuid,
   p_amount numeric,
@@ -498,6 +550,7 @@ as $$
 declare
   s public.students;
   rc public.receipts;
+  v_replay jsonb;
   v_due numeric;
   v_left numeric := p_amount;
   v_take numeric;
@@ -509,15 +562,21 @@ begin
     raise exception 'invalid_method' using errcode = '22023';
   end if;
 
+  -- A retry of a request that already went through returns its receipt, whatever happened since.
+  if p_client_request_id is not null then
+    v_replay := public._payment_replay(p_client_request_id, p_student_id, p_amount);
+    if v_replay is not null then
+      return v_replay;
+    end if;
+  end if;
+
   s := public._lock_student(p_student_id);
 
   if p_client_request_id is not null then
-    select * into rc from public.receipts where client_request_id = p_client_request_id;
-    if found then
-      if rc.student_id <> s.id or rc.amount <> p_amount or rc.kind <> 'payment' then
-        raise exception 'request_id_reused' using errcode = 'P0001';
-      end if;
-      return jsonb_build_object('receipt_id', rc.id, 'receipt_no', rc.receipt_no, 'replayed', true);
+    -- Again under the lock: a concurrent first attempt may have just finished.
+    v_replay := public._payment_replay(p_client_request_id, s.id, p_amount);
+    if v_replay is not null then
+      return v_replay;
     end if;
   end if;
 
@@ -527,17 +586,22 @@ begin
     raise exception 'installment_not_due' using errcode = 'P0001';
   end if;
 
-  select coalesce(sum(d.due), 0) into v_due from public._due_lines(s.id) d;
+  v_due := public._payable(s.id);
   if p_amount > v_due then
     raise exception 'amount_exceeds_due' using errcode = 'P0001', detail = format('due=%s', v_due);
   end if;
 
-  insert into public.receipts
-    (receipt_no, kind, student_id, amount, method, reference, note, received_by, client_request_id)
-  values
-    (public.next_receipt_no(), 'payment', s.id, p_amount, p_method,
-     nullif(btrim(p_reference), ''), nullif(btrim(p_note), ''), auth.uid(), p_client_request_id)
-  returning * into rc;
+  begin
+    insert into public.receipts
+      (receipt_no, kind, student_id, amount, method, reference, note, received_by, client_request_id)
+    values
+      (public.next_receipt_no(), 'payment', s.id, p_amount, p_method,
+       nullif(btrim(p_reference), ''), nullif(btrim(p_note), ''), auth.uid(), p_client_request_id)
+    returning * into rc;
+  exception when unique_violation then
+    -- The same request id was used at the same moment for another student.
+    raise exception 'request_id_reused' using errcode = 'P0001';
+  end;
 
   for r in
     select d.* from public._due_lines(s.id) d
@@ -549,7 +613,7 @@ begin
     v_left := v_left - v_take;
   end loop;
 
-  return jsonb_build_object('receipt_id', rc.id, 'receipt_no', rc.receipt_no, 'replayed', false);
+  return jsonb_build_object('receipt_id', rc.id, 'receipt_no', rc.receipt_no, 'replayed', false, 'cancelled', false);
 end
 $$;
 
@@ -558,7 +622,7 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- Up to the threshold it applies at once; above it (counting what was already lowered for this
--- student today without approval), it waits for a second person.
+-- student in the last 30 days without approval), it waits for a second person.
 create function public.give_discount(
   p_student_id uuid,
   p_amount numeric,
@@ -585,11 +649,14 @@ begin
      and not exists (select 1 from public.student_installments where id = p_installment_id and student_id = s.id) then
     raise exception 'installment_not_found' using errcode = 'P0002';
   end if;
+  if p_fee_head_id is not null and not exists (select 1 from public.fee_heads where id = p_fee_head_id) then
+    raise exception 'fee_head_not_found' using errcode = 'P0002';
+  end if;
 
   select a.discount_approval_threshold into v_threshold from public.app_settings a;
-  if p_amount + public._direct_reductions_today(s.id) > v_threshold then
+  if p_amount + public._direct_reductions_recent(s.id) > v_threshold then
     -- Check now too, so nobody is asked to approve something that cannot apply.
-    select coalesce(sum(d.due), 0) into v_due
+    select least(coalesce(sum(d.due), 0), public._payable(s.id)) into v_due
     from public._due_lines(s.id) d
     where (p_installment_id is null or d.installment_id = p_installment_id)
       and (p_fee_head_id is null or d.fee_head_id = p_fee_head_id);
@@ -616,6 +683,7 @@ as $$
 declare
   rc public.receipts;
   v_reason text := public._require_text(p_reason, 'reason_required');
+  v_refundable numeric;
 begin
   perform public.require_staff_role('super_admin', 'accounts');
   perform public._check_amount(p_amount);
@@ -629,8 +697,9 @@ begin
   if rc.kind <> 'payment' or rc.cancelled_at is not null then
     raise exception 'receipt_not_refundable' using errcode = 'P0001';
   end if;
-  if p_amount > rc.amount then
-    raise exception 'amount_exceeds_refundable' using errcode = 'P0001', detail = format('refundable=%s', rc.amount);
+  select coalesce(sum(l.refundable), 0) into v_refundable from public._refund_lines(rc.id) l;
+  if p_amount > v_refundable then
+    raise exception 'amount_exceeds_refundable' using errcode = 'P0001', detail = format('refundable=%s', v_refundable);
   end if;
   return public._new_approval('refund', rc.student_id, p_amount, v_reason, rc.id, null,
     jsonb_build_object('method', p_method));
@@ -683,7 +752,7 @@ begin
 
   perform public._assert_reversible(e);
 
-  if e.kind = 'charge' and e.amount + public._direct_reductions_today(e.student_id) > v_threshold then
+  if e.kind = 'charge' and e.amount + public._direct_reductions_recent(e.student_id) > v_threshold then
     return jsonb_build_object('status', 'pending_approval', 'approval_id',
       public._new_approval('reverse_entry', e.student_id, e.amount, v_reason, null, e.id, '{}'::jsonb));
   end if;

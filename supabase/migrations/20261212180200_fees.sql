@@ -120,6 +120,7 @@ create table public.receipts (
   unique (id, student_id),
   check ((kind = 'refund') = (refund_of is not null)),
   check ((cancelled_at is null) = (cancel_reason is null)),
+  check (cancelled_at is not null or cancelled_by is null),
   check (cancel_reason is null or btrim(cancel_reason) <> '')
 );
 
@@ -348,12 +349,13 @@ select
   t.charged,
   t.discounted,
   t.paid,
+  t.refunded,
   t.balance,
   case
     when t.charged <= 0 then 'cancelled'
     when t.balance <= 0 then 'paid'
     when i.due_on < public.today_dhaka() then 'overdue'
-    when t.paid > 0 or t.discounted > 0 then 'partly_paid'
+    when t.balance < t.charged then 'partly_paid'
     else 'due'
   end as status
 from public.student_installments i
@@ -361,7 +363,8 @@ cross join lateral (
   select
     coalesce(sum(e.signed_amount) filter (where e.kind = 'charge'), 0)::numeric(12, 2) as charged,
     coalesce(-sum(e.signed_amount) filter (where e.kind = 'discount'), 0)::numeric(12, 2) as discounted,
-    coalesce(-sum(e.signed_amount) filter (where e.kind in ('payment', 'refund')), 0)::numeric(12, 2) as paid,
+    coalesce(-sum(e.signed_amount) filter (where e.kind = 'payment'), 0)::numeric(12, 2) as paid,
+    coalesce(sum(e.signed_amount) filter (where e.kind = 'refund'), 0)::numeric(12, 2) as refunded,
     coalesce(sum(e.signed_amount), 0)::numeric(12, 2) as balance
   from public.ledger_entries e
   where e.installment_id = i.id

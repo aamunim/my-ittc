@@ -27,10 +27,13 @@ migrations and the tests that check them.
 - **Money moves only through RPCs.** Apps get no insert, update or delete on `ledger_entries`,
   `receipts` or `approvals`. Each RPC locks the student first, so two counters can never take
   the same due twice; `record_payment` with the same `p_client_request_id` twice returns the
-  first receipt.
+  first receipt (and says whether it has been cancelled since). Part payments are always
+  allowed at the counter; `app_settings.partial_payment_enabled` is for online payments.
+- **Nobody can end up overpaid.** Every step that lowers what a line owes (payment, discount,
+  charge reversal, undoing a refund) is checked against what that line still owes.
 - **Maker-checker.** Discounts and charge reversals wait in `approvals` for a second person
   (accounts or super admin) once they, together with what was already lowered for that student
-  the same day without approval, pass `app_settings.discount_approval_threshold` (৳2,000), so a
+  in the last 30 days without approval, pass `app_settings.discount_approval_threshold` (৳2,000), so a
   big discount cannot be split into small ones. Every refund and every receipt cancellation
   waits too. Nobody approves their own request. On approval the action is checked again against
   the ledger as it is then.
@@ -63,7 +66,7 @@ apps can show them in Bangla: `permission denied`, `invalid_amount`, `invalid_me
 `installment_not_found`, `request_id_reused`, `fee_plan_not_found`, `fee_plan_inactive`,
 `fee_plan_course_mismatch`, `fee_plan_already_assigned`, `fee_plan_empty`, `fee_head_not_found`,
 `receipt_not_found`, `receipt_already_cancelled`, `receipt_has_refunds`,
-`receipt_not_refundable`, `entry_not_found`, `entry_not_reversible`, `entry_already_reversed`,
+`receipt_not_refundable`, `refund_already_repaid`, `batch_not_found`, `entry_not_found`, `entry_not_reversible`, `entry_already_reversed`,
 `charge_already_settled`, `approval_not_found`, `approval_not_pending`,
 `cannot_approve_own_request`, `decision_required`.
 

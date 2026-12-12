@@ -103,6 +103,7 @@ $$;
 -- ---------------------------------------------------------------------------
 create table public.app_settings (
   id boolean primary key default true check (id),
+  -- Whether students may pay part of an installment online. Staff can always take part payments.
   partial_payment_enabled boolean not null default true,
   gateway_charge_payer public.gateway_charge_payer not null default 'institute',
   late_fee_enabled boolean not null default false,
