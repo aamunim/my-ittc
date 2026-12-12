@@ -349,6 +349,54 @@ as $$
   returning id
 $$;
 
+-- Request ids: a client sends a fresh uuid with each action, and the same uuid again on a
+-- retry or double click. The first call claims it; later ones get the first call's result back
+-- instead of doing the action twice.
+create table public.rpc_requests (
+  request_id uuid primary key,
+  rpc text not null,
+  result jsonb,
+  created_by uuid default auth.uid(),
+  created_at timestamptz not null default now()
+);
+
+alter table public.rpc_requests enable row level security;
+
+-- Null: this is a new request, go ahead (it is now claimed). Otherwise the earlier result.
+-- A concurrent first attempt makes this wait until it commits.
+create function public._claim_request(p_request_id uuid, p_rpc text)
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  q public.rpc_requests;
+begin
+  if p_request_id is null then
+    return null;
+  end if;
+  insert into public.rpc_requests (request_id, rpc) values (p_request_id, p_rpc)
+  on conflict (request_id) do nothing;
+  if found then
+    return null;
+  end if;
+  select * into q from public.rpc_requests where request_id = p_request_id;
+  if q.rpc <> p_rpc or q.created_by is distinct from auth.uid() or q.result is null then
+    raise exception 'request_id_reused' using errcode = 'P0001';
+  end if;
+  return q.result;
+end
+$$;
+
+create function public._finish_request(p_request_id uuid, p_result jsonb)
+returns jsonb
+language sql
+set search_path = ''
+as $$
+  update public.rpc_requests set result = p_result where request_id = p_request_id;
+  select p_result
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Fees falling due
 -- ---------------------------------------------------------------------------
@@ -394,6 +442,14 @@ begin
   ) then
     raise exception 'fee_plan_empty' using errcode = 'P0001';
   end if;
+  if exists (
+    select 1 from public.fee_plan_installments fi
+    join public.fee_plan_items x on x.plan_installment_id = fi.id
+    join public.fee_heads h on h.id = x.fee_head_id
+    where fi.fee_plan_id = p.id and not h.active
+  ) then
+    raise exception 'fee_head_inactive' using errcode = 'P0001';
+  end if;
 
   v_start := coalesce(p_start_on, s.admitted_on, public.today_dhaka());
   select coalesce(max(seq), 0) into v_seq from public.student_installments where student_id = s.id;
@@ -426,7 +482,8 @@ create function public.add_charge(
   p_installment_id uuid default null,
   p_label text default null,
   p_due_on date default null,
-  p_note text default null
+  p_note text default null,
+  p_client_request_id uuid default null
 )
 returns uuid
 language plpgsql
@@ -437,8 +494,13 @@ declare
   s public.students;
   v_inst uuid := p_installment_id;
   v_seq integer;
+  v_replay jsonb;
 begin
   perform public.require_staff_role('super_admin', 'accounts');
+  v_replay := public._claim_request(p_client_request_id, 'add_charge');
+  if v_replay is not null then
+    return (v_replay ->> 'installment_id')::uuid;
+  end if;
   perform public._check_amount(p_amount);
   s := public._lock_student(p_student_id);
   if not exists (select 1 from public.fee_heads where id = p_fee_head_id and active) then
@@ -458,6 +520,7 @@ begin
   end if;
 
   perform public._post(s.id, 'charge', p_amount, v_inst, p_fee_head_id, null, nullif(btrim(p_note), ''), null);
+  perform public._finish_request(p_client_request_id, jsonb_build_object('installment_id', v_inst));
   return v_inst;
 end
 $$;
@@ -469,7 +532,8 @@ create function public.add_batch_charge(
   p_amount numeric,
   p_label text,
   p_due_on date,
-  p_note text default null
+  p_note text default null,
+  p_client_request_id uuid default null
 )
 returns integer
 language plpgsql
@@ -479,8 +543,13 @@ as $$
 declare
   v_id uuid;
   v_count integer := 0;
+  v_replay jsonb;
 begin
   perform public.require_staff_role('super_admin', 'accounts');
+  v_replay := public._claim_request(p_client_request_id, 'add_batch_charge');
+  if v_replay is not null then
+    return (v_replay ->> 'count')::integer;
+  end if;
   perform public._check_amount(p_amount);
   perform public._require_text(p_label, 'label_required');
   if p_due_on is null then
@@ -498,6 +567,7 @@ begin
     perform public.add_charge(v_id, p_fee_head_id, p_amount, null, p_label, p_due_on, p_note);
     v_count := v_count + 1;
   end loop;
+  perform public._finish_request(p_client_request_id, jsonb_build_object('count', v_count));
   return v_count;
 end
 $$;
@@ -551,6 +621,7 @@ declare
   s public.students;
   rc public.receipts;
   v_replay jsonb;
+  v_constraint text;
   v_due numeric;
   v_left numeric := p_amount;
   v_take numeric;
@@ -599,8 +670,12 @@ begin
        nullif(btrim(p_reference), ''), nullif(btrim(p_note), ''), auth.uid(), p_client_request_id)
     returning * into rc;
   exception when unique_violation then
-    -- The same request id was used at the same moment for another student.
-    raise exception 'request_id_reused' using errcode = 'P0001';
+    get stacked diagnostics v_constraint = constraint_name;
+    if v_constraint = 'receipts_client_request_id_key' then
+      -- The same request id was used at the same moment for another student.
+      raise exception 'request_id_reused' using errcode = 'P0001';
+    end if;
+    raise;
   end;
 
   for r in
@@ -628,7 +703,8 @@ create function public.give_discount(
   p_amount numeric,
   p_reason text,
   p_installment_id uuid default null,
-  p_fee_head_id uuid default null
+  p_fee_head_id uuid default null,
+  p_client_request_id uuid default null
 )
 returns jsonb
 language plpgsql
@@ -637,12 +713,18 @@ set search_path = ''
 as $$
 declare
   s public.students;
-  v_reason text := public._require_text(p_reason, 'reason_required');
+  v_reason text;
   v_threshold numeric;
   v_due numeric;
   v_id uuid;
+  v_replay jsonb;
 begin
   perform public.require_staff_role('super_admin', 'accounts');
+  v_replay := public._claim_request(p_client_request_id, 'give_discount');
+  if v_replay is not null then
+    return v_replay || '{"replayed": true}'::jsonb;
+  end if;
+  v_reason := public._require_text(p_reason, 'reason_required');
   perform public._check_amount(p_amount);
   s := public._lock_student(p_student_id);
   if p_installment_id is not null
@@ -665,16 +747,23 @@ begin
     end if;
     v_id := public._new_approval('discount', s.id, p_amount, v_reason, null, null,
       jsonb_build_object('installment_id', p_installment_id, 'fee_head_id', p_fee_head_id));
-    return jsonb_build_object('status', 'pending_approval', 'approval_id', v_id);
+    return public._finish_request(p_client_request_id,
+      jsonb_build_object('status', 'pending_approval', 'approval_id', v_id));
   end if;
 
   perform public._apply_discount(s.id, p_amount, v_reason, p_installment_id, p_fee_head_id, null);
-  return jsonb_build_object('status', 'applied');
+  return public._finish_request(p_client_request_id, jsonb_build_object('status', 'applied'));
 end
 $$;
 
 -- Refunds always wait for a second person.
-create function public.request_refund(p_receipt_id uuid, p_amount numeric, p_method public.payment_method, p_reason text)
+create function public.request_refund(
+  p_receipt_id uuid,
+  p_amount numeric,
+  p_method public.payment_method,
+  p_reason text,
+  p_client_request_id uuid default null
+)
 returns uuid
 language plpgsql
 security definer
@@ -682,10 +771,16 @@ set search_path = ''
 as $$
 declare
   rc public.receipts;
-  v_reason text := public._require_text(p_reason, 'reason_required');
+  v_reason text;
   v_refundable numeric;
+  v_replay jsonb;
 begin
   perform public.require_staff_role('super_admin', 'accounts');
+  v_replay := public._claim_request(p_client_request_id, 'request_refund');
+  if v_replay is not null then
+    return (v_replay ->> 'approval_id')::uuid;
+  end if;
+  v_reason := public._require_text(p_reason, 'reason_required');
   perform public._check_amount(p_amount);
   if p_method is null or p_method = 'online' then
     raise exception 'invalid_method' using errcode = '22023';
@@ -701,13 +796,16 @@ begin
   if p_amount > v_refundable then
     raise exception 'amount_exceeds_refundable' using errcode = 'P0001', detail = format('refundable=%s', v_refundable);
   end if;
-  return public._new_approval('refund', rc.student_id, p_amount, v_reason, rc.id, null,
-    jsonb_build_object('method', p_method));
+  -- Lock the student so this check and the request cannot interleave with a cancellation.
+  perform public._lock_student(rc.student_id);
+  return (public._finish_request(p_client_request_id, jsonb_build_object('approval_id',
+    public._new_approval('refund', rc.student_id, p_amount, v_reason, rc.id, null,
+      jsonb_build_object('method', p_method)))) ->> 'approval_id')::uuid;
 end
 $$;
 
 -- Cancelling a receipt always waits for a second person.
-create function public.request_receipt_cancel(p_receipt_id uuid, p_reason text)
+create function public.request_receipt_cancel(p_receipt_id uuid, p_reason text, p_client_request_id uuid default null)
 returns uuid
 language plpgsql
 security definer
@@ -715,9 +813,15 @@ set search_path = ''
 as $$
 declare
   rc public.receipts;
-  v_reason text := public._require_text(p_reason, 'reason_required');
+  v_reason text;
+  v_replay jsonb;
 begin
   perform public.require_staff_role('super_admin', 'accounts');
+  v_replay := public._claim_request(p_client_request_id, 'request_receipt_cancel');
+  if v_replay is not null then
+    return (v_replay ->> 'approval_id')::uuid;
+  end if;
+  v_reason := public._require_text(p_reason, 'reason_required');
   select * into rc from public.receipts where id = p_receipt_id;
   if not found then
     raise exception 'receipt_not_found' using errcode = 'P0002';
@@ -725,13 +829,16 @@ begin
   if rc.cancelled_at is not null then
     raise exception 'receipt_already_cancelled' using errcode = 'P0001';
   end if;
-  return public._new_approval('cancel_receipt', rc.student_id, rc.amount, v_reason, rc.id, null, '{}'::jsonb);
+  perform public._lock_student(rc.student_id);
+  return (public._finish_request(p_client_request_id, jsonb_build_object('approval_id',
+    public._new_approval('cancel_receipt', rc.student_id, rc.amount, v_reason, rc.id, null, '{}'::jsonb)))
+    ->> 'approval_id')::uuid;
 end
 $$;
 
 -- Undo a charge or a discount. Undoing a discount applies at once. Undoing a charge lowers what
 -- is owed like a discount does, so it follows the same threshold and waits for approval above it.
-create function public.reverse_entry(p_entry_id uuid, p_reason text)
+create function public.reverse_entry(p_entry_id uuid, p_reason text, p_client_request_id uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -739,10 +846,16 @@ set search_path = ''
 as $$
 declare
   e public.ledger_entries;
-  v_reason text := public._require_text(p_reason, 'reason_required');
+  v_reason text;
   v_threshold numeric;
+  v_replay jsonb;
 begin
   perform public.require_staff_role('super_admin', 'accounts');
+  v_replay := public._claim_request(p_client_request_id, 'reverse_entry');
+  if v_replay is not null then
+    return v_replay || '{"replayed": true}'::jsonb;
+  end if;
+  v_reason := public._require_text(p_reason, 'reason_required');
   select * into e from public.ledger_entries where id = p_entry_id;
   if not found then
     raise exception 'entry_not_found' using errcode = 'P0002';
@@ -753,12 +866,12 @@ begin
   perform public._assert_reversible(e);
 
   if e.kind = 'charge' and e.amount + public._direct_reductions_recent(e.student_id) > v_threshold then
-    return jsonb_build_object('status', 'pending_approval', 'approval_id',
-      public._new_approval('reverse_entry', e.student_id, e.amount, v_reason, null, e.id, '{}'::jsonb));
+    return public._finish_request(p_client_request_id, jsonb_build_object('status', 'pending_approval', 'approval_id',
+      public._new_approval('reverse_entry', e.student_id, e.amount, v_reason, null, e.id, '{}'::jsonb)));
   end if;
 
   perform public._reverse_entry(e.id, v_reason, null);
-  return jsonb_build_object('status', 'applied');
+  return public._finish_request(p_client_request_id, jsonb_build_object('status', 'applied'));
 end
 $$;
 

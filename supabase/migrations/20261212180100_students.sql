@@ -62,7 +62,7 @@ create index students_batch_idx on public.students (batch_id);
 create index students_course_idx on public.students (course_id);
 
 create trigger students_created_by
-  before insert on public.students
+  before insert or update on public.students
   for each row execute function public.stamp_created_by();
 
 create trigger students_updated_at

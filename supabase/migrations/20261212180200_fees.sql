@@ -50,7 +50,7 @@ create table public.fee_plans (
 );
 
 create trigger fee_plans_created_by
-  before insert on public.fee_plans
+  before insert or update on public.fee_plans
   for each row execute function public.stamp_created_by();
 
 create table public.fee_plan_installments (
@@ -355,7 +355,7 @@ select
     when t.charged <= 0 then 'cancelled'
     when t.balance <= 0 then 'paid'
     when i.due_on < public.today_dhaka() then 'overdue'
-    when t.balance < t.charged then 'partly_paid'
+    when t.paid - t.refunded > 0 then 'partly_paid'
     else 'due'
   end as status
 from public.student_installments i

@@ -25,9 +25,11 @@ migrations and the tests that check them.
   a cancellation can be filled in later, once each. Receipt numbers are `PREFIX-YEAR-000001`,
   a new series each year (Asia/Dhaka).
 - **Money moves only through RPCs.** Apps get no insert, update or delete on `ledger_entries`,
-  `receipts` or `approvals`. Each RPC locks the student first, so two counters can never take
-  the same due twice; `record_payment` with the same `p_client_request_id` twice returns the
-  first receipt (and says whether it has been cancelled since). Part payments are always
+  `receipts` or `approvals`. Each RPC locks the student before it touches their money (an
+  approval is locked before its student), so two counters can never take the same due twice; `record_payment` with the same `p_client_request_id` twice returns the
+  first receipt (and says whether it has been cancelled since). Every other RPC that changes
+  money or asks for approval takes an optional `p_client_request_id` too: send a fresh uuid per
+  action and the same one on a retry, and the action happens once. Part payments are always
   allowed at the counter; `app_settings.partial_payment_enabled` is for online payments.
 - **Nobody can end up overpaid.** Every step that lowers what a line owes (payment, discount,
   charge reversal, undoing a refund) is checked against what that line still owes.
@@ -65,6 +67,7 @@ apps can show them in Bangla: `permission denied`, `invalid_amount`, `invalid_me
 `student_archived`, `amount_exceeds_due`, `amount_exceeds_refundable`, `installment_not_due`,
 `installment_not_found`, `request_id_reused`, `fee_plan_not_found`, `fee_plan_inactive`,
 `fee_plan_course_mismatch`, `fee_plan_already_assigned`, `fee_plan_empty`, `fee_head_not_found`,
+`fee_head_inactive`,
 `receipt_not_found`, `receipt_already_cancelled`, `receipt_has_refunds`,
 `receipt_not_refundable`, `refund_already_repaid`, `batch_not_found`, `entry_not_found`, `entry_not_reversible`, `entry_already_reversed`,
 `charge_already_settled`, `approval_not_found`, `approval_not_pending`,
@@ -82,6 +85,18 @@ supabase/tests/run.sh
 ```
 
 CI runs the same script on every push and pull request (`.github/workflows/database.yml`).
+
+## Known trade-offs
+
+- Undoing a mistaken charge or discount also counts toward the 30-day approval total, so after
+  a big correction small discounts for that student need approval for a while. Safe on purpose.
+- A cashier can record a bank or bKash payment with any reference; office payments need the
+  daily reconciliation (planned) to catch mistakes.
+- Charges are in accounts' hands (plans, `add_charge`); charging less is not under maker-checker.
+- A refund makes the amount due again. Closing a dropped-out student's account also needs a
+  charge reversal or discount.
+- Students can read their own ledger and receipts in full, including discount reasons and staff
+  ids; the student app should show only what it needs.
 
 ## Supabase project settings this relies on
 
@@ -117,5 +132,8 @@ They then set up 2FA in the admin panel before they can do anything.
   access migration removed Supabase's default grants to `anon` and `authenticated` (and
   Postgres's own EXECUTE-to-PUBLIC on new functions), so nothing is reachable until a migration
   grants it. A test lists every function the apps can call; update it when you add an RPC.
-- Tables with `created_by` get the `stamp_created_by` trigger, so it always names the real user.
+- Tables with `created_by` get the `stamp_created_by` trigger (insert and update), so it always
+  names the real creator.
+- The default-privilege change applies to every function the `postgres` role creates later, in
+  any schema (an auth hook, say): grant each one explicitly to whoever must call it.
 - Add tests to `tests/` for anything that touches money or access.

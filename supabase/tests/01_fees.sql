@@ -402,6 +402,15 @@ select tests.throws($$select public.add_charge(tests.id('a'), (select id from pu
 select tests.eq(public.give_discount(tests.id('a'), 1, 'one more') ->> 'status', 'pending_approval',
   'today''s direct reductions already reach the threshold');
 
+-- created_by cannot be rewritten later.
+select tests.throws($$update public.fee_plans set created_by = '00000000-0000-0000-0000-0000000000a3'$$,
+  'permission denied%', 'apps cannot write created_by');
+select tests.logout();
+update public.fee_plans set created_by = '00000000-0000-0000-0000-0000000000a3' where id = tests.id('plan');
+select tests.ok((select created_by = '00000000-0000-0000-0000-0000000000a2' from public.fee_plans
+                 where id = tests.id('plan')), 'created_by stays even for the owner');
+select tests.login('00000000-0000-0000-0000-0000000000a2');
+
 -- A plan in use cannot be deleted (that would let it be assigned twice).
 select tests.throws(format('delete from public.fee_plans where id = %L', tests.id('plan')),
   '%violates foreign key constraint%', 'plan in use cannot be deleted');
@@ -411,6 +420,26 @@ select tests.eq(public.add_batch_charge(tests.id('batch'), (select id from publi
   200, 'ID card', public.today_dhaka() + 5), 2, 'batch charge reaches both students');
 select tests.eq((select balance from public.student_balances where student_id = tests.id('b')), 200.00::numeric,
   'student B owes the ID card');
+
+-- A double click sends the same request id twice: the discount is given once.
+do $$
+declare
+  v1 jsonb;
+  v2 jsonb;
+  v_before numeric;
+begin
+  select balance into v_before from public.student_balances where student_id = tests.id('b');
+  v1 := public.give_discount(tests.id('b'), 50, 'Sibling', null, null, '22222222-2222-2222-2222-222222222222');
+  v2 := public.give_discount(tests.id('b'), 50, 'Sibling', null, null, '22222222-2222-2222-2222-222222222222');
+  perform tests.eq(v1 ->> 'status', 'applied', 'first discount call applies');
+  perform tests.eq((v2 ->> 'replayed')::boolean, true, 'second call is a replay');
+  perform tests.eq((select balance from public.student_balances where student_id = tests.id('b')), v_before - 50,
+    'discount given once');
+  perform tests.throws($q$select public.add_charge(tests.id('b'), (select id from public.fee_heads where code = 'EXAM'),
+    10, null, 'x', public.today_dhaka(), null, '22222222-2222-2222-2222-222222222222')$q$, 'request_id_reused',
+    'a request id belongs to one action');
+end $$;
+
 
 -- A charge that is already paid cannot be taken away.
 do $$
@@ -426,10 +455,10 @@ select tests.logout();
 
 -- Undoing a refund after the student paid that money again would overpay them.
 select tests.login('00000000-0000-0000-0000-0000000000a4');
-select tests.keep('rb1', (public.record_payment(tests.id('b'), 200, 'cash') ->> 'receipt_id')::uuid);
+select tests.keep('rb1', (public.record_payment(tests.id('b'), 150, 'cash') ->> 'receipt_id')::uuid);
 select tests.logout();
 select tests.login('00000000-0000-0000-0000-0000000000a2');
-select tests.keep('ap6', public.request_refund(tests.id('rb1'), 200, 'cash', 'Paid by mistake'));
+select tests.keep('ap6', public.request_refund(tests.id('rb1'), 150, 'cash', 'Paid by mistake'));
 select tests.throws($$select public.give_discount(tests.id('b'), 1, 'x', null,
   '00000000-0000-0000-0000-000000000000')$$, 'fee_head_not_found', 'unknown fee head');
 select tests.throws($$select public.add_batch_charge('00000000-0000-0000-0000-000000000000',
@@ -445,7 +474,7 @@ select tests.throws($$select public.request_refund(tests.id('rb1'), 1, 'cash', '
 select tests.keep('ap7', public.request_receipt_cancel(tests.id('rfb'), 'Refund was a mistake'));
 select tests.logout();
 select tests.login('00000000-0000-0000-0000-0000000000a4');
-select public.record_payment(tests.id('b'), 200, 'cash');
+select public.record_payment(tests.id('b'), 150, 'cash');
 select tests.throws($$select public.record_payment(tests.id('b'), 1, 'cash')$$, 'amount_exceeds_due', 'B paid up');
 select tests.logout();
 select tests.login('00000000-0000-0000-0000-0000000000a3');

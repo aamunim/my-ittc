@@ -17,7 +17,7 @@ create table public.receipt_templates (
 );
 
 create trigger receipt_templates_created_by
-  before insert on public.receipt_templates
+  before insert or update on public.receipt_templates
   for each row execute function public.stamp_created_by();
 
 create unique index receipt_templates_one_default on public.receipt_templates (is_default) where is_default;
@@ -33,7 +33,7 @@ create table public.receipt_template_versions (
 );
 
 create trigger receipt_template_versions_created_by
-  before insert on public.receipt_template_versions
+  before insert or update on public.receipt_template_versions
   for each row execute function public.stamp_created_by();
 
 create trigger receipt_template_versions_no_change
@@ -66,7 +66,7 @@ create table public.import_batches (
 );
 
 create trigger import_batches_created_by
-  before insert on public.import_batches
+  before insert or update on public.import_batches
   for each row execute function public.stamp_created_by();
 
 create table public.import_rows (

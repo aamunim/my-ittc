@@ -52,14 +52,18 @@ begin
 end
 $$;
 
--- created_by always names whoever is really signed in, whatever the client sends.
+-- created_by always names whoever really created the row, whatever the client sends.
 create function public.stamp_created_by()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
-  new.created_by := auth.uid();
+  if tg_op = 'INSERT' then
+    new.created_by := auth.uid();
+  else
+    new.created_by := old.created_by;
+  end if;
   return new;
 end
 $$;
@@ -151,7 +155,7 @@ create table public.staff (
 );
 
 create trigger staff_created_by
-  before insert on public.staff
+  before insert or update on public.staff
   for each row execute function public.stamp_created_by();
 
 -- The caller's staff role, or null (not staff, inactive, or not on a 2FA session when 2FA is required).

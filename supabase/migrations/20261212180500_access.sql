@@ -119,7 +119,9 @@ create policy app_settings_update on public.app_settings for update to authentic
 -- Staff: staff see the staff list; super admin manages it. Everyone sees their own row,
 -- so the admin panel can tell "not staff" from "staff without 2FA".
 -- ---------------------------------------------------------------------------
-grant select, insert, update, delete on public.staff to authenticated;
+grant select, delete on public.staff to authenticated;
+grant insert (user_id, full_name, role, campus_id, active) on public.staff to authenticated;
+grant update (full_name, role, campus_id, active) on public.staff to authenticated;
 
 create policy staff_read on public.staff for select to authenticated
   using (user_id = (select auth.uid()) or (select public.is_staff()));
@@ -163,8 +165,10 @@ create policy students_update on public.students for update to authenticated
 -- ---------------------------------------------------------------------------
 -- Fee plans: staff read; accounts and super admin write.
 -- ---------------------------------------------------------------------------
-grant select, insert, update, delete on public.fee_plans, public.fee_plan_installments, public.fee_plan_items
-  to authenticated;
+grant select, insert, update, delete on public.fee_plan_installments, public.fee_plan_items to authenticated;
+grant select, delete on public.fee_plans to authenticated;
+grant insert (id, course_id, academic_session_id, name, active) on public.fee_plans to authenticated;
+grant update (course_id, academic_session_id, name, active) on public.fee_plans to authenticated;
 
 create policy fee_plans_read on public.fee_plans for select to authenticated
   using ((select public.is_staff()));
@@ -210,7 +214,9 @@ create policy approvals_read on public.approvals for select to authenticated
 -- ---------------------------------------------------------------------------
 -- Templates and imports
 -- ---------------------------------------------------------------------------
-grant select, insert, update on public.receipt_templates to authenticated;
+grant select on public.receipt_templates to authenticated;
+grant insert (id, name, campus_id, course_id, paper, is_default, active) on public.receipt_templates to authenticated;
+grant update (name, campus_id, course_id, paper, is_default, active) on public.receipt_templates to authenticated;
 grant select, insert on public.receipt_template_versions to authenticated;
 
 create policy receipt_templates_read on public.receipt_templates for select to authenticated
@@ -231,20 +237,20 @@ create policy import_batches_read on public.import_batches for select to authent
 create policy import_rows_read on public.import_rows for select to authenticated
   using ((select public.has_staff_role('super_admin', 'accounts')));
 
--- receipt_counters: no grants, no policies; only next_receipt_no() touches it.
+-- receipt_counters and rpc_requests: no grants, no policies; only the RPCs touch them.
 
 -- ---------------------------------------------------------------------------
 -- RPCs
 -- ---------------------------------------------------------------------------
 grant execute on function public.assign_fee_plan(uuid, uuid, date) to authenticated;
-grant execute on function public.add_charge(uuid, uuid, numeric, uuid, text, date, text) to authenticated;
-grant execute on function public.add_batch_charge(uuid, uuid, numeric, text, date, text) to authenticated;
+grant execute on function public.add_charge(uuid, uuid, numeric, uuid, text, date, text, uuid) to authenticated;
+grant execute on function public.add_batch_charge(uuid, uuid, numeric, text, date, text, uuid) to authenticated;
 grant execute on function public.record_payment(uuid, numeric, public.payment_method, text, text, uuid, uuid)
   to authenticated;
-grant execute on function public.give_discount(uuid, numeric, text, uuid, uuid) to authenticated;
-grant execute on function public.request_refund(uuid, numeric, public.payment_method, text) to authenticated;
-grant execute on function public.request_receipt_cancel(uuid, text) to authenticated;
-grant execute on function public.reverse_entry(uuid, text) to authenticated;
+grant execute on function public.give_discount(uuid, numeric, text, uuid, uuid, uuid) to authenticated;
+grant execute on function public.request_refund(uuid, numeric, public.payment_method, text, uuid) to authenticated;
+grant execute on function public.request_receipt_cancel(uuid, text, uuid) to authenticated;
+grant execute on function public.reverse_entry(uuid, text, uuid) to authenticated;
 grant execute on function public.decide_approval(uuid, boolean, text) to authenticated;
 grant execute on function public.withdraw_approval(uuid) to authenticated;
 grant execute on function public.verify_receipt(text) to anon, authenticated;
