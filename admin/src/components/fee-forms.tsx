@@ -1,0 +1,550 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState, useState } from "react";
+import type { MoneyFormState } from "@/app/(admin)/fees/money-actions";
+import { SubmitButton } from "@/components/submit-button";
+import { Field, Notice, btn, inputClass } from "@/components/ui";
+import { bnDate, bnNumber, taka } from "@/lib/format";
+import { STUDENT_STATUS_NAMES } from "@/lib/labels";
+import { addDays, parseAmount, parseDate } from "@/lib/money";
+import { useResponseKey } from "@/lib/use-response-key";
+
+type Action = (prev: MoneyFormState, formData: FormData) => Promise<MoneyFormState>;
+
+export type PlanOption = {
+  id: string;
+  name: string;
+  total: number;
+  rows: { label: string; due_offset_days: number | null; due_on: string | null; total: number }[];
+};
+export type HeadOption = { id: string; name: string };
+
+function dueOf(row: PlanOption["rows"][number], start: string): string {
+  return row.due_on ?? addDays(start, row.due_offset_days ?? 0);
+}
+
+function Preview({ plan, start, today }: { plan: PlanOption; start: string; today: string }) {
+  const late = plan.rows.filter((r) => dueOf(r, start) < today).length;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="font-medium">যা তৈরি হবে</div>
+      <div className="overflow-x-auto rounded-xl border border-line">
+        <table className="w-full text-sm [&_td]:border-b [&_td]:border-line [&_td]:px-3 [&_td]:py-2 [&_th]:border-b [&_th]:border-line [&_th]:bg-page [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:text-[13px] [&_th]:text-muted">
+          <thead>
+            <tr>
+              <th>কিস্তি</th>
+              <th>শেষ তারিখ</th>
+              <th className="text-right">টাকা</th>
+            </tr>
+          </thead>
+          <tbody>
+            {plan.rows.map((r, i) => {
+              const due = dueOf(r, start);
+              return (
+                <tr key={i}>
+                  <td>{r.label}</td>
+                  <td>
+                    {bnDate(due)} {due < today ? <span className="text-[13px] text-bad">· মেয়াদ পার</span> : null}
+                  </td>
+                  <td className="text-right">{taka(r.total)}</td>
+                </tr>
+              );
+            })}
+            <tr className="font-semibold">
+              <td colSpan={2}>মোট বাকি বাড়বে</td>
+              <td className="text-right">{taka(plan.total)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {late > 0 ? (
+        <Notice tone="warn">
+          {bnNumber(late)}টি কিস্তির তারিখ আজকের আগে; দেওয়ার সাথে সাথে মেয়াদ পার দেখাবে।
+        </Notice>
+      ) : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// One student: a plan
+// ---------------------------------------------------------------------------
+
+export function StudentPlanForm({
+  action,
+  plans,
+  defaultStart,
+  today,
+  cancelHref,
+}: {
+  action: Action;
+  plans: PlanOption[];
+  defaultStart: string;
+  today: string;
+  cancelHref: string;
+}) {
+  const [state, formAction] = useActionState(action, undefined);
+  const key = useResponseKey(state);
+  return (
+    <StudentPlanFields
+      key={key}
+      formAction={formAction}
+      state={state}
+      plans={plans}
+      defaultStart={defaultStart}
+      today={today}
+      cancelHref={cancelHref}
+    />
+  );
+}
+
+function StudentPlanFields({
+  formAction,
+  state,
+  plans,
+  defaultStart,
+  today,
+  cancelHref,
+}: {
+  formAction: (fd: FormData) => void;
+  state: MoneyFormState;
+  plans: PlanOption[];
+  defaultStart: string;
+  today: string;
+  cancelHref: string;
+}) {
+  const v = state?.values ?? {};
+  const e = state?.errors ?? {};
+  const [planId, setPlanId] = useState(v.plan_id ?? (plans.length === 1 ? plans[0].id : ""));
+  const [start, setStart] = useState(v.start_on ?? defaultStart);
+  const plan = plans.find((p) => p.id === planId);
+  const startDate = parseDate(start) ?? defaultStart;
+  return (
+    <form action={formAction} className="flex max-w-2xl flex-col gap-4">
+      {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="প্ল্যান" error={e.plan_id}>
+          <select name="plan_id" value={planId} onChange={(ev) => setPlanId(ev.target.value)} className={inputClass}>
+            <option value="">— প্ল্যান বাছুন —</option>
+            {plans.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {taka(p.total)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="শুরুর তারিখ" hint="ভর্তির তারিখ থেকে নেওয়া; বদলানো যায়" error={e.start_on}>
+          <input type="date" name="start_on" value={start} onChange={(ev) => setStart(ev.target.value)} className={inputClass} />
+        </Field>
+      </div>
+      {plan ? <Preview plan={plan} start={startDate} today={today} /> : null}
+      <div className="flex flex-wrap gap-2">
+        <SubmitButton>প্ল্যান দিন</SubmitButton>
+        <Link href={cancelHref} className={btn.secondary}>
+          বাতিল
+        </Link>
+      </div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// One student: a charge
+// ---------------------------------------------------------------------------
+
+export function StudentChargeForm({
+  action,
+  heads,
+  installments,
+  requestId,
+  cancelHref,
+}: {
+  action: Action;
+  heads: HeadOption[];
+  installments: { id: string; label: string; due_on: string }[];
+  requestId: string;
+  cancelHref: string;
+}) {
+  const [state, formAction] = useActionState(action, undefined);
+  const key = useResponseKey(state);
+  const v = state?.values ?? {};
+  const e = state?.errors ?? {};
+  return (
+    <ChargeFields key={key} formAction={formAction} v={v} e={e} message={state?.message} heads={heads} requestId={requestId}>
+      {(amount) => ({
+        fields: <WhereFields v={v} e={e} installments={installments} />,
+        actions: (
+          <>
+            <SubmitButton>{amount ? `${taka(amount)} চার্জ করুন` : "চার্জ করুন"}</SubmitButton>
+            <Link href={cancelHref} className={btn.secondary}>
+              বাতিল
+            </Link>
+          </>
+        ),
+      })}
+    </ChargeFields>
+  );
+}
+
+function WhereFields({
+  v,
+  e,
+  installments,
+}: {
+  v: Record<string, string>;
+  e: Record<string, string>;
+  installments: { id: string; label: string; due_on: string }[];
+}) {
+  const [where, setWhere] = useState(v.where === "existing" ? "existing" : "new");
+  return (
+    <>
+      <fieldset className="flex flex-col gap-1.5 text-sm sm:col-span-2">
+        <legend className="pb-1.5 font-medium">কোথায় যোগ হবে</legend>
+        <label className="flex min-h-8 items-center gap-2 text-[15px]">
+          <input type="radio" name="where" value="new" checked={where === "new"} onChange={() => setWhere("new")} className="size-4" />
+          নতুন আলাদা কিস্তি হিসেবে
+        </label>
+        <label className="flex min-h-8 items-center gap-2 text-[15px]">
+          <input
+            type="radio"
+            name="where"
+            value="existing"
+            checked={where === "existing"}
+            onChange={() => setWhere("existing")}
+            disabled={installments.length === 0}
+            className="size-4"
+          />
+          আগের একটি কিস্তির সাথে {installments.length === 0 ? <span className="text-muted">(কোনো কিস্তি নেই)</span> : null}
+        </label>
+      </fieldset>
+      {where === "existing" ? (
+        <Field label="কিস্তি" error={e.installment_id}>
+          <select name="installment_id" defaultValue={v.installment_id ?? ""} className={inputClass}>
+            <option value="">— কিস্তি বাছুন —</option>
+            {installments.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.label} · {bnDate(i.due_on)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : (
+        <NewLineFields v={v} e={e} />
+      )}
+    </>
+  );
+}
+
+function NewLineFields({ v, e }: { v: Record<string, string>; e: Record<string, string> }) {
+  return (
+    <>
+      <Field label="কিস্তির নাম" hint="স্টুডেন্টের হিসাবে এই নামে দেখাবে" error={e.label}>
+        <input name="label" defaultValue={v.label ?? ""} maxLength={80} className={inputClass} />
+      </Field>
+      <Field label="শেষ তারিখ" error={e.due_on}>
+        <input type="date" name="due_on" defaultValue={v.due_on ?? ""} className={inputClass} />
+      </Field>
+    </>
+  );
+}
+
+// Head, amount and note, shared by one student and a batch. `children` gets the amount typed.
+function ChargeFields({
+  formAction,
+  v,
+  e,
+  message,
+  heads,
+  requestId,
+  children,
+  confirm,
+}: {
+  formAction: (fd: FormData) => void;
+  v: Record<string, string>;
+  e: Record<string, string>;
+  message?: string;
+  heads: HeadOption[];
+  requestId: string;
+  children: (amount: number | null) => { fields: React.ReactNode; actions: React.ReactNode };
+  confirm?: (amount: number | null) => string;
+}) {
+  const [amount, setAmount] = useState(v.amount ?? "");
+  const parts = children(parseAmount(amount));
+  return (
+    <form
+      action={formAction}
+      onSubmit={confirm ? (ev) => !window.confirm(confirm(parseAmount(amount))) && ev.preventDefault() : undefined}
+      className="grid max-w-2xl gap-4 sm:grid-cols-2"
+    >
+      <input type="hidden" name="request_id" value={v.request_id ?? requestId} />
+      {message ? (
+        <div className="sm:col-span-2">
+          <Notice tone="bad">{message}</Notice>
+        </div>
+      ) : null}
+      <Field label="ফি হেড" error={e.fee_head_id}>
+        <select name="fee_head_id" defaultValue={v.fee_head_id ?? ""} className={inputClass}>
+          <option value="">— বাছুন —</option>
+          {heads.map((h) => (
+            <option key={h.id} value={h.id}>
+              {h.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="টাকা" error={e.amount}>
+        <input
+          name="amount"
+          value={amount}
+          onChange={(ev) => setAmount(ev.target.value)}
+          inputMode="decimal"
+          maxLength={14}
+          className={inputClass}
+        />
+      </Field>
+      {parts.fields}
+      <div className="sm:col-span-2">
+        <Field label="নোট (ঐচ্ছিক)" hint="কেন, কার কথায়" error={e.note}>
+          <input name="note" defaultValue={v.note ?? ""} maxLength={300} className={inputClass} />
+        </Field>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">{parts.actions}</div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// A whole batch: a plan
+// ---------------------------------------------------------------------------
+
+export type BatchStudent = { id: string; code: string; name: string; status: string; course_id: string | null; plans: string[] };
+
+export function BatchPlanForm({
+  action,
+  plans,
+  students,
+  courseId,
+  requestId,
+  cancelHref,
+}: {
+  action: Action;
+  plans: PlanOption[];
+  students: BatchStudent[];
+  courseId: string;
+  requestId: string;
+  cancelHref: string;
+}) {
+  const [state, formAction] = useActionState(action, undefined);
+  const key = useResponseKey(state);
+  return (
+    <BatchPlanFields
+      key={key}
+      formAction={formAction}
+      state={state}
+      plans={plans}
+      students={students}
+      courseId={courseId}
+      requestId={requestId}
+      cancelHref={cancelHref}
+    />
+  );
+}
+
+function BatchPlanFields({
+  formAction,
+  state,
+  plans,
+  students,
+  courseId,
+  requestId,
+  cancelHref,
+}: {
+  formAction: (fd: FormData) => void;
+  state: MoneyFormState;
+  plans: PlanOption[];
+  students: BatchStudent[];
+  courseId: string;
+  requestId: string;
+  cancelHref: string;
+}) {
+  const v = state?.values ?? {};
+  const e = state?.errors ?? {};
+  const [planId, setPlanId] = useState(v.plan_id ?? (plans.length === 1 ? plans[0].id : ""));
+  const [mode, setMode] = useState(v.start_mode === "one" ? "one" : "own");
+  const plan = plans.find((p) => p.id === planId);
+
+  const skipped: { s: BatchStudent; why: string }[] = [];
+  let count = 0;
+  for (const s of students) {
+    if (s.status !== "active") skipped.push({ s, why: `${STUDENT_STATUS_NAMES[s.status as keyof typeof STUDENT_STATUS_NAMES] ?? s.status}` });
+    else if (s.course_id !== courseId) skipped.push({ s, why: "অন্য কোর্সের" });
+    else if (plan && s.plans.includes(plan.id)) skipped.push({ s, why: "আগে থেকেই এই প্ল্যান দেওয়া" });
+    else count += 1;
+  }
+  const done = state?.done;
+
+  return (
+    <form
+      action={formAction}
+      onSubmit={(ev) =>
+        plan && !window.confirm(`${bnNumber(count)} জনকে "${plan.name}" প্ল্যান দেওয়া হবে। নিশ্চিত?`) && ev.preventDefault()
+      }
+      className="flex max-w-2xl flex-col gap-4"
+    >
+      <input type="hidden" name="request_id" value={v.request_id ?? requestId} />
+      {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
+      {done ? (
+        <Notice tone="ok">
+          {bnNumber(done.assigned ?? 0)} জনকে প্ল্যান দেওয়া হয়েছে
+          {done.skipped ? `; ${bnNumber(done.skipped)} জন আগে থেকেই পেয়েছিলেন বা অন্য কোর্সের, বাদ গেছেন` : ""}।{" "}
+          <Link href={cancelHref} className={btn.link}>
+            স্টুডেন্টদের দেখুন
+          </Link>
+        </Notice>
+      ) : null}
+      <Field label="প্ল্যান" error={e.plan_id}>
+        <select name="plan_id" value={planId} onChange={(ev) => setPlanId(ev.target.value)} className={inputClass}>
+          <option value="">— প্ল্যান বাছুন —</option>
+          {plans.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} · {taka(p.total)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <fieldset className="flex flex-col gap-1.5 text-sm">
+        <legend className="pb-1.5 font-medium">শুরুর তারিখ</legend>
+        <label className="flex min-h-8 items-center gap-2 text-[15px]">
+          <input type="radio" name="start_mode" value="own" checked={mode === "own"} onChange={() => setMode("own")} className="size-4" />
+          প্রত্যেকের নিজের ভর্তির তারিখ
+        </label>
+        <label className="flex min-h-8 items-center gap-2 text-[15px]">
+          <input type="radio" name="start_mode" value="one" checked={mode === "one"} onChange={() => setMode("one")} className="size-4" />
+          সবার জন্য একটি তারিখ
+        </label>
+      </fieldset>
+      {mode === "one" ? (
+        <Field label="তারিখ" error={e.start_on}>
+          <input type="date" name="start_on" defaultValue={v.start_on ?? ""} className={inputClass} />
+        </Field>
+      ) : null}
+      {plan ? (
+        <>
+          <div className="grid grid-cols-1 rounded-xl border border-line sm:grid-cols-3">
+            <div className="border-b border-line p-3 sm:border-r sm:border-b-0">
+              <div className="text-[13px] text-muted">পাবেন</div>
+              <div className="text-2xl font-bold text-ok">{bnNumber(count)} জন</div>
+            </div>
+            <div className="border-b border-line p-3 sm:border-r sm:border-b-0">
+              <div className="text-[13px] text-muted">বাদ যাবেন</div>
+              <div className="text-2xl font-bold text-warn">{bnNumber(skipped.length)} জন</div>
+            </div>
+            <div className="p-3">
+              <div className="text-[13px] text-muted">মোট বাকি বাড়বে</div>
+              <div className="text-2xl font-bold">{taka(plan.total * count)}</div>
+            </div>
+          </div>
+          {skipped.length > 0 ? (
+            <details>
+              <summary className="min-h-8 cursor-pointer font-medium">কারা বাদ যাবেন, কেন</summary>
+              <ul className="mt-2 list-disc pl-5 text-sm leading-7 text-muted">
+                {skipped.slice(0, 50).map(({ s, why }) => (
+                  <li key={s.id}>
+                    <span className="font-mono">{s.code}</span> · {s.name}: {why}
+                  </li>
+                ))}
+                {skipped.length > 50 ? <li>আরও {bnNumber(skipped.length - 50)} জন…</li> : null}
+              </ul>
+            </details>
+          ) : null}
+        </>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <SubmitButton>{plan && count > 0 ? `${bnNumber(count)} জনকে প্ল্যান দিন` : "প্ল্যান দিন"}</SubmitButton>
+        <Link href={cancelHref} className={btn.secondary}>
+          ফিরে যান
+        </Link>
+        <span className="text-sm text-muted">একবারে সবার হয়, না হলে কারও হয় না।</span>
+      </div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// A whole batch: a charge
+// ---------------------------------------------------------------------------
+
+export function BatchChargeForm({
+  action,
+  heads,
+  activeCount,
+  otherCount,
+  requestId,
+  cancelHref,
+}: {
+  action: Action;
+  heads: HeadOption[];
+  activeCount: number;
+  otherCount: number;
+  requestId: string;
+  cancelHref: string;
+}) {
+  const [state, formAction] = useActionState(action, undefined);
+  const key = useResponseKey(state);
+  const v = state?.values ?? {};
+  const e = state?.errors ?? {};
+  const done = state?.done;
+  return (
+    <div className="flex flex-col gap-4">
+      {done ? (
+        <Notice tone="ok">
+          {bnNumber(done.charged ?? 0)} জনের উপর চার্জ যোগ হয়েছে।{" "}
+          <Link href={cancelHref} className={btn.link}>
+            স্টুডেন্টদের দেখুন
+          </Link>
+        </Notice>
+      ) : null}
+      <ChargeFields
+        key={key}
+        formAction={formAction}
+        v={v}
+        e={e}
+        message={state?.message}
+        heads={heads}
+        requestId={requestId}
+        confirm={(amount) => `${bnNumber(activeCount)} জনের প্রত্যেকের উপর ${taka(amount ?? 0)} চার্জ হবে। নিশ্চিত?`}
+      >
+        {(amount) => ({
+          fields: (
+            <>
+              <NewLineFields v={v} e={e} />
+              <div className="grid grid-cols-1 rounded-xl border border-line sm:col-span-2 sm:grid-cols-2">
+                <div className="border-b border-line p-3 sm:border-r sm:border-b-0">
+                  <div className="text-[13px] text-muted">চার্জ হবে</div>
+                  <div className="text-2xl font-bold">{bnNumber(activeCount)} জনের</div>
+                  {otherCount > 0 ? (
+                    <div className="text-[13px] text-muted">চলমান নয় এমন {bnNumber(otherCount)} জন বাদ</div>
+                  ) : null}
+                </div>
+                <div className="p-3">
+                  <div className="text-[13px] text-muted">মোট বাকি বাড়বে</div>
+                  <div className="text-2xl font-bold">{taka((amount ?? 0) * activeCount)}</div>
+                </div>
+              </div>
+            </>
+          ),
+          actions: (
+            <>
+              <SubmitButton>{`${bnNumber(activeCount)} জনকে চার্জ করুন`}</SubmitButton>
+              <Link href={cancelHref} className={btn.secondary}>
+                ফিরে যান
+              </Link>
+              <span className="text-sm text-muted">একই ফর্ম দুবার জমা পড়লেও চার্জ একবারই হবে।</span>
+            </>
+          ),
+        })}
+      </ChargeFields>
+    </div>
+  );
+}

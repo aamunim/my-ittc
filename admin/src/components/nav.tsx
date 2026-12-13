@@ -11,7 +11,7 @@ const ITEMS: Item[] = [
   { href: "/counter", label: "কাউন্টার মোড", soon: true },
   { href: "/students", label: "স্টুডেন্ট" },
   { href: "/courses", label: "কোর্স ও ব্যাচ" },
-  { href: "/fees", label: "ফি প্ল্যান ও খাত", soon: true },
+  { href: "/fees", label: "ফি সেটআপ" },
   { href: "/approvals", label: "অনুমোদন", soon: true },
   { href: "/reports", label: "রিপোর্ট", soon: true },
   { href: "/receipt-designer", label: "রিসিট ও কার্ড ডিজাইনার", soon: true },

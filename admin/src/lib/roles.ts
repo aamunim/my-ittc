@@ -14,6 +14,7 @@ export const ROLE_NAMES: Record<StaffRole, string> = {
 export const CAN = {
   editStudents: ["super_admin", "accounts"],
   editCourses: ["super_admin", "accounts"],
+  editFees: ["super_admin", "accounts"],
 } as const satisfies Record<string, readonly StaffRole[]>;
 
 export function can(role: StaffRole, what: keyof typeof CAN): boolean {

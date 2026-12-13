@@ -25,6 +25,7 @@ function ActiveToggle({ table, id, active }: { table: "courses" | "batches"; id:
 export default async function CoursesPage() {
   const staff = await requireStaff();
   const editable = can(staff.role, "editCourses");
+  const fees = can(staff.role, "editFees");
   const supabase = await createClient();
   const [courses, batches] = await Promise.all([
     supabase.from("courses").select("id, name, active").order("active", { ascending: false }).order("name"),
@@ -64,8 +65,18 @@ export default async function CoursesPage() {
                     <Link href={`/students?batch=${b.id}`} className={btn.link}>
                       {b.name}
                     </Link>
-                    <span className="flex items-center gap-3">
+                    <span className="flex flex-wrap items-center gap-3">
                       {b.active ? null : <Badge>বন্ধ</Badge>}
+                      {fees ? (
+                        <>
+                          <Link href={`/courses/batches/${b.id}/plan`} className={`${btn.link} text-sm`}>
+                            প্ল্যান দিন
+                          </Link>
+                          <Link href={`/courses/batches/${b.id}/charge`} className={`${btn.link} text-sm`}>
+                            চার্জ
+                          </Link>
+                        </>
+                      ) : null}
                       {editable ? <ActiveToggle table="batches" id={b.id} active={b.active} /> : null}
                     </span>
                   </li>

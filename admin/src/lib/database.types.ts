@@ -357,6 +357,13 @@ export type Database = {
             foreignKeyName: "fee_plan_installments_fee_plan_id_fkey";
             columns: ["fee_plan_id"];
             isOneToOne: false;
+            referencedRelation: "fee_plan_summary";
+            referencedColumns: ["fee_plan_id"];
+          },
+          {
+            foreignKeyName: "fee_plan_installments_fee_plan_id_fkey";
+            columns: ["fee_plan_id"];
+            isOneToOne: false;
             referencedRelation: "fee_plans";
             referencedColumns: ["id"];
           },
@@ -981,6 +988,13 @@ export type Database = {
             foreignKeyName: "student_installments_fee_plan_id_fkey";
             columns: ["fee_plan_id"];
             isOneToOne: false;
+            referencedRelation: "fee_plan_summary";
+            referencedColumns: ["fee_plan_id"];
+          },
+          {
+            foreignKeyName: "student_installments_fee_plan_id_fkey";
+            columns: ["fee_plan_id"];
+            isOneToOne: false;
             referencedRelation: "fee_plans";
             referencedColumns: ["id"];
           },
@@ -1089,6 +1103,31 @@ export type Database = {
       };
     };
     Views: {
+      fee_plan_summary: {
+        Row: {
+          fee_plan_id: string;
+          fixed_dates: boolean | null;
+          installments: number | null;
+          students: number | null;
+          total: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          fee_plan_id?: string | null;
+          fixed_dates?: never;
+          installments?: never;
+          students?: never;
+          total?: never;
+        };
+        Update: {
+          fee_plan_id?: string | null;
+          fixed_dates?: never;
+          installments?: never;
+          students?: never;
+          total?: never;
+        };
+        Relationships: [];
+      };
       installment_balances: {
         Row: {
           balance: number | null;
@@ -1306,6 +1345,15 @@ export type Database = {
         };
         Returns: number;
       };
+      assign_fee_plan_batch: {
+        Args: {
+          p_batch_id: string;
+          p_client_request_id?: string;
+          p_fee_plan_id: string;
+          p_start_on?: string;
+        };
+        Returns: Json;
+      };
       current_staff_role: {
         Args: Record<PropertyKey, never>;
         Returns: Database["public"]["Enums"]["staff_role"];
@@ -1375,6 +1423,15 @@ export type Database = {
           p_reason: string;
         };
         Returns: Json;
+      };
+      save_fee_plan: {
+        Args: {
+          p_course_id: string;
+          p_fee_plan_id?: string;
+          p_installments: Json;
+          p_name: string;
+        };
+        Returns: string;
       };
       staff_batch_dues: {
         Args: Record<PropertyKey, never>;

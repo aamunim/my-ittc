@@ -1,0 +1,49 @@
+import type { Metadata } from "next";
+import { PageHeader } from "@/components/ui";
+import { requireRole } from "@/lib/auth";
+import type { PlanDraft } from "@/lib/fee-plan";
+import { defaultHeads, loadHeads, loadPlan, loadPlanCourses } from "@/lib/fee-plan-load";
+import { CAN } from "@/lib/roles";
+import { createClient } from "@/lib/supabase/server";
+import { savePlan } from "../../actions";
+import { PlanEditor } from "../plan-editor";
+
+export const metadata: Metadata = { title: "নতুন ফি প্ল্যান" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// A new plan, empty or (?from=<plan>) a copy of another one.
+export default async function NewPlanPage({ searchParams }: PageProps<"/fees/plans/new">) {
+  await requireRole(CAN.editFees);
+  const from = (await searchParams).from;
+  const supabase = await createClient();
+  const heads = await loadHeads(supabase);
+  const source = typeof from === "string" && UUID.test(from) ? await loadPlan(supabase, from, heads) : null;
+
+  const initial: PlanDraft = source
+    ? { ...source.draft, name: `${source.draft.name} (কপি)` }
+    : {
+        name: "",
+        courseId: "",
+        mode: "offset",
+        heads: defaultHeads(heads),
+        rows: [{ label: "ভর্তির সময়", due: "0", amounts: {} }],
+      };
+  const courses = await loadPlanCourses(supabase, source?.draft.courseId);
+
+  return (
+    <>
+      <PageHeader
+        title={source ? `প্ল্যান কপি: ${source.plan.name}` : "নতুন ফি প্ল্যান"}
+        subtitle="সেভ করার পর স্টুডেন্টের পাতা বা ব্যাচ থেকে প্ল্যানটি দেওয়া যাবে।"
+      />
+      <PlanEditor
+        action={savePlan.bind(null, null)}
+        initial={initial}
+        heads={heads.map((h) => ({ id: h.id, name: h.name_bn, active: h.active && h.code !== "OPENING" }))}
+        courses={courses}
+        studentsWithPlan={0}
+      />
+    </>
+  );
+}

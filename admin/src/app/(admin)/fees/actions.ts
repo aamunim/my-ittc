@@ -1,0 +1,114 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { requireRole } from "@/lib/auth";
+import { checkPlan, planSaveError, readDraft, type PlanDraft, type PlanErrors } from "@/lib/fee-plan";
+import { toAsciiDigits } from "@/lib/money";
+import { CAN } from "@/lib/roles";
+import { createClient } from "@/lib/supabase/server";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// ---------------------------------------------------------------------------
+// Fee heads
+// ---------------------------------------------------------------------------
+
+export type HeadErrors = Partial<Record<"name_bn" | "name_en" | "code" | "sort_order", string>>;
+export type HeadState = { errors?: HeadErrors; message?: string; values?: Record<string, string> } | undefined;
+
+function text(formData: FormData, key: string): string {
+  return String(formData.get(key) ?? "").trim().replace(/\s+/g, " ");
+}
+
+// `id` null makes a new head (with a code); otherwise that head's names and order change.
+export async function saveHead(id: string | null, _prev: HeadState, formData: FormData): Promise<HeadState> {
+  await requireRole(CAN.editFees);
+  const values = {
+    name_bn: text(formData, "name_bn"),
+    name_en: text(formData, "name_en"),
+    code: text(formData, "code").toUpperCase(),
+    sort_order: toAsciiDigits(text(formData, "sort_order")),
+  };
+  const errors: HeadErrors = {};
+  if (!values.name_bn) errors.name_bn = "বাংলা নাম লিখুন।";
+  else if (values.name_bn.length > 60) errors.name_bn = "৬০ অক্ষরের মধ্যে রাখুন।";
+  if (!values.name_en) errors.name_en = "ইংরেজি নাম লিখুন (রসিদের ইংরেজি অংশে লাগে)।";
+  else if (values.name_en.length > 60) errors.name_en = "৬০ অক্ষরের মধ্যে রাখুন।";
+  if (id === null && !/^[A-Z][A-Z0-9_]{1,31}$/.test(values.code))
+    errors.code = "ইংরেজি বড় হাতের অক্ষর, সংখ্যা আর _ দিয়ে, অক্ষর দিয়ে শুরু (যেমন LAB_FEE)।";
+  const order = values.sort_order === "" ? 100 : Number(values.sort_order);
+  if (!Number.isInteger(order) || order < 0 || order > 10000) errors.sort_order = "০ থেকে ১০০০০-এর মধ্যে একটি সংখ্যা।";
+  if (Object.keys(errors).length) return { errors, values };
+  if (id !== null && !UUID.test(id)) return { message: "ফি হেডটি পাওয়া যায়নি।", values };
+
+  const supabase = await createClient();
+  const row = { name_bn: values.name_bn, name_en: values.name_en, sort_order: order };
+  const { error } =
+    id === null
+      ? await supabase.from("fee_heads").insert({ ...row, code: values.code })
+      : await supabase.from("fee_heads").update(row).eq("id", id).select("id").single();
+  if (error) {
+    if (error.code === "23505") return { errors: { code: "এই কোড আগে থেকেই আছে।" }, values };
+    if (error.code === "42501") return { message: "ফি হেড বদলানোর অনুমতি আপনার নেই।", values };
+    if (error.code === "PGRST116") return { message: "ফি হেডটি পাওয়া যায়নি।", values };
+    return { message: "সেভ করা যায়নি। আবার চেষ্টা করুন।", values };
+  }
+  revalidatePath("/fees");
+  redirect("/fees?done=head");
+}
+
+export async function setHeadActive(formData: FormData): Promise<void> {
+  await requireRole(CAN.editFees);
+  const id = String(formData.get("id") ?? "");
+  if (!UUID.test(id)) return;
+  const supabase = await createClient();
+  // The opening-balance head stays on: imports need it.
+  const { error } = await supabase
+    .from("fee_heads")
+    .update({ active: formData.get("active") === "true" })
+    .eq("id", id)
+    .neq("code", "OPENING");
+  if (error) throw new Error("ফি হেড বদলানো যায়নি।");
+  revalidatePath("/fees");
+}
+
+// ---------------------------------------------------------------------------
+// Fee plans
+// ---------------------------------------------------------------------------
+
+export type PlanState = { errors?: PlanErrors; draft?: PlanDraft } | undefined;
+
+// `id` null makes a new plan. The editor sends the whole plan as JSON in "draft".
+export async function savePlan(id: string | null, _prev: PlanState, formData: FormData): Promise<PlanState> {
+  await requireRole(CAN.editFees);
+  const draft = readDraft(String(formData.get("draft") ?? ""));
+  if (!draft) return { errors: { form: "ফর্মটি পড়া যায়নি। পাতাটি আবার খুলুন।" } };
+  if (id !== null && !UUID.test(id)) return { errors: { form: "প্ল্যানটি পাওয়া যায়নি।" }, draft };
+  const checked = checkPlan(draft);
+  if (!checked.ok) return { errors: checked.errors, draft };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_fee_plan", {
+    p_course_id: checked.courseId,
+    p_name: checked.name,
+    p_installments: checked.installments,
+    ...(id ? { p_fee_plan_id: id } : {}),
+  });
+  if (error) return { errors: planSaveError(error), draft };
+  revalidatePath("/fees");
+  redirect("/fees?done=plan");
+}
+
+export async function setPlanActive(formData: FormData): Promise<void> {
+  await requireRole(CAN.editFees);
+  const id = String(formData.get("id") ?? "");
+  if (!UUID.test(id)) return;
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("fee_plans")
+    .update({ active: formData.get("active") === "true" })
+    .eq("id", id);
+  if (error) throw new Error("প্ল্যান বদলানো যায়নি।");
+  revalidatePath("/fees");
+}

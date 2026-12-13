@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Badge, Card, PageHeader, Table, btn } from "@/components/ui";
+import { Badge, Card, Notice, PageHeader, Table, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { bnDate, taka } from "@/lib/format";
 import { ENTRY_KIND_NAMES, INSTALLMENT_STATUS, METHOD_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
@@ -19,9 +19,16 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-export default async function StudentPage({ params }: PageProps<"/students/[id]">) {
+const DONE: Record<string, string> = {
+  plan: "প্ল্যান দেওয়া হয়েছে। কিস্তিগুলো নিচে দেখুন।",
+  charge: "চার্জ যোগ হয়েছে।",
+};
+
+export default async function StudentPage({ params, searchParams }: PageProps<"/students/[id]">) {
   const staff = await requireStaff();
   const { id } = await params;
+  const doneParam = (await searchParams).done;
+  const done = typeof doneParam === "string" && Object.hasOwn(DONE, doneParam) ? DONE[doneParam] : null;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createClient();
 
@@ -61,13 +68,26 @@ export default async function StudentPage({ params }: PageProps<"/students/[id]"
           </>
         }
         actions={
-          can(staff.role, "editStudents") ? (
-            <Link href={`/students/${s.id}/edit`} className={btn.secondary}>
-              তথ্য বদলান
-            </Link>
-          ) : null
+          <>
+            {can(staff.role, "editFees") && s.status !== "archived" ? (
+              <>
+                <Link href={`/students/${s.id}/plan`} className={btn.secondary}>
+                  প্ল্যান দিন
+                </Link>
+                <Link href={`/students/${s.id}/charge`} className={btn.secondary}>
+                  চার্জ যোগ
+                </Link>
+              </>
+            ) : null}
+            {can(staff.role, "editStudents") ? (
+              <Link href={`/students/${s.id}/edit`} className={btn.secondary}>
+                তথ্য বদলান
+              </Link>
+            ) : null}
+          </>
         }
       />
+      {done ? <Notice tone="ok">{done}</Notice> : null}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_2fr]">
         <Card className="p-5">

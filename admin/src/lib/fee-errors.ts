@@ -1,0 +1,25 @@
+// The database's error codes for assigning plans and adding charges, in Bangla.
+const MESSAGES: Record<string, string> = {
+  student_not_found: "স্টুডেন্টকে পাওয়া যায়নি।",
+  student_archived: "আর্কাইভ করা স্টুডেন্টের হিসাবে কিছু যোগ করা যায় না।",
+  fee_plan_not_found: "প্ল্যানটি পাওয়া যায়নি।",
+  fee_plan_inactive: "প্ল্যানটি বন্ধ করা আছে। আগে চালু করুন।",
+  fee_plan_course_mismatch: "প্ল্যানটি এই কোর্সের নয়।",
+  fee_plan_already_assigned: "এই প্ল্যান আগেই দেওয়া হয়েছে।",
+  fee_plan_empty: "প্ল্যানে কোনো টাকা নেই।",
+  fee_head_inactive: "প্ল্যানের একটি ফি হেড বন্ধ করা আছে। ফি সেটআপে চালু করুন।",
+  fee_head_not_found: "ফি হেডটি পাওয়া যায়নি বা বন্ধ করা আছে।",
+  invalid_amount: "টাকার পরিমাণ ঠিক নেই।",
+  label_required: "কিস্তির নাম লিখুন।",
+  due_date_required: "শেষ তারিখ দিন।",
+  installment_not_found: "কিস্তিটি পাওয়া যায়নি।",
+  batch_not_found: "ব্যাচটি পাওয়া যায়নি।",
+  request_id_reused: "এই ফর্মটি আগেই জমা হয়েছে। পাতাটি আবার খুলে চেষ্টা করুন।",
+};
+
+export function feeActionError(error: { code?: string; message?: string }): string {
+  const known = error.message ? MESSAGES[error.message] : undefined;
+  if (known) return known;
+  if (error.code === "42501" || error.message?.startsWith("permission denied")) return "এটা করার অনুমতি আপনার নেই।";
+  return "করা যায়নি। আবার চেষ্টা করুন।";
+}

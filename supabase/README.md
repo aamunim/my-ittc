@@ -14,6 +14,7 @@ migrations and the tests that check them.
 | `20261212180400_templates_import` | Versioned receipt templates, Tracker import batches |
 | `20261212180500_access` | Row level security and grants |
 | `20261213090000_staff_dashboard` | `staff_dashboard()` and `staff_batch_dues()`: the admin panel's dashboard numbers (today's and this month's collection, dues, overdue, pending approvals; dues per batch), for any staff role |
+| `20261213120000_fee_setup` | Fee set-up for the admin panel: `save_fee_plan()` (create or edit a plan with its installments in one go), `assign_fee_plan_batch()` (a plan for every active student of a batch, one request, skipping anyone who already has it), the `fee_plan_summary` view (totals and how many students have each plan), and a fee head's code can no longer change |
 
 ## Rules the schema keeps
 
@@ -68,7 +69,9 @@ apps can show them in Bangla: `permission denied`, `invalid_amount`, `invalid_me
 `student_archived`, `amount_exceeds_due`, `amount_exceeds_refundable`, `installment_not_due`,
 `installment_not_found`, `request_id_reused`, `fee_plan_not_found`, `fee_plan_inactive`,
 `fee_plan_course_mismatch`, `fee_plan_already_assigned`, `fee_plan_empty`, `fee_head_not_found`,
-`fee_head_inactive`,
+`fee_head_inactive`, `fee_head_repeated`, `fee_head_code_fixed`, `fee_plan_in_use`,
+`fee_plan_installment_empty`, `too_many_installments`, `invalid_due_offset`, `name_required`,
+`course_not_found`,
 `receipt_not_found`, `receipt_already_cancelled`, `receipt_has_refunds`,
 `receipt_not_refundable`, `refund_already_repaid`, `batch_not_found`, `entry_not_found`, `entry_not_reversible`, `entry_already_reversed`,
 `charge_already_settled`, `approval_not_found`, `approval_not_pending`,
