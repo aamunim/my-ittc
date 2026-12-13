@@ -1,0 +1,43 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { updateStudent } from "@/app/(admin)/students/actions";
+import { StudentForm } from "@/components/student-form";
+import { Card, PageHeader } from "@/components/ui";
+import { requireRole } from "@/lib/auth";
+import { loadCourseOptions } from "@/lib/courses";
+import { CAN } from "@/lib/roles";
+import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "স্টুডেন্টের তথ্য বদলান" };
+
+export default async function EditStudentPage({ params }: PageProps<"/students/[id]/edit">) {
+  await requireRole(CAN.editStudents);
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const supabase = await createClient();
+  const { data: s, error } = await supabase
+    .from("students")
+    .select("id, student_code, full_name, phone, guardian_name, guardian_phone, course_id, batch_id, admitted_on, status")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!s) notFound();
+  const { courses, batches } = await loadCourseOptions({ courseId: s.course_id, batchId: s.batch_id });
+
+  return (
+    <>
+      <PageHeader title="তথ্য বদলান" subtitle={`${s.full_name} · ${s.student_code}`} />
+      <Card className="p-5 sm:p-6">
+        <StudentForm
+          action={updateStudent.bind(null, s.id)}
+          courses={courses}
+          batches={batches}
+          defaults={s}
+          showStatus
+          cancelHref={`/students/${s.id}`}
+          submitLabel="সেভ করুন"
+        />
+      </Card>
+    </>
+  );
+}

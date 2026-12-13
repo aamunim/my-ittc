@@ -13,6 +13,7 @@ migrations and the tests that check them.
 | `20261212180300_fee_functions` | The RPCs that move money (payments, discounts, refunds, cancellations, reversals, approvals) and the public receipt check |
 | `20261212180400_templates_import` | Versioned receipt templates, Tracker import batches |
 | `20261212180500_access` | Row level security and grants |
+| `20261213090000_staff_dashboard` | `staff_dashboard()` and `staff_batch_dues()`: the admin panel's dashboard numbers (today's and this month's collection, dues, overdue, pending approvals; dues per batch), for any staff role |
 
 ## Rules the schema keeps
 
@@ -77,7 +78,7 @@ apps can show them in Bangla: `permission denied`, `invalid_amount`, `invalid_me
 
 The tests build a fresh database from the migrations on a plain Postgres (15 or newer), with a
 small stand-in for Supabase's `auth` schema and roles (`tests/supabase_shim.sql`), then run
-`tests/01_fees.sql`:
+every `tests/NN_*.sql` in order:
 
 ```sh
 # with PGHOST / PGUSER / PGPASSWORD pointing at a server where you may create databases
@@ -125,7 +126,8 @@ insert into public.staff (user_id, full_name, role)
 values ('<their auth user id>', '<name>', 'super_admin');
 ```
 
-They then set up 2FA in the admin panel before they can do anything.
+They then set up 2FA in the admin panel before they can do anything. The admin panel's own
+Supabase settings (redirect URLs, email templates) are in [admin/README.md](../admin/README.md).
 
 ## Adding a migration
 

@@ -1,0 +1,21 @@
+import type { Database } from "@/lib/database.types";
+
+export type StaffRole = Database["public"]["Enums"]["staff_role"];
+
+export const ROLE_NAMES: Record<StaffRole, string> = {
+  super_admin: "সুপার অ্যাডমিন",
+  accounts: "হিসাব",
+  cashier: "ক্যাশিয়ার",
+  viewer: "শুধু দেখা",
+};
+
+// Who may do what in the panel. The database enforces the same rules; these only decide what
+// the panel shows.
+export const CAN = {
+  editStudents: ["super_admin", "accounts"],
+  editCourses: ["super_admin", "accounts"],
+} as const satisfies Record<string, readonly StaffRole[]>;
+
+export function can(role: StaffRole, what: keyof typeof CAN): boolean {
+  return (CAN[what] as readonly StaffRole[]).includes(role);
+}

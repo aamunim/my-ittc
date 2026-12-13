@@ -1,0 +1,54 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { safeNext } from "@/lib/safe-next";
+
+export type VerifyState = { error?: string } | undefined;
+export type EnrollState =
+  | { error?: string; factorId?: string; qrCode?: string; secret?: string }
+  | undefined;
+
+function readCode(formData: FormData): string | null {
+  const code = String(formData.get("code") ?? "").replace(/\s/g, "");
+  return /^\d{6}$/.test(code) ? code : null;
+}
+
+// The 6-digit code from the authenticator app; on success the session becomes aal2.
+export async function verifyCode(_prev: VerifyState, formData: FormData): Promise<VerifyState> {
+  const factorId = String(formData.get("factorId") ?? "");
+  const code = readCode(formData);
+  const next = safeNext(formData.get("next"));
+  if (!code) return { error: "অ্যাপে দেখানো ৬ অঙ্কের কোড লিখুন।" };
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
+  if (error) {
+    if (error.status === 429) return { error: "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।" };
+    return { error: "কোড মেলেনি। অ্যাপে এখনকার কোডটি আবার লিখুন।" };
+  }
+  redirect(next);
+}
+
+// Starts setting up an authenticator app: drops any half-finished setup, then returns a new
+// QR code. The factor counts only once confirmCode verifies a code from it.
+export async function startEnroll(): Promise<EnrollState> {
+  const supabase = await createClient();
+  const { data: factors, error: listError } = await supabase.auth.mfa.listFactors();
+  if (listError) return { error: "এখন 2FA সেট করা যাচ্ছে না। আবার চেষ্টা করুন।" };
+  if (factors.totp.length > 0) return { error: "এই অ্যাকাউন্টে 2FA আগেই সেট করা আছে। পাতাটি রিফ্রেশ করুন।" };
+
+  for (const f of factors.all) {
+    if (f.factor_type === "totp" && f.status === "unverified") {
+      await supabase.auth.mfa.unenroll({ factorId: f.id });
+    }
+  }
+
+  const { data, error } = await supabase.auth.mfa.enroll({
+    factorType: "totp",
+    issuer: "MY ITTC",
+    friendlyName: `MY ITTC ${new Date().toISOString().slice(0, 10)}`,
+  });
+  if (error || !data) return { error: "এখন 2FA সেট করা যাচ্ছে না। আবার চেষ্টা করুন।" };
+  return { factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret };
+}

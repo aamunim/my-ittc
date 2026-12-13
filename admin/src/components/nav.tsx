@@ -1,0 +1,55 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { StaffRole } from "@/lib/roles";
+
+type Item = { href: string; label: string; roles?: readonly StaffRole[]; soon?: boolean };
+
+const ITEMS: Item[] = [
+  { href: "/", label: "ড্যাশবোর্ড" },
+  { href: "/counter", label: "কাউন্টার মোড", soon: true },
+  { href: "/students", label: "স্টুডেন্ট" },
+  { href: "/courses", label: "কোর্স ও ব্যাচ" },
+  { href: "/fees", label: "ফি প্ল্যান ও খাত", soon: true },
+  { href: "/approvals", label: "অনুমোদন", soon: true },
+  { href: "/reports", label: "রিপোর্ট", soon: true },
+  { href: "/receipt-designer", label: "রিসিট ও কার্ড ডিজাইনার", soon: true },
+  { href: "/import", label: "Import", soon: true },
+  { href: "/audit", label: "অডিট লগ", roles: ["super_admin", "accounts"], soon: true },
+  { href: "/settings", label: "সেটিং", roles: ["super_admin"], soon: true },
+];
+
+function isActive(pathname: string, href: string): boolean {
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export function Nav({ role }: { role: StaffRole }) {
+  const pathname = usePathname();
+  const items = ITEMS.filter((i) => !i.roles || i.roles.includes(role));
+  return (
+    <ul className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
+      {items.map((item) => (
+        <li key={item.href} className="shrink-0">
+          {item.soon ? (
+            <span
+              className="flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-[15px] text-nav-muted"
+              title="শীঘ্রই আসছে"
+            >
+              {item.label}
+              <span className="rounded-full border border-nav-active px-1.5 text-[11px]">শীঘ্রই</span>
+            </span>
+          ) : (
+            <Link
+              href={item.href}
+              aria-current={isActive(pathname, item.href) ? "page" : undefined}
+              className="block rounded-lg px-3 py-2.5 text-[15px] text-nav-ink hover:bg-nav-active aria-[current=page]:bg-nav-active aria-[current=page]:text-white"
+            >
+              {item.label}
+            </Link>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}

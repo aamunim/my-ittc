@@ -1,0 +1,1576 @@
+// Generated from the migrations with `supabase gen types` (see admin/README.md). Do not edit by hand.
+
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
+export type Database = {
+  public: {
+    Tables: {
+      academic_sessions: {
+        Row: {
+          created_at: string;
+          ends_on: string | null;
+          id: string;
+          name: string;
+          starts_on: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          ends_on?: string | null;
+          id?: string;
+          name: string;
+          starts_on?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          ends_on?: string | null;
+          id?: string;
+          name?: string;
+          starts_on?: string | null;
+        };
+        Relationships: [];
+      };
+      app_settings: {
+        Row: {
+          discount_approval_threshold: number;
+          gateway_charge_payer: Database["public"]["Enums"]["gateway_charge_payer"];
+          id: boolean;
+          late_fee_amount: number;
+          late_fee_enabled: boolean;
+          late_fee_grace_days: number;
+          partial_payment_enabled: boolean;
+          receipt_prefix: string;
+          require_staff_mfa: boolean;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          discount_approval_threshold?: number;
+          gateway_charge_payer?: Database["public"]["Enums"]["gateway_charge_payer"];
+          id?: boolean;
+          late_fee_amount?: number;
+          late_fee_enabled?: boolean;
+          late_fee_grace_days?: number;
+          partial_payment_enabled?: boolean;
+          receipt_prefix?: string;
+          require_staff_mfa?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          discount_approval_threshold?: number;
+          gateway_charge_payer?: Database["public"]["Enums"]["gateway_charge_payer"];
+          id?: boolean;
+          late_fee_amount?: number;
+          late_fee_enabled?: boolean;
+          late_fee_grace_days?: number;
+          partial_payment_enabled?: boolean;
+          receipt_prefix?: string;
+          require_staff_mfa?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      approvals: {
+        Row: {
+          amount: number | null;
+          decided_at: string | null;
+          decided_by: string | null;
+          decision_note: string | null;
+          entry_id: string | null;
+          id: string;
+          kind: Database["public"]["Enums"]["approval_kind"];
+          payload: NonNullable<Json>;
+          reason: string;
+          receipt_id: string | null;
+          requested_at: string;
+          requested_by: string;
+          status: Database["public"]["Enums"]["approval_status"];
+          student_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount?: number | null;
+          decided_at?: string | null;
+          decided_by?: string | null;
+          decision_note?: string | null;
+          entry_id?: string | null;
+          id?: string;
+          kind: Database["public"]["Enums"]["approval_kind"];
+          payload?: NonNullable<Json>;
+          reason: string;
+          receipt_id?: string | null;
+          requested_at?: string;
+          requested_by: string;
+          status?: Database["public"]["Enums"]["approval_status"];
+          student_id: string;
+        };
+        Update: {
+          amount?: number | null;
+          decided_at?: string | null;
+          decided_by?: string | null;
+          decision_note?: string | null;
+          entry_id?: string | null;
+          id?: string;
+          kind?: Database["public"]["Enums"]["approval_kind"];
+          payload?: NonNullable<Json>;
+          reason?: string;
+          receipt_id?: string | null;
+          requested_at?: string;
+          requested_by?: string;
+          status?: Database["public"]["Enums"]["approval_status"];
+          student_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "approvals_entry_id_fkey";
+            columns: ["entry_id"];
+            isOneToOne: false;
+            referencedRelation: "ledger_entries";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "approvals_receipt_id_fkey";
+            columns: ["receipt_id"];
+            isOneToOne: false;
+            referencedRelation: "receipts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "approvals_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "student_balances";
+            referencedColumns: ["student_id"];
+          },
+          {
+            foreignKeyName: "approvals_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "students";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      audit_log: {
+        Row: {
+          action: string;
+          actor: string | null;
+          at: string;
+          id: number;
+          new_data: Json | null;
+          old_data: Json | null;
+          row_id: string | null;
+          table_name: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          actor?: string | null;
+          at?: string;
+          id?: never;
+          new_data?: Json | null;
+          old_data?: Json | null;
+          row_id?: string | null;
+          table_name?: string | null;
+        };
+        Update: {
+          action?: string;
+          actor?: string | null;
+          at?: string;
+          id?: never;
+          new_data?: Json | null;
+          old_data?: Json | null;
+          row_id?: string | null;
+          table_name?: string | null;
+        };
+        Relationships: [];
+      };
+      batches: {
+        Row: {
+          academic_session_id: string | null;
+          active: boolean;
+          course_id: string;
+          created_at: string;
+          id: string;
+          name: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          academic_session_id?: string | null;
+          active?: boolean;
+          course_id: string;
+          created_at?: string;
+          id?: string;
+          name: string;
+        };
+        Update: {
+          academic_session_id?: string | null;
+          active?: boolean;
+          course_id?: string;
+          created_at?: string;
+          id?: string;
+          name?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "batches_academic_session_id_fkey";
+            columns: ["academic_session_id"];
+            isOneToOne: false;
+            referencedRelation: "academic_sessions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "batches_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
+            referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      campuses: {
+        Row: {
+          code: string;
+          created_at: string;
+          id: string;
+          name: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          code: string;
+          created_at?: string;
+          id?: string;
+          name: string;
+        };
+        Update: {
+          code?: string;
+          created_at?: string;
+          id?: string;
+          name?: string;
+        };
+        Relationships: [];
+      };
+      courses: {
+        Row: {
+          active: boolean;
+          campus_id: string;
+          code: string | null;
+          created_at: string;
+          id: string;
+          name: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          campus_id?: string;
+          code?: string | null;
+          created_at?: string;
+          id?: string;
+          name: string;
+        };
+        Update: {
+          active?: boolean;
+          campus_id?: string;
+          code?: string | null;
+          created_at?: string;
+          id?: string;
+          name?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "courses_campus_id_fkey";
+            columns: ["campus_id"];
+            isOneToOne: false;
+            referencedRelation: "campuses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      fee_heads: {
+        Row: {
+          active: boolean;
+          code: string;
+          created_at: string;
+          id: string;
+          name_bn: string;
+          name_en: string;
+          sort_order: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          code: string;
+          created_at?: string;
+          id?: string;
+          name_bn: string;
+          name_en: string;
+          sort_order?: number;
+        };
+        Update: {
+          active?: boolean;
+          code?: string;
+          created_at?: string;
+          id?: string;
+          name_bn?: string;
+          name_en?: string;
+          sort_order?: number;
+        };
+        Relationships: [];
+      };
+      fee_plan_installments: {
+        Row: {
+          due_offset_days: number | null;
+          due_on: string | null;
+          fee_plan_id: string;
+          id: string;
+          label: string;
+          seq: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          due_offset_days?: number | null;
+          due_on?: string | null;
+          fee_plan_id: string;
+          id?: string;
+          label: string;
+          seq: number;
+        };
+        Update: {
+          due_offset_days?: number | null;
+          due_on?: string | null;
+          fee_plan_id?: string;
+          id?: string;
+          label?: string;
+          seq?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fee_plan_installments_fee_plan_id_fkey";
+            columns: ["fee_plan_id"];
+            isOneToOne: false;
+            referencedRelation: "fee_plans";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      fee_plan_items: {
+        Row: {
+          amount: number;
+          fee_head_id: string;
+          id: string;
+          plan_installment_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount: number;
+          fee_head_id: string;
+          id?: string;
+          plan_installment_id: string;
+        };
+        Update: {
+          amount?: number;
+          fee_head_id?: string;
+          id?: string;
+          plan_installment_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fee_plan_items_fee_head_id_fkey";
+            columns: ["fee_head_id"];
+            isOneToOne: false;
+            referencedRelation: "fee_heads";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fee_plan_items_plan_installment_id_fkey";
+            columns: ["plan_installment_id"];
+            isOneToOne: false;
+            referencedRelation: "fee_plan_installments";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      fee_plans: {
+        Row: {
+          academic_session_id: string | null;
+          active: boolean;
+          course_id: string;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          name: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          academic_session_id?: string | null;
+          active?: boolean;
+          course_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          name: string;
+        };
+        Update: {
+          academic_session_id?: string | null;
+          active?: boolean;
+          course_id?: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          name?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fee_plans_academic_session_id_fkey";
+            columns: ["academic_session_id"];
+            isOneToOne: false;
+            referencedRelation: "academic_sessions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fee_plans_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
+            referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      import_batches: {
+        Row: {
+          counts: NonNullable<Json>;
+          created_at: string;
+          created_by: string | null;
+          file_name: string;
+          id: string;
+          source: string;
+          status: string;
+          undone_at: string | null;
+          undone_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          counts?: NonNullable<Json>;
+          created_at?: string;
+          created_by?: string | null;
+          file_name: string;
+          id?: string;
+          source?: string;
+          status?: string;
+          undone_at?: string | null;
+          undone_by?: string | null;
+        };
+        Update: {
+          counts?: NonNullable<Json>;
+          created_at?: string;
+          created_by?: string | null;
+          file_name?: string;
+          id?: string;
+          source?: string;
+          status?: string;
+          undone_at?: string | null;
+          undone_by?: string | null;
+        };
+        Relationships: [];
+      };
+      import_rows: {
+        Row: {
+          action: string;
+          after_data: Json | null;
+          batch_id: string;
+          before_data: Json | null;
+          id: number;
+          problem: string | null;
+          row_no: number;
+          student_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          after_data?: Json | null;
+          batch_id: string;
+          before_data?: Json | null;
+          id?: never;
+          problem?: string | null;
+          row_no: number;
+          student_id?: string | null;
+        };
+        Update: {
+          action?: string;
+          after_data?: Json | null;
+          batch_id?: string;
+          before_data?: Json | null;
+          id?: never;
+          problem?: string | null;
+          row_no?: number;
+          student_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "import_rows_batch_id_fkey";
+            columns: ["batch_id"];
+            isOneToOne: false;
+            referencedRelation: "import_batches";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "import_rows_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "student_balances";
+            referencedColumns: ["student_id"];
+          },
+          {
+            foreignKeyName: "import_rows_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "students";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      ledger_entries: {
+        Row: {
+          amount: number;
+          approval_id: string | null;
+          created_at: string;
+          created_by: string | null;
+          entry_date: string;
+          fee_head_id: string;
+          id: string;
+          import_batch_id: string | null;
+          installment_id: string;
+          is_reversal: boolean;
+          kind: Database["public"]["Enums"]["entry_kind"];
+          note: string | null;
+          receipt_id: string | null;
+          reverses_id: string | null;
+          seq: number;
+          signed_amount: number | null;
+          student_id: string;
+          _assert_reversible: undefined | null;
+        };
+        ComputedFields: "_assert_reversible";
+        Insert: {
+          amount: number;
+          approval_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          entry_date?: string;
+          fee_head_id: string;
+          id?: string;
+          import_batch_id?: string | null;
+          installment_id: string;
+          is_reversal?: boolean;
+          kind: Database["public"]["Enums"]["entry_kind"];
+          note?: string | null;
+          receipt_id?: string | null;
+          reverses_id?: string | null;
+          seq?: never;
+          signed_amount?: never;
+          student_id: string;
+        };
+        Update: {
+          amount?: number;
+          approval_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          entry_date?: string;
+          fee_head_id?: string;
+          id?: string;
+          import_batch_id?: string | null;
+          installment_id?: string;
+          is_reversal?: boolean;
+          kind?: Database["public"]["Enums"]["entry_kind"];
+          note?: string | null;
+          receipt_id?: string | null;
+          reverses_id?: string | null;
+          seq?: never;
+          signed_amount?: never;
+          student_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ledger_entries_approval_id_fkey";
+            columns: ["approval_id"];
+            isOneToOne: false;
+            referencedRelation: "approvals";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ledger_entries_fee_head_id_fkey";
+            columns: ["fee_head_id"];
+            isOneToOne: false;
+            referencedRelation: "fee_heads";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ledger_entries_import_batch_id_fkey";
+            columns: ["import_batch_id"];
+            isOneToOne: false;
+            referencedRelation: "import_batches";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ledger_entries_installment_id_student_id_fkey";
+            columns: ["installment_id", "student_id"];
+            isOneToOne: false;
+            referencedRelation: "installment_balances";
+            referencedColumns: ["installment_id", "student_id"];
+          },
+          {
+            foreignKeyName: "ledger_entries_installment_id_student_id_fkey";
+            columns: ["installment_id", "student_id"];
+            isOneToOne: false;
+            referencedRelation: "student_installments";
+            referencedColumns: ["id", "student_id"];
+          },
+          {
+            foreignKeyName: "ledger_entries_receipt_id_student_id_fkey";
+            columns: ["receipt_id", "student_id"];
+            isOneToOne: false;
+            referencedRelation: "receipts";
+            referencedColumns: ["id", "student_id"];
+          },
+          {
+            foreignKeyName: "ledger_entries_reverses_id_fkey";
+            columns: ["reverses_id"];
+            isOneToOne: true;
+            referencedRelation: "ledger_entries";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ledger_entries_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "student_balances";
+            referencedColumns: ["student_id"];
+          },
+          {
+            foreignKeyName: "ledger_entries_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "students";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      receipt_counters: {
+        Row: {
+          last_no: number;
+          prefix: string;
+          year: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          last_no: number;
+          prefix: string;
+          year: number;
+        };
+        Update: {
+          last_no?: number;
+          prefix?: string;
+          year?: number;
+        };
+        Relationships: [];
+      };
+      receipt_template_versions: {
+        Row: {
+          config: NonNullable<Json>;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          template_id: string;
+          version: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          config: NonNullable<Json>;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          template_id: string;
+          version: number;
+        };
+        Update: {
+          config?: NonNullable<Json>;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          template_id?: string;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "receipt_template_versions_template_id_fkey";
+            columns: ["template_id"];
+            isOneToOne: false;
+            referencedRelation: "receipt_templates";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      receipt_templates: {
+        Row: {
+          active: boolean;
+          campus_id: string | null;
+          course_id: string | null;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          is_default: boolean;
+          name: string;
+          paper: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          campus_id?: string | null;
+          course_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          is_default?: boolean;
+          name: string;
+          paper?: string;
+        };
+        Update: {
+          active?: boolean;
+          campus_id?: string | null;
+          course_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          is_default?: boolean;
+          name?: string;
+          paper?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "receipt_templates_campus_id_fkey";
+            columns: ["campus_id"];
+            isOneToOne: false;
+            referencedRelation: "campuses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "receipt_templates_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
+            referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      receipts: {
+        Row: {
+          amount: number;
+          cancel_reason: string | null;
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          client_request_id: string | null;
+          external_receipt_no: string | null;
+          gateway_tran_id: string | null;
+          id: string;
+          import_batch_id: string | null;
+          kind: Database["public"]["Enums"]["receipt_kind"];
+          method: Database["public"]["Enums"]["payment_method"];
+          note: string | null;
+          pdf_path: string | null;
+          receipt_no: string;
+          received_at: string;
+          received_by: string | null;
+          reference: string | null;
+          refund_of: string | null;
+          student_id: string;
+          template_version_id: string | null;
+          verify_token: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount: number;
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          client_request_id?: string | null;
+          external_receipt_no?: string | null;
+          gateway_tran_id?: string | null;
+          id?: string;
+          import_batch_id?: string | null;
+          kind: Database["public"]["Enums"]["receipt_kind"];
+          method: Database["public"]["Enums"]["payment_method"];
+          note?: string | null;
+          pdf_path?: string | null;
+          receipt_no: string;
+          received_at?: string;
+          received_by?: string | null;
+          reference?: string | null;
+          refund_of?: string | null;
+          student_id: string;
+          template_version_id?: string | null;
+          verify_token?: string;
+        };
+        Update: {
+          amount?: number;
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          client_request_id?: string | null;
+          external_receipt_no?: string | null;
+          gateway_tran_id?: string | null;
+          id?: string;
+          import_batch_id?: string | null;
+          kind?: Database["public"]["Enums"]["receipt_kind"];
+          method?: Database["public"]["Enums"]["payment_method"];
+          note?: string | null;
+          pdf_path?: string | null;
+          receipt_no?: string;
+          received_at?: string;
+          received_by?: string | null;
+          reference?: string | null;
+          refund_of?: string | null;
+          student_id?: string;
+          template_version_id?: string | null;
+          verify_token?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "receipts_import_batch_id_fkey";
+            columns: ["import_batch_id"];
+            isOneToOne: false;
+            referencedRelation: "import_batches";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "receipts_refund_of_fkey";
+            columns: ["refund_of"];
+            isOneToOne: false;
+            referencedRelation: "receipts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "receipts_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "student_balances";
+            referencedColumns: ["student_id"];
+          },
+          {
+            foreignKeyName: "receipts_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "students";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "receipts_template_version_id_fkey";
+            columns: ["template_version_id"];
+            isOneToOne: false;
+            referencedRelation: "receipt_template_versions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      rpc_requests: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          request_id: string;
+          result: Json | null;
+          rpc: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          request_id: string;
+          result?: Json | null;
+          rpc: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          request_id?: string;
+          result?: Json | null;
+          rpc?: string;
+        };
+        Relationships: [];
+      };
+      staff: {
+        Row: {
+          active: boolean;
+          campus_id: string | null;
+          created_at: string;
+          created_by: string | null;
+          full_name: string;
+          role: Database["public"]["Enums"]["staff_role"];
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          campus_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          full_name: string;
+          role: Database["public"]["Enums"]["staff_role"];
+          user_id: string;
+        };
+        Update: {
+          active?: boolean;
+          campus_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          full_name?: string;
+          role?: Database["public"]["Enums"]["staff_role"];
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "staff_campus_id_fkey";
+            columns: ["campus_id"];
+            isOneToOne: false;
+            referencedRelation: "campuses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      student_installments: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          due_on: string;
+          fee_plan_id: string | null;
+          id: string;
+          label: string;
+          seq: number;
+          student_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          due_on: string;
+          fee_plan_id?: string | null;
+          id?: string;
+          label: string;
+          seq: number;
+          student_id: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          due_on?: string;
+          fee_plan_id?: string | null;
+          id?: string;
+          label?: string;
+          seq?: number;
+          student_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "student_installments_fee_plan_id_fkey";
+            columns: ["fee_plan_id"];
+            isOneToOne: false;
+            referencedRelation: "fee_plans";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "student_installments_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "student_balances";
+            referencedColumns: ["student_id"];
+          },
+          {
+            foreignKeyName: "student_installments_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "students";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      students: {
+        Row: {
+          admitted_on: string | null;
+          batch_id: string | null;
+          campus_id: string;
+          course_id: string | null;
+          created_at: string;
+          created_by: string | null;
+          full_name: string;
+          guardian_name: string | null;
+          guardian_phone: string | null;
+          id: string;
+          import_batch_id: string | null;
+          phone: string | null;
+          photo_path: string | null;
+          status: Database["public"]["Enums"]["student_status"];
+          student_code: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          admitted_on?: string | null;
+          batch_id?: string | null;
+          campus_id?: string;
+          course_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          full_name: string;
+          guardian_name?: string | null;
+          guardian_phone?: string | null;
+          id?: string;
+          import_batch_id?: string | null;
+          phone?: string | null;
+          photo_path?: string | null;
+          status?: Database["public"]["Enums"]["student_status"];
+          student_code: string;
+          updated_at?: string;
+        };
+        Update: {
+          admitted_on?: string | null;
+          batch_id?: string | null;
+          campus_id?: string;
+          course_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          full_name?: string;
+          guardian_name?: string | null;
+          guardian_phone?: string | null;
+          id?: string;
+          import_batch_id?: string | null;
+          phone?: string | null;
+          photo_path?: string | null;
+          status?: Database["public"]["Enums"]["student_status"];
+          student_code?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "students_batch_id_course_id_fkey";
+            columns: ["batch_id", "course_id"];
+            isOneToOne: false;
+            referencedRelation: "batches";
+            referencedColumns: ["id", "course_id"];
+          },
+          {
+            foreignKeyName: "students_campus_id_fkey";
+            columns: ["campus_id"];
+            isOneToOne: false;
+            referencedRelation: "campuses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "students_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
+            referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "students_import_batch_id_fkey";
+            columns: ["import_batch_id"];
+            isOneToOne: false;
+            referencedRelation: "import_batches";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+    };
+    Views: {
+      installment_balances: {
+        Row: {
+          balance: number | null;
+          charged: number | null;
+          discounted: number | null;
+          due_on: string;
+          installment_id: string;
+          label: string;
+          paid: number | null;
+          refunded: number | null;
+          seq: number;
+          status: string | null;
+          student_id: string;
+        };
+        ComputedFields: never;
+        Relationships: [
+          {
+            foreignKeyName: "student_installments_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "student_balances";
+            referencedColumns: ["student_id"];
+          },
+          {
+            foreignKeyName: "student_installments_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "students";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      student_balances: {
+        Row: {
+          balance: number | null;
+          charged: number | null;
+          discounted: number | null;
+          paid: number | null;
+          refunded: number | null;
+          student_id: string;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
+    };
+    Functions: {
+      _apply_discount: {
+        Args: {
+          p_amount: number;
+          p_approval_id: string;
+          p_fee_head_id: string;
+          p_installment_id: string;
+          p_reason: string;
+          p_student_id: string;
+        };
+        Returns: undefined;
+      };
+      _assert_reversible: {
+        Args: {
+          e: Omit<
+            Database["public"]["Tables"]["ledger_entries"]["Row"],
+            Database["public"]["Tables"]["ledger_entries"]["ComputedFields"]
+          >;
+        };
+        Returns: undefined;
+      };
+      _cancel_receipt: {
+        Args: { p_approval_id: string; p_reason: string; p_receipt_id: string };
+        Returns: undefined;
+      };
+      _check_amount: { Args: { p_amount: number }; Returns: undefined };
+      _claim_request: {
+        Args: { p_request_id: string; p_rpc: string };
+        Returns: Json;
+      };
+      _direct_reductions_recent: {
+        Args: { p_student_id: string };
+        Returns: number;
+      };
+      _due_lines: {
+        Args: { p_student_id: string };
+        Returns: {
+          due: number;
+          due_on: string;
+          fee_head_id: string;
+          head_sort: number;
+          inst_seq: number;
+          installment_id: string;
+        }[];
+      };
+      _finish_request: {
+        Args: { p_request_id: string; p_result: Json };
+        Returns: Json;
+      };
+      _lock_student: {
+        Args: { p_student_id: string };
+        Returns: {
+          admitted_on: string | null;
+          batch_id: string | null;
+          campus_id: string;
+          course_id: string | null;
+          created_at: string;
+          created_by: string | null;
+          full_name: string;
+          guardian_name: string | null;
+          guardian_phone: string | null;
+          id: string;
+          import_batch_id: string | null;
+          phone: string | null;
+          photo_path: string | null;
+          status: Database["public"]["Enums"]["student_status"];
+          student_code: string;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "students";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      _new_approval: {
+        Args: {
+          p_amount: number;
+          p_entry_id?: string;
+          p_kind: Database["public"]["Enums"]["approval_kind"];
+          p_payload?: Json;
+          p_reason: string;
+          p_receipt_id?: string;
+          p_student_id: string;
+        };
+        Returns: string;
+      };
+      _payable: { Args: { p_student_id: string }; Returns: number };
+      _payment_replay: {
+        Args: {
+          p_amount: number;
+          p_client_request_id: string;
+          p_student_id: string;
+        };
+        Returns: Json;
+      };
+      _post: {
+        Args: {
+          p_amount: number;
+          p_approval_id: string;
+          p_fee_head_id: string;
+          p_installment_id: string;
+          p_kind: Database["public"]["Enums"]["entry_kind"];
+          p_note: string;
+          p_receipt_id: string;
+          p_student_id: string;
+        };
+        Returns: string;
+      };
+      _refund: {
+        Args: {
+          p_amount: number;
+          p_approval_id: string;
+          p_method: Database["public"]["Enums"]["payment_method"];
+          p_reason: string;
+          p_receipt_id: string;
+        };
+        Returns: string;
+      };
+      _refund_lines: {
+        Args: { p_receipt_id: string };
+        Returns: {
+          due_on: string;
+          fee_head_id: string;
+          head_sort: number;
+          inst_seq: number;
+          installment_id: string;
+          refundable: number;
+        }[];
+      };
+      _require_text: {
+        Args: { p_code: string; p_value: string };
+        Returns: string;
+      };
+      _reverse_entry: {
+        Args: { p_approval_id: string; p_entry_id: string; p_reason: string };
+        Returns: undefined;
+      };
+      add_batch_charge: {
+        Args: {
+          p_amount: number;
+          p_batch_id: string;
+          p_client_request_id?: string;
+          p_due_on: string;
+          p_fee_head_id: string;
+          p_label: string;
+          p_note?: string;
+        };
+        Returns: number;
+      };
+      add_charge: {
+        Args: {
+          p_amount: number;
+          p_client_request_id?: string;
+          p_due_on?: string;
+          p_fee_head_id: string;
+          p_installment_id?: string;
+          p_label?: string;
+          p_note?: string;
+          p_student_id: string;
+        };
+        Returns: string;
+      };
+      assign_fee_plan: {
+        Args: {
+          p_fee_plan_id: string;
+          p_start_on?: string;
+          p_student_id: string;
+        };
+        Returns: number;
+      };
+      current_staff_role: {
+        Args: Record<PropertyKey, never>;
+        Returns: Database["public"]["Enums"]["staff_role"];
+      };
+      decide_approval: {
+        Args: { p_approval_id: string; p_approve: boolean; p_note?: string };
+        Returns: Json;
+      };
+      default_campus_id: { Args: Record<PropertyKey, never>; Returns: string };
+      give_discount: {
+        Args: {
+          p_amount: number;
+          p_client_request_id?: string;
+          p_fee_head_id?: string;
+          p_installment_id?: string;
+          p_reason: string;
+          p_student_id: string;
+        };
+        Returns: Json;
+      };
+      has_staff_role: {
+        Args: { roles: Database["public"]["Enums"]["staff_role"][] };
+        Returns: boolean;
+      };
+      is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
+      my_student_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
+      next_receipt_no: { Args: Record<PropertyKey, never>; Returns: string };
+      normalize_bd_phone: { Args: { p: string }; Returns: string };
+      record_payment: {
+        Args: {
+          p_amount: number;
+          p_client_request_id?: string;
+          p_installment_id?: string;
+          p_method: Database["public"]["Enums"]["payment_method"];
+          p_note?: string;
+          p_reference?: string;
+          p_student_id: string;
+        };
+        Returns: Json;
+      };
+      request_receipt_cancel: {
+        Args: {
+          p_client_request_id?: string;
+          p_reason: string;
+          p_receipt_id: string;
+        };
+        Returns: string;
+      };
+      request_refund: {
+        Args: {
+          p_amount: number;
+          p_client_request_id?: string;
+          p_method: Database["public"]["Enums"]["payment_method"];
+          p_reason: string;
+          p_receipt_id: string;
+        };
+        Returns: string;
+      };
+      require_staff_role: {
+        Args: { roles: Database["public"]["Enums"]["staff_role"][] };
+        Returns: Database["public"]["Enums"]["staff_role"];
+      };
+      reverse_entry: {
+        Args: {
+          p_client_request_id?: string;
+          p_entry_id: string;
+          p_reason: string;
+        };
+        Returns: Json;
+      };
+      staff_batch_dues: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          batch_id: string;
+          batch_name: string;
+          course_id: string;
+          course_name: string;
+          due_amount: number;
+          overdue_amount: number;
+          students_due: number;
+        }[];
+      };
+      staff_dashboard: { Args: Record<PropertyKey, never>; Returns: Json };
+      today_dhaka: { Args: Record<PropertyKey, never>; Returns: string };
+      verify_receipt: {
+        Args: { p_token: string };
+        Returns: {
+          amount: number;
+          cancelled: boolean;
+          issued_on: string;
+          kind: Database["public"]["Enums"]["receipt_kind"];
+          receipt_no: string;
+          refunded_amount: number;
+          student_name: string;
+        }[];
+      };
+      withdraw_approval: {
+        Args: { p_approval_id: string };
+        Returns: undefined;
+      };
+    };
+    Enums: {
+      approval_kind: "discount" | "refund" | "cancel_receipt" | "reverse_entry";
+      approval_status: "pending" | "approved" | "rejected" | "withdrawn";
+      entry_kind: "charge" | "discount" | "payment" | "refund";
+      gateway_charge_payer: "institute" | "student";
+      payment_method:
+        | "cash"
+        | "bank"
+        | "bkash"
+        | "nagad"
+        | "rocket"
+        | "card"
+        | "online"
+        | "other";
+      receipt_kind: "payment" | "refund";
+      staff_role: "super_admin" | "accounts" | "cashier" | "viewer";
+      student_status: "active" | "completed" | "dropped" | "archived";
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">;
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<
+  keyof Database,
+  "public"
+>];
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R;
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R;
+      }
+      ? R
+      : never
+    : never;
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I;
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I;
+      }
+      ? I
+      : never
+    : never;
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U;
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U;
+      }
+      ? U
+      : never
+    : never;
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never;
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never;
+
+export const Constants = {
+  public: {
+    Enums: {
+      approval_kind: ["discount", "refund", "cancel_receipt", "reverse_entry"],
+      approval_status: ["pending", "approved", "rejected", "withdrawn"],
+      entry_kind: ["charge", "discount", "payment", "refund"],
+      gateway_charge_payer: ["institute", "student"],
+      payment_method: [
+        "cash",
+        "bank",
+        "bkash",
+        "nagad",
+        "rocket",
+        "card",
+        "online",
+        "other",
+      ],
+      receipt_kind: ["payment", "refund"],
+      staff_role: ["super_admin", "accounts", "cashier", "viewer"],
+      student_status: ["active", "completed", "dropped", "archived"],
+    },
+  },
+} as const;
