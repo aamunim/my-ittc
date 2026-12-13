@@ -55,3 +55,8 @@ export function bnDateTime(value: string | Date | null | undefined): string {
   if (!value) return "—";
   return `${bnDate(value)}, ${bnTime(value)}`;
 }
+
+// Today's date in Dhaka, as YYYY-MM-DD.
+export function todayDhaka(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
+}

@@ -122,26 +122,24 @@ declare
   v_course uuid;
   v_batch uuid;
   v_plan uuid;
-  v_i uuid;
 begin
   insert into public.courses (name, code) values ('Diploma in Computer', 'DCS') returning id into v_course;
   insert into public.batches (course_id, name) values (v_course, 'Batch 1') returning id into v_batch;
-  insert into public.fee_plans (course_id, name) values (v_course, 'Standard') returning id into v_plan;
-
-  insert into public.fee_plan_installments (fee_plan_id, seq, label, due_offset_days)
-    values (v_plan, 1, 'Installment 1', 0) returning id into v_i;
-  insert into public.fee_plan_items (plan_installment_id, fee_head_id, amount)
-    select v_i, id, 5000 from public.fee_heads where code = 'ADMISSION';
-  insert into public.fee_plan_items (plan_installment_id, fee_head_id, amount)
-    select v_i, id, 3000 from public.fee_heads where code = 'TUITION';
-  insert into public.fee_plan_installments (fee_plan_id, seq, label, due_offset_days)
-    values (v_plan, 2, 'Installment 2', 30) returning id into v_i;
-  insert into public.fee_plan_items (plan_installment_id, fee_head_id, amount)
-    select v_i, id, 4000 from public.fee_heads where code = 'TUITION';
-  insert into public.fee_plan_installments (fee_plan_id, seq, label, due_offset_days)
-    values (v_plan, 3, 'Installment 3', 60) returning id into v_i;
-  insert into public.fee_plan_items (plan_installment_id, fee_head_id, amount)
-    select v_i, id, 4000 from public.fee_heads where code = 'TUITION';
+  -- Plans are written through save_fee_plan only (20261213120000_fee_setup).
+  v_plan := public.save_fee_plan(v_course, 'Standard', jsonb_build_array(
+    jsonb_build_object('label', 'Installment 1', 'due_offset_days', 0, 'items', jsonb_build_array(
+      jsonb_build_object('fee_head_id', (select id from public.fee_heads where code = 'ADMISSION'), 'amount', 5000),
+      jsonb_build_object('fee_head_id', (select id from public.fee_heads where code = 'TUITION'), 'amount', 3000))),
+    jsonb_build_object('label', 'Installment 2', 'due_offset_days', 30, 'items', jsonb_build_array(
+      jsonb_build_object('fee_head_id', (select id from public.fee_heads where code = 'TUITION'), 'amount', 4000))),
+    jsonb_build_object('label', 'Installment 3', 'due_offset_days', 60, 'items', jsonb_build_array(
+      jsonb_build_object('fee_head_id', (select id from public.fee_heads where code = 'TUITION'), 'amount', 4000)))));
+  perform tests.throws(format($q$insert into public.fee_plan_items (plan_installment_id, fee_head_id, amount)
+    select i.id, h.id, 1 from public.fee_plan_installments i, public.fee_heads h
+    where i.fee_plan_id = %L and h.code = 'EXAM' limit 1$q$, v_plan),
+    'permission denied%', 'plan amounts change only through save_fee_plan');
+  perform tests.throws(format($q$update public.fee_plans set name = 'Renamed' where id = %L$q$, v_plan),
+    'permission denied%', 'plan names change only through save_fee_plan');
 
   insert into public.students (student_code, full_name, phone, guardian_phone, course_id, batch_id, admitted_on)
   values ('ITTC-24-0001', 'Student Alpha Test', '01711111111', '01722222222', v_course, v_batch,
@@ -670,9 +668,9 @@ select tests.eq((
   where p.pronamespace = 'public'::regnamespace
     and has_function_privilege('authenticated', p.oid, 'execute')
 ), array[
-  'add_batch_charge', 'add_charge', 'assign_fee_plan', 'current_staff_role', 'decide_approval', 'default_campus_id',
+  'add_batch_charge', 'add_charge', 'assign_fee_plan', 'assign_fee_plan_batch', 'current_staff_role', 'decide_approval', 'default_campus_id',
   'give_discount', 'has_staff_role', 'is_staff', 'my_student_ids', 'normalize_bd_phone', 'record_payment',
-  'request_receipt_cancel', 'request_refund', 'reverse_entry', 'staff_batch_dues', 'staff_dashboard', 'today_dhaka',
+  'request_receipt_cancel', 'request_refund', 'reverse_entry', 'save_fee_plan', 'staff_batch_dues', 'staff_dashboard', 'today_dhaka',
   'verify_receipt', 'withdraw_approval'
 ], 'callable functions for signed-in users');
 select tests.eq((

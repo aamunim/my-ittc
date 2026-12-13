@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 
 // `value` is the name as typed, given back after an error so the form can keep it.
 export type CourseState = { error?: string; ok?: string; value?: string } | undefined;
-const UUID = /^[0-9a-f-]{36}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function name(formData: FormData, key = "name"): string {
   return String(formData.get(key) ?? "").trim().replace(/\s+/g, " ");

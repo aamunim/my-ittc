@@ -13,7 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 export const metadata: Metadata = { title: "স্টুডেন্ট" };
 
 const PAGE_SIZE = 50;
-const UUID = /^[0-9a-f-]{36}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type Status = keyof typeof STUDENT_STATUS_NAMES;
 
 function one(v: string | string[] | undefined): string {

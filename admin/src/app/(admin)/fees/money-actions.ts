@@ -1,0 +1,158 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { requireRole } from "@/lib/auth";
+import { feeActionError } from "@/lib/fee-errors";
+import { parseAmount, parseDate } from "@/lib/money";
+import { CAN } from "@/lib/roles";
+import { createClient } from "@/lib/supabase/server";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type MoneyFormState =
+  | {
+      errors?: Record<string, string>;
+      message?: string;
+      values?: Record<string, string>;
+      done?: { assigned?: number; skipped?: number; charged?: number };
+    }
+  | undefined;
+
+function typed(formData: FormData): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const [k, v] of formData.entries()) if (typeof v === "string" && !k.startsWith("$")) values[k] = v;
+  return values;
+}
+
+function field(formData: FormData, key: string): string {
+  return String(formData.get(key) ?? "").trim();
+}
+
+// Charge fields shared by one student and a whole batch.
+function readCharge(formData: FormData, errors: Record<string, string>, newLine: boolean) {
+  const headId = field(formData, "fee_head_id");
+  if (!UUID.test(headId)) errors.fee_head_id = "ফি হেড বাছুন।";
+  const amount = parseAmount(field(formData, "amount"));
+  if (amount === null) errors.amount = "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।";
+  const label = field(formData, "label").replace(/\s+/g, " ");
+  const dueOn = parseDate(field(formData, "due_on"));
+  if (newLine) {
+    if (!label) errors.label = "কিস্তির নাম লিখুন।";
+    else if (label.length > 80) errors.label = "৮০ অক্ষরের মধ্যে রাখুন।";
+    if (!dueOn) errors.due_on = "শেষ তারিখ দিন।";
+  }
+  const note = field(formData, "note").slice(0, 300);
+  const requestId = field(formData, "request_id");
+  return { headId, amount: amount ?? 0, label, dueOn, note: note || undefined, requestId: UUID.test(requestId) ? requestId : undefined };
+}
+
+// ---------------------------------------------------------------------------
+// One student
+// ---------------------------------------------------------------------------
+
+export async function assignPlanToStudent(studentId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
+  await requireRole(CAN.editFees);
+  const values = typed(formData);
+  if (!UUID.test(studentId)) return { message: "স্টুডেন্টকে পাওয়া যায়নি।", values };
+  const planId = field(formData, "plan_id");
+  const startRaw = field(formData, "start_on");
+  const startOn = parseDate(startRaw);
+  const errors: Record<string, string> = {};
+  if (!UUID.test(planId)) errors.plan_id = "প্ল্যান বাছুন।";
+  if (startRaw && !startOn) errors.start_on = "সঠিক তারিখ দিন।";
+  if (Object.keys(errors).length) return { errors, values };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("assign_fee_plan", {
+    p_student_id: studentId,
+    p_fee_plan_id: planId,
+    ...(startOn ? { p_start_on: startOn } : {}),
+  });
+  if (error) return { message: feeActionError(error), values };
+  revalidatePath(`/students/${studentId}`);
+  redirect(`/students/${studentId}?done=plan`);
+}
+
+export async function addStudentCharge(studentId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
+  await requireRole(CAN.editFees);
+  const values = typed(formData);
+  if (!UUID.test(studentId)) return { message: "স্টুডেন্টকে পাওয়া যায়নি।", values };
+  const existing = field(formData, "where") === "existing";
+  const errors: Record<string, string> = {};
+  const c = readCharge(formData, errors, !existing);
+  const installmentId = field(formData, "installment_id");
+  if (existing && !UUID.test(installmentId)) errors.installment_id = "কোন কিস্তির সাথে যোগ হবে বাছুন।";
+  if (Object.keys(errors).length) return { errors, values };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("add_charge", {
+    p_student_id: studentId,
+    p_fee_head_id: c.headId,
+    p_amount: c.amount,
+    ...(existing ? { p_installment_id: installmentId } : { p_label: c.label, p_due_on: c.dueOn ?? undefined }),
+    ...(c.note ? { p_note: c.note } : {}),
+    ...(c.requestId ? { p_client_request_id: c.requestId } : {}),
+  });
+  if (error) return { message: feeActionError(error), values };
+  revalidatePath(`/students/${studentId}`);
+  redirect(`/students/${studentId}?done=charge`);
+}
+
+// ---------------------------------------------------------------------------
+// A whole batch. These answer with what happened instead of moving on, so the page can say
+// how many students it reached. Sending the same form again (same request id) is answered
+// with the first result and changes nothing.
+// ---------------------------------------------------------------------------
+
+export async function assignPlanToBatch(batchId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
+  await requireRole(CAN.editFees);
+  const values = typed(formData);
+  if (!UUID.test(batchId)) return { message: "ব্যাচটি পাওয়া যায়নি।", values };
+  const planId = field(formData, "plan_id");
+  const oneDate = field(formData, "start_mode") === "one";
+  const startOn = parseDate(field(formData, "start_on"));
+  const requestId = field(formData, "request_id");
+  const errors: Record<string, string> = {};
+  if (!UUID.test(planId)) errors.plan_id = "প্ল্যান বাছুন।";
+  if (oneDate && !startOn) errors.start_on = "তারিখ দিন।";
+  if (Object.keys(errors).length) return { errors, values };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("assign_fee_plan_batch", {
+    p_batch_id: batchId,
+    p_fee_plan_id: planId,
+    ...(oneDate && startOn ? { p_start_on: startOn } : {}),
+    ...(UUID.test(requestId) ? { p_client_request_id: requestId } : {}),
+  });
+  if (error) return { message: feeActionError(error), values };
+  const result = (data ?? {}) as { assigned?: number; skipped?: unknown[] };
+  revalidatePath("/students");
+  revalidatePath("/");
+  // A blank form with a fresh request id: the next send is a new action, not a repeat.
+  return { values: { request_id: crypto.randomUUID() }, done: { assigned: result.assigned ?? 0, skipped: result.skipped?.length ?? 0 } };
+}
+
+export async function addBatchCharge(batchId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
+  await requireRole(CAN.editFees);
+  const values = typed(formData);
+  if (!UUID.test(batchId)) return { message: "ব্যাচটি পাওয়া যায়নি।", values };
+  const errors: Record<string, string> = {};
+  const c = readCharge(formData, errors, true);
+  if (Object.keys(errors).length) return { errors, values };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("add_batch_charge", {
+    p_batch_id: batchId,
+    p_fee_head_id: c.headId,
+    p_amount: c.amount,
+    p_label: c.label,
+    p_due_on: c.dueOn ?? "",
+    ...(c.note ? { p_note: c.note } : {}),
+    ...(c.requestId ? { p_client_request_id: c.requestId } : {}),
+  });
+  if (error) return { message: feeActionError(error), values };
+  revalidatePath("/students");
+  revalidatePath("/");
+  return { values: { request_id: crypto.randomUUID() }, done: { charged: data ?? 0 } };
+}

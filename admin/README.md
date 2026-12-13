@@ -90,7 +90,9 @@ Users → the user → delete the MFA factor); they set up 2FA again at the next
 | `src/lib/auth.ts` | `requireStaff()` (signed in, 2FA done, has a staff role) and `requireRole()`; every admin page and action calls one |
 | `src/lib/roles.ts` | Which roles may do what in the panel (mirrors the database's rules) |
 | `src/app/login/…`, `auth/confirm`, `forgot-password`, `account/password` | Sign-in, 2FA set-up and check, email links, password reset |
-| `src/app/(admin)/…` | The panel: dashboard, students, courses and batches |
+| `src/app/(admin)/…` | The panel: dashboard, students, courses and batches, fee set-up |
+| `src/app/(admin)/fees/…` | Fee heads, fee plans (the plan editor), and the money actions: a plan or an extra charge for one student or a whole batch |
+| `src/lib/fee-plan.ts`, `money.ts` | Checks a plan and amounts the same way the database does; maps database errors to Bangla |
 | `src/lib/student-form.ts` | Checks a student form the same way the database does, so errors show next to the field |
 | `src/lib/format.ts` | Taka, Bangla digits, dates and times in Asia/Dhaka |
 
