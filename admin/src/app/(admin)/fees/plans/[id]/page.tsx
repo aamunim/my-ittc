@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "ফি প্ল্যান" };
 export default async function PlanPage({ params }: PageProps<"/fees/plans/[id]">) {
   const staff = await requireStaff();
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const supabase = await createClient();
   const heads = await loadHeads(supabase);
   const loaded = await loadPlan(supabase, id, heads);

@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "চার্জ যোগ" };
 export default async function StudentChargePage({ params }: PageProps<"/students/[id]/charge">) {
   await requireRole(CAN.editFees);
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const supabase = await createClient();
   const { data: s, error } = await supabase
     .from("students")

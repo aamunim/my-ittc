@@ -270,14 +270,17 @@ function ChargeFields({
   confirm?: (amount: number | null) => string;
 }) {
   const [amount, setAmount] = useState(v.amount ?? "");
+  const [rid, setRid] = useState(v.request_id ?? requestId);
   const parts = children(parseAmount(amount));
   return (
     <form
       action={formAction}
+      // A changed form is a new request: only an unchanged resend may count as the same one.
+      onChange={() => setRid(newRequestId())}
       onSubmit={confirm ? (ev) => !window.confirm(confirm(parseAmount(amount))) && ev.preventDefault() : undefined}
       className="grid max-w-2xl gap-4 sm:grid-cols-2"
     >
-      <input type="hidden" name="request_id" value={v.request_id ?? requestId} />
+      <input type="hidden" name="request_id" value={rid} />
       {message ? (
         <div className="sm:col-span-2">
           <Notice tone="bad">{message}</Notice>
@@ -318,20 +321,18 @@ function ChargeFields({
 // A whole batch: a plan
 // ---------------------------------------------------------------------------
 
-export type BatchStudent = { id: string; code: string; name: string; status: string; course_id: string | null; plans: string[] };
+export type BatchStudent = { id: string; code: string; name: string; status: string; plans: string[] };
 
 export function BatchPlanForm({
   action,
   plans,
   students,
-  courseId,
   requestId,
   cancelHref,
 }: {
   action: Action;
   plans: PlanOption[];
   students: BatchStudent[];
-  courseId: string;
   requestId: string;
   cancelHref: string;
 }) {
@@ -344,7 +345,6 @@ export function BatchPlanForm({
       state={state}
       plans={plans}
       students={students}
-      courseId={courseId}
       requestId={requestId}
       cancelHref={cancelHref}
     />
@@ -356,7 +356,6 @@ function BatchPlanFields({
   state,
   plans,
   students,
-  courseId,
   requestId,
   cancelHref,
 }: {
@@ -364,7 +363,6 @@ function BatchPlanFields({
   state: MoneyFormState;
   plans: PlanOption[];
   students: BatchStudent[];
-  courseId: string;
   requestId: string;
   cancelHref: string;
 }) {
@@ -373,12 +371,12 @@ function BatchPlanFields({
   const [planId, setPlanId] = useState(v.plan_id ?? (plans.length === 1 ? plans[0].id : ""));
   const [mode, setMode] = useState(v.start_mode === "one" ? "one" : "own");
   const plan = plans.find((p) => p.id === planId);
+  const [rid, setRid] = useState(v.request_id ?? requestId);
 
   const skipped: { s: BatchStudent; why: string }[] = [];
   let count = 0;
   for (const s of students) {
     if (s.status !== "active") skipped.push({ s, why: `${STUDENT_STATUS_NAMES[s.status as keyof typeof STUDENT_STATUS_NAMES] ?? s.status}` });
-    else if (s.course_id !== courseId) skipped.push({ s, why: "অন্য কোর্সের" });
     else if (plan && s.plans.includes(plan.id)) skipped.push({ s, why: "আগে থেকেই এই প্ল্যান দেওয়া" });
     else count += 1;
   }
@@ -387,17 +385,18 @@ function BatchPlanFields({
   return (
     <form
       action={formAction}
+      onChange={() => setRid(newRequestId())}
       onSubmit={(ev) =>
         plan && !window.confirm(`${bnNumber(count)} জনকে "${plan.name}" প্ল্যান দেওয়া হবে। নিশ্চিত?`) && ev.preventDefault()
       }
       className="flex max-w-2xl flex-col gap-4"
     >
-      <input type="hidden" name="request_id" value={v.request_id ?? requestId} />
+      <input type="hidden" name="request_id" value={rid} />
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
       {done ? (
         <Notice tone="ok">
           {bnNumber(done.assigned ?? 0)} জনকে প্ল্যান দেওয়া হয়েছে
-          {done.skipped ? `; ${bnNumber(done.skipped)} জন আগে থেকেই পেয়েছিলেন বা অন্য কোর্সের, বাদ গেছেন` : ""}।{" "}
+          {done.skipped ? `; ${bnNumber(done.skipped)} জন আগে থেকেই পেয়েছিলেন, বাদ গেছেন` : ""}।{" "}
           <Link href={cancelHref} className={btn.link}>
             স্টুডেন্টদের দেখুন
           </Link>
@@ -461,7 +460,9 @@ function BatchPlanFields({
         </>
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
-        <SubmitButton>{plan && count > 0 ? `${bnNumber(count)} জনকে প্ল্যান দিন` : "প্ল্যান দিন"}</SubmitButton>
+        <SubmitButton disabled={!plan || count === 0}>
+          {plan && count > 0 ? `${bnNumber(count)} জনকে প্ল্যান দিন` : "প্ল্যান দিন"}
+        </SubmitButton>
         <Link href={cancelHref} className={btn.secondary}>
           ফিরে যান
         </Link>
@@ -547,4 +548,13 @@ export function BatchChargeForm({
       </ChargeFields>
     </div>
   );
+}
+
+// A random v4 UUID; crypto.randomUUID needs https, getRandomValues does not.
+function newRequestId(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }

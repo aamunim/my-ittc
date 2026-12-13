@@ -11,6 +11,8 @@ import { loadBatch } from "../../load-batch";
 
 export const metadata: Metadata = { title: "ব্যাচকে প্ল্যান দিন" };
 
+const PAGE = 1000;
+
 export default async function BatchPlanPage({ params }: PageProps<"/courses/batches/[id]/plan">) {
   await requireRole(CAN.editFees);
   const { id } = await params;
@@ -20,18 +22,28 @@ export default async function BatchPlanPage({ params }: PageProps<"/courses/batc
 
   const [plans, students] = await Promise.all([
     loadPlanOptions(supabase, b.course_id),
-    supabase.from("students").select("id, student_code, full_name, status, course_id").eq("batch_id", b.id).order("student_code"),
+    supabase.from("students").select("id, student_code, full_name, status").eq("batch_id", b.id).order("student_code"),
   ]);
   if (students.error) throw new Error(students.error.message);
-  const ids = (students.data ?? []).map((s) => s.id);
-  const given = ids.length
-    ? await supabase.from("student_installments").select("student_id, fee_plan_id").in("student_id", ids).not("fee_plan_id", "is", null)
-    : { data: [], error: null };
-  if (given.error) throw new Error(given.error.message);
-  const plansOf = new Map<string, string[]>();
-  for (const g of given.data ?? []) {
-    if (!g.fee_plan_id) continue;
-    plansOf.set(g.student_id, [...(plansOf.get(g.student_id) ?? []), g.fee_plan_id]);
+  // Who already has which of this course's plans. One row per installment, so a big batch
+  // runs past PostgREST's 1000-row cap: read it page by page.
+  const plansOf = new Map<string, Set<string>>();
+  const planIds = plans.map((p) => p.id);
+  for (let from = 0; planIds.length > 0; from += PAGE) {
+    const page = await supabase
+      .from("student_installments")
+      .select("id, student_id, fee_plan_id, students!inner(batch_id)")
+      .eq("students.batch_id", b.id)
+      .in("fee_plan_id", planIds)
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (page.error) throw new Error(page.error.message);
+    for (const g of page.data ?? []) {
+      if (!g.fee_plan_id) continue;
+      const set = plansOf.get(g.student_id) ?? new Set<string>();
+      plansOf.set(g.student_id, set.add(g.fee_plan_id));
+    }
+    if ((page.data ?? []).length < PAGE) break;
   }
 
   return (
@@ -59,10 +71,8 @@ export default async function BatchPlanPage({ params }: PageProps<"/courses/batc
               code: s.student_code,
               name: s.full_name,
               status: s.status,
-              course_id: s.course_id,
-              plans: plansOf.get(s.id) ?? [],
+              plans: [...(plansOf.get(s.id) ?? [])],
             }))}
-            courseId={b.course_id}
             requestId={crypto.randomUUID()}
             cancelHref={back}
           />

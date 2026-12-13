@@ -75,7 +75,35 @@ select tests.throws(format($$select public.save_fee_plan(%L, 'Late',
   '[{"label":"A","due_offset_days":5000,"items":[{"fee_head_id":"%s","amount":1}]}]')$$,
   tests.id('course'), (select id from public.fee_heads where code = 'TUITION')),
   'invalid_due_offset', 'due within ten years');
-select tests.eq((select count(*) from public.fee_plans where name in ('Empty', 'NoItems', 'TwoDates', 'Twice', 'Zero', 'Late')),
+-- Malformed values get the stable codes too, not raw cast errors.
+select tests.throws(format($$select public.save_fee_plan(%L, 'Bad',
+  '[{"label":"A","due_offset_days":"abc","items":[{"fee_head_id":"%s","amount":1}]}]')$$,
+  tests.id('course'), (select id from public.fee_heads where code = 'TUITION')),
+  'invalid_due_offset', 'days must be a whole number');
+select tests.throws(format($$select public.save_fee_plan(%L, 'Bad',
+  '[{"label":"A","due_offset_days":1.5,"items":[{"fee_head_id":"%s","amount":1}]}]')$$,
+  tests.id('course'), (select id from public.fee_heads where code = 'TUITION')),
+  'invalid_due_offset', 'days are not fractional');
+select tests.throws(format($$select public.save_fee_plan(%L, 'Bad',
+  '[{"label":"A","due_on":"2027-02-30","items":[{"fee_head_id":"%s","amount":1}]}]')$$,
+  tests.id('course'), (select id from public.fee_heads where code = 'TUITION')),
+  'invalid_due_on', 'a due date must exist');
+select tests.throws(format($$select public.save_fee_plan(%L, 'Bad',
+  '[{"label":"A","due_on":"infinity","items":[{"fee_head_id":"%s","amount":1}]}]')$$,
+  tests.id('course'), (select id from public.fee_heads where code = 'TUITION')),
+  'invalid_due_on', 'a due date must be a real day');
+select tests.throws(format($$select public.save_fee_plan(%L, 'Bad',
+  '[{"label":"A","due_offset_days":0,"items":[{"fee_head_id":"nope","amount":1}]}]')$$, tests.id('course')),
+  'fee_head_not_found', 'a fee head id must be an id');
+select tests.throws(format($$select public.save_fee_plan(%L, 'Bad',
+  '[{"label":"A","due_offset_days":0,"items":[{"fee_head_id":"%s","amount":"abc"}]}]')$$,
+  tests.id('course'), (select id from public.fee_heads where code = 'TUITION')),
+  'invalid_amount', 'an amount must be a number');
+select tests.throws(format($$select public.save_fee_plan(%L, 'Two part',
+  '[{"label":"A","due_offset_days":0,"items":[{"fee_head_id":"%s","amount":1}]}]')$$,
+  tests.id('course'), (select id from public.fee_heads where code = 'TUITION')),
+  'fee_plan_name_taken', 'plan names are unique within a course');
+select tests.eq((select count(*) from public.fee_plans where name in ('Empty', 'NoItems', 'TwoDates', 'Twice', 'Zero', 'Late', 'Bad')),
   0::bigint, 'refused plans leave nothing behind');
 select tests.logout();
 
@@ -141,6 +169,14 @@ begin
       jsonb_build_object('fee_head_id', (select id from public.fee_heads where code = 'TUITION'), 'amount', 100)))));
   perform tests.throws(format('select public.assign_fee_plan_batch(%L, %L)', tests.id('batch'), v_other_plan),
     'fee_plan_course_mismatch', 'a plan of another course is refused');
+  perform tests.throws(format('select public.assign_fee_plan_batch(%L, %L, null, %L)', tests.id('batch'), v_other_plan, v_req),
+    'request_id_reused', 'the same request id with another plan is refused');
+
+  -- The biggest amounts still add up in the summary.
+  perform tests.keep('big_plan', public.save_fee_plan(tests.id('other_course'), 'Big', jsonb_build_array(
+    jsonb_build_object('label', 'A', 'due_offset_days', 0, 'items', jsonb_build_array(
+      jsonb_build_object('fee_head_id', (select id from public.fee_heads where code = 'TUITION'), 'amount', 9999999999.99),
+      jsonb_build_object('fee_head_id', (select id from public.fee_heads where code = 'ADMISSION'), 'amount', 9999999999.99))))));
   perform tests.logout();
 end $$;
 
@@ -151,6 +187,8 @@ select tests.eq((select total from public.fee_plan_summary where fee_plan_id = t
 select tests.eq((select students from public.fee_plan_summary where fee_plan_id = tests.id('plan2')),
   (select count(*) from public.students where batch_id = tests.id('batch') and status = 'active'),
   'summary counts students who have the plan');
+select tests.eq((select total from public.fee_plan_summary where fee_plan_id = tests.id('big_plan')),
+  19999999999.98::numeric, 'big plans do not overflow the summary');
 select tests.logout();
 select tests.login('00000000-0000-0000-0000-0000000000b1'); -- a student
 select tests.eq((select count(*) from public.fee_plan_summary), 0::bigint, 'students see no plans');

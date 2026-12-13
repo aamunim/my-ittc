@@ -112,7 +112,10 @@ describe("planSaveError and rowTotal", () => {
     expect(planSaveError({ message: "fee_plan_installment_empty", details: "2" }).rows).toEqual({
       1: "অন্তত একটি ফি-তে টাকা দিন।",
     });
-    expect(planSaveError({ message: "something else" }).form).toBeTruthy();
+    expect(planSaveError({ message: "fee_plan_name_taken", code: "23505" }).name).toBeTruthy();
+    expect(planSaveError({ message: "fee_head_repeated", details: "3" }).rows?.[2]).toBeTruthy();
+    expect(planSaveError({ message: "invalid_due_on" }).form).toBeTruthy();
+    expect(planSaveError({ message: "something else" }).form).toBe("সেভ করা যায়নি। আবার চেষ্টা করুন।");
   });
   it("adds a row's amounts", () => {
     expect(rowTotal(draft().rows[0], [ADM, TUI])).toBe(8000);

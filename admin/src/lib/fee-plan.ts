@@ -127,6 +127,24 @@ export function planSaveError(error: { code?: string; message?: string; details?
       return { courseId: "কোর্সটি পাওয়া যায়নি।" };
     case "fee_plan_not_found":
       return { form: "প্ল্যানটি পাওয়া যায়নি। হয়তো অন্য কেউ সরিয়েছেন।" };
+    case "fee_head_repeated":
+      return Number.isInteger(row) && row >= 0
+        ? { rows: { [row]: "একই ফি একটি কিস্তিতে একবারই দিন।" } }
+        : { form: "একই ফি একটি কিস্তিতে একবারই দিন।" };
+    case "fee_head_not_found":
+      return { form: "একটি ফি হেড আর নেই। পাতাটি আবার খুলে প্ল্যানটি দেখে নিন।" };
+    case "name_required":
+      return { name: "প্ল্যানের নাম লিখুন।" };
+    case "fee_plan_empty":
+      return { form: "অন্তত একটি কিস্তি দিন।" };
+    case "too_many_installments":
+      return { form: `একটি প্ল্যানে ${MAX_INSTALLMENTS}টির বেশি কিস্তি রাখা যায় না।` };
+    case "label_required":
+    case "due_date_required":
+    case "invalid_due_offset":
+    case "invalid_due_on":
+    case "invalid_amount":
+      return { form: "কোনো কিস্তির নাম, তারিখ বা টাকা ঠিক নেই। লাল দাগ দেওয়া ঘরগুলো দেখুন।" };
   }
   if (error.code === "23505") return { name: "এই কোর্সে এই নামে আগে থেকেই একটি প্ল্যান আছে।" };
   if (error.code === "42501" || error.message?.startsWith("permission denied"))

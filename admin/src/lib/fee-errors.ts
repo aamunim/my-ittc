@@ -12,6 +12,7 @@ const MESSAGES: Record<string, string> = {
   invalid_amount: "টাকার পরিমাণ ঠিক নেই।",
   label_required: "কিস্তির নাম লিখুন।",
   due_date_required: "শেষ তারিখ দিন।",
+  invalid_due_on: "শেষ তারিখটি ঠিক নেই।",
   installment_not_found: "কিস্তিটি পাওয়া যায়নি।",
   batch_not_found: "ব্যাচটি পাওয়া যায়নি।",
   request_id_reused: "এই ফর্মটি আগেই জমা হয়েছে। পাতাটি আবার খুলে চেষ্টা করুন।",

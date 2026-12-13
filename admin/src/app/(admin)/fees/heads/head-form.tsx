@@ -19,7 +19,8 @@ export function HeadForm({
   isNew: boolean;
 }) {
   const [state, formAction] = useActionState(action, undefined);
-  const v = { ...initial, ...state?.values };
+  // An existing head's code is never sent back, so it always comes from the page.
+  const v = { ...initial, ...state?.values, ...(isNew ? {} : { code: initial.code }) };
   const e = state?.errors ?? {};
   return (
     <form action={formAction} className="grid max-w-2xl gap-4 sm:grid-cols-2">

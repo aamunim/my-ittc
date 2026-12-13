@@ -29,7 +29,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const { id } = await params;
   const doneParam = (await searchParams).done;
   const done = typeof doneParam === "string" && Object.hasOwn(DONE, doneParam) ? DONE[doneParam] : null;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const supabase = await createClient();
 
   const { data: s, error } = await supabase
