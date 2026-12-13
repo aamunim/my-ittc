@@ -672,7 +672,8 @@ select tests.eq((
 ), array[
   'add_batch_charge', 'add_charge', 'assign_fee_plan', 'current_staff_role', 'decide_approval', 'default_campus_id',
   'give_discount', 'has_staff_role', 'is_staff', 'my_student_ids', 'normalize_bd_phone', 'record_payment',
-  'request_receipt_cancel', 'request_refund', 'reverse_entry', 'today_dhaka', 'verify_receipt', 'withdraw_approval'
+  'request_receipt_cancel', 'request_refund', 'reverse_entry', 'staff_batch_dues', 'staff_dashboard', 'today_dhaka',
+  'verify_receipt', 'withdraw_approval'
 ], 'callable functions for signed-in users');
 select tests.eq((
   select array_agg(p.proname::text order by p.proname)

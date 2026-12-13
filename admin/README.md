@@ -1,0 +1,117 @@
+# MY ITTC admin panel
+
+The office's web panel for MY ITTC: students, courses and batches now; fees, the payment
+counter, approvals, reports and the receipt designer next. Next.js 16 (App Router) on the
+MY ITTC Supabase project ([supabase/README.md](../supabase/README.md)). Bangla throughout.
+
+Everything the panel does goes through the signed-in staff member's own session, so the
+database's row level security and RPC checks decide what they may see and do. The panel never
+holds the service_role key.
+
+## Running it
+
+Node 22 or newer.
+
+```sh
+cd admin
+npm ci
+cp .env.example .env.local   # then fill in the two values
+npm run dev                  # http://localhost:3000
+```
+
+| Variable | What |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | The project URL (Supabase → Project Settings → API) |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | The project's anon (publishable) key. Never the service_role key. |
+
+`.env.local` is never committed. Checks, the same as CI runs (`.github/workflows/admin.yml`):
+
+```sh
+npm run lint
+npm run typecheck   # next typegen, then tsc
+npm test            # vitest: form rules, search, formatting, safe redirects
+npm run build
+```
+
+### After a migration
+
+`src/lib/database.types.ts` is generated from the database. Regenerate it when a migration
+changes a table, view or function the panel uses (Supabase CLI v3), then format it:
+
+```sh
+supabase gen types --remote=<project ref> --schema public > src/lib/database.types.ts
+npx prettier --write src/lib/database.types.ts
+```
+
+Keep the comment at the top of the file.
+
+## Supabase settings the panel needs
+
+In the Supabase dashboard of each project (staging, production):
+
+- **Authentication → URL Configuration**
+  - Site URL: the panel's address, e.g. `https://admin.ittc.edu.bd`.
+  - Redirect URLs: `https://admin.ittc.edu.bd/auth/confirm` only. No wildcards, no preview
+    domains, no localhost. Email links always go to the Site URL, so a reset asked for on a
+    development copy still opens the real panel; test emails on staging with its own Site URL.
+- **Authentication → Email Templates (required).** Point the links at `/auth/confirm` with a
+  token hash. The default links do not reach the panel's sign-in: without this, an invited
+  staff member lands on the login page with nothing set up.
+  - Invite user: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite`
+  - Reset password: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`
+- **Authentication → Multi-Factor:** TOTP (authenticator app) on. Staff cannot do anything
+  without it while `app_settings.require_staff_mfa` is on.
+- **Authentication → Sign In / Providers:** leave "Allow new users to sign up" on: it is one
+  switch for every provider, and the student app's phone sign-in needs it. Someone who signs
+  up by email on their own gets an account with no staff row and sees nothing.
+
+## Adding a staff member
+
+1. Supabase → Authentication → Users → **Invite user** with their email.
+2. They open the email link, set up 2FA in an authenticator app (Google Authenticator,
+   Microsoft Authenticator…), then choose a password. Set up 2FA with them in person, so nobody
+   else can do it on their account first.
+3. Until step 4 they see "অ্যাক্সেস নেই" with their User ID. A super admin adds the staff row
+   with that ID, in the SQL editor for now (a staff page comes later):
+
+   ```sql
+   insert into public.staff (user_id, full_name, role)
+   values ('<user id>', '<name>', 'cashier');  -- super_admin, accounts, cashier or viewer
+   ```
+
+A staff member who loses their phone: a super admin removes their factor (Authentication →
+Users → the user → delete the MFA factor); they set up 2FA again at the next sign-in.
+
+## How it is put together
+
+| Path | What |
+|---|---|
+| `src/proxy.ts` | Refreshes the session cookie on every request and sends signed-out visitors to `/login` |
+| `src/lib/auth.ts` | `requireStaff()` (signed in, 2FA done, has a staff role) and `requireRole()`; every admin page and action calls one |
+| `src/lib/roles.ts` | Which roles may do what in the panel (mirrors the database's rules) |
+| `src/app/login/…`, `auth/confirm`, `forgot-password`, `account/password` | Sign-in, 2FA set-up and check, email links, password reset |
+| `src/app/(admin)/…` | The panel: dashboard, students, courses and batches |
+| `src/lib/student-form.ts` | Checks a student form the same way the database does, so errors show next to the field |
+| `src/lib/format.ts` | Taka, Bangla digits, dates and times in Asia/Dhaka |
+
+The database is the real gatekeeper: the panel's role checks only decide what to show, and
+a request it lets through is still refused by row level security if the role may not do it.
+
+## Known trade-offs
+
+- **Sign-in rate limits are shared.** Sign-in, 2FA codes and password resets reach Supabase
+  from the panel's server, and Supabase limits attempts per IP address, so someone hammering
+  the login page can make everyone wait a few minutes. Whoever hosts the panel should limit
+  requests per visitor to `/login` and `/forgot-password` (Vercel firewall, or nginx
+  `limit_req` on our own server). The limit never makes guessing a password easier.
+- **Email links sign in on open.** A link in an email someone else sent could sign a staff
+  member into that person's account, which has no staff row and sees nothing. Link-checking
+  mail scanners can use up a link; the person then asks for a new one.
+- **No script Content-Security-Policy yet** (only framing, plugins, `<base>` and form targets
+  are limited); it needs a nonce on every page.
+
+## Hosting
+
+Not decided yet (Vercel, or our own server for `admin.ittc.edu.bd`); see
+[docs/ci-cd.md](../docs/ci-cd.md). Whatever hosts it needs the two variables above and
+`npm run build && npm start` (or the host's Next.js support).

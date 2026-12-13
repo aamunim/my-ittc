@@ -102,7 +102,7 @@ Google reset a lost upload key, but it takes days).
 - `MY_ITTC_SUPABASE_URL` and `MY_ITTC_SUPABASE_ANON_KEY` (environment) go into `BuildConfig`.
 - R8 on for release, so `app/build/outputs/mapping/release/mapping.txt` exists.
 
-**Admin panel (`admin/`, when it is written).** `package.json` scripts `lint`, `typecheck`,
+**Admin panel (`admin/`).** `package.json` scripts `lint`, `typecheck`,
 `test` (each optional) and `build`; a committed `package-lock.json`; Supabase settings from
 `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. The service_role key, if the
 server ever needs it, is a server-only variable without the `NEXT_PUBLIC_` prefix.

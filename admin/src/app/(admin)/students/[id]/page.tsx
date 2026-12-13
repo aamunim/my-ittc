@@ -1,0 +1,214 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Badge, Card, PageHeader, Table, btn } from "@/components/ui";
+import { requireStaff } from "@/lib/auth";
+import { bnDate, taka } from "@/lib/format";
+import { ENTRY_KIND_NAMES, INSTALLMENT_STATUS, METHOD_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
+import { can } from "@/lib/roles";
+import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "স্টুডেন্ট" };
+
+function Info({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-[13px] text-muted">{label}</dt>
+      <dd className="text-[15px]">{children}</dd>
+    </div>
+  );
+}
+
+export default async function StudentPage({ params }: PageProps<"/students/[id]">) {
+  const staff = await requireStaff();
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const supabase = await createClient();
+
+  const { data: s, error } = await supabase
+    .from("students")
+    .select(
+      "id, student_code, full_name, phone, guardian_name, guardian_phone, admitted_on, status, courses(name), batches(name)",
+    )
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!s) notFound();
+
+  const [balance, installments, receipts, entries, heads] = await Promise.all([
+    supabase.from("student_balances").select("charged, discounted, paid, refunded, balance").eq("student_id", id).maybeSingle(),
+    supabase.from("installment_balances").select("installment_id, seq, label, due_on, charged, discounted, paid, refunded, balance, status").eq("student_id", id).order("seq"),
+    supabase.from("receipts").select("id, receipt_no, kind, amount, method, reference, received_at, cancelled_at, external_receipt_no").eq("student_id", id).order("received_at", { ascending: false }),
+    supabase.from("ledger_entries").select("id, seq, kind, amount, signed_amount, is_reversal, fee_head_id, installment_id, entry_date, note").eq("student_id", id).order("seq", { ascending: false }).limit(100),
+    supabase.from("fee_heads").select("id, name_bn"),
+  ]);
+  for (const r of [balance, installments, receipts, entries, heads]) {
+    if (r.error) throw new Error(r.error.message);
+  }
+  const headName = new Map((heads.data ?? []).map((h) => [h.id, h.name_bn]));
+  const installmentLabel = new Map((installments.data ?? []).map((i) => [i.installment_id, i.label]));
+  const b = balance.data;
+
+  return (
+    <>
+      <PageHeader
+        title={s.full_name}
+        subtitle={
+          <>
+            <span className="font-mono">{s.student_code}</span>
+            {s.courses ? ` · ${s.courses.name}` : ""}
+            {s.batches ? ` · ${s.batches.name}` : ""} {s.status !== "active" ? <Badge>{STUDENT_STATUS_NAMES[s.status]}</Badge> : null}
+          </>
+        }
+        actions={
+          can(staff.role, "editStudents") ? (
+            <Link href={`/students/${s.id}/edit`} className={btn.secondary}>
+              তথ্য বদলান
+            </Link>
+          ) : null
+        }
+      />
+
+      <div className="grid gap-4 lg:grid-cols-[1fr_2fr]">
+        <Card className="p-5">
+          <dl className="grid gap-3">
+            <Info label="মোবাইল">{s.phone ?? "—"}</Info>
+            <Info label="অভিভাবক">
+              {s.guardian_name ?? "—"}
+              {s.guardian_phone ? ` · ${s.guardian_phone}` : ""}
+            </Info>
+            <Info label="ভর্তি">{bnDate(s.admitted_on)}</Info>
+          </dl>
+        </Card>
+        <Card className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
+          <Info label="মোট ফি">{taka(b?.charged ?? 0)}</Info>
+          <Info label="ডিসকাউন্ট">{taka(b?.discounted ?? 0)}</Info>
+          <Info label="দেওয়া হয়েছে">{taka(Number(b?.paid ?? 0) - Number(b?.refunded ?? 0))}</Info>
+          <div>
+            <dt className="text-[13px] text-muted">বাকি</dt>
+            <dd className="text-xl font-bold text-accent">{taka(b?.balance ?? 0)}</dd>
+          </div>
+        </Card>
+      </div>
+      <p className="text-[13px] text-muted">পেমেন্ট নেওয়া, ডিসকাউন্ট আর ফি প্ল্যান বসানো পরের ধাপে এই পাতায় আসবে।</p>
+
+      <section className="flex flex-col gap-2.5">
+        <h2 className="text-lg font-semibold">কিস্তি</h2>
+        {installments.data && installments.data.length > 0 ? (
+          <Table>
+            <thead>
+              <tr>
+                <th scope="col">কিস্তি</th>
+                <th scope="col">শেষ তারিখ</th>
+                <th scope="col" className="text-right!">ফি</th>
+                <th scope="col" className="text-right!">ডিসকাউন্ট</th>
+                <th scope="col" className="text-right!">দেওয়া</th>
+                <th scope="col" className="text-right!">বাকি</th>
+                <th scope="col">অবস্থা</th>
+              </tr>
+            </thead>
+            <tbody>
+              {installments.data.map((i) => {
+                const st = INSTALLMENT_STATUS[i.status ?? ""] ?? { label: i.status ?? "—", tone: "neutral" as const };
+                return (
+                  <tr key={i.installment_id}>
+                    <td>{i.label}</td>
+                    <td className="whitespace-nowrap">{bnDate(i.due_on)}</td>
+                    <td className="text-right whitespace-nowrap">{taka(i.charged)}</td>
+                    <td className="text-right whitespace-nowrap">{taka(i.discounted)}</td>
+                    <td className="text-right whitespace-nowrap">{taka(Number(i.paid) - Number(i.refunded))}</td>
+                    <td className="text-right whitespace-nowrap font-semibold">{taka(i.balance)}</td>
+                    <td>
+                      <Badge tone={st.tone}>{st.label}</Badge>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        ) : (
+          <Card className="p-4 text-muted">এখনো কোনো ফি প্ল্যান বসানো হয়নি।</Card>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-2.5">
+        <h2 className="text-lg font-semibold">রিসিট</h2>
+        {receipts.data && receipts.data.length > 0 ? (
+          <Table>
+            <thead>
+              <tr>
+                <th scope="col">তারিখ</th>
+                <th scope="col">রিসিট</th>
+                <th scope="col">পদ্ধতি</th>
+                <th scope="col" className="text-right!">টাকা</th>
+                <th scope="col">অবস্থা</th>
+              </tr>
+            </thead>
+            <tbody>
+              {receipts.data.map((r) => (
+                <tr key={r.id}>
+                  <td className="whitespace-nowrap">{bnDate(r.received_at)}</td>
+                  <td className="whitespace-nowrap">
+                    {r.receipt_no}
+                    {r.external_receipt_no ? <span className="text-muted"> (আগের {r.external_receipt_no})</span> : null}
+                  </td>
+                  <td>
+                    {METHOD_NAMES[r.method]}
+                    {r.reference ? <span className="text-muted"> · {r.reference}</span> : null}
+                  </td>
+                  <td className="text-right whitespace-nowrap">
+                    {r.kind === "refund" ? "− " : ""}
+                    {taka(r.amount)}
+                  </td>
+                  <td>
+                    {r.cancelled_at ? <Badge tone="bad">বাতিল</Badge> : r.kind === "refund" ? <Badge tone="warn">রিফান্ড</Badge> : <Badge tone="ok">ঠিক আছে</Badge>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        ) : (
+          <Card className="p-4 text-muted">এখনো কোনো রিসিট নেই।</Card>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-2.5">
+        <h2 className="text-lg font-semibold">হিসাবের খাতা</h2>
+        {entries.data && entries.data.length > 0 ? (
+          <Table>
+            <thead>
+              <tr>
+                <th scope="col">তারিখ</th>
+                <th scope="col">ধরন</th>
+                <th scope="col">খাত · কিস্তি</th>
+                <th scope="col" className="text-right!">বাকিতে</th>
+                <th scope="col">নোট</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.data.map((e) => (
+                <tr key={e.id}>
+                  <td className="whitespace-nowrap">{bnDate(e.entry_date)}</td>
+                  <td className="whitespace-nowrap">
+                    {ENTRY_KIND_NAMES[e.kind]}
+                    {e.is_reversal ? <Badge tone="warn">উল্টো এন্ট্রি</Badge> : null}
+                  </td>
+                  <td>
+                    {headName.get(e.fee_head_id) ?? "—"} · {installmentLabel.get(e.installment_id) ?? "—"}
+                  </td>
+                  <td className={`text-right whitespace-nowrap ${Number(e.signed_amount) < 0 ? "text-ok" : ""}`}>
+                    {Number(e.signed_amount) > 0 ? "+ " : ""}
+                    {taka(e.signed_amount)}
+                  </td>
+                  <td className="text-muted">{e.note ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        ) : (
+          <Card className="p-4 text-muted">খাতায় এখনো কিছু নেই।</Card>
+        )}
+      </section>
+    </>
+  );
+}
