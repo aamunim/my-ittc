@@ -2,7 +2,8 @@ name: Deploy database
 
 # Applies new migrations (and Edge Functions, once there are any) to a Supabase project.
 #   - Every push to main that touches them goes to staging.
-#   - Production only by hand: Actions -> Deploy database -> Run workflow -> production.
+#   - Production only by hand, and only from main: Actions -> Deploy database -> Run workflow ->
+#     production.
 #     Give the "production" environment required reviewers so someone approves each run.
 # The tests run first; nothing is applied if they fail.
 #
@@ -39,17 +40,20 @@ jobs:
 
   deploy:
     needs: test
+    # Production only from main: never unreviewed migrations from another branch.
+    if: github.ref == 'refs/heads/main' || inputs.target != 'production'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: ${{ inputs.target || 'staging' }}
     env:
       TARGET: ${{ inputs.target || 'staging' }}
       SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
     steps:
       - name: Check the environment is set up
         id: setup
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
           missing=()
           [[ -n "$SUPABASE_PROJECT_REF" ]] || missing+=("variable SUPABASE_PROJECT_REF")
@@ -83,12 +87,20 @@ jobs:
 
       - name: Migrations that will be applied
         if: steps.setup.outputs.ready == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: supabase db push --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --dry-run
 
       - name: Apply migrations
         if: steps.setup.outputs.ready == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: supabase db push --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
 
       - name: Deploy Edge Functions
         if: steps.setup.outputs.ready == 'true' && hashFiles('supabase/functions/*/index.ts') != ''
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: supabase functions deploy --remote="$SUPABASE_PROJECT_REF" --use-api

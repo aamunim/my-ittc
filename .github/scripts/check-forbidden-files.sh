@@ -6,7 +6,10 @@ set -euo pipefail
 
 failed=0
 
-while IFS= read -r -d '' path; do
+git ls-files > /dev/null   # fails the script here if git cannot list the files
+mapfile -d '' tracked < <(git ls-files -z)
+
+for path in "${tracked[@]}"; do
   name="$(basename "$path")"
   lower="${name,,}"
   reason=""
@@ -21,13 +24,20 @@ while IFS= read -r -d '' path; do
     echo "::error file=$path::$reason must not be committed. Remove it from git and rotate it if it was ever pushed."
     failed=1
   fi
-done < <(git ls-files -z)
+done
 
-mapfile -d '' admin_files < <(git ls-files -z -- admin)
-if [[ ${#admin_files[@]} -gt 0 ]] && grep -HnIE 'NEXT_PUBLIC_[A-Z0-9_]*SERVICE_ROLE' -- "${admin_files[@]}"; then
-  echo "::error::A NEXT_PUBLIC_ variable would put the service_role key in the browser. Use it only on the server, without the NEXT_PUBLIC_ prefix."
-  failed=1
+# File names only: printing the matching line could print the key itself into the log.
+status=0
+exposed="$(git grep -lIE 'NEXT_PUBLIC_[A-Z0-9_]*SERVICE_ROLE' -- admin)" || status=$?
+if [[ "$status" -gt 1 ]]; then
+  echo "::error::git grep failed"
+  exit 1
 fi
+while IFS= read -r path; do
+  [[ -z "$path" ]] && continue
+  echo "::error file=$path::A NEXT_PUBLIC_ variable would put the service_role key in the browser. Use it only on the server, without the NEXT_PUBLIC_ prefix."
+  failed=1
+done <<< "$exposed"
 
 if [[ "$failed" -ne 0 ]]; then
   exit 1

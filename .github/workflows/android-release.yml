@@ -37,6 +37,8 @@ concurrency:
 
 jobs:
   release:
+    # Only main is built with the signing key: never another branch's build scripts.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: production
@@ -106,9 +108,11 @@ jobs:
           MY_ITTC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           MY_ITTC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
-          # Play needs a larger versionCode on every upload; the run number only grows.
-          version_code=$((RUN_NUMBER + 100))
+          # Play needs a larger versionCode on every upload. The run number only grows, and a
+          # re-run (same number, next attempt) still gets a new code.
+          version_code=$((1000 + RUN_NUMBER * 10 + (RUN_ATTEMPT > 9 ? 9 : RUN_ATTEMPT)))
           echo "versionCode $version_code, versionName $VERSION_NAME"
           ./gradlew --no-daemon bundleRelease -PversionCode="$version_code" -PversionName="$VERSION_NAME"
 

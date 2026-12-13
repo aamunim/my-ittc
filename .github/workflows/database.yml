@@ -9,11 +9,9 @@ on:
       - 'supabase/**'
       - '.github/workflows/database.yml'
       - '.github/scripts/check-migrations.sh'
+  # Every pull request, so its checks can be required: a required check that is skipped by a
+  # path filter never reports and blocks the merge.
   pull_request:
-    paths:
-      - 'supabase/**'
-      - '.github/workflows/database.yml'
-      - '.github/scripts/check-migrations.sh'
   workflow_call:
 
 permissions:
