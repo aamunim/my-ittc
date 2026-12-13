@@ -1,20 +1,25 @@
 name: Database
 
+# Builds a fresh database from the migrations and runs the SQL tests. On pull requests it also
+# checks that no applied migration was edited. Called by deploy-database.yml before a deploy.
+
 on:
   push:
     paths:
       - 'supabase/**'
       - '.github/workflows/database.yml'
+      - '.github/scripts/check-migrations.sh'
+  # Every pull request, so its checks can be required: a required check that is skipped by a
+  # path filter never reports and blocks the merge.
   pull_request:
-    paths:
-      - 'supabase/**'
-      - '.github/workflows/database.yml'
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
   test:
+    name: Database tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -35,6 +40,20 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: postgres
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Migrations and tests
         run: supabase/tests/run.sh
+
+  migrations:
+    name: Migration guard
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Applied migrations unchanged, new ones named and ordered
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+        run: .github/scripts/check-migrations.sh "$BASE_REF"

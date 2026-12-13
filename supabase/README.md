@@ -84,7 +84,8 @@ small stand-in for Supabase's `auth` schema and roles (`tests/supabase_shim.sql`
 supabase/tests/run.sh
 ```
 
-CI runs the same script on every push and pull request (`.github/workflows/database.yml`).
+CI runs the same script on every push and pull request (`.github/workflows/database.yml`), and
+before every deploy.
 
 ## Known trade-offs
 
@@ -112,8 +113,10 @@ CI runs the same script on every push and pull request (`.github/workflows/datab
 
 ## Applying to the Supabase project
 
-With the Supabase CLI linked to the project: `supabase db push`. Never apply
-`tests/supabase_shim.sql` to a real project.
+The **Deploy database** workflow applies new migrations: to staging on every push to `main`,
+to production when run by hand (see [docs/ci-cd.md](../docs/ci-cd.md)). By hand, with Supabase
+CLI v3: `supabase db push --remote=<project ref> --password <db password>` (without `--remote`
+it pushes to the local database). Never apply `tests/supabase_shim.sql` to a real project.
 
 The first super admin is added once by hand, in the SQL editor, after they have signed up:
 
