@@ -1,0 +1,76 @@
+name: Android
+
+# Lint, unit tests and a debug build of the Kotlin app (android/). Runs once android/ exists.
+# The real google-services.json is never in git: a placeholder is written so the build works.
+
+on:
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Is there an Android app yet?
+        id: present
+        working-directory: .
+        run: |
+          if [[ -f android/gradlew ]]; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::android/gradlew not found; nothing to check yet."
+            echo "yes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v6
+        if: steps.present.outputs.yes == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+        if: steps.present.outputs.yes == 'true'
+
+      - name: Placeholder google-services.json
+        if: steps.present.outputs.yes == 'true'
+        run: ../.github/scripts/placeholder-google-services.sh app/google-services.json
+
+      - name: Lint, unit tests, debug build
+        if: steps.present.outputs.yes == 'true'
+        run: ./gradlew --no-daemon lint testDebugUnitTest assembleDebug
+
+      - uses: actions/upload-artifact@v7
+        if: steps.present.outputs.yes == 'true'
+        with:
+          name: my-ittc-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 7
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: failure() && steps.present.outputs.yes == 'true'
+        with:
+          name: android-reports
+          path: |
+            android/app/build/reports/
+            android/app/build/test-results/
+          retention-days: 7

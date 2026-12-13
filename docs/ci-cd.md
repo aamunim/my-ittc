@@ -1,0 +1,107 @@
+# CI/CD
+
+What runs on GitHub Actions, and what has to be set up in GitHub for it to work.
+
+## Workflows
+
+| Workflow | When | What |
+|---|---|---|
+| **Database** (`database.yml`) | Push or PR that touches `supabase/` | Builds a fresh database from the migrations on Postgres 16 and runs the SQL tests. On a PR it also fails if a migration that is already on `main` was edited, renamed or deleted, if a new one is badly named, or if a new one would run before an existing one. |
+| **Deploy database** (`deploy-database.yml`) | Push to `main` that touches migrations or functions → **staging**. By hand → staging or **production** | Runs the Database tests, shows which migrations are new (dry run), applies them with `supabase db push`, then deploys Edge Functions if there are any. |
+| **Secrets scan** (`secrets-scan.yml`) | Every push and PR | Fails if a key file is tracked (keystore, `google-services.json`, `.env`, service account JSON) or the admin panel uses a `NEXT_PUBLIC_…SERVICE_ROLE` variable, then runs gitleaks over the whole history. |
+| **Admin panel** (`admin.yml`) | Push or PR that touches `admin/` | `npm ci`, lint, type check, tests, `next build` with placeholder Supabase settings. Does nothing until `admin/package.json` exists. |
+| **Android** (`android.yml`) | Push or PR that touches `android/` | Lint, unit tests and a debug APK (kept 7 days as a download). Uses a fake `google-services.json`. Does nothing until `android/gradlew` exists. |
+| **Android release** (`android-release.yml`) | By hand only | Signed release bundle (AAB), kept 30 days with its R8 mapping file, and an upload to a Google Play track. |
+
+Deploying the admin panel is not here yet: it waits for the hosting decision (Vercel or our
+own server for `admin.ittc.edu.bd`).
+
+Dependabot opens one weekly PR that bumps the GitHub Actions above.
+
+## Environments, variables and secrets
+
+Create two environments in **Settings → Environments**: `staging` and `production`.
+Give `production` **required reviewers** (yourself at least), so every production database
+deploy and every Play release waits for a click.
+
+Secret values go only into these GitHub screens, never into chat, issues or files.
+
+### `staging` and `production` (one Supabase project each)
+
+| Kind | Name | Value |
+|---|---|---|
+| Variable | `SUPABASE_PROJECT_REF` | The project's reference id (the 20 letters in its dashboard URL) |
+| Secret | `SUPABASE_ACCESS_TOKEN` | A personal access token from supabase.com → Account → Access Tokens |
+| Secret | `SUPABASE_DB_PASSWORD` | The project's database password |
+
+Until `staging` has these, pushes to `main` skip the deploy with a warning. A deploy run by
+hand fails instead, and says what is missing.
+
+### `production` only (Android release)
+
+| Secret | Value |
+|---|---|
+| `ANDROID_UPLOAD_KEYSTORE_BASE64` | The upload keystore (`.jks`) as one line of base64 (below) |
+| `ANDROID_UPLOAD_STORE_PASSWORD` | Keystore password |
+| `ANDROID_UPLOAD_KEY_ALIAS` | Key alias |
+| `ANDROID_UPLOAD_KEY_PASSWORD` | Key password |
+| `GOOGLE_SERVICES_JSON` | The whole `google-services.json` from Firebase, pasted as is |
+| `PLAY_SERVICE_ACCOUNT_JSON` | The Play Console service account's JSON key, pasted as is (only needed to upload) |
+| `SUPABASE_URL` | The production project's URL |
+| `SUPABASE_ANON_KEY` | The production project's anon (public) key. Never the service_role key. |
+
+Making the base64 line from the keystore, on your own computer:
+
+```powershell
+# Windows PowerShell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("upload.jks")) | Set-Clipboard
+```
+
+```sh
+base64 -w0 upload.jks     # Linux
+base64 -i upload.jks      # macOS
+```
+
+Keep the keystore and its passwords backed up outside GitHub as well (Play App Signing lets
+Google reset a lost upload key, but it takes days).
+
+## Google Play
+
+- Turn on **Play App Signing**; the keystore above is the *upload* key.
+- **The first upload must be done by hand** in Play Console (create the app, upload the first
+  AAB from this workflow's download). Google's API cannot create an app.
+- Create a service account in Google Cloud, invite its email in Play Console → Users and
+  permissions with "Release to testing tracks" (and production when needed), and save its JSON
+  key as `PLAY_SERVICE_ACCOUNT_JSON`.
+- `versionCode` is the workflow's run number + 100, so it grows on every run.
+- Uploads to `production` are created as **drafts**; send them for review in Play Console.
+  While the app itself is still a draft in Play Console (never published), Play accepts only
+  draft releases: upload to `internal` by hand from the console until the first review passes.
+
+## Contracts the code must keep
+
+**Android (`android/`, when it is written).** The workflows expect:
+
+- `./gradlew` in `android/`, an `app` module, Java 17.
+- Tasks `lint`, `testDebugUnitTest`, `assembleDebug`, `bundleRelease`.
+- `app/google-services.json` read from the module folder (CI writes it; it is git-ignored).
+- The release signing config reads environment variables `MY_ITTC_UPLOAD_STORE_FILE`,
+  `MY_ITTC_UPLOAD_STORE_PASSWORD`, `MY_ITTC_UPLOAD_KEY_ALIAS`, `MY_ITTC_UPLOAD_KEY_PASSWORD`.
+- Gradle properties `-PversionCode` and `-PversionName` set the version.
+- `MY_ITTC_SUPABASE_URL` and `MY_ITTC_SUPABASE_ANON_KEY` (environment) go into `BuildConfig`.
+- R8 on for release, so `app/build/outputs/mapping/release/mapping.txt` exists.
+
+**Admin panel (`admin/`, when it is written).** `package.json` scripts `lint`, `typecheck`,
+`test` (each optional) and `build`; a committed `package-lock.json`; Supabase settings from
+`NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. The service_role key, if the
+server ever needs it, is a server-only variable without the `NEXT_PUBLIC_` prefix.
+
+**Database.** Migrations are named `YYYYMMDDHHMMSS_name.sql` and never edited once on `main`
+(see [supabase/README.md](../supabase/README.md)).
+
+## Recommended branch protection for `main`
+
+Settings → Branches (or Rulesets) → `main`: require a pull request, and require the checks
+**Database / test**, **Database / migrations** and **Secrets scan / scan** to pass. Add
+**Admin panel / check** and **Android / check** once those folders exist (a required check
+that never runs blocks every PR).
