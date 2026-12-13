@@ -1,0 +1,139 @@
+# MY ITTC database (Supabase)
+
+MY ITTC has its own Supabase project, separate from ITTC Tracker. This folder holds its
+migrations and the tests that check them.
+
+## What is in it
+
+| Migration | Contents |
+|---|---|
+| `20261212180000_foundation` | Types, helpers, campuses, settings, staff roles, audit log |
+| `20261212180100_students` | Courses, academic sessions, batches, students |
+| `20261212180200_fees` | Fee heads, fee plans, student installments, receipts, the ledger, approvals, balance views |
+| `20261212180300_fee_functions` | The RPCs that move money (payments, discounts, refunds, cancellations, reversals, approvals) and the public receipt check |
+| `20261212180400_templates_import` | Versioned receipt templates, Tracker import batches |
+| `20261212180500_access` | Row level security and grants |
+
+## Rules the schema keeps
+
+- **The ledger is the only record of money.** `ledger_entries` rows are never updated or
+  deleted, not even by the database owner; a mistake is undone by a reversing row. Balances
+  (`student_balances`, `installment_balances`) are sums of the ledger.
+- **Every ledger row names an installment and a fee head**, so a receipt can be split by head
+  and installment balances always add up to the student's balance.
+- **Receipts never change** after they are issued. Only the PDF path, its template version and
+  a cancellation can be filled in later, once each. Receipt numbers are `PREFIX-YEAR-000001`,
+  a new series each year (Asia/Dhaka).
+- **Money moves only through RPCs.** Apps get no insert, update or delete on `ledger_entries`,
+  `receipts` or `approvals`. Each RPC locks the student before it touches their money (an
+  approval is locked before its student), so two counters can never take the same due twice; `record_payment` with the same `p_client_request_id` twice returns the
+  first receipt (and says whether it has been cancelled since). Every other RPC that changes
+  money or asks for approval takes an optional `p_client_request_id` too: send a fresh uuid per
+  action and the same one on a retry, and the action happens once. Part payments are always
+  allowed at the counter; `app_settings.partial_payment_enabled` is for online payments.
+- **Nobody can end up overpaid.** Every step that lowers what a line owes (payment, discount,
+  charge reversal, undoing a refund) is checked against what that line still owes.
+- **Maker-checker.** Discounts and charge reversals wait in `approvals` for a second person
+  (accounts or super admin) once they, together with what was already lowered for that student
+  in the last 30 days without approval, pass `app_settings.discount_approval_threshold` (৳2,000), so a
+  big discount cannot be split into small ones. Every refund and every receipt cancellation
+  waits too. Nobody approves their own request. On approval the action is checked again against
+  the ledger as it is then.
+- **Staff need 2FA.** While `app_settings.require_staff_mfa` is on, a staff member has their
+  role only on an `aal2` session.
+- **Students** sign in with phone OTP and see only the students whose `phone` or
+  `guardian_phone` is their phone. The phone is read from `auth.users` (never from the token)
+  and counts only once `phone_confirmed_at` is set; deleted, banned and anonymous users see
+  nothing. They never see approvals, fee plans, staff or the audit log. Someone who signs up
+  without being a student (or staff) sees nothing at all, not even course names.
+- **Anyone** (no sign-in) can call `verify_receipt(token)` with the token from a receipt's QR;
+  it shows the receipt number, amount, date, whether it was cancelled or refunded, and the
+  student's first name with initials.
+
+## Roles
+
+| Role | Can |
+|---|---|
+| `super_admin` | Everything below, plus staff and settings (never their own staff row) |
+| `accounts` | Students, courses, fee plans, charges, discounts, refund and cancel requests, approving others' requests, audit log |
+| `cashier` | Take payments at the counter (`record_payment`) |
+| `viewer` | Read only |
+
+## Errors
+
+RPCs raise a stable snake_case code as the error message, with numbers in `DETAIL`, so the
+apps can show them in Bangla: `permission denied`, `invalid_amount`, `invalid_method`,
+`reason_required`, `label_required`, `due_date_required`, `student_not_found`,
+`student_archived`, `amount_exceeds_due`, `amount_exceeds_refundable`, `installment_not_due`,
+`installment_not_found`, `request_id_reused`, `fee_plan_not_found`, `fee_plan_inactive`,
+`fee_plan_course_mismatch`, `fee_plan_already_assigned`, `fee_plan_empty`, `fee_head_not_found`,
+`fee_head_inactive`,
+`receipt_not_found`, `receipt_already_cancelled`, `receipt_has_refunds`,
+`receipt_not_refundable`, `refund_already_repaid`, `batch_not_found`, `entry_not_found`, `entry_not_reversible`, `entry_already_reversed`,
+`charge_already_settled`, `approval_not_found`, `approval_not_pending`,
+`cannot_approve_own_request`, `decision_required`.
+
+## Running the tests
+
+The tests build a fresh database from the migrations on a plain Postgres (15 or newer), with a
+small stand-in for Supabase's `auth` schema and roles (`tests/supabase_shim.sql`), then run
+`tests/01_fees.sql`:
+
+```sh
+# with PGHOST / PGUSER / PGPASSWORD pointing at a server where you may create databases
+supabase/tests/run.sh
+```
+
+CI runs the same script on every push and pull request (`.github/workflows/database.yml`).
+
+## Known trade-offs
+
+- Undoing a mistaken charge or discount also counts toward the 30-day approval total, so after
+  a big correction small discounts for that student need approval for a while. Safe on purpose.
+- A cashier can record a bank or bKash payment with any reference; office payments need the
+  daily reconciliation (planned) to catch mistakes.
+- Charges are in accounts' hands (plans, `add_charge`); charging less is not under maker-checker.
+- A refund makes the amount due again. Closing a dropped-out student's account also needs a
+  charge reversal or discount.
+- Students can read their own ledger and receipts in full, including discount reasons and staff
+  ids; the student app should show only what it needs.
+
+## Supabase project settings this relies on
+
+- **Auth → Phone:** "Confirm phone" on (SMS OTP). Students sign in by OTP only.
+- **Anonymous sign-ins:** off.
+- Never create users with an unconfirmed phone through the admin API.
+- **Staff 2FA is set up in person:** a super admin adds someone to `staff` only after watching
+  them enroll their own authenticator, so nobody else can enroll a factor on their account first.
+  Staff changes are in the audit log; review new staff rows.
+- `staff.campus_id` is not enforced yet (there is one campus). Enforce it before adding a second.
+- Filling a receipt's `pdf_path` and `template_version_id` needs the service role (server side
+  only); nobody else may update receipts.
+
+## Applying to the Supabase project
+
+With the Supabase CLI linked to the project: `supabase db push`. Never apply
+`tests/supabase_shim.sql` to a real project.
+
+The first super admin is added once by hand, in the SQL editor, after they have signed up:
+
+```sql
+insert into public.staff (user_id, full_name, role)
+values ('<their auth user id>', '<name>', 'super_admin');
+```
+
+They then set up 2FA in the admin panel before they can do anything.
+
+## Adding a migration
+
+- Name it `supabase/migrations/YYYYMMDDHHMMSS_name.sql`. Never edit one that has been applied.
+- Functions: `set search_path = ''` and schema-qualified names.
+- New tables and functions: enable row level security, and grant only what is needed. The
+  access migration removed Supabase's default grants to `anon` and `authenticated` (and
+  Postgres's own EXECUTE-to-PUBLIC on new functions), so nothing is reachable until a migration
+  grants it. A test lists every function the apps can call; update it when you add an RPC.
+- Tables with `created_by` get the `stamp_created_by` trigger (insert and update), so it always
+  names the real creator.
+- The default-privilege change applies to every function the `postgres` role creates later, in
+  any schema (an auth hook, say): grant each one explicitly to whoever must call it.
+- Add tests to `tests/` for anything that touches money or access.
