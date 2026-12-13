@@ -7,7 +7,7 @@ What runs on GitHub Actions, and what has to be set up in GitHub for it to work.
 | Workflow | When | What |
 |---|---|---|
 | **Database** (`database.yml`) | Push that touches `supabase/`, and every PR | Builds a fresh database from the migrations on Postgres 16 and runs the SQL tests. On a PR it also fails if a migration that is already on `main` was edited, renamed or deleted, if a new one is badly named, or if a new one would run before an existing one. |
-| **Deploy database** (`deploy-database.yml`) | Push to `main` that touches migrations or functions → **staging**. By hand → staging, or **production** from `main` only | Runs the Database tests, shows which migrations are new (dry run), applies them with `supabase db push`, then deploys Edge Functions if there are any. |
+| **Deploy database** (`deploy-database.yml`) | Push to `main` that touches migrations or functions → **staging**. By hand → staging, or **production** from `main` only | Runs the Database tests, shows which migrations are new (dry run), applies them with `supabase db push`, then deploys Edge Functions if there are any. A production run from another branch fails. |
 | **Secrets scan** (`secrets-scan.yml`) | Every push and PR | Fails if a key file is tracked (keystore, `google-services.json`, `.env`, service account JSON) or the admin panel uses a `NEXT_PUBLIC_…SERVICE_ROLE` variable, then runs gitleaks over the whole history. |
 | **Admin panel** (`admin.yml`) | Push or PR that touches `admin/` | `npm ci`, lint, type check, tests, `next build` with placeholder Supabase settings. Does nothing until `admin/package.json` exists. |
 | **Android** (`android.yml`) | Push or PR that touches `android/` | Lint, unit tests and a debug APK (kept 7 days as a download). Uses a fake `google-services.json`. Does nothing until `android/gradlew` exists. |
@@ -26,7 +26,9 @@ Give `production`:
 - **Required reviewers** (yourself at least), so every production database deploy and every
   Play release waits for a click.
 - **Deployment branches and tags → Selected branches → `main`**, so nothing from another branch
-  can reach the production database or the signing key. (The workflows check this too.)
+  can reach the production database or the signing key. This setting is what enforces it; the
+  workflows only stop a run started from the wrong branch by mistake (a branch can edit its
+  own copy of a workflow).
 
 Secret values go only into these GitHub screens, never into chat, issues or files.
 
@@ -37,6 +39,10 @@ Secret values go only into these GitHub screens, never into chat, issues or file
 | Variable | `SUPABASE_PROJECT_REF` | The project's reference id (the 20 letters in its dashboard URL) |
 | Secret | `SUPABASE_ACCESS_TOKEN` | A personal access token from supabase.com → Account → Access Tokens |
 | Secret | `SUPABASE_DB_PASSWORD` | The project's database password |
+
+Staging can also be deployed by hand from a branch, to try a migration before merging. Once a
+branch's migration has reached staging, don't edit or rename it; if you must, fix staging's
+history with `supabase migration repair` (or reset staging).
 
 Until `staging` has these, pushes to `main` skip the deploy with a warning. A deploy run by
 hand fails instead, and says what is missing.
@@ -77,8 +83,8 @@ Google reset a lost upload key, but it takes days).
 - Create a service account in Google Cloud, invite its email in Play Console → Users and
   permissions with "Release to testing tracks" (and production when needed), and save its JSON
   key as `PLAY_SERVICE_ACCOUNT_JSON`.
-- `versionCode` is 1000 + run number × 10 + attempt, so every run and every re-run gets a
-  larger one. Renaming the workflow file restarts the run number: don't.
+- `versionCode` is 1000 + run number × 10 + attempt (attempts above 9 count as 9), so every run
+  and its first eight re-runs get a larger one; after that, start a new run. Renaming the workflow file restarts the run number: don't.
 - Uploads to `production` are created as **drafts**; send them for review in Play Console.
   While the app itself is still a draft in Play Console (never published), Play accepts only
   draft releases: upload to `internal` by hand from the console until the first review passes.
@@ -109,7 +115,7 @@ server ever needs it, is a server-only variable without the `NEXT_PUBLIC_` prefi
 Settings → Branches (or Rulesets) → `main`:
 
 - Require a pull request.
-- Require the checks **test** and **migrations** (Database) and **scan** (Secrets scan). These
+- Require the checks **Database tests**, **Migration guard** and **Secrets scan**. These
   run on every PR. Don't make **Admin panel / check** or **Android / check** required: they run
   only when their folder changes, and a required check that never runs blocks the merge.
 - Require branches to be **up to date** before merging, so two PRs that each add a migration

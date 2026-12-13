@@ -20,9 +20,13 @@ fail() {
 }
 
 # Read git output into variables first, so a failing git command stops the script.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=false
+# Compare with the commit this branch starts from, not the base branch's tip: the tip may have
+# moved on since the pull request's merge commit was made.
+fork_point="$(git merge-base "$base" HEAD)"
 tracked="$(git ls-files -- "$dir")"
-on_base="$(git ls-tree --name-only "$base" -- "$dir/")"
-changes="$(git diff --name-status --no-renames "$base"...HEAD -- "$dir/")"
+on_base="$(git ls-tree --name-only "$fork_point" -- "$dir/")"
+changes="$(git diff --name-status --no-renames "$fork_point" HEAD -- "$dir/")"
 
 declare -A seen=()
 while IFS= read -r path; do

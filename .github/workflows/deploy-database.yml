@@ -35,13 +35,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Production only from main. This catches a wrong "Use workflow from" choice; the production
+  # environment's deployment-branch rule (docs/ci-cd.md) is what enforces it.
+  branch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Production only from main
+        env:
+          TARGET: ${{ inputs.target || 'staging' }}
+        run: |
+          if [[ "$TARGET" == production && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Production deploys run only from main (this run is from $GITHUB_REF)."
+            exit 1
+          fi
+
   test:
+    needs: branch
     uses: ./.github/workflows/database.yml
 
   deploy:
     needs: test
-    # Production only from main: never unreviewed migrations from another branch.
-    if: github.ref == 'refs/heads/main' || inputs.target != 'production'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: ${{ inputs.target || 'staging' }}

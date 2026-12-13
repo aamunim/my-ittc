@@ -3,6 +3,7 @@
 # .env files, Google service account keys. Also fails if the admin panel exposes the
 # Supabase service_role key to the browser (a NEXT_PUBLIC_ variable).
 set -euo pipefail
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=false
 
 failed=0
 
