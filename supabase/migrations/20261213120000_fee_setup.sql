@@ -334,3 +334,14 @@ select
 from public.fee_plans p;
 
 grant select on public.fee_plan_summary to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Plans change only through save_fee_plan now
+-- ---------------------------------------------------------------------------
+-- Writing installments, items, a plan's course or its name straight to the tables would skip
+-- the plan lock and the in-use check. Staff may still switch a plan on or off, or delete one
+-- that nobody has.
+revoke insert, update, delete on public.fee_plan_installments, public.fee_plan_items from authenticated;
+revoke insert on public.fee_plans from authenticated;
+revoke update on public.fee_plans from authenticated;
+grant update (active) on public.fee_plans to authenticated;

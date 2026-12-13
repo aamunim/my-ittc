@@ -14,7 +14,7 @@ migrations and the tests that check them.
 | `20261212180400_templates_import` | Versioned receipt templates, Tracker import batches |
 | `20261212180500_access` | Row level security and grants |
 | `20261213090000_staff_dashboard` | `staff_dashboard()` and `staff_batch_dues()`: the admin panel's dashboard numbers (today's and this month's collection, dues, overdue, pending approvals; dues per batch), for any staff role |
-| `20261213120000_fee_setup` | Fee set-up for the admin panel: `save_fee_plan()` (create or edit a plan with its installments in one go), `assign_fee_plan_batch()` (a plan for every active student of a batch, one request, skipping anyone who already has it), the `fee_plan_summary` view (totals and how many students have each plan), and a fee head's code can no longer change |
+| `20261213120000_fee_setup` | Fee set-up for the admin panel: `save_fee_plan()` (create or edit a plan with its installments in one go), `assign_fee_plan_batch()` (a plan for every active student of a batch, one request, skipping anyone who already has it), the `fee_plan_summary` view (totals and how many students have each plan), a fee head's code can no longer change, and plans are written only through `save_fee_plan` (staff keep switching a plan on or off) |
 
 ## Rules the schema keeps
 

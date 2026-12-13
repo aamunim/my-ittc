@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import { useActionState, useState } from "react";
 import type { MoneyFormState } from "@/app/(admin)/fees/money-actions";
 import { SubmitButton } from "@/components/submit-button";
@@ -11,6 +12,27 @@ import { addDays, parseAmount, parseDate } from "@/lib/money";
 import { useResponseKey } from "@/lib/use-response-key";
 
 type Action = (prev: MoneyFormState, formData: FormData) => Promise<MoneyFormState>;
+
+// If the answer is lost (network drop, timeout) the form stays as typed, with the same request
+// id, so sending it again unchanged is the same request and is never done twice. Without this
+// the page would fall to the error screen and a reload would make a new id.
+function useMoneyAction(action: Action) {
+  return useActionState(async (prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> => {
+    try {
+      return await action(prev, formData);
+    } catch (error) {
+      unstable_rethrow(error);
+      const values: Record<string, string> = {};
+      formData.forEach((v, k) => {
+        if (typeof v === "string" && !k.startsWith("$")) values[k] = v;
+      });
+      return {
+        values,
+        message: "সার্ভারের উত্তর আসেনি, কাজটি হয়েছে কি না বোঝা যাচ্ছে না। ফর্ম না বদলে আবার জমা দিন: আগেরটা হয়ে থাকলে দুবার হবে না।",
+      };
+    }
+  }, undefined);
+}
 
 export type PlanOption = {
   id: string;
@@ -84,7 +106,7 @@ export function StudentPlanForm({
   today: string;
   cancelHref: string;
 }) {
-  const [state, formAction] = useActionState(action, undefined);
+  const [state, formAction] = useMoneyAction(action);
   const key = useResponseKey(state);
   return (
     <StudentPlanFields
@@ -166,7 +188,7 @@ export function StudentChargeForm({
   requestId: string;
   cancelHref: string;
 }) {
-  const [state, formAction] = useActionState(action, undefined);
+  const [state, formAction] = useMoneyAction(action);
   const key = useResponseKey(state);
   const v = state?.values ?? {};
   const e = state?.errors ?? {};
@@ -336,7 +358,7 @@ export function BatchPlanForm({
   requestId: string;
   cancelHref: string;
 }) {
-  const [state, formAction] = useActionState(action, undefined);
+  const [state, formAction] = useMoneyAction(action);
   const key = useResponseKey(state);
   return (
     <BatchPlanFields
@@ -491,7 +513,7 @@ export function BatchChargeForm({
   requestId: string;
   cancelHref: string;
 }) {
-  const [state, formAction] = useActionState(action, undefined);
+  const [state, formAction] = useMoneyAction(action);
   const key = useResponseKey(state);
   const v = state?.values ?? {};
   const e = state?.errors ?? {};
