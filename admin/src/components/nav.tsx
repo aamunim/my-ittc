@@ -8,7 +8,7 @@ type Item = { href: string; label: string; roles?: readonly StaffRole[]; soon?: 
 
 const ITEMS: Item[] = [
   { href: "/", label: "ড্যাশবোর্ড" },
-  { href: "/counter", label: "কাউন্টার মোড", soon: true },
+  { href: "/counter", label: "কাউন্টার মোড", roles: ["super_admin", "accounts", "cashier"] },
   { href: "/students", label: "স্টুডেন্ট" },
   { href: "/courses", label: "কোর্স ও ব্যাচ" },
   { href: "/fees", label: "ফি সেটআপ" },

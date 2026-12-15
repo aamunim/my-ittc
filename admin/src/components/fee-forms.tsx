@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { unstable_rethrow } from "next/navigation";
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import type { MoneyFormState } from "@/app/(admin)/fees/money-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Notice, btn, inputClass } from "@/components/ui";
@@ -10,28 +9,12 @@ import { bnDate, bnNumber, taka } from "@/lib/format";
 import { STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { addDays, parseAmount, parseDate } from "@/lib/money";
 import { useResponseKey } from "@/lib/use-response-key";
+import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
 
 type Action = (prev: MoneyFormState, formData: FormData) => Promise<MoneyFormState>;
 
-// If the answer is lost (network drop, timeout) the form stays as typed, with the same request
-// id, so sending it again unchanged is the same request and is never done twice. Without this
-// the page would fall to the error screen and a reload would make a new id.
 function useMoneyAction(action: Action) {
-  return useActionState(async (prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> => {
-    try {
-      return await action(prev, formData);
-    } catch (error) {
-      unstable_rethrow(error);
-      const values: Record<string, string> = {};
-      formData.forEach((v, k) => {
-        if (typeof v === "string" && !k.startsWith("$")) values[k] = v;
-      });
-      return {
-        values,
-        message: "সার্ভারের উত্তর আসেনি, কাজটি হয়েছে কি না বোঝা যাচ্ছে না। ফর্ম না বদলে আবার জমা দিন: আগেরটা হয়ে থাকলে দুবার হবে না।",
-      };
-    }
-  }, undefined);
+  return useSafeAction<MoneyFormState>(action);
 }
 
 export type PlanOption = {
@@ -570,13 +553,4 @@ export function BatchChargeForm({
       </ChargeFields>
     </div>
   );
-}
-
-// A random v4 UUID; crypto.randomUUID needs https, getRandomValues does not.
-function newRequestId(): string {
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }

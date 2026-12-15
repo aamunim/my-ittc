@@ -1,3 +1,5 @@
+import { taka } from "@/lib/format";
+
 // The database's error codes for assigning plans and adding charges, in Bangla.
 const MESSAGES: Record<string, string> = {
   student_not_found: "স্টুডেন্টকে পাওয়া যায়নি।",
@@ -15,10 +17,16 @@ const MESSAGES: Record<string, string> = {
   invalid_due_on: "শেষ তারিখটি ঠিক নেই।",
   installment_not_found: "কিস্তিটি পাওয়া যায়নি।",
   batch_not_found: "ব্যাচটি পাওয়া যায়নি।",
+  invalid_method: "টাকা নেওয়ার মাধ্যম বাছুন।",
+  installment_not_due: "এই কিস্তিতে কোনো বাকি নেই। অন্য কিস্তি বা \"আগে পুরনো বাকিতে\" বাছুন।",
   request_id_reused: "এই ফর্মটি আগেই জমা হয়েছে। পাতাটি আবার খুলে চেষ্টা করুন।",
 };
 
-export function feeActionError(error: { code?: string; message?: string }): string {
+export function feeActionError(error: { code?: string; message?: string; details?: string }): string {
+  if (error.message === "amount_exceeds_due") {
+    const due = /due=([0-9.]+)/.exec(error.details ?? "")?.[1];
+    return due ? `বাকির চেয়ে বেশি নেওয়া যায় না। এখন বাকি ${taka(due)}।` : "বাকির চেয়ে বেশি নেওয়া যায় না।";
+  }
   const known = error.message ? MESSAGES[error.message] : undefined;
   if (known) return known;
   if (error.code === "42501" || error.message?.startsWith("permission denied")) return "এটা করার অনুমতি আপনার নেই।";

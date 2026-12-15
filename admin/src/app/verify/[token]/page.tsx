@@ -1,0 +1,51 @@
+import type { Metadata } from "next";
+import { AuthShell } from "@/components/auth-shell";
+import { Notice } from "@/components/ui";
+import { bnDate, taka } from "@/lib/format";
+import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "রসিদ যাচাই", robots: { index: false } };
+
+// Public: the QR on every receipt opens this. Shows only enough to tell a real receipt from a
+// fake one (the database shortens the name).
+export default async function VerifyPage({ params }: PageProps<"/verify/[token]">) {
+  const { token } = await params;
+  const supabase = await createClient();
+  const { data, error } = /^[0-9a-f]{32}$/.test(token)
+    ? await supabase.rpc("verify_receipt", { p_token: token })
+    : { data: [], error: null };
+  if (error) throw new Error(error.message);
+  const r = data?.[0];
+
+  return (
+    <AuthShell title="রসিদ যাচাই">
+      {!r ? (
+        <Notice tone="bad">এই রসিদ আমাদের হিসাবে নেই। রসিদটি আসল নাও হতে পারে; অফিসে যোগাযোগ করুন।</Notice>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {r.cancelled ? (
+            <Notice tone="bad">এই রসিদ বাতিল করা হয়েছে।</Notice>
+          ) : (
+            <Notice tone="ok">রসিদটি আসল।</Notice>
+          )}
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[15px]">
+            <dt className="text-muted">রসিদ নং</dt>
+            <dd className="font-mono">{r.receipt_no}</dd>
+            <dt className="text-muted">তারিখ</dt>
+            <dd>{bnDate(r.issued_on)}</dd>
+            <dt className="text-muted">{r.kind === "refund" ? "ফেরত" : "জমা"}</dt>
+            <dd>{taka(r.amount)}</dd>
+            {Number(r.refunded_amount) > 0 ? (
+              <>
+                <dt className="text-muted">পরে ফেরত</dt>
+                <dd>{taka(r.refunded_amount)}</dd>
+              </>
+            ) : null}
+            <dt className="text-muted">নাম</dt>
+            <dd>{r.student_name}</dd>
+          </dl>
+        </div>
+      )}
+    </AuthShell>
+  );
+}

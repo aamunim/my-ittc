@@ -23,6 +23,7 @@ npm run dev                  # http://localhost:3000
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | The project URL (Supabase → Project Settings → API) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | The project's anon (publishable) key. Never the service_role key. |
+| `PUBLIC_SITE_URL` | The panel's public address, e.g. `https://admin.ittc.edu.bd`. Printed in every receipt's QR; required in production. |
 
 `.env.local` is never committed. Checks, the same as CI runs (`.github/workflows/admin.yml`):
 
@@ -112,8 +113,20 @@ a request it lets through is still refused by row level security if the role may
 - **No script Content-Security-Policy yet** (only framing, plugins, `<base>` and form targets
   are limited); it needs a nonce on every page.
 
-## Hosting
+## Hosting (Vercel)
 
-Not decided yet (Vercel, or our own server for `admin.ittc.edu.bd`); see
-[docs/ci-cd.md](../docs/ci-cd.md). Whatever hosts it needs the two variables above and
-`npm run build && npm start` (or the host's Next.js support).
+1. Vercel → **Add New → Project** → import `aamunim/my-ittc`.
+2. **Root Directory:** `admin`. Framework preset: Next.js (build and start commands stay as they
+   are). **Settings → General → Node.js Version:** 22.x.
+3. **Settings → Environment Variables**, for **Production** only:
+   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (production project) and
+   `PUBLIC_SITE_URL` (`https://admin.ittc.edu.bd`). Never the service_role key.
+4. **Settings → Domains:** add `admin.ittc.edu.bd`, then at the domain's DNS add the CNAME
+   record Vercel shows.
+5. Preview deployments (every branch) would run without these variables and fail to sign
+   in: turn them off (**Settings → Git**, or **Deployment Protection**), or give the Preview
+   environment the staging project's values and its own address.
+6. **Firewall:** if the plan offers rate limiting, limit requests per visitor to `/login` and
+   `/forgot-password` (see Known trade-offs).
+
+Then set the Supabase URL configuration and email templates above to the same address.
