@@ -50,3 +50,19 @@ describe("feeActionError for discounts", async () => {
     expect(feeActionError({ message: "cannot_approve_own_request", code: "42501" })).toContain("নিজের অনুরোধ");
   });
 });
+
+describe("refunds", async () => {
+  const { isRefundMethod } = await import("@/lib/approvals");
+  const { feeActionError } = await import("@/lib/fee-errors");
+  it("never offers online as a refund method", () => {
+    expect(isRefundMethod("cash")).toBe(true);
+    expect(isRefundMethod("online")).toBe(false);
+    expect(isRefundMethod("")).toBe(false);
+  });
+  it("names the most that can be refunded", () => {
+    expect(feeActionError({ message: "amount_exceeds_refundable", details: "refundable=1500" })).toBe(
+      "এই রসিদ থেকে সর্বোচ্চ ৳১,৫০০ ফেরত দেওয়া যায়।",
+    );
+    expect(feeActionError({ message: "receipt_has_refunds" })).toContain("ফেরতের রসিদ");
+  });
+});

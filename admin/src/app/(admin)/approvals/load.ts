@@ -32,7 +32,8 @@ export type ApprovalFilter =
   | { tab: "pending" }
   | { tab: "mine"; userId: string }
   | { tab: "done" }
-  | { tab: "student"; studentId: string };
+  | { tab: "student"; studentId: string }
+  | { tab: "receipt"; receiptId: string };
 
 // Requests with the names and amounts the page shows. Staff names, installment labels and fee
 // heads come in a second round, since approvals keep only ids.
@@ -42,7 +43,8 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
   if (filter.tab === "pending") q = q.eq("status", "pending").order("requested_at");
   else if (filter.tab === "mine") q = q.eq("requested_by", filter.userId).order("requested_at", { ascending: false });
   else if (filter.tab === "done") q = q.neq("status", "pending").order("decided_at", { ascending: false });
-  else q = q.eq("student_id", filter.studentId).eq("status", "pending").order("requested_at");
+  else if (filter.tab === "student") q = q.eq("student_id", filter.studentId).eq("status", "pending").order("requested_at");
+  else q = q.eq("receipt_id", filter.receiptId).eq("status", "pending").order("requested_at");
   const { data, error } = await q.limit(limit);
   if (error) throw new Error(error.message);
   const rows = data ?? [];

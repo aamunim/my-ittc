@@ -24,6 +24,11 @@ const MESSAGES: Record<string, string> = {
   approval_not_pending: "এই অনুরোধের সিদ্ধান্ত আগেই হয়ে গেছে।",
   cannot_approve_own_request: "নিজের অনুরোধ নিজে অনুমোদন করা যায় না। অন্য কেউ করবেন।",
   decision_required: "অনুমোদন না নাকচ, বাছুন।",
+  receipt_not_found: "রসিদটি পাওয়া যায়নি।",
+  receipt_already_cancelled: "রসিদটি আগেই বাতিল হয়েছে।",
+  receipt_not_refundable: "এই রসিদের টাকা ফেরত দেওয়া যায় না (বাতিল বা ফেরতের রসিদ)।",
+  receipt_has_refunds: "এই রসিদ থেকে টাকা ফেরত দেওয়া হয়েছে। আগে ফেরতের রসিদটি বাতিল করুন।",
+  refund_already_repaid: "ফেরতের পর স্টুডেন্ট আবার টাকা দিয়েছেন, তাই এই ফেরত বাতিল করা যায় না।",
   request_id_reused: "এই ফর্মটি আগেই জমা হয়েছে। পাতাটি আবার খুলে চেষ্টা করুন।",
 };
 
@@ -35,6 +40,10 @@ export function feeActionError(
     const due = /due=([0-9.]+)/.exec(error.details ?? "")?.[1];
     const what = context === "discount" ? "বাকির চেয়ে বেশি ডিসকাউন্ট দেওয়া যায় না।" : "বাকির চেয়ে বেশি নেওয়া যায় না।";
     return due ? `${what} এখন বাকি ${taka(due)}।` : what;
+  }
+  if (error.message === "amount_exceeds_refundable") {
+    const max = /refundable=([0-9.]+)/.exec(error.details ?? "")?.[1];
+    return max ? `এই রসিদ থেকে সর্বোচ্চ ${taka(max)} ফেরত দেওয়া যায়।` : "এই রসিদ থেকে এত টাকা ফেরত দেওয়া যায় না।";
   }
   const known = error.message ? MESSAGES[error.message] : undefined;
   if (known) return known;
