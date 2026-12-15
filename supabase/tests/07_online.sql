@@ -8,6 +8,9 @@ grant usage on schema tests to service_role;
 grant execute on all functions in schema tests to service_role;
 grant select, insert, update on tests.ids to service_role;
 
+-- Switched on here; 08_gateway tests the switch itself.
+update public.app_settings set online_payment_enabled = true;
+
 -- A fresh student owing two installments: 3000 (due 10 days ago) and 2000 (due in 20 days).
 do $$
 declare

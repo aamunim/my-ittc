@@ -43,6 +43,11 @@ export type Database = {
           id: boolean;
           institution_address: string | null;
           institution_logo: string | null;
+          online_payment_enabled: boolean;
+          sslcommerz_live: boolean;
+          public_site_url: string | null;
+          gateway_updated_at: string | null;
+          gateway_updated_by: string | null;
           institution_name_bn: string;
           institution_name_en: string | null;
           institution_phone: string | null;
@@ -64,6 +69,11 @@ export type Database = {
           id?: boolean;
           institution_address?: string | null;
           institution_logo?: string | null;
+          online_payment_enabled?: boolean;
+          sslcommerz_live?: boolean;
+          public_site_url?: string | null;
+          gateway_updated_at?: string | null;
+          gateway_updated_by?: string | null;
           institution_name_bn?: string;
           institution_name_en?: string | null;
           institution_phone?: string | null;
@@ -84,6 +94,11 @@ export type Database = {
           id?: boolean;
           institution_address?: string | null;
           institution_logo?: string | null;
+          online_payment_enabled?: boolean;
+          sslcommerz_live?: boolean;
+          public_site_url?: string | null;
+          gateway_updated_at?: string | null;
+          gateway_updated_by?: string | null;
           institution_name_bn?: string;
           institution_name_en?: string | null;
           institution_phone?: string | null;
@@ -1425,6 +1440,7 @@ export type Database = {
         Returns: Json;
       };
       default_campus_id: { Args: Record<PropertyKey, never>; Returns: string };
+      gateway_settings_status: { Args: Record<PropertyKey, never>; Returns: Json };
       give_discount: {
         Args: {
           p_amount: number;
@@ -1508,6 +1524,10 @@ export type Database = {
           p_entry_id: string;
           p_reason: string;
         };
+        Returns: Json;
+      };
+      save_gateway_settings: {
+        Args: { p_enabled: boolean; p_live: boolean; p_site_url: string; p_store_id?: string; p_store_password?: string };
         Returns: Json;
       };
       save_fee_plan: {

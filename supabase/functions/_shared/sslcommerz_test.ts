@@ -1,23 +1,22 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { postedStatus, readConfig, readStartRequest, sessionForm, sessionResult, validationToFinish } from "./sslcommerz.ts";
+import { postedStatus, readBase, readStartRequest, sessionForm, sessionResult, toConfig, validationToFinish } from "./sslcommerz.ts";
 
-const env: Record<string, string> = {
-  SSLCOMMERZ_STORE_ID: "teststore",
-  SSLCOMMERZ_STORE_PASSWORD: "testpass",
-  PUBLIC_SITE_URL: "https://panel.example.com/",
-  SUPABASE_URL: "https://abc.supabase.co",
-  SUPABASE_SERVICE_ROLE_KEY: "x",
-};
-const config = readConfig((k) => env[k])!;
+const base = readBase((k) => ({ SUPABASE_URL: "https://abc.supabase.co/", SUPABASE_SERVICE_ROLE_KEY: "x" })[k])!;
+const db = { store_id: "teststore", store_password: "testpass", live: false, site_url: "https://panel.example.com/", enabled: true };
+const config = toConfig(base, db)!;
 const TRAN = "ITTC0123456789ABCDEF0123";
 const TOKEN = "0123456789abcdef0123456789abcdef";
 
-Deno.test("config needs every secret and an https site", () => {
+Deno.test("config from the database needs every value and an https site", () => {
   assertEquals(config.live, false);
   assertEquals(config.siteUrl, "https://panel.example.com");
-  assertEquals(readConfig((k) => (k === "SSLCOMMERZ_STORE_ID" ? undefined : env[k])), null);
-  assertEquals(readConfig((k) => (k === "PUBLIC_SITE_URL" ? "http://x" : env[k])), null);
-  assertEquals(readConfig((k) => (k === "SSLCOMMERZ_MODE" ? "live" : env[k]))?.live, true);
+  assertEquals(config.supabaseUrl, "https://abc.supabase.co");
+  assertEquals(toConfig(base, { ...db, store_password: "" }), null);
+  assertEquals(toConfig(base, { ...db, site_url: "http://x" }), null);
+  assertEquals(toConfig(base, null), null);
+  assertEquals(toConfig(base, { ...db, live: true })?.live, true);
+  assertEquals(toConfig(base, { ...db, enabled: false })?.enabled, false);
+  assertEquals(readBase(() => undefined), null);
 });
 
 Deno.test("start request is checked", () => {

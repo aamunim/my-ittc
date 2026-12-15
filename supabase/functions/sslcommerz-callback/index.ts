@@ -5,7 +5,7 @@
 // Nothing posted here is trusted: a payment counts only once SSLCommerz's validation API
 // confirms the val_id for this tran_id, and the database checks the amount. SSLCommerz sends no
 // JWT, so verify_jwt is off in config.toml.
-import { type Config, type Finish, TOKEN, TRAN, gatewayHost, postedStatus, readConfig, rpc, validationToFinish } from "../_shared/sslcommerz.ts";
+import { type Config, type Finish, TOKEN, TRAN, gatewayHost, loadConfig, postedStatus, rpc, validationToFinish } from "../_shared/sslcommerz.ts";
 
 async function validate(c: Config, tranId: string, valId: string): Promise<Finish | null> {
   const q = new URLSearchParams({ val_id: valId, store_id: c.storeId, store_passwd: c.storePassword, v: "1", format: "json" });
@@ -39,7 +39,7 @@ async function record(c: Config, tranId: string, valId: string, status: string):
 }
 
 Deno.serve(async (req) => {
-  const config = readConfig((k) => Deno.env.get(k));
+  const config = await loadConfig((k) => Deno.env.get(k));
   const url = new URL(req.url);
   const browser = url.searchParams.get("r") === "1";
   const token = url.searchParams.get("t") ?? "";

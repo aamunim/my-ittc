@@ -6,7 +6,7 @@ import { type PayLinkState, getPayLink } from "./pay-link-actions";
 
 const small = "inline-flex h-9 items-center rounded-lg border border-field bg-card px-3 text-sm hover:bg-page disabled:opacity-60";
 
-export function PayLink({ studentId }: { studentId: string }) {
+export function PayLink({ studentId, enabled }: { studentId: string; enabled: boolean }) {
   const [state, setState] = useState<PayLinkState>(undefined);
   const [copied, setCopied] = useState(false);
   const [pending, start] = useTransition();
@@ -18,6 +18,7 @@ export function PayLink({ studentId }: { studentId: string }) {
 
   return (
     <div className="flex flex-col gap-2">
+      {!enabled ? <Notice tone="warn">অনলাইন পেমেন্ট এখন বন্ধ। সুপার অ্যাডমিন সেটিং পাতা থেকে চালু করবেন। বন্ধ থাকলে লিংক খুলে টাকা দেওয়া যাবে না।</Notice> : null}
       <p className="text-sm text-muted">
         লিংকটা SMS বা WhatsApp-এ স্টুডেন্টকে পাঠান। লগইন লাগবে না। লিংক খুলে শুধু এই স্টুডেন্টের বাকি টাকাই দেওয়া যায়।
       </p>

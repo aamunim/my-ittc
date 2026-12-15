@@ -6,6 +6,7 @@ export type PayInfo = {
   student_code: string;
   payable: number;
   partial_allowed: boolean;
+  enabled: boolean;
   installments: PayInstallment[];
 };
 export type PayResult = { status: "started" | "paid" | "failed" | "cancelled"; amount: number; receipt_no: string | null; verify_token: string | null };
@@ -26,6 +27,7 @@ export function toPayInfo(raw: unknown): PayInfo | null {
     student_code: String(r.student_code ?? ""),
     payable,
     partial_allowed: r.partial_allowed === true,
+    enabled: r.enabled === true,
     installments: list
       .map((x) => x as Record<string, unknown>)
       .map((x) => ({ id: String(x.id), label: String(x.label ?? ""), due_on: String(x.due_on ?? ""), due: num(x.due) }))

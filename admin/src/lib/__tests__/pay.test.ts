@@ -6,6 +6,7 @@ const info: PayInfo = {
   student_code: "T-1",
   payable: 5000,
   partial_allowed: false,
+  enabled: true,
   installments: [
     { id: "i1", label: "কিস্তি ১", due_on: "2026-12-05", due: 3000 },
     { id: "i2", label: "কিস্তি ২", due_on: "2027-01-05", due: 2000 },

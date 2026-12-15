@@ -68,7 +68,11 @@ export default async function PayPage({ params, searchParams }: PageProps<"/pay/
                   <div className="text-sm text-muted">এখন দেওয়ার মতো বাকি</div>
                   <div className="text-2xl font-bold">{taka(info.payable)}</div>
                 </div>
-                {result?.status !== "paid" ? <PayForm token={token} info={info} /> : null}
+                {result?.status === "paid" ? null : info.enabled ? (
+                  <PayForm token={token} info={info} />
+                ) : (
+                  <Notice tone="warn">অনলাইনে টাকা দেওয়া এখন বন্ধ আছে। অফিসে টাকা দিন।</Notice>
+                )}
               </>
             ) : (
               <Notice tone="ok">এখন কোনো বাকি নেই। ধন্যবাদ।</Notice>

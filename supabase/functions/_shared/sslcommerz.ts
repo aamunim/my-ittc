@@ -1,32 +1,50 @@
 // SSLCommerz: what both edge functions share. Pure functions here are unit tested
 // (sslcommerz_test.ts); the network calls are thin wrappers around them.
 //
-// Secrets (Supabase -> Edge Functions -> Secrets), never in the repo or the apps:
-//   SSLCOMMERZ_STORE_ID, SSLCOMMERZ_STORE_PASSWORD
-//   SSLCOMMERZ_MODE      "live" for real money; anything else uses the sandbox
-//   PUBLIC_SITE_URL      the panel's address, where students come back to
+// The store ID, password, mode (sandbox or live) and the panel's address are set by a super
+// admin on the panel's Settings page; the store ID and password are kept encrypted in Supabase
+// Vault and read here through gateway_config(), which only the service role may call.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 
-export type Config = {
+export type Base = { supabaseUrl: string; serviceKey: string };
+export type Config = Base & {
   storeId: string;
   storePassword: string;
   live: boolean;
   siteUrl: string;
-  supabaseUrl: string;
-  serviceKey: string;
+  // Off: no new payments, but those already made are still confirmed.
+  enabled: boolean;
 };
 
-export function readConfig(env: (name: string) => string | undefined): Config | null {
+export function readBase(env: (name: string) => string | undefined): Base | null {
+  const supabaseUrl = (env("SUPABASE_URL") ?? "").replace(/\/+$/, "");
+  const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  return supabaseUrl && serviceKey ? { supabaseUrl, serviceKey } : null;
+}
+
+// gateway_config()'s answer; null until online payment is set up.
+export function toConfig(base: Base, raw: unknown): Config | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
   const c = {
-    storeId: env("SSLCOMMERZ_STORE_ID") ?? "",
-    storePassword: env("SSLCOMMERZ_STORE_PASSWORD") ?? "",
-    live: env("SSLCOMMERZ_MODE") === "live",
-    siteUrl: (env("PUBLIC_SITE_URL") ?? "").replace(/\/+$/, ""),
-    supabaseUrl: (env("SUPABASE_URL") ?? "").replace(/\/+$/, ""),
-    serviceKey: env("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+    ...base,
+    storeId: str(r.store_id),
+    storePassword: str(r.store_password),
+    live: r.live === true,
+    enabled: r.enabled === true,
+    siteUrl: str(r.site_url).replace(/\/+$/, ""),
   };
-  if (!c.storeId || !c.storePassword || !/^https:\/\//.test(c.siteUrl) || !c.supabaseUrl || !c.serviceKey) return null;
+  if (!c.storeId || !c.storePassword || !/^https:\/\//.test(c.siteUrl)) return null;
   return c;
+}
+
+// Reads the settings for one request (they can change on the panel at any time).
+export async function loadConfig(env: (name: string) => string | undefined): Promise<Config | null> {
+  const base = readBase(env);
+  if (!base) return null;
+  const { data } = await rpc<unknown>(base, "gateway_config", {});
+  return toConfig(base, data);
 }
 
 export const gatewayHost = (live: boolean) => (live ? "https://securepay.sslcommerz.com" : "https://sandbox.sslcommerz.com");
@@ -137,7 +155,7 @@ export function postedStatus(status: string): "failed" | "cancelled" | null {
 }
 
 // Calls a database function as the service role.
-export async function rpc<T>(c: Config, fn: string, args: Record<string, unknown>): Promise<{ data?: T; error?: string }> {
+export async function rpc<T>(c: Base, fn: string, args: Record<string, unknown>): Promise<{ data?: T; error?: string }> {
   const headers: Record<string, string> = { apikey: c.serviceKey, "Content-Type": "application/json" };
   // Legacy keys are JWTs and go in Authorization too; the newer sb_secret_ keys go in apikey only.
   if (c.serviceKey.startsWith("eyJ")) headers.Authorization = `Bearer ${c.serviceKey}`;

@@ -2,7 +2,7 @@
 // { token, amount, installment_id } and gets back { url } to send the student to, or
 // { error } with a code the page shows in Bangla. Called without a user JWT (the pay link is
 // the only key), so verify_jwt is off in config.toml.
-import { type Attempt, gatewayHost, readConfig, readStartRequest, rpc, sessionForm, sessionResult } from "../_shared/sslcommerz.ts";
+import { type Attempt, gatewayHost, loadConfig, readStartRequest, rpc, sessionForm, sessionResult } from "../_shared/sslcommerz.ts";
 
 // Database errors the page can explain; anything else is "try again".
 const KNOWN = ["link_not_found", "invalid_amount", "amount_exceeds_due", "installment_not_due", "partial_not_allowed", "too_many_attempts", "student_archived"];
@@ -12,8 +12,8 @@ const json = (status: number, body: unknown) =>
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
-  const config = readConfig((k) => Deno.env.get(k));
-  if (!config) return json(503, { error: "not_configured" });
+  const config = await loadConfig((k) => Deno.env.get(k));
+  if (!config?.enabled) return json(503, { error: "not_configured" });
   const start = readStartRequest(await req.json().catch(() => null));
   if (!start) return json(400, { error: "invalid_request" });
 

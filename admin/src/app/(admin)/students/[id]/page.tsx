@@ -54,7 +54,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   if (error) throw new Error(error.message);
   if (!s) notFound();
 
-  const [pending, balance, installments, receipts, entries, heads, online] = await Promise.all([
+  const [pending, balance, installments, receipts, entries, heads, online, settings] = await Promise.all([
     loadApprovals({ tab: "student", studentId: id }),
     supabase.from("student_balances").select("charged, discounted, paid, refunded, balance").eq("student_id", id).maybeSingle(),
     supabase.from("installment_balances").select("installment_id, seq, label, due_on, charged, discounted, paid, refunded, balance, status").eq("student_id", id).order("seq"),
@@ -62,6 +62,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     supabase.from("ledger_entries").select("id, seq, kind, amount, signed_amount, is_reversal, fee_head_id, installment_id, entry_date, note").eq("student_id", id).order("seq", { ascending: false }).limit(100),
     supabase.from("fee_heads").select("id, name_bn"),
     supabase.from("online_payments").select("id, created_at, amount, status, card_type, note, risk_level, receipt_id, receipts(receipt_no)").eq("student_id", id).order("created_at", { ascending: false }).limit(10),
+    supabase.from("app_settings").select("online_payment_enabled").maybeSingle(),
   ]);
   for (const r of [balance, installments, receipts, entries, heads, online]) {
     if (r.error) throw new Error(r.error.message);
@@ -230,7 +231,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
           <h2 className="text-lg font-semibold">অনলাইনে টাকা দেওয়া</h2>
           {can(staff.role, "takePayment") && s.status !== "archived" ? (
             <Card className="p-4">
-              <PayLink studentId={s.id} />
+              <PayLink studentId={s.id} enabled={settings.data?.online_payment_enabled ?? false} />
             </Card>
           ) : null}
           {(online.data ?? []).length > 0 ? (
