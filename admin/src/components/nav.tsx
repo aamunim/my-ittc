@@ -17,6 +17,7 @@ const ITEMS: Item[] = [
   { href: "/receipt-designer", label: "রিসিট ও কার্ড ডিজাইনার", soon: true },
   { href: "/import", label: "Import", soon: true },
   { href: "/audit", label: "অডিট লগ", roles: ["super_admin", "accounts"], soon: true },
+  { href: "/staff", label: "স্টাফ", roles: ["super_admin"] },
   { href: "/settings", label: "সেটিং", roles: ["super_admin"], soon: true },
 ];
 
