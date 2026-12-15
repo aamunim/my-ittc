@@ -7,7 +7,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/">) {
   const staff = await requireStaff();
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <nav aria-label="অ্যাডমিন মেনু" className="flex flex-col gap-3 bg-nav px-3 py-4 text-nav-ink md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:py-5">
+      <nav aria-label="অ্যাডমিন মেনু" className="flex print:hidden flex-col gap-3 bg-nav px-3 py-4 text-nav-ink md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:py-5">
         <div className="px-3 text-lg font-bold text-white">
           MY ITTC <span className="text-xs font-medium text-nav-muted">অ্যাডমিন</span>
         </div>
@@ -22,9 +22,9 @@ export default async function AdminLayout({ children }: LayoutProps<"/">) {
           </form>
         </div>
       </nav>
-      <main className="mx-auto flex w-full min-w-0 max-w-[1200px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-7">
+      <main className="mx-auto flex w-full min-w-0 max-w-[1200px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-7 print:p-0">
         {children}
-        <form action={signOut} className="border-t border-line pt-3 text-sm text-muted md:hidden">
+        <form action={signOut} className="border-t border-line pt-3 text-sm text-muted md:hidden print:hidden">
           {staff.fullName} · {ROLE_NAMES[staff.role]} ·{" "}
           <button type="submit" className="underline">
             লগআউট

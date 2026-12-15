@@ -69,6 +69,11 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
         }
         actions={
           <>
+            {can(staff.role, "takePayment") && s.status !== "archived" ? (
+              <Link href={`/counter?id=${s.id}`} className={btn.primary}>
+                টাকা নিন
+              </Link>
+            ) : null}
             {can(staff.role, "editFees") && s.status !== "archived" ? (
               <>
                 <Link href={`/students/${s.id}/plan`} className={btn.secondary}>
@@ -169,7 +174,9 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                 <tr key={r.id}>
                   <td className="whitespace-nowrap">{bnDate(r.received_at)}</td>
                   <td className="whitespace-nowrap">
-                    {r.receipt_no}
+                    <Link href={`/receipts/${r.id}`} className={btn.link}>
+                      {r.receipt_no}
+                    </Link>
                     {r.external_receipt_no ? <span className="text-muted"> (আগের {r.external_receipt_no})</span> : null}
                   </td>
                   <td>
