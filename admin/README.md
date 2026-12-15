@@ -23,6 +23,7 @@ npm run dev                  # http://localhost:3000
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | The project URL (Supabase → Project Settings → API) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | The project's anon (publishable) key. Never the service_role key. |
+| `PUBLIC_SITE_URL` | The panel's public address, e.g. `https://admin.ittc.edu.bd`. Printed in every receipt's QR; required in production. |
 
 `.env.local` is never committed. Checks, the same as CI runs (`.github/workflows/admin.yml`):
 
