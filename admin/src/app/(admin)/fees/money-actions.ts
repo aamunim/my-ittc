@@ -156,3 +156,41 @@ export async function addBatchCharge(batchId: string, _prev: MoneyFormState, for
   revalidatePath("/");
   return { values: { request_id: crypto.randomUUID() }, done: { charged: data ?? 0 } };
 }
+
+// ---------------------------------------------------------------------------
+// A discount. Small ones apply at once; above the limit the database files a request that
+// another person must approve, and the student page says so.
+// ---------------------------------------------------------------------------
+
+export async function giveStudentDiscount(studentId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
+  await requireRole(CAN.approve);
+  const values = typed(formData);
+  if (!UUID.test(studentId)) return { message: "স্টুডেন্টকে পাওয়া যায়নি।", values };
+  const where = field(formData, "where");
+  const installmentId = field(formData, "installment_id");
+  const headId = field(formData, "fee_head_id");
+  const amount = parseAmount(field(formData, "amount"));
+  const reason = field(formData, "reason").replace(/\s+/g, " ").slice(0, 300);
+  const requestId = field(formData, "request_id");
+  const errors: Record<string, string> = {};
+  if (where === "installment" && !UUID.test(installmentId)) errors.installment_id = "কোন কিস্তিতে বাছুন।";
+  if (where === "head" && !UUID.test(headId)) errors.fee_head_id = "কোন ফি হেডে বাছুন।";
+  if (amount === null) errors.amount = "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।";
+  if (!reason) errors.reason = "কারণ লিখুন।";
+  if (Object.keys(errors).length) return { errors, values };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("give_discount", {
+    p_student_id: studentId,
+    p_amount: amount ?? 0,
+    p_reason: reason,
+    ...(where === "installment" ? { p_installment_id: installmentId } : {}),
+    ...(where === "head" ? { p_fee_head_id: headId } : {}),
+    ...(UUID.test(requestId) ? { p_client_request_id: requestId } : {}),
+  });
+  if (error) return { message: feeActionError(error, "discount"), values };
+  const pending = (data as { status?: string } | null)?.status === "pending_approval";
+  revalidatePath(`/students/${studentId}`);
+  revalidatePath("/approvals");
+  redirect(`/students/${studentId}?done=${pending ? "discount_pending" : "discount"}`);
+}

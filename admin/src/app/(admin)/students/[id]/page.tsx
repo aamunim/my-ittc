@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ApprovalCard } from "@/app/(admin)/approvals/approval-card";
+import { loadApprovals } from "@/app/(admin)/approvals/load";
 import { Badge, Card, Notice, PageHeader, Table, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { bnDate, taka } from "@/lib/format";
@@ -22,6 +24,8 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
 const DONE: Record<string, string> = {
   plan: "প্ল্যান দেওয়া হয়েছে। কিস্তিগুলো নিচে দেখুন।",
   charge: "চার্জ যোগ হয়েছে।",
+  discount: "ডিসকাউন্ট দেওয়া হয়েছে।",
+  discount_pending: "ডিসকাউন্টের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে বাকি কমবে।",
 };
 
 export default async function StudentPage({ params, searchParams }: PageProps<"/students/[id]">) {
@@ -42,7 +46,8 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   if (error) throw new Error(error.message);
   if (!s) notFound();
 
-  const [balance, installments, receipts, entries, heads] = await Promise.all([
+  const [pending, balance, installments, receipts, entries, heads] = await Promise.all([
+    loadApprovals({ tab: "student", studentId: id }),
     supabase.from("student_balances").select("charged, discounted, paid, refunded, balance").eq("student_id", id).maybeSingle(),
     supabase.from("installment_balances").select("installment_id, seq, label, due_on, charged, discounted, paid, refunded, balance, status").eq("student_id", id).order("seq"),
     supabase.from("receipts").select("id, receipt_no, kind, amount, method, reference, received_at, cancelled_at, external_receipt_no").eq("student_id", id).order("received_at", { ascending: false }),
@@ -72,6 +77,11 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
             {can(staff.role, "takePayment") && s.status !== "archived" ? (
               <Link href={`/counter?id=${s.id}`} className={btn.primary}>
                 টাকা নিন
+              </Link>
+            ) : null}
+            {can(staff.role, "approve") && s.status !== "archived" ? (
+              <Link href={`/students/${s.id}/discount`} className={btn.secondary}>
+                ডিসকাউন্ট দিন
               </Link>
             ) : null}
             {can(staff.role, "editFees") && s.status !== "archived" ? (
@@ -115,7 +125,14 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
           </div>
         </Card>
       </div>
-      <p className="text-[13px] text-muted">পেমেন্ট নেওয়া, ডিসকাউন্ট আর ফি প্ল্যান বসানো পরের ধাপে এই পাতায় আসবে।</p>
+      {pending.length > 0 ? (
+        <section className="flex flex-col gap-2.5">
+          <h2 className="text-lg font-semibold">অপেক্ষমাণ অনুরোধ</h2>
+          {pending.map((item) => (
+            <ApprovalCard key={item.id} item={item} userId={staff.id} canDecide={can(staff.role, "approve")} showStudent={false} />
+          ))}
+        </section>
+      ) : null}
 
       <section className="flex flex-col gap-2.5">
         <h2 className="text-lg font-semibold">কিস্তি</h2>
