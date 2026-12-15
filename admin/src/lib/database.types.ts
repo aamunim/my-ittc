@@ -1403,6 +1403,18 @@ export type Database = {
         };
         Returns: Json;
       };
+      report_collection: {
+        Args: { p_from: string; p_to: string };
+        Returns: Json;
+      };
+      report_dues: {
+        Args: {
+          p_batch_id?: string;
+          p_course_id?: string;
+          p_overdue_only?: boolean;
+        };
+        Returns: Json;
+      };
       request_receipt_cancel: {
         Args: {
           p_client_request_id?: string;
