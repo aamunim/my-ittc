@@ -692,6 +692,47 @@ export type Database = {
           },
         ];
       };
+      online_payments: {
+        Row: {
+          amount: number;
+          bank_tran_id: string | null;
+          card_type: string | null;
+          created_at: string;
+          finished_at: string | null;
+          id: string;
+          installment_id: string | null;
+          note: string | null;
+          receipt_id: string | null;
+          risk_level: number | null;
+          source: string;
+          status: Database["public"]["Enums"]["online_payment_status"];
+          student_id: string;
+          tran_id: string;
+          val_id: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "online_payments_receipt_id_student_id_fkey";
+            columns: ["receipt_id", "student_id"];
+            isOneToOne: false;
+            referencedRelation: "receipts";
+            referencedColumns: ["id", "student_id"];
+          },
+        ];
+      };
+      pay_links: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          student_id: string;
+          token: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       receipt_counters: {
         Row: {
           last_no: number;
@@ -1413,6 +1454,8 @@ export type Database = {
       my_student_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       next_receipt_no: { Args: Record<PropertyKey, never>; Returns: string };
       normalize_bd_phone: { Args: { p: string }; Returns: string };
+      pay_link_info: { Args: { p_token: string }; Returns: Json };
+      pay_link_result: { Args: { p_token: string; p_tran_id: string }; Returns: Json };
       record_payment: {
         Args: {
           p_amount: number;
@@ -1489,6 +1532,7 @@ export type Database = {
         }[];
       };
       staff_dashboard: { Args: Record<PropertyKey, never>; Returns: Json };
+      staff_pay_link: { Args: { p_student_id: string; p_renew?: boolean }; Returns: string };
       today_dhaka: { Args: Record<PropertyKey, never>; Returns: string };
       verify_receipt: {
         Args: { p_token: string };
@@ -1512,6 +1556,7 @@ export type Database = {
       approval_status: "pending" | "approved" | "rejected" | "withdrawn";
       entry_kind: "charge" | "discount" | "payment" | "refund";
       gateway_charge_payer: "institute" | "student";
+      online_payment_status: "started" | "paid" | "failed" | "cancelled";
       payment_method:
         | "cash"
         | "bank"
@@ -1658,6 +1703,7 @@ export const Constants = {
       approval_status: ["pending", "approved", "rejected", "withdrawn"],
       entry_kind: ["charge", "discount", "payment", "refund"],
       gateway_charge_payer: ["institute", "student"],
+      online_payment_status: ["started", "paid", "failed", "cancelled"],
       payment_method: [
         "cash",
         "bank",

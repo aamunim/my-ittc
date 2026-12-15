@@ -120,6 +120,27 @@ before every deploy.
 - Filling a receipt's `pdf_path` and `template_version_id` needs the service role (server side
   only); nobody else may update receipts.
 
+## Online payments (SSLCommerz)
+
+Two Edge Functions in `functions/` (deployed by the **Deploy database** workflow; `config.toml` turns off their JWT check, because the pay page and SSLCommerz call them without one):
+
+- `pay-start`: the panel's pay page (`/pay/<token>`) asks it to open a payment. It calls `online_payment_start()` and SSLCommerz's session API, and returns the gateway page.
+- `sslcommerz-callback`: SSLCommerz's IPN and the student's return from the gateway. A payment counts only after SSLCommerz's validation API confirms the `val_id` for that `tran_id`. Then `online_payment_finish()` issues the receipt (once) and the student is sent back to the pay page.
+
+Secrets, set in Supabase → Edge Functions → Secrets (never in the repo, the panel or chat):
+
+| Name | Value |
+|---|---|
+| `SSLCOMMERZ_STORE_ID` | the store ID |
+| `SSLCOMMERZ_STORE_PASSWORD` | the store password (API password) |
+| `SSLCOMMERZ_MODE` | `live` for real money; anything else (or unset) uses the sandbox |
+| `PUBLIC_SITE_URL` | the panel's address, e.g. `https://admin.example.com` |
+
+Without them the pay page says online payment is not switched on yet. Test with a sandbox store first (developer.sslcommerz.com).
+In the SSLCommerz merchant panel, set the IPN URL to `https://<project-ref>.supabase.co/functions/v1/sslcommerz-callback`. Each payment also sends it, so this is a fallback.
+
+Unit tests for the shared code: `deno test supabase/functions/_shared/`.
+
 ## Applying to the Supabase project
 
 The **Deploy database** workflow applies new migrations: to staging on every push to `main`,

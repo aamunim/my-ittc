@@ -5,12 +5,20 @@ import { ApprovalCard } from "@/app/(admin)/approvals/approval-card";
 import { loadApprovals } from "@/app/(admin)/approvals/load";
 import { Badge, Card, Notice, PageHeader, Table, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
-import { bnDate, taka } from "@/lib/format";
+import { bnDate, bnDateTime, taka } from "@/lib/format";
 import { ENTRY_KIND_NAMES, INSTALLMENT_STATUS, METHOD_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { PayLink } from "./pay-link";
 
 export const metadata: Metadata = { title: "স্টুডেন্ট" };
+
+const ONLINE_STATUS = {
+  started: { label: "চলছে বা অসম্পূর্ণ", tone: "neutral" },
+  paid: { label: "জমা হয়েছে", tone: "ok" },
+  failed: { label: "ব্যর্থ", tone: "bad" },
+  cancelled: { label: "বাতিল করেছে", tone: "warn" },
+} as const;
 
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -46,15 +54,16 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   if (error) throw new Error(error.message);
   if (!s) notFound();
 
-  const [pending, balance, installments, receipts, entries, heads] = await Promise.all([
+  const [pending, balance, installments, receipts, entries, heads, online] = await Promise.all([
     loadApprovals({ tab: "student", studentId: id }),
     supabase.from("student_balances").select("charged, discounted, paid, refunded, balance").eq("student_id", id).maybeSingle(),
     supabase.from("installment_balances").select("installment_id, seq, label, due_on, charged, discounted, paid, refunded, balance, status").eq("student_id", id).order("seq"),
     supabase.from("receipts").select("id, receipt_no, kind, amount, method, reference, received_at, cancelled_at, external_receipt_no").eq("student_id", id).order("received_at", { ascending: false }),
     supabase.from("ledger_entries").select("id, seq, kind, amount, signed_amount, is_reversal, fee_head_id, installment_id, entry_date, note").eq("student_id", id).order("seq", { ascending: false }).limit(100),
     supabase.from("fee_heads").select("id, name_bn"),
+    supabase.from("online_payments").select("id, created_at, amount, status, card_type, note, risk_level, receipt_id, receipts(receipt_no)").eq("student_id", id).order("created_at", { ascending: false }).limit(10),
   ]);
-  for (const r of [balance, installments, receipts, entries, heads]) {
+  for (const r of [balance, installments, receipts, entries, heads, online]) {
     if (r.error) throw new Error(r.error.message);
   }
   const headName = new Map((heads.data ?? []).map((h) => [h.id, h.name_bn]));
@@ -215,6 +224,50 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
           <Card className="p-4 text-muted">এখনো কোনো রিসিট নেই।</Card>
         )}
       </section>
+
+      {(can(staff.role, "takePayment") && s.status !== "archived") || (online.data ?? []).length > 0 ? (
+        <section className="flex flex-col gap-2.5">
+          <h2 className="text-lg font-semibold">অনলাইনে টাকা দেওয়া</h2>
+          {can(staff.role, "takePayment") && s.status !== "archived" ? (
+            <Card className="p-4">
+              <PayLink studentId={s.id} />
+            </Card>
+          ) : null}
+          {(online.data ?? []).length > 0 ? (
+            <Table>
+              <thead>
+                <tr>
+                  <th scope="col">সময়</th>
+                  <th scope="col" className="text-right!">টাকা</th>
+                  <th scope="col">অবস্থা</th>
+                  <th scope="col">বিবরণ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(online.data ?? []).map((o) => (
+                  <tr key={o.id}>
+                    <td className="whitespace-nowrap">{bnDateTime(o.created_at)}</td>
+                    <td className="text-right whitespace-nowrap">{taka(o.amount)}</td>
+                    <td>
+                      <Badge tone={ONLINE_STATUS[o.status].tone}>{ONLINE_STATUS[o.status].label}</Badge>
+                    </td>
+                    <td className="text-sm">
+                      {o.receipt_id && o.receipts ? (
+                        <Link href={`/receipts/${o.receipt_id}`} className={btn.link}>
+                          {o.receipts.receipt_no}
+                        </Link>
+                      ) : null}
+                      {o.card_type ? <span className="text-muted"> · {o.card_type}</span> : null}
+                      {o.risk_level === 1 ? <Badge tone="warn">ঝুঁকিপূর্ণ</Badge> : null}
+                      {o.note ? <div className="text-[13px] text-muted">{o.note}</div> : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className="flex flex-col gap-2.5">
         <h2 className="text-lg font-semibold">হিসাবের খাতা</h2>

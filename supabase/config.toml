@@ -1,0 +1,10 @@
+# Only what deploying the Edge Functions needs; everything else keeps the CLI's defaults.
+project_id = "my-ittc"
+
+# The student's pay page and SSLCommerz call these without a Supabase JWT. Each checks what it
+# is sent itself (see the functions).
+[functions.pay-start]
+verify_jwt = false
+
+[functions.sslcommerz-callback]
+verify_jwt = false
