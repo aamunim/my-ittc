@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { MoneyFormState } from "@/app/(admin)/fees/money-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Notice, btn, inputClass } from "@/components/ui";
+import { discountNeedsApproval } from "@/lib/approvals";
 import { bnDate, bnNumber, taka } from "@/lib/format";
 import { STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { addDays, parseAmount, parseDate } from "@/lib/money";
@@ -552,5 +553,168 @@ export function BatchChargeForm({
         })}
       </ChargeFields>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// One student: a discount
+// ---------------------------------------------------------------------------
+
+export function DiscountForm({
+  action,
+  installments,
+  heads,
+  balance,
+  threshold,
+  recentDirect,
+  requestId,
+  cancelHref,
+}: {
+  action: Action;
+  installments: { id: string; label: string; due_on: string; balance: number }[];
+  heads: HeadOption[];
+  balance: number;
+  threshold: number;
+  recentDirect: number;
+  requestId: string;
+  cancelHref: string;
+}) {
+  const [state, formAction] = useMoneyAction(action);
+  const key = useResponseKey(state);
+  return (
+    <DiscountFields
+      key={key}
+      formAction={formAction}
+      state={state}
+      installments={installments}
+      heads={heads}
+      balance={balance}
+      threshold={threshold}
+      recentDirect={recentDirect}
+      requestId={requestId}
+      cancelHref={cancelHref}
+    />
+  );
+}
+
+function DiscountFields({
+  formAction,
+  state,
+  installments,
+  heads,
+  balance,
+  threshold,
+  recentDirect,
+  requestId,
+  cancelHref,
+}: {
+  formAction: (fd: FormData) => void;
+  state: MoneyFormState;
+  installments: { id: string; label: string; due_on: string; balance: number }[];
+  heads: HeadOption[];
+  balance: number;
+  threshold: number;
+  recentDirect: number;
+  requestId: string;
+  cancelHref: string;
+}) {
+  const v = state?.values ?? {};
+  const e = state?.errors ?? {};
+  const open = installments.filter((i) => i.balance > 0);
+  const [where, setWhere] = useState(v.where === "installment" || v.where === "head" ? v.where : "all");
+  const [amount, setAmount] = useState(v.amount ?? "");
+  const [rid, setRid] = useState(v.request_id ?? requestId);
+  const n = parseAmount(amount);
+  const needsApproval = n !== null && discountNeedsApproval(n, recentDirect, threshold);
+  return (
+    <form
+      action={formAction}
+      onChange={() => setRid(newRequestId())}
+      className="grid max-w-2xl gap-4 sm:grid-cols-2"
+    >
+      <input type="hidden" name="request_id" value={rid} />
+      {state?.message ? (
+        <div className="sm:col-span-2">
+          <Notice tone="bad">{state.message}</Notice>
+        </div>
+      ) : null}
+      <fieldset className="flex flex-col gap-1.5 text-sm sm:col-span-2">
+        <legend className="pb-1.5 font-medium">কোথা থেকে কমবে</legend>
+        <label className="flex min-h-8 items-center gap-2 text-[15px]">
+          <input type="radio" name="where" value="all" checked={where === "all"} onChange={() => setWhere("all")} className="size-4" />
+          পুরো বাকি থেকে <span className="text-muted">(শেষের কিস্তি থেকে আগে কমে)</span>
+        </label>
+        <label className="flex min-h-8 items-center gap-2 text-[15px]">
+          <input
+            type="radio"
+            name="where"
+            value="installment"
+            checked={where === "installment"}
+            onChange={() => setWhere("installment")}
+            disabled={open.length === 0}
+            className="size-4"
+          />
+          একটি কিস্তি থেকে
+        </label>
+        <label className="flex min-h-8 items-center gap-2 text-[15px]">
+          <input type="radio" name="where" value="head" checked={where === "head"} onChange={() => setWhere("head")} className="size-4" />
+          একটি ফি হেড থেকে
+        </label>
+      </fieldset>
+      {where === "installment" ? (
+        <Field label="কিস্তি" error={e.installment_id}>
+          <select name="installment_id" defaultValue={v.installment_id ?? ""} className={inputClass}>
+            <option value="">— কিস্তি বাছুন —</option>
+            {open.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.label} · {bnDate(i.due_on)} · বাকি {taka(i.balance)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
+      {where === "head" ? (
+        <Field label="ফি হেড" error={e.fee_head_id}>
+          <select name="fee_head_id" defaultValue={v.fee_head_id ?? ""} className={inputClass}>
+            <option value="">— বাছুন —</option>
+            {heads.map((h) => (
+              <option key={h.id} value={h.id}>
+                {h.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
+      <Field label="টাকা" hint={`এখন মোট বাকি ${taka(balance)}`} error={e.amount}>
+        <input
+          name="amount"
+          value={amount}
+          onChange={(ev) => setAmount(ev.target.value)}
+          inputMode="decimal"
+          maxLength={14}
+          className={inputClass}
+        />
+      </Field>
+      <div className="sm:col-span-2">
+        <Field label="কারণ" hint="কেন, কার কথায়। অনুমোদনকারী আর অডিটে দেখাবে।" error={e.reason}>
+          <input name="reason" defaultValue={v.reason ?? ""} maxLength={300} className={inputClass} />
+        </Field>
+      </div>
+      {needsApproval ? (
+        <div className="sm:col-span-2">
+          <Notice tone="warn">
+            {taka(threshold)}-এর বেশি
+            {recentDirect > 0 ? ` (গত ৩০ দিনের ${taka(recentDirect)} ডিসকাউন্ট মিলিয়ে)` : ""}। এটা এখনই বসবে না: অন্য একজন
+            অনুমোদন দিলে বসবে।
+          </Notice>
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+        <SubmitButton>{needsApproval ? "অনুমোদনে পাঠান" : n ? `${taka(n)} ডিসকাউন্ট দিন` : "ডিসকাউন্ট দিন"}</SubmitButton>
+        <Link href={cancelHref} className={btn.secondary}>
+          বাতিল
+        </Link>
+      </div>
+    </form>
   );
 }

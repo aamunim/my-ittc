@@ -1,0 +1,45 @@
+// Rules the discount form and the approvals page share. The database decides; these only let
+// the panel say beforehand what will happen.
+
+// Direct (unapproved) reductions in the last 30 days count towards the limit, as in
+// give_discount: several small discounts in a row still go to a second person.
+export function discountNeedsApproval(amount: number, recentDirect: number, threshold: number): boolean {
+  return amount + recentDirect > threshold;
+}
+
+// What a ledger row adds to recentDirect: a discount given without an approval, or a charge
+// taken back without one (_direct_reductions_recent).
+export function countsAsDirectReduction(e: {
+  kind: string;
+  is_reversal: boolean;
+  approval_id: string | null;
+}): boolean {
+  if (e.approval_id) return false;
+  return (e.kind === "discount" && !e.is_reversal) || (e.kind === "charge" && e.is_reversal);
+}
+
+export const APPROVAL_TABS = {
+  pending: "অপেক্ষমাণ",
+  mine: "আমার অনুরোধ",
+  done: "সিদ্ধান্ত হয়েছে",
+} as const;
+
+export type ApprovalTab = keyof typeof APPROVAL_TABS;
+
+export function approvalTab(raw: unknown): ApprovalTab {
+  return typeof raw === "string" && Object.hasOwn(APPROVAL_TABS, raw) ? (raw as ApprovalTab) : "pending";
+}
+
+export const APPROVAL_STATUS: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "neutral" }> = {
+  pending: { label: "অপেক্ষমাণ", tone: "warn" },
+  approved: { label: "অনুমোদিত", tone: "ok" },
+  rejected: { label: "নাকচ", tone: "bad" },
+  withdrawn: { label: "তুলে নেওয়া", tone: "neutral" },
+};
+
+// A discount request's target, from its payload.
+export function discountTarget(payload: unknown): { installmentId: string | null; feeHeadId: string | null } {
+  const p = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+  return { installmentId: str(p.installment_id), feeHeadId: str(p.fee_head_id) };
+}

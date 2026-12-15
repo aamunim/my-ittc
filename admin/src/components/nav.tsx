@@ -12,7 +12,7 @@ const ITEMS: Item[] = [
   { href: "/students", label: "স্টুডেন্ট" },
   { href: "/courses", label: "কোর্স ও ব্যাচ" },
   { href: "/fees", label: "ফি সেটআপ" },
-  { href: "/approvals", label: "অনুমোদন", soon: true },
+  { href: "/approvals", label: "অনুমোদন" },
   { href: "/reports", label: "রিপোর্ট", soon: true },
   { href: "/receipt-designer", label: "রিসিট ও কার্ড ডিজাইনার", soon: true },
   { href: "/import", label: "Import", soon: true },
@@ -24,7 +24,7 @@ function isActive(pathname: string, href: string): boolean {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function Nav({ role }: { role: StaffRole }) {
+export function Nav({ role, pendingApprovals = 0 }: { role: StaffRole; pendingApprovals?: number }) {
   const pathname = usePathname();
   const items = ITEMS.filter((i) => !i.roles || i.roles.includes(role));
   return (
@@ -46,6 +46,12 @@ export function Nav({ role }: { role: StaffRole }) {
               className="block rounded-lg px-3 py-2.5 text-[15px] text-nav-ink hover:bg-nav-active aria-[current=page]:bg-nav-active aria-[current=page]:text-white"
             >
               {item.label}
+              {item.href === "/approvals" && pendingApprovals > 0 ? (
+                <span className="ml-2 rounded-full bg-bad px-1.5 text-[11px] font-semibold text-white">
+                  {new Intl.NumberFormat("bn-BD").format(pendingApprovals)}
+                  <span className="sr-only">টি অপেক্ষমাণ</span>
+                </span>
+              ) : null}
             </Link>
           )}
         </li>

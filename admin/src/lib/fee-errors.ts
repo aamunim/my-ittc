@@ -1,6 +1,6 @@
 import { taka } from "@/lib/format";
 
-// The database's error codes for assigning plans and adding charges, in Bangla.
+// The database's error codes for fees, discounts and approvals, in Bangla.
 const MESSAGES: Record<string, string> = {
   student_not_found: "স্টুডেন্টকে পাওয়া যায়নি।",
   student_archived: "আর্কাইভ করা স্টুডেন্টের হিসাবে কিছু যোগ করা যায় না।",
@@ -19,13 +19,22 @@ const MESSAGES: Record<string, string> = {
   batch_not_found: "ব্যাচটি পাওয়া যায়নি।",
   invalid_method: "টাকা নেওয়ার মাধ্যম বাছুন।",
   installment_not_due: "এই কিস্তিতে কোনো বাকি নেই। অন্য কিস্তি বা \"আগে পুরনো বাকিতে\" বাছুন।",
+  reason_required: "কারণ লিখুন।",
+  approval_not_found: "অনুরোধটি পাওয়া যায়নি।",
+  approval_not_pending: "এই অনুরোধের সিদ্ধান্ত আগেই হয়ে গেছে।",
+  cannot_approve_own_request: "নিজের অনুরোধ নিজে অনুমোদন করা যায় না। অন্য কেউ করবেন।",
+  decision_required: "অনুমোদন না নাকচ, বাছুন।",
   request_id_reused: "এই ফর্মটি আগেই জমা হয়েছে। পাতাটি আবার খুলে চেষ্টা করুন।",
 };
 
-export function feeActionError(error: { code?: string; message?: string; details?: string }): string {
+export function feeActionError(
+  error: { code?: string; message?: string; details?: string },
+  context: "payment" | "discount" = "payment",
+): string {
   if (error.message === "amount_exceeds_due") {
     const due = /due=([0-9.]+)/.exec(error.details ?? "")?.[1];
-    return due ? `বাকির চেয়ে বেশি নেওয়া যায় না। এখন বাকি ${taka(due)}।` : "বাকির চেয়ে বেশি নেওয়া যায় না।";
+    const what = context === "discount" ? "বাকির চেয়ে বেশি ডিসকাউন্ট দেওয়া যায় না।" : "বাকির চেয়ে বেশি নেওয়া যায় না।";
+    return due ? `${what} এখন বাকি ${taka(due)}।` : what;
   }
   const known = error.message ? MESSAGES[error.message] : undefined;
   if (known) return known;

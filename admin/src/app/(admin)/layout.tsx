@@ -1,17 +1,19 @@
 import { signOut } from "@/app/login/actions";
+import { pendingApprovalCount } from "@/app/(admin)/approvals/load";
 import { Nav } from "@/components/nav";
 import { requireStaff } from "@/lib/auth";
 import { ROLE_NAMES } from "@/lib/roles";
 
 export default async function AdminLayout({ children }: LayoutProps<"/">) {
   const staff = await requireStaff();
+  const pendingApprovals = await pendingApprovalCount();
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <nav aria-label="অ্যাডমিন মেনু" className="flex print:hidden flex-col gap-3 bg-nav px-3 py-4 text-nav-ink md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:py-5">
         <div className="px-3 text-lg font-bold text-white">
           MY ITTC <span className="text-xs font-medium text-nav-muted">অ্যাডমিন</span>
         </div>
-        <Nav role={staff.role} />
+        <Nav role={staff.role} pendingApprovals={pendingApprovals} />
         <div className="mt-auto hidden border-t border-nav-active px-3 pt-3 text-sm md:block">
           <div className="truncate text-white">{staff.fullName}</div>
           <div className="text-nav-muted">{ROLE_NAMES[staff.role]}</div>
