@@ -13,8 +13,8 @@ What runs on GitHub Actions, and what has to be set up in GitHub for it to work.
 | **Android** (`android.yml`) | Push or PR that touches `android/` | Lint, unit tests and a debug APK (kept 7 days as a download). Uses a fake `google-services.json`. Does nothing until `android/gradlew` exists. |
 | **Android release** (`android-release.yml`) | By hand only, from `main` | Signed release bundle (AAB), kept 30 days with its R8 mapping file, and an upload to a Google Play track. |
 
-Deploying the admin panel is not here yet: it waits for the hosting decision (Vercel or our
-own server for `admin.ittc.edu.bd`).
+The admin panel is deployed by Vercel itself, from `main`, not by a workflow here (set-up in
+[admin/README.md](../admin/README.md#hosting-vercel)).
 
 Dependabot opens one weekly PR that bumps the GitHub Actions above.
 
