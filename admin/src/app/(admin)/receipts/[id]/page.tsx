@@ -6,10 +6,12 @@ import QRCode from "qrcode";
 import { ApprovalCard } from "@/app/(admin)/approvals/approval-card";
 import { loadApprovals } from "@/app/(admin)/approvals/load";
 import { requestReceiptCancel, requestRefund } from "@/app/(admin)/fees/money-actions";
+import { InstitutionHeader } from "@/components/institution-header";
 import { Notice, btn } from "@/components/ui";
 import { isRefundMethod } from "@/lib/approvals";
 import { requireStaff } from "@/lib/auth";
 import { publicSiteUrl } from "@/lib/env";
+import { getInstitution } from "@/lib/institution-load";
 import { bnDateTime, taka } from "@/lib/format";
 import { METHOD_NAMES } from "@/lib/labels";
 import { can } from "@/lib/roles";
@@ -51,7 +53,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
   if (error) throw new Error(error.message);
   if (!r) notFound();
 
-  const [lines, balance, receiver, refunds, original, pending] = await Promise.all([
+  const [lines, balance, receiver, refunds, original, pending, institution] = await Promise.all([
     supabase
       .from("ledger_entries")
       .select("amount, student_installments(seq, label), fee_heads(name_bn, sort_order)")
@@ -66,6 +68,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
       ? supabase.from("receipts").select("id, receipt_no").eq("id", r.refund_of).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     loadApprovals({ tab: "receipt", receiptId: r.id }),
+    getInstitution(),
   ]);
   for (const x of [lines, balance, receiver, refunds, original]) if (x.error) throw new Error(x.error.message);
   const activeRefunds = (refunds.data ?? []).filter((x) => !x.cancelled_at);
@@ -161,9 +164,9 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
             বাতিল
           </div>
         ) : null}
-        <header className="text-center">
-          <div className="text-xl font-bold">ITTC</div>
-          <div className="text-[13px] text-neutral-600">{r.kind === "refund" ? "টাকা ফেরতের রসিদ" : "টাকা জমার রসিদ"}</div>
+        <header>
+          <InstitutionHeader institution={institution} />
+          <div className="mt-2 text-center text-[13px] text-neutral-600">{r.kind === "refund" ? "টাকা ফেরতের রসিদ" : "টাকা জমার রসিদ"}</div>
         </header>
         <div className="mt-4 flex flex-wrap justify-between gap-2">
           <span>
@@ -219,6 +222,9 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
             <span className="text-[11px] text-neutral-600">স্ক্যান করে যাচাই করুন</span>
           </div>
         </footer>
+        {institution.receipt_footer ? (
+          <p className="mt-3 border-t border-neutral-300 pt-1 text-center text-[11px] text-neutral-600">{institution.receipt_footer}</p>
+        ) : null}
       </article>
     </>
   );
