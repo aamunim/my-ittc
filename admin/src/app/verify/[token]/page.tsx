@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { AuthShell } from "@/components/auth-shell";
+import { InstitutionHeader } from "@/components/institution-header";
 import { Notice } from "@/components/ui";
 import { bnDate, taka } from "@/lib/format";
+import { getInstitution } from "@/lib/institution-load";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "রসিদ যাচাই", robots: { index: false } };
@@ -16,9 +18,13 @@ export default async function VerifyPage({ params }: PageProps<"/verify/[token]"
     : { data: [], error: null };
   if (error) throw new Error(error.message);
   const r = data?.[0];
+  const institution = await getInstitution();
 
   return (
     <AuthShell title="রসিদ যাচাই">
+      <div className="mb-4 rounded-lg border border-line p-3">
+        <InstitutionHeader institution={institution} compact />
+      </div>
       {!r ? (
         <Notice tone="bad">এই রসিদ আমাদের হিসাবে নেই। রসিদটি আসল নাও হতে পারে; অফিসে যোগাযোগ করুন।</Notice>
       ) : (

@@ -669,7 +669,7 @@ select tests.eq((
     and has_function_privilege('authenticated', p.oid, 'execute')
 ), array[
   'add_batch_charge', 'add_charge', 'assign_fee_plan', 'assign_fee_plan_batch', 'current_staff_role', 'decide_approval', 'default_campus_id',
-  'give_discount', 'has_staff_role', 'import_students', 'is_staff', 'my_student_ids', 'normalize_bd_phone', 'record_payment', 'report_collection', 'report_dues',
+  'give_discount', 'has_staff_role', 'import_students', 'institution_profile', 'is_staff', 'my_student_ids', 'normalize_bd_phone', 'record_payment', 'report_collection', 'report_dues',
   'request_receipt_cancel', 'request_refund', 'reverse_entry', 'save_fee_plan', 'staff_batch_dues', 'staff_dashboard', 'today_dhaka',
   'verify_receipt', 'withdraw_approval'
 ], 'callable functions for signed-in users');
@@ -678,6 +678,6 @@ select tests.eq((
   from pg_proc p
   where p.pronamespace = 'public'::regnamespace
     and has_function_privilege('anon', p.oid, 'execute')
-), array['verify_receipt'], 'callable functions for anon');
+), array['institution_profile', 'verify_receipt'], 'callable functions for anon');
 
 \echo '01_fees: ok'

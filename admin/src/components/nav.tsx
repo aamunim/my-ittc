@@ -18,7 +18,7 @@ const ITEMS: Item[] = [
   { href: "/import", label: "ছাত্র ইমপোর্ট", roles: ["super_admin", "accounts"] },
   { href: "/audit", label: "অডিট লগ", roles: ["super_admin", "accounts"], soon: true },
   { href: "/staff", label: "স্টাফ", roles: ["super_admin"] },
-  { href: "/settings", label: "সেটিং", roles: ["super_admin"], soon: true },
+  { href: "/settings", label: "সেটিং", roles: ["super_admin"] },
 ];
 
 function isActive(pathname: string, href: string): boolean {
