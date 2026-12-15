@@ -43,3 +43,11 @@ export function discountTarget(payload: unknown): { installmentId: string | null
   const str = (v: unknown) => (typeof v === "string" && v ? v : null);
   return { installmentId: str(p.installment_id), feeHeadId: str(p.fee_head_id) };
 }
+
+// Ways money can be handed back. Online payments are refunded through the gateway, not here.
+export const REFUND_METHODS = ["cash", "bkash", "nagad", "rocket", "bank", "card", "other"] as const;
+export type RefundMethod = (typeof REFUND_METHODS)[number];
+
+export function isRefundMethod(value: string): value is RefundMethod {
+  return (REFUND_METHODS as readonly string[]).includes(value);
+}

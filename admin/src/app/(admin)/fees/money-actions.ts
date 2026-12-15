@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
+import { isRefundMethod } from "@/lib/approvals";
 import { feeActionError } from "@/lib/fee-errors";
 import { parseAmount, parseDate } from "@/lib/money";
 import { CAN } from "@/lib/roles";
@@ -193,4 +194,59 @@ export async function giveStudentDiscount(studentId: string, _prev: MoneyFormSta
   revalidatePath(`/students/${studentId}`);
   revalidatePath("/approvals");
   redirect(`/students/${studentId}?done=${pending ? "discount_pending" : "discount"}`);
+}
+
+// ---------------------------------------------------------------------------
+// Receipt cancellation and refunds. Both always wait for a second person; the receipt page
+// shows the request until it is decided.
+// ---------------------------------------------------------------------------
+
+export async function requestReceiptCancel(receiptId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
+  await requireRole(CAN.approve);
+  const values = typed(formData);
+  if (!UUID.test(receiptId)) return { message: "রসিদটি পাওয়া যায়নি।", values };
+  const reason = field(formData, "reason").replace(/\s+/g, " ").slice(0, 300);
+  const requestId = field(formData, "request_id");
+  if (!reason) return { errors: { reason: "কেন বাতিল, লিখুন।" }, values };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("request_receipt_cancel", {
+    p_receipt_id: receiptId,
+    p_reason: reason,
+    ...(UUID.test(requestId) ? { p_client_request_id: requestId } : {}),
+  });
+  if (error) return { message: feeActionError(error), values };
+  revalidatePath(`/receipts/${receiptId}`);
+  revalidatePath("/approvals");
+  revalidatePath("/", "layout");
+  redirect(`/receipts/${receiptId}?done=cancel`);
+}
+
+export async function requestRefund(receiptId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
+  await requireRole(CAN.approve);
+  const values = typed(formData);
+  if (!UUID.test(receiptId)) return { message: "রসিদটি পাওয়া যায়নি।", values };
+  const amount = parseAmount(field(formData, "amount"));
+  const method = field(formData, "method");
+  const reason = field(formData, "reason").replace(/\s+/g, " ").slice(0, 300);
+  const requestId = field(formData, "request_id");
+  const errors: Record<string, string> = {};
+  if (amount === null) errors.amount = "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।";
+  if (!isRefundMethod(method)) errors.method = "কীভাবে ফেরত দেবেন বাছুন।";
+  if (!reason) errors.reason = "কেন ফেরত, লিখুন।";
+  if (Object.keys(errors).length || !isRefundMethod(method)) return { errors, values };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("request_refund", {
+    p_receipt_id: receiptId,
+    p_amount: amount ?? 0,
+    p_method: method,
+    p_reason: reason,
+    ...(UUID.test(requestId) ? { p_client_request_id: requestId } : {}),
+  });
+  if (error) return { message: feeActionError(error), values };
+  revalidatePath(`/receipts/${receiptId}`);
+  revalidatePath("/approvals");
+  revalidatePath("/", "layout");
+  redirect(`/receipts/${receiptId}?done=refund`);
 }
