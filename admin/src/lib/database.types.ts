@@ -1378,6 +1378,15 @@ export type Database = {
         Args: { roles: Database["public"]["Enums"]["staff_role"][] };
         Returns: boolean;
       };
+      import_students: {
+        Args: {
+          p_client_request_id?: string;
+          p_file_name: string;
+          p_rows: Json;
+          p_skipped?: Json;
+        };
+        Returns: Json;
+      };
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
       my_student_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       next_receipt_no: { Args: Record<PropertyKey, never>; Returns: string };
