@@ -5,8 +5,12 @@ counter, approvals, reports and the receipt designer next. Next.js 16 (App Route
 MY ITTC Supabase project ([supabase/README.md](../supabase/README.md)). Bangla throughout.
 
 Everything the panel does goes through the signed-in staff member's own session, so the
-database's row level security and RPC checks decide what they may see and do. The panel never
-holds the service_role key.
+database's row level security and RPC checks decide what they may see and do. The one exception
+is the staff page (super admins only): inviting staff, reading their sign-in and 2FA state and
+removing a lost 2FA factor need Auth's admin API, so the server holds the service_role key in
+`SUPABASE_SERVICE_ROLE_KEY`. It is read only in `src/lib/supabase/admin.ts` (a `server-only`
+module), never reaches the browser, and the staff table itself is still written through the
+signed-in user's session (row level security and the audit log apply).
 
 ## Running it
 
@@ -24,6 +28,7 @@ npm run dev                  # http://localhost:3000
 | `NEXT_PUBLIC_SUPABASE_URL` | The project URL (Supabase → Project Settings → API) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | The project's anon (publishable) key. Never the service_role key. |
 | `PUBLIC_SITE_URL` | The panel's public address, e.g. `https://admin.ittc.edu.bd`. Printed in every receipt's QR; required in production. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only, never `NEXT_PUBLIC_`. Needed by the staff page to invite staff and reset 2FA; without it the page says so and those buttons are off. |
 
 `.env.local` is never committed. Checks, the same as CI runs (`.github/workflows/admin.yml`):
 
@@ -120,7 +125,9 @@ a request it lets through is still refused by row level security if the role may
    are). **Settings → General → Node.js Version:** 22.x.
 3. **Settings → Environment Variables**, for **Production** only:
    `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (production project) and
-   `PUBLIC_SITE_URL` (`https://admin.ittc.edu.bd`). Never the service_role key.
+   `PUBLIC_SITE_URL` (`https://admin.ittc.edu.bd`), and `SUPABASE_SERVICE_ROLE_KEY` (Supabase →
+   Project Settings → API Keys) for the staff page. Never give the service_role key a
+   `NEXT_PUBLIC_` name, and never add it to Preview.
 4. **Settings → Domains:** add `admin.ittc.edu.bd`, then at the domain's DNS add the CNAME
    record Vercel shows.
 5. Preview deployments (every branch) would run without these variables and fail to sign

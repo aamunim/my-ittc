@@ -18,6 +18,7 @@ export const CAN = {
   takePayment: ["super_admin", "accounts", "cashier"],
   // Give discounts, ask for refunds and cancellations, and decide others' requests.
   approve: ["super_admin", "accounts"],
+  manageStaff: ["super_admin"],
 } as const satisfies Record<string, readonly StaffRole[]>;
 
 export function can(role: StaffRole, what: keyof typeof CAN): boolean {
