@@ -59,6 +59,8 @@ export type Database = {
           late_fee_since: string | null;
           late_fee_tier2_amount: number | null;
           late_fee_tier2_days: number | null;
+          cash_book_from: string | null;
+          cash_book_opening: number;
           partial_payment_enabled: boolean;
           receipt_footer: string | null;
           receipt_prefix: string;
@@ -373,6 +375,57 @@ export type Database = {
             columns: ["campus_id"];
             isOneToOne: false;
             referencedRelation: "campuses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      bank_accounts: {
+        Row: {
+          account_hint: string | null;
+          active: boolean;
+          created_at: string;
+          id: string;
+          name: string;
+          sort_order: number;
+        };
+        Insert: {
+          account_hint?: string | null;
+          active?: boolean;
+          id?: string;
+          name: string;
+          sort_order?: number;
+        };
+        Update: {
+          account_hint?: string | null;
+          active?: boolean;
+          name?: string;
+          sort_order?: number;
+        };
+        Relationships: [];
+      };
+      bank_deposits: {
+        Row: {
+          account_id: string;
+          amount: number;
+          cancel_reason: string | null;
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          client_request_id: string | null;
+          created_at: string;
+          created_by: string;
+          deposit_date: string;
+          id: string;
+          note: string | null;
+          slip_no: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "bank_deposits_account_id_fkey";
+            columns: ["account_id"];
+            isOneToOne: false;
+            referencedRelation: "bank_accounts";
             referencedColumns: ["id"];
           },
         ];
@@ -1903,6 +1956,20 @@ export type Database = {
         Returns: { status: string; student_name: string; course: string | null; serial: number; issued_on: string; revoked_on: string | null }[];
       };
       close_cash: { Args: { p_opening: number; p_notes: Json; p_note?: string }; Returns: Json };
+      record_bank_deposit: {
+        Args: {
+          p_account_id: string;
+          p_deposit_date: string;
+          p_amount: number;
+          p_slip_no?: string;
+          p_note?: string;
+          p_client_request_id?: string;
+        };
+        Returns: Json;
+      };
+      cancel_bank_deposit: { Args: { p_id: string; p_reason: string }; Returns: undefined };
+      set_cash_book_start: { Args: { p_from: string | null; p_opening: number }; Returns: undefined };
+      cash_book: { Args: { p_from: string; p_to: string }; Returns: Json };
       current_staff_role: {
         Args: Record<PropertyKey, never>;
         Returns: Database["public"]["Enums"]["staff_role"];

@@ -64,9 +64,14 @@ export default async function CashClosePage() {
             {mine ? ` · আজ ${bnTime(mine.closed_at)}-এ একবার জমা দেওয়া হয়েছে` : ""}
           </p>
         </div>
-        <Link href="/counter" className={btn.secondary}>
-          ← কাউন্টারে ফিরুন
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/bank" className={btn.secondary}>
+            ব্যাংকে জমা
+          </Link>
+          <Link href="/counter" className={btn.secondary}>
+            ← কাউন্টারে ফিরুন
+          </Link>
+        </div>
       </header>
 
       <Link

@@ -22,6 +22,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "হিসাব",
     items: [
       { href: "/reports", label: "রিপোর্ট", icon: "chart" },
+      { href: "/bank", label: "ব্যাংকে জমা", icon: "money", roles: ["super_admin", "accounts", "cashier"] },
       { href: "/fees", label: "ফি সেটআপ", icon: "fee" },
       { href: "/courses", label: "কোর্স ও ব্যাচ", icon: "book" },
     ],
