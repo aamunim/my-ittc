@@ -7,7 +7,9 @@ import { CAN } from "@/lib/roles";
 import { isRevokeReason } from "@/lib/scan-types";
 import { createClient } from "@/lib/supabase/server";
 
-export type CardFormState = { errors?: Record<string, string>; message?: string; done?: string; values?: Record<string, string> } | undefined;
+export type CardFormState =
+  | { errors?: Record<string, string>; message?: string; done?: string; values?: Record<string, string> }
+  | undefined;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -25,9 +27,17 @@ export async function revokeCard(studentId: string, _prev: CardFormState, formDa
   if (Object.keys(errors).length) return { errors, values };
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("revoke_student_card", { p_student_id: studentId, p_reason: reason, p_note: note || undefined });
+  const { data, error } = await supabase.rpc("revoke_student_card", {
+    p_student_id: studentId,
+    p_reason: reason,
+    p_note: note || undefined,
+  });
   if (error) return { message: "কার্ড বাতিল করা যায়নি। আবার চেষ্টা করুন।", values };
   revalidatePath(`/students/${studentId}`);
   if (formData.get("then") === "print") redirect(`/id-cards?student=${studentId}`);
-  return { done: data ? `কার্ড নং ${data.toLocaleString("bn-BD")} বাতিল হয়েছে। এটা স্ক্যান করলে এখন "বাতিল কার্ড" দেখাবে।` : "চালু কোনো কার্ড ছিল না।" };
+  return {
+    done: data
+      ? `কার্ড নং ${data.toLocaleString("bn-BD")} বাতিল হয়েছে। এটা স্ক্যান করলে এখন "বাতিল কার্ড" দেখাবে।`
+      : "চালু কোনো কার্ড ছিল না।",
+  };
 }

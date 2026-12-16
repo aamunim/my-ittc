@@ -40,7 +40,15 @@ describe("usKey", () => {
     expect(usKey("ShiftLeft", true)).toBeNull();
   });
   it("rebuilds a URL from key codes", () => {
-    const keys: [string, boolean][] = [["KeyH", false], ["KeyT", false], ["KeyT", false], ["KeyP", false], ["Semicolon", true], ["Slash", false], ["Slash", false]];
+    const keys: [string, boolean][] = [
+      ["KeyH", false],
+      ["KeyT", false],
+      ["KeyT", false],
+      ["KeyP", false],
+      ["Semicolon", true],
+      ["Slash", false],
+      ["Slash", false],
+    ];
     expect(keys.map(([c, s]) => usKey(c, s)).join("")).toBe("http://");
   });
 });

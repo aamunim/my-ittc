@@ -25,7 +25,11 @@ async function ourHosts(): Promise<string[]> {
 
 async function studentSummary(supabase: Supabase, id: string): Promise<ScanStudent | null> {
   const [student, balance, due, paid, card] = await Promise.all([
-    supabase.from("students").select("id, student_code, full_name, status, photo_path, courses(name), batches(name)").eq("id", id).maybeSingle(),
+    supabase
+      .from("students")
+      .select("id, student_code, full_name, status, photo_path, courses(name), batches(name)")
+      .eq("id", id)
+      .maybeSingle(),
     supabase.from("student_balances").select("balance").eq("student_id", id).maybeSingle(),
     supabase
       .from("installment_balances")
@@ -45,7 +49,7 @@ async function studentSummary(supabase: Supabase, id: string): Promise<ScanStude
       .order("received_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
-    supabase.from("student_cards").select("serial").eq("student_id", id).is("revoked_at", null).maybeSingle(),
+    supabase.from("student_cards").select("serial").eq("student_id", id).is("revoked_at", null).limit(1).maybeSingle(),
   ]);
   for (const r of [student, balance, due, paid, card]) if (r.error) throw new Error(r.error.message);
   const s = student.data;
@@ -107,7 +111,9 @@ async function lookup(supabase: Supabase, raw: string): Promise<ScanResult> {
       if (target.foreign) return { type: "foreign", what: "receipt", host: target.foreign };
       const { data: r, error } = await supabase
         .from("receipts")
-        .select("id, receipt_no, kind, amount, method, received_at, received_by, cancelled_at, cancel_reason, student_id, students(full_name, student_code)")
+        .select(
+          "id, receipt_no, kind, amount, method, received_at, received_by, cancelled_at, cancel_reason, student_id, students(full_name, student_code)",
+        )
         .eq("verify_token", target.token)
         .maybeSingle();
       if (error) throw new Error(error.message);
@@ -116,7 +122,9 @@ async function lookup(supabase: Supabase, raw: string): Promise<ScanResult> {
         supabase.from("receipts").select("amount").eq("refund_of", r.id).is("cancelled_at", null),
         supabase.from("receipt_paper_checks").select("checked_at").eq("receipt_id", r.id).maybeSingle(),
         supabase.from("approvals").select("kind").eq("receipt_id", r.id).eq("status", "pending"),
-        r.received_by ? supabase.from("staff").select("full_name").eq("user_id", r.received_by).maybeSingle() : Promise.resolve({ data: null, error: null }),
+        r.received_by
+          ? supabase.from("staff").select("full_name").eq("user_id", r.received_by).maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
       ]);
       for (const x of [refunds, paper, pending, receiver]) if (x.error) throw new Error(x.error.message);
       const kinds = new Set((pending.data ?? []).map((p) => p.kind as string));

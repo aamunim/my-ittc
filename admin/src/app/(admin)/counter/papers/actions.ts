@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import type { PaperHit } from "@/lib/paper-check";
 import { CAN } from "@/lib/roles";
@@ -17,7 +16,6 @@ export async function checkPaper(input: { token?: string; receiptId?: string }):
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("check_receipt_paper", token ? { p_token: token } : { p_receipt_id: receiptId });
   if (error || !data) return { error: true };
-  revalidatePath("/counter/close");
   const hit = data as PaperHit;
   return hit.found ? { ...hit, amount: Number(hit.amount) } : hit;
 }
@@ -28,6 +26,5 @@ export async function uncheckPaper(receiptId: string): Promise<boolean> {
   if (!UUID.test(receiptId)) return false;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("uncheck_receipt_paper", { p_receipt_id: receiptId });
-  revalidatePath("/counter/close");
   return !error && data === true;
 }

@@ -1,8 +1,8 @@
 // What a 2D scanner typed, and how to tell a scanner from a person.
 //
-// A USB scanner is a keyboard: it types the code very fast and then presses Enter. The panel
-// reads the physical keys (KeyboardEvent.code) rather than the characters, so a code still comes
-// out in English when the computer's keyboard is set to Bangla (Avro, Bijoy).
+// A USB scanner is a keyboard: it types the code very fast and then presses Enter. When the
+// computer's keyboard is set to Bangla (Avro, Bijoy) the characters come out in Bangla; the
+// panel then reads the physical keys (KeyboardEvent.code) instead, so the code is English again.
 
 export type ScanTarget =
   | { kind: "receipt"; token: string; foreign: string | null }

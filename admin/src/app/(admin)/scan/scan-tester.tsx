@@ -24,12 +24,7 @@ function Toggle({ name, label, hint }: { name: ScanPref; label: string; hint: st
         <span className="block text-[14.5px] font-medium">{label}</span>
         <span className="text-[12.5px] text-muted">{hint}</span>
       </span>
-      <input
-        type="checkbox"
-        checked={on}
-        onChange={(e) => setScanPref(name, e.target.checked)}
-        className="peer sr-only"
-      />
+      <input type="checkbox" checked={on} onChange={(e) => setScanPref(name, e.target.checked)} className="peer sr-only" />
       <span className="relative mt-0.5 h-6 w-11 shrink-0 rounded-full bg-line transition peer-checked:bg-accent peer-focus-visible:ring-4 peer-focus-visible:ring-accent/30 after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5" />
     </label>
   );
@@ -68,10 +63,20 @@ export function ScanTester({ canTake }: { canTake: boolean }) {
             স্ক্যানার পরীক্ষা
           </h2>
           <div className="flex rounded-full bg-page p-1 text-[13px]" role="group" aria-label="স্ক্যান করলে কী হবে">
-            <button type="button" onClick={() => setTesting(true)} aria-pressed={testing} className={`rounded-full px-3 py-1 ${testing ? "bg-card font-semibold shadow-sm" : "text-muted"}`}>
+            <button
+              type="button"
+              onClick={() => setTesting(true)}
+              aria-pressed={testing}
+              className={`rounded-full px-3 py-1 ${testing ? "bg-card font-semibold shadow-sm" : "text-muted"}`}
+            >
               শুধু পরীক্ষা
             </button>
-            <button type="button" onClick={() => setTesting(false)} aria-pressed={!testing} className={`rounded-full px-3 py-1 ${!testing ? "bg-card font-semibold shadow-sm" : "text-muted"}`}>
+            <button
+              type="button"
+              onClick={() => setTesting(false)}
+              aria-pressed={!testing}
+              className={`rounded-full px-3 py-1 ${!testing ? "bg-card font-semibold shadow-sm" : "text-muted"}`}
+            >
               খুলে দেখান
             </button>
           </div>
@@ -113,7 +118,11 @@ export function ScanTester({ canTake }: { canTake: boolean }) {
               <span className="absolute inset-x-3 top-1/2 h-0.5 animate-pulse rounded bg-accent" />
             </span>
             <p className="mt-3 text-lg font-semibold">যেকোনো কার্ড বা রসিদ স্ক্যান করুন</p>
-            <p className="text-sm text-muted">{testing ? "এখানে শুধু দেখাবে স্ক্যানার কী পড়ল। খুলতে চাইলে উপরে \"খুলে দেখান\" বেছে নিন।" : "স্ক্যান করলেই popup খুলবে, অন্য পাতার মতো।"}</p>
+            <p className="text-sm text-muted">
+              {testing
+                ? 'এখানে শুধু দেখাবে স্ক্যানার কী পড়ল। খুলতে চাইলে উপরে "খুলে দেখান" বেছে নিন।'
+                : "স্ক্যান করলেই popup খুলবে, অন্য পাতার মতো।"}
+            </p>
           </div>
         )}
       </div>
@@ -121,7 +130,13 @@ export function ScanTester({ canTake }: { canTake: boolean }) {
       <div className="flex flex-col gap-3">
         <div className="rounded-[20px] border border-line bg-card px-5 py-2 divide-y divide-line">
           <Toggle name="sound" label="স্ক্যানের শব্দ" hint="ঠিক থাকলে উঁচু বিপ, সমস্যা হলে নিচু বিপ" />
-          {canTake ? <Toggle name="counter" label="কাউন্টারে সরাসরি খুলুন" hint="কাউন্টার মোডে বৈধ কার্ড স্ক্যান করলে popup ছাড়াই টাকা নেওয়ার পাতা" /> : null}
+          {canTake ? (
+            <Toggle
+              name="counter"
+              label="কাউন্টারে সরাসরি খুলুন"
+              hint="কাউন্টার মোডে বৈধ কার্ড স্ক্যান করলে popup ছাড়াই টাকা নেওয়ার পাতা"
+            />
+          ) : null}
         </div>
         <div className="rounded-[20px] border border-line bg-card p-4">
           <h2 className="px-1 text-[14.5px] font-semibold">এই ট্যাবে শেষ স্ক্যানগুলো</h2>
@@ -129,7 +144,11 @@ export function ScanTester({ canTake }: { canTake: boolean }) {
             <ul className="mt-1">
               {history.map((h) => (
                 <li key={`${h.raw}${h.at}`}>
-                  <button type="button" onClick={() => again(h.raw)} className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left hover:bg-page">
+                  <button
+                    type="button"
+                    onClick={() => again(h.raw)}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left hover:bg-page"
+                  >
                     <span className={`size-2 shrink-0 rounded-full ${DOT[h.tone]}`} />
                     <span className="min-w-0 flex-1 truncate text-[14px]">{h.label}</span>
                     <span className="text-[12px] text-muted">{bnTime(new Date(h.at))}</span>

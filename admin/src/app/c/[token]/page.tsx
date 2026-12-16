@@ -30,7 +30,9 @@ export default async function CardCheckPage({ params }: PageProps<"/c/[token]">)
           {c.status === "valid" ? (
             <Notice tone="ok">কার্ডটি বৈধ।</Notice>
           ) : c.status === "revoked" ? (
-            <Notice tone="bad">এই কার্ড বাতিল করা হয়েছে{c.revoked_on ? ` (${bnDate(c.revoked_on)})` : ""}। কার্ডটি পেলে অফিসে ফেরত দিন।</Notice>
+            <Notice tone="bad">
+              এই কার্ড বাতিল করা হয়েছে{c.revoked_on ? ` (${bnDate(c.revoked_on)})` : ""}। কার্ডটি পেলে অফিসে ফেরত দিন।
+            </Notice>
           ) : (
             <Notice tone="warn">কার্ডটি আসল, তবে এই স্টুডেন্ট এখন প্রতিষ্ঠানে পড়ছেন না।</Notice>
           )}

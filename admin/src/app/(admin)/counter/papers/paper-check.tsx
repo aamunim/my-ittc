@@ -100,7 +100,8 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
     if (t.kind === "receipt" && !t.foreign) mark({ token: t.token });
     else if (t.kind === "receipt")
       show({ tone: "bad", title: "অন্য প্রতিষ্ঠানের রসিদ", detail: `এই QR ${t.foreign} ঠিকানার।`, rowId: null, extra: true });
-    else if (t.kind === "card") show({ tone: "warn", title: "এটা আইডি কার্ড", detail: "এখানে শুধু রসিদের QR স্ক্যান করুন।", rowId: null, extra: false });
+    else if (t.kind === "card")
+      show({ tone: "warn", title: "এটা আইডি কার্ড", detail: "এখানে শুধু রসিদের QR স্ক্যান করুন।", rowId: null, extra: false });
     else show({ tone: "warn", title: "রসিদের QR নয়", detail: scan.text.slice(0, 60), rowId: null, extra: false });
     return true;
   });
@@ -121,7 +122,14 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
   function undo(r: PaperRow) {
     startBusy(async () => {
       if (await uncheckPaper(r.id)) setRows((rs) => rs.map((x) => (x.id === r.id ? { ...x, checkedAt: null, how: null } : x)));
-      else show({ tone: "bad", title: "ফেরানো যায়নি", detail: "অন্য কেউ মিলিয়েছেন; হিসাব বা সুপার অ্যাডমিন ফেরাতে পারেন।", rowId: null, extra: false });
+      else
+        show({
+          tone: "bad",
+          title: "ফেরানো যায়নি",
+          detail: "অন্য কেউ মিলিয়েছেন; হিসাব বা সুপার অ্যাডমিন ফেরাতে পারেন।",
+          rowId: null,
+          extra: false,
+        });
     });
   }
 
@@ -129,7 +137,7 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
 
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="flex flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4">
         {/* Progress */}
         <section className="flex flex-wrap items-center gap-5 rounded-[22px] bg-linear-150 from-nav to-[#123645] p-5 text-white">
           <Ring done={sum.checked} total={sum.total} />
@@ -191,7 +199,11 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
                 aria-label="রসিদ নম্বর লিখে মেলান"
                 className="h-9 w-44 rounded-lg border border-field bg-card px-3 text-[14px]"
               />
-              <button type="submit" disabled={busy || !typed.trim()} className="h-9 rounded-lg bg-accent px-3 text-[14px] font-semibold text-white disabled:opacity-50">
+              <button
+                type="submit"
+                disabled={busy || !typed.trim()}
+                className="h-9 rounded-lg bg-accent px-3 text-[14px] font-semibold text-white disabled:opacity-50"
+              >
                 মেলান
               </button>
             </form>
@@ -218,7 +230,9 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
                       </Link>
                       {r.kind === "refund" ? <span className="rounded-full bg-warn-soft px-1.5 text-[11.5px] text-warn">ফেরত</span> : null}
                       {r.cancelled ? <span className="rounded-full bg-bad-soft px-1.5 text-[11.5px] text-bad">বাতিল</span> : null}
-                      {r.how === "manual" ? <span className="rounded-full bg-page px-1.5 text-[11.5px] text-muted">হাতে মেলানো</span> : null}
+                      {r.how === "manual" ? (
+                        <span className="rounded-full bg-page px-1.5 text-[11.5px] text-muted">হাতে মেলানো</span>
+                      ) : null}
                     </div>
                     <div className="truncate text-[13px] text-muted">
                       {r.student} · {METHOD_NAMES[r.method as keyof typeof METHOD_NAMES] ?? r.method} · {bnTime(r.at)}
@@ -226,11 +240,22 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
                   </div>
                   <span className="text-[15px] font-semibold whitespace-nowrap">{taka(r.amount)}</span>
                   {r.checkedAt ? (
-                    <button type="button" onClick={() => undo(r)} disabled={busy} title="ভুলে মেলানো হলে ফিরিয়ে নিন" className="rounded-lg px-2 py-1 text-[12.5px] text-muted hover:bg-page hover:text-bad">
+                    <button
+                      type="button"
+                      onClick={() => undo(r)}
+                      disabled={busy}
+                      title="ভুলে মেলানো হলে ফিরিয়ে নিন"
+                      className="rounded-lg px-2 py-1 text-[12.5px] text-muted hover:bg-page hover:text-bad"
+                    >
                       ফেরান
                     </button>
                   ) : !r.cancelled ? (
-                    <button type="button" onClick={() => mark({ receiptId: r.id })} disabled={busy} className="rounded-lg border border-line px-2 py-1 text-[12.5px] hover:border-accent hover:text-accent">
+                    <button
+                      type="button"
+                      onClick={() => mark({ receiptId: r.id })}
+                      disabled={busy}
+                      className="rounded-lg border border-line px-2 py-1 text-[12.5px] hover:border-accent hover:text-accent"
+                    >
                       হাতে মেলান
                     </button>
                   ) : null}
@@ -257,7 +282,9 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
             </div>
           ) : null}
           <div className="grid place-items-center px-5 py-7 text-center">
-            <span className={`relative grid size-16 place-items-center rounded-2xl bg-accent-soft text-accent ${busy ? "animate-pulse" : ""}`}>
+            <span
+              className={`relative grid size-16 place-items-center rounded-2xl bg-accent-soft text-accent ${busy ? "animate-pulse" : ""}`}
+            >
               <Icon name="scan" className="size-8" />
               <span className="absolute inset-x-2 top-1/2 h-0.5 animate-pulse rounded bg-accent" />
             </span>
@@ -281,7 +308,9 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
               ))}
             </ul>
           ) : (
-            <p className="mt-1 text-[13px] text-muted">এই তালিকার বাইরের কোনো কাগজ স্ক্যান হলে এখানে কারণসহ দেখাবে (অন্য দিনের, অন্য জনের, বাতিল বা জাল)।</p>
+            <p className="mt-1 text-[13px] text-muted">
+              এই তালিকার বাইরের কোনো কাগজ স্ক্যান হলে এখানে কারণসহ দেখাবে (অন্য দিনের, অন্য জনের, বাতিল বা জাল)।
+            </p>
           )}
         </div>
       </aside>

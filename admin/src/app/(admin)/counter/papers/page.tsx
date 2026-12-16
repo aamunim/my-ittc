@@ -28,7 +28,9 @@ export default async function PapersPage({ searchParams }: PageProps<"/counter/p
   const [receipts, people] = await Promise.all([
     supabase
       .from("receipts")
-      .select("id, receipt_no, kind, amount, method, received_at, cancelled_at, students(full_name, student_code), receipt_paper_checks(checked_at, how)")
+      .select(
+        "id, receipt_no, kind, amount, method, received_at, cancelled_at, students(full_name, student_code), receipt_paper_checks(checked_at, how)",
+      )
       .eq("received_by", who)
       .is("import_batch_id", null)
       .gte("received_at", from)

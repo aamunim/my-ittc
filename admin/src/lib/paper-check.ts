@@ -61,10 +61,22 @@ export function classifyHit(hit: PaperHit, rows: readonly PaperRow[], list: { st
   const row = rows.find((r) => r.id === hit.receipt_id);
   if (row) {
     if (row.cancelled) {
-      return { tone: "warn", title: `${hit.receipt_no}: বাতিল রসিদ`, detail: "তালিকায় আছে, তবে রসিদটি বাতিল। কাগজটি আলাদা করে রাখুন।", rowId: row.id, extra: false };
+      return {
+        tone: "warn",
+        title: `${hit.receipt_no}: বাতিল রসিদ`,
+        detail: "তালিকায় আছে, তবে রসিদটি বাতিল। কাগজটি আলাদা করে রাখুন।",
+        rowId: row.id,
+        extra: false,
+      };
     }
     if (hit.already) {
-      return { tone: "warn", title: `${hit.receipt_no}: আগেই মেলানো`, detail: "এই কাগজ আগে একবার স্ক্যান হয়েছে। একই রসিদের দুটো কপি কি না দেখুন।", rowId: row.id, extra: false };
+      return {
+        tone: "warn",
+        title: `${hit.receipt_no}: আগেই মেলানো`,
+        detail: "এই কাগজ আগে একবার স্ক্যান হয়েছে। একই রসিদের দুটো কপি কি না দেখুন।",
+        rowId: row.id,
+        extra: false,
+      };
     }
     return { tone: "ok", title: `${hit.receipt_no} মিলেছে`, detail: hit.student_name ?? "", rowId: row.id, extra: false };
   }
@@ -103,5 +115,9 @@ export function paperSummary(rows: readonly PaperRow[]): PaperSummary {
 export function findByNumber(rows: readonly PaperRow[], typed: string): PaperRow | null {
   const want = typed.replace(/\s+/g, "").toUpperCase();
   if (!want) return null;
-  return rows.find((r) => r.no.replace(/\s+/g, "").toUpperCase() === want) ?? rows.find((r) => r.no.toUpperCase().endsWith(want) && want.length >= 3) ?? null;
+  return (
+    rows.find((r) => r.no.replace(/\s+/g, "").toUpperCase() === want) ??
+    rows.find((r) => r.no.toUpperCase().endsWith(want) && want.length >= 3) ??
+    null
+  );
 }

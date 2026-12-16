@@ -73,12 +73,13 @@ const primary = `${action} bg-accent text-white hover:bg-accent-dark focus-visib
 const secondary = `${action} border border-line bg-card text-ink hover:bg-page`;
 const danger = `${action} border border-bad/30 bg-bad-soft text-bad hover:bg-bad/10`;
 
-function Stat({ label, value, tone = "plain" }: { label: string; value: string; tone?: "plain" | "bad" | "ok" }) {
+function Stat({ label, value, sub, tone = "plain" }: { label: string; value: string; sub?: string; tone?: "plain" | "bad" | "ok" }) {
   const color = tone === "bad" ? "text-bad" : tone === "ok" ? "text-ok" : "text-ink";
   return (
     <div className="rounded-2xl border border-line bg-page/60 px-3 py-2.5">
       <div className="text-[12px] text-muted">{label}</div>
       <div className={`text-[17px] leading-tight font-bold ${color}`}>{value}</div>
+      {sub ? <div className="text-[11.5px] text-muted">{sub}</div> : null}
     </div>
   );
 }
@@ -111,7 +112,7 @@ function StudentBody({ s, dim }: { s: ScanStudent; dim: boolean }) {
       <div className="grid grid-cols-3 gap-2">
         <Stat label="মোট বাকি" value={taka(s.balance)} tone={s.balance > 0 ? "plain" : "ok"} />
         <Stat label="মেয়াদ পেরোনো" value={taka(s.overdue)} tone={s.overdue > 0 ? "bad" : "plain"} />
-        <Stat label={s.nextDue ? `পরের কিস্তি · ${bnDate(s.nextDue.dueOn)}` : "পরের কিস্তি"} value={s.nextDue ? taka(s.nextDue.amount) : "—"} />
+        <Stat label="পরের কিস্তি" value={s.nextDue ? taka(s.nextDue.amount) : "—"} sub={s.nextDue ? bnDate(s.nextDue.dueOn) : undefined} />
       </div>
       <p className="text-[13px] text-muted">
         {s.lastPaid ? `শেষ জমা ${taka(s.lastPaid.amount)}, ${bnDateTime(s.lastPaid.at)}` : "এখনো কোনো জমা নেই"}
@@ -140,7 +141,11 @@ function Body({ reply }: { reply: ScanReply }) {
           }
         />
       ) : s.status !== "active" ? (
-        <Band tone="warn" title="স্টুডেন্ট এখন চালু নেই" sub={`অবস্থা: ${STUDENT_STATUS_NAMES[s.status as keyof typeof STUDENT_STATUS_NAMES] ?? s.status}`} />
+        <Band
+          tone="warn"
+          title="স্টুডেন্ট এখন চালু নেই"
+          sub={`অবস্থা: ${STUDENT_STATUS_NAMES[s.status as keyof typeof STUDENT_STATUS_NAMES] ?? s.status}`}
+        />
       ) : (
         <Band
           tone="ok"
@@ -163,7 +168,13 @@ function Body({ reply }: { reply: ScanReply }) {
           <Band
             tone={tone}
             title={x.cancelled ? "বাতিল রসিদ" : x.refunded > 0 ? "আসল রসিদ · টাকা ফেরত হয়েছে" : "আসল রসিদ ✓"}
-            sub={x.cancelled ? `কারণ: ${x.cancelReason ?? "—"}` : x.refunded > 0 ? `${taka(x.refunded)} ফেরত দেওয়া হয়েছে` : "আমাদের হিসাবে আছে, ঠিক আছে"}
+            sub={
+              x.cancelled
+                ? `কারণ: ${x.cancelReason ?? "—"}`
+                : x.refunded > 0
+                  ? `${taka(x.refunded)} ফেরত দেওয়া হয়েছে`
+                  : "আমাদের হিসাবে আছে, ঠিক আছে"
+            }
           />
           <div className="px-5 pt-4">
             <div className="flex items-baseline justify-between gap-3">
@@ -182,11 +193,14 @@ function Body({ reply }: { reply: ScanReply }) {
               <dt className="text-muted">নিয়েছেন</dt>
               <dd>{x.online ? "অনলাইন" : (x.receivedBy ?? "—")}</dd>
               <dt className="text-muted">অফিস কপি</dt>
-              <dd>{x.paperCheckedAt ? <span className="text-ok">মেলানো হয়েছে · {bnDateTime(x.paperCheckedAt)}</span> : "এখনো মেলানো হয়নি"}</dd>
+              <dd>
+                {x.paperCheckedAt ? <span className="text-ok">মেলানো হয়েছে · {bnDateTime(x.paperCheckedAt)}</span> : "এখনো মেলানো হয়নি"}
+              </dd>
             </dl>
             {x.pendingCancel || x.pendingRefund ? (
               <p className="mt-3 rounded-xl bg-warn-soft px-3 py-2 text-[13.5px] text-warn">
-                অনুমোদনের অপেক্ষায়: {[x.pendingCancel ? "বাতিলের অনুরোধ" : "", x.pendingRefund ? "ফেরতের অনুরোধ" : ""].filter(Boolean).join(", ")}
+                অনুমোদনের অপেক্ষায়:{" "}
+                {[x.pendingCancel ? "বাতিলের অনুরোধ" : "", x.pendingRefund ? "ফেরতের অনুরোধ" : ""].filter(Boolean).join(", ")}
               </p>
             ) : null}
           </div>
@@ -298,20 +312,25 @@ export function ScanPopup({
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // First, and only here: the page's own Esc (the counter's "next student") must not run too.
       if (e.key === "Escape") {
         e.preventDefault();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
 
   const raw = reply?.raw ?? pending ?? "";
   const earlier = history.filter((h) => h.raw !== raw).slice(0, 4);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#0b1b24]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4 print:hidden" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0b1b24]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4 print:hidden"
+      onClick={onClose}
+    >
       <div
         role="dialog"
         aria-modal="true"

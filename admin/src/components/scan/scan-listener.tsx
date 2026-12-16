@@ -10,9 +10,14 @@ import { ScanPopup, scanTone, scanLabel } from "./scan-popup";
 
 const REPLAYED = new WeakSet<Event>();
 
+const TEXT_TYPES = new Set(["text", "search", "email", "tel", "url", "number", "password"]);
+
+// A box a scan could be typed into; false for ones to leave alone; null for no box at all
+// (checkboxes and buttons count as none: keys typed there type nothing).
 function editableOf(t: EventTarget | null): HTMLInputElement | HTMLTextAreaElement | null | false {
   if (!(t instanceof HTMLElement)) return null;
-  if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return t;
+  if (t instanceof HTMLTextAreaElement) return t;
+  if (t instanceof HTMLInputElement) return TEXT_TYPES.has(t.type) ? t : t.type === "date" || t.type === "time" ? false : null;
   if (t.isContentEditable || t instanceof HTMLSelectElement) return false;
   return null;
 }
@@ -45,6 +50,7 @@ export function ScanListener() {
   const open = useCallback(
     async (raw: string) => {
       const n = ++seq.current;
+      setReply(null);
       setPending(raw);
       let r: ScanReply;
       try {
@@ -59,13 +65,7 @@ export function ScanListener() {
       addScanHistory({ raw, label: scanLabel(r.result), tone, at: Date.now() });
       // At the counter a good card or code opens the student straight away.
       const res = r.result;
-      if (
-        pathRef.current === "/counter" &&
-        r.canTake &&
-        scanPref("counter") &&
-        res.type === "student" &&
-        tone === "ok"
-      ) {
+      if (pathRef.current === "/counter" && r.canTake && scanPref("counter") && res.type === "student" && tone === "ok") {
         setReply(null);
         setToast(`${res.student.name} · ${res.student.code}`);
         router.push(`/counter?id=${res.student.id}`);
@@ -140,7 +140,9 @@ export function ScanListener() {
         return;
       }
 
-      const ch = usKey(ev.code, ev.shiftKey, ev.getModifierState?.("CapsLock") ?? false) ?? (ev.key.length === 1 ? ev.key : null);
+      // An English character is taken as typed; anything else (a Bangla layout) from the key.
+      const ascii = ev.key.length === 1 && ev.key.charCodeAt(0) < 128 ? ev.key : null;
+      const ch = ascii ?? usKey(ev.code, ev.shiftKey, ev.getModifierState?.("CapsLock") ?? false) ?? (ev.key.length === 1 ? ev.key : null);
       if (ch === null) return;
       if (!det.active(now)) {
         // A new run: remember the box as it was, to take a scan back out of it.
@@ -150,7 +152,7 @@ export function ScanListener() {
         other = 0;
       }
       det.push(ch, now);
-      if (ev.key.length === 1 && ev.key !== ch) other++;
+      if (!ascii && ev.key.length === 1) other++;
 
       // On no box, hold the key until it is clear whether a scan is coming. Space is left
       // alone (it scrolls the page).

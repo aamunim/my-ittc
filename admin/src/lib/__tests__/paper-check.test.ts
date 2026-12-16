@@ -15,7 +15,11 @@ const row = (id: string, no: string, extra: Partial<PaperRow> = {}): PaperRow =>
   how: null,
   ...extra,
 });
-const ROWS = [row("a", "R-0001"), row("b", "R-0002", { cancelled: true }), row("c", "R-0003", { checkedAt: "2026-12-16T10:00:00Z", how: "scan" })];
+const ROWS = [
+  row("a", "R-0001"),
+  row("b", "R-0002", { cancelled: true }),
+  row("c", "R-0003", { checkedAt: "2026-12-16T10:00:00Z", how: "scan" }),
+];
 const LIST = { staffId: "me", day: "2026-12-16" };
 
 function hit(extra: Partial<Extract<PaperHit, { found: true }>> = {}): PaperHit {
@@ -44,10 +48,17 @@ describe("classifyHit", () => {
   });
   it("warns on a second scan and on a cancelled one", () => {
     expect(classifyHit(hit({ already: true }), ROWS, LIST)).toMatchObject({ tone: "warn", rowId: "a" });
-    expect(classifyHit(hit({ receipt_id: "b", receipt_no: "R-0002", cancelled: true }), ROWS, LIST)).toMatchObject({ tone: "warn", rowId: "b" });
+    expect(classifyHit(hit({ receipt_id: "b", receipt_no: "R-0002", cancelled: true }), ROWS, LIST)).toMatchObject({
+      tone: "warn",
+      rowId: "b",
+    });
   });
   it("says why a paper is not on the list", () => {
-    const v = classifyHit(hit({ receipt_id: "z", received_by: "other", received_by_name: "Other", received_at: "2026-12-14T05:00:00Z" }), ROWS, LIST);
+    const v = classifyHit(
+      hit({ receipt_id: "z", received_by: "other", received_by_name: "Other", received_at: "2026-12-14T05:00:00Z" }),
+      ROWS,
+      LIST,
+    );
     expect(v).toMatchObject({ tone: "bad", extra: true, rowId: null });
     expect(v.detail).toBe("নিয়েছেন Other · অন্য দিনের (2026-12-14)");
     expect(classifyHit(hit({ receipt_id: "z", received_by: null }), ROWS, LIST).detail).toBe("অনলাইনে নেওয়া");

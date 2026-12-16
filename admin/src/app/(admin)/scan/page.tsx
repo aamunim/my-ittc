@@ -9,7 +9,11 @@ import { ScanTester } from "./scan-tester";
 export const metadata: Metadata = { title: "স্ক্যানার" };
 
 const WHAT: { icon: IconName; title: string; text: string }[] = [
-  { icon: "card", title: "আইডি কার্ডের QR", text: "স্টুডেন্টের নাম, ছবি, বাকি দেখায়। বাতিল, জাল বা অন্য প্রতিষ্ঠানের কার্ড হলে লাল সতর্কতা।" },
+  {
+    icon: "card",
+    title: "আইডি কার্ডের QR",
+    text: "স্টুডেন্টের নাম, ছবি, বাকি দেখায়। বাতিল, জাল বা অন্য প্রতিষ্ঠানের কার্ড হলে লাল সতর্কতা।",
+  },
   { icon: "scan", title: "আইডি কার্ডের বারকোড", text: "Student ID দিয়ে স্টুডেন্ট খোলে। পুরনো কার্ডেও কাজ করে, তবে আসল-নকল বোঝা যায় না।" },
   { icon: "receipt", title: "রসিদের QR", text: "রসিদ আসল, বাতিল না জাল দেখায়। সেখান থেকে আবার প্রিন্ট, বাতিল বা ফেরতের অনুরোধ।" },
 ];
@@ -26,7 +30,10 @@ export default async function ScanPage() {
   const canTake = can(staff.role, "takePayment");
   return (
     <>
-      <PageHeader title="স্ক্যানার" subtitle="প্যানেলের যেকোনো পাতায় কার্ড বা রসিদ স্ক্যান করলেই খুলে যাবে, আগে কোথাও ক্লিক করতে হবে না।" />
+      <PageHeader
+        title="স্ক্যানার"
+        subtitle="প্যানেলের যেকোনো পাতায় কার্ড বা রসিদ স্ক্যান করলেই খুলে যাবে, আগে কোথাও ক্লিক করতে হবে না।"
+      />
       <ScanTester canTake={canTake} />
 
       <section className="grid gap-3 md:grid-cols-3">
@@ -47,7 +54,9 @@ export default async function ScanPage() {
           <ol className="mt-2 flex flex-col gap-2 text-[14px]">
             {SETUP.map((s, i) => (
               <li key={s} className="flex gap-2.5">
-                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-page text-[12px] font-bold text-accent">{i + 1}</span>
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-page text-[12px] font-bold text-accent">
+                  {i + 1}
+                </span>
                 <span>{s}</span>
               </li>
             ))}
@@ -59,7 +68,9 @@ export default async function ScanPage() {
               <span className="flex items-center gap-2 text-[16px] font-semibold">
                 <Icon name="receipt" className="size-5" /> রসিদের কাগজ মেলান
               </span>
-              <span className="mt-1 block text-[13.5px] text-nav-ink">দিন শেষে অফিস কপিগুলো একে একে স্ক্যান করুন; কোন রসিদের কাগজ নেই, কোনটা বাড়তি, দেখে নিন।</span>
+              <span className="mt-1 block text-[13.5px] text-nav-ink">
+                দিন শেষে অফিস কপিগুলো একে একে স্ক্যান করুন; কোন রসিদের কাগজ নেই, কোনটা বাড়তি, দেখে নিন।
+              </span>
               <span className="mt-2 inline-block text-[13px] font-semibold text-[#f2a600] group-hover:underline">শুরু করুন →</span>
             </Link>
           ) : null}
@@ -68,7 +79,9 @@ export default async function ScanPage() {
               <span className="flex items-center gap-2 text-[16px] font-semibold">
                 <Icon name="card" className="size-5 text-accent" /> নিরাপদ QR সহ আইডি কার্ড
               </span>
-              <span className="mt-1 block text-[13.5px] text-muted">কার্ড প্রিন্ট করলেই প্রতিটায় আলাদা QR বসে। কার্ড হারালে স্টুডেন্টের পাতা থেকে বাতিল করুন।</span>
+              <span className="mt-1 block text-[13.5px] text-muted">
+                কার্ড প্রিন্ট করলেই প্রতিটায় আলাদা QR বসে। কার্ড হারালে স্টুডেন্টের পাতা থেকে বাতিল করুন।
+              </span>
             </Link>
           ) : null}
         </div>

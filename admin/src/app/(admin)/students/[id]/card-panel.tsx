@@ -72,8 +72,17 @@ export function CardPanel({ studentId, cards, action }: { studentId: string; car
                 <legend className="mb-1.5 text-[14px] font-medium">কেন বাতিল</legend>
                 <div className="grid gap-1.5 sm:grid-cols-2">
                   {(Object.keys(CARD_REVOKE_REASONS) as CardRevokeReason[]).map((r) => (
-                    <label key={r} className="flex cursor-pointer items-center gap-2 rounded-xl border border-line px-3 py-2 text-[14px] has-checked:border-accent has-checked:bg-accent-soft">
-                      <input type="radio" name="reason" value={r} defaultChecked={(state?.values?.reason ?? "lost") === r} className="accent-(--color-accent)" />
+                    <label
+                      key={r}
+                      className="flex cursor-pointer items-center gap-2 rounded-xl border border-line px-3 py-2 text-[14px] has-checked:border-accent has-checked:bg-accent-soft"
+                    >
+                      <input
+                        type="radio"
+                        name="reason"
+                        value={r}
+                        defaultChecked={(state?.values?.reason ?? "lost") === r}
+                        className="accent-(--color-accent)"
+                      />
                       {CARD_REVOKE_REASONS[r]}
                     </label>
                   ))}
@@ -85,7 +94,9 @@ export function CardPanel({ studentId, cards, action }: { studentId: string; car
                 <input name="note" defaultValue={state?.values?.note ?? ""} maxLength={200} className={inputClass} />
                 {e.note ? <span className="text-[13px] text-bad">{e.note}</span> : null}
               </label>
-              <p className="text-[13px] text-muted">বাতিলের পর পুরনো কার্ড স্ক্যান করলে লাল সতর্কতা আসবে। নতুন কার্ডে নতুন QR আর পরের নম্বর বসবে।</p>
+              <p className="text-[13px] text-muted">
+                বাতিলের পর পুরনো কার্ড স্ক্যান করলে লাল সতর্কতা আসবে। নতুন কার্ডে নতুন QR আর পরের নম্বর বসবে।
+              </p>
               <div className="flex flex-wrap gap-2">
                 <button type="submit" name="then" value="print" disabled={busy} className={btn.primary}>
                   বাতিল করে নতুন কার্ড প্রিন্ট
