@@ -1,6 +1,6 @@
 # MY ITTC: নতুন এজেন্টের জন্য হ্যান্ডঅফ
 
-শেষ হালনাগাদ: ২০২৬-১২-১৫। এই ফাইলটা পুরো পড়ে কাজ শুরু করুন। তারপর পড়ুন:
+শেষ হালনাগাদ: ২০২৬-১২-১৬। অ্যাডমিন প্যানেলের পরিকল্পিত সব কাজ শেষ; পরের বড় কাজ Android ছাত্র অ্যাপ। এই ফাইলটা পুরো পড়ে কাজ শুরু করুন। তারপর পড়ুন:
 - [README.md](../README.md)
 - [admin/README.md](../admin/README.md)
 - [supabase/README.md](../supabase/README.md)
@@ -88,10 +88,14 @@ DB টেস্ট চলে `supabase/tests`-এ (pgTAP), CI-র "Database test
 - প্রতিষ্ঠান আর কোর্স: campuses, academic_sessions, courses, batches, students, staff
 - ফি সেটআপ: fee_heads, fee_plans (+items, installments), student_installments
 - টাকার হিসাব: ledger_entries, receipts, receipt_counters, approvals, audit_log, app_settings
-- রসিদের নকশা: receipt_templates, receipt_template_versions
-- ইমপোর্ট: import_batches, import_rows। ইমপোর্টের টেবিল আছে, কিন্তু UI এখনো বানানো হয়নি।
+- রসিদের নকশা: receipt_templates, receipt_template_versions। নতুন রসিদে তখন চালু সংস্করণ বসে (`template_version_id`, trigger দিয়ে)। কোর্সের নিজস্ব নকশা আগে, না থাকলে ডিফল্ট।
+- ইমপোর্ট: import_batches, import_rows
+- অনলাইন পেমেন্ট: pay_links, online_payments
+- বিলম্ব ফি: late_fee_charges (প্রতি কিস্তিতে একবারই)
+- আইডি কার্ড: id_card_design (একটাই সারি: config jsonb + সইয়ের ছবি)
+- ছাত্রের ছবি: Storage-এর গোপন বাকেট `student-photos`, ফাইল `<student id>/<uuid>.jpg`, `students.photo_path`
 
-**View:** student_balances, installment_balances, fee_plan_summary
+**View:** student_balances, installment_balances, fee_plan_summary, audit_entries (লোগো আর সইয়ের ছবি বাদ দিয়ে audit_log)
 
 **প্রধান RPC**
 - **পেমেন্ট:** `record_payment(p_student_id, p_amount, p_method, p_reference, p_note, p_installment_id, p_client_request_id)`
@@ -102,6 +106,8 @@ DB টেস্ট চলে `supabase/tests`-এ (pgTAP), CI-র "Database test
 - **ড্যাশবোর্ড:** `staff_dashboard`, `staff_batch_dues`
 - **রসিদ যাচাই:** `verify_receipt(p_token)`। লগইন ছাড়াই (anon) চলে, নাম সংক্ষেপে দেখায়।
 - **ছাত্রের অ্যাপের জন্য:** `my_student_ids()`, `normalize_bd_phone`
+- **অনলাইন পেমেন্ট:** `staff_pay_link`, `pay_link_info`, `pay_link_result` (anon), `online_payment_start`, `online_payment_finish`, `gateway_config` (শুধু service_role, edge function থেকে), `save_gateway_settings`, `gateway_settings_status`
+- **অন্যান্য:** `apply_late_fees()` (service_role; pg_cron রাত ১টায় চালায়), `save_receipt_template`, `institution_profile`
 
 **ভূমিকা (role):** `super_admin`, `accounts`, `cashier`, `viewer`। সব staff-এর 2FA (TOTP) লাগে, `app_settings.require_staff_mfa` চালু থাকলে।
 
@@ -122,14 +128,18 @@ DB টেস্ট চলে `supabase/tests`-এ (pgTAP), CI-র "Database test
 
 **অন্যান্য**
 - `lib/env.ts`: `publicSiteUrl()`। production-এ `PUBLIC_SITE_URL` না থাকলে error দেয়।
-- রসিদের পাতা A5 মাপে প্রিন্ট হয়। তাতে `qrcode` দিয়ে বানানো QR থাকে, যা `/verify/{token}`-এ নিয়ে যায়।
+- রসিদ আঁকে `components/receipt-view.tsx`, রসিদ ডিজাইনারের নকশা অনুযায়ী (A4 দুই কপি, A5, ৮০ মিমি থার্মাল)। QR `/verify/{token}`-এ নিয়ে যায়।
+- আইডি কার্ড আঁকে `components/id-card-view.tsx`, মিলিমিটারে; বারকোড `lib/code128.ts`।
 
 **এখনকার পাতা**
 - ড্যাশবোর্ড
-- স্টুডেন্ট: তালিকা, নতুন, এডিট, বিস্তারিত, প্ল্যান দেওয়া, চার্জ যোগ
-- কোর্স ও ব্যাচ: ব্যাচে প্ল্যান বা চার্জ দেওয়া যায়
-- ফি: খাত, প্ল্যান
-- কাউন্টার (টাকা নেওয়া), রসিদ, `/verify` (লগইন ছাড়া)
+- স্টুডেন্ট: তালিকা (ছোট ছবি, "ছবি নেই" ফিল্টার), নতুন, এডিট, বিস্তারিত (ছবি দেওয়া, পেমেন্ট লিংক), প্ল্যান, চার্জ, ছাড়; একসাথে ছবি আপলোড (`/students/photos`)
+- কোর্স ও ব্যাচ, ফি (খাত, প্ল্যান)
+- কাউন্টার, রসিদ (বাতিল বা ফেরতের অনুরোধ), অনুমোদন
+- রিপোর্ট (জমা, বকেয়া), অডিট লগ
+- রিসিট ডিজাইনার, আইডি কার্ড (নকশা আর প্রিন্ট)
+- ছাত্র ইমপোর্ট, স্টাফ, সেটিং (প্রতিষ্ঠান, সাধারণ, বিলম্ব ফি, অনলাইন পেমেন্ট ও গেটওয়ে চার্জ)
+- লগইন ছাড়া: `/verify`, `/pay/{token}` (ছাত্রের পেমেন্ট পাতা)
 - লগইন, 2FA, পাসওয়ার্ড ভুলে যাওয়া বা বদলানো, no-access
 
 **লগইন:**
@@ -145,6 +155,20 @@ DB টেস্ট চলে `supabase/tests`-এ (pgTAP), CI-র "Database test
 | #4 | **A2:** ফি খাত, ফি প্ল্যান, ছাত্র বা পুরো ব্যাচে প্ল্যান ও চার্জ দেওয়া |
 | #5 | **A3 অংশ ১:** কাউন্টার মোড (খোঁজা, টাকা নেওয়া), A5 রসিদ + QR, `/verify` পাতা, Vercel হোস্টিংয়ের ডক |
 | #6 | Deploy database workflow-এ `--yes` (Supabase CLI 3.x-এর জন্য দরকার) |
+| #7 | এই হ্যান্ডঅফ নোট |
+| #8, #9 | ছাড় ও অনুমোদনের পাতা; রসিদ বাতিল আর ফেরতের অনুরোধ |
+| #10 | স্টাফ পাতা (invite, ভূমিকা, বন্ধ, 2FA রিসেট) |
+| #11 | Tracker থেকে ছাত্র ইমপোর্ট |
+| #12 | রিপোর্ট: জমা আর বকেয়া |
+| #13 | রসিদে প্রতিষ্ঠানের নাম, ঠিকানা, লোগো |
+| #14, #15 | অনলাইন পেমেন্ট (SSLCommerz): DB, edge function, পেমেন্ট পাতা, সেটিং |
+| #16 | সাধারণ সেটিং: ছাড়ের সীমা, অনলাইনে আংশিক পেমেন্ট, রসিদের prefix |
+| #17 | অডিট লগ পাতা |
+| #18 | বিলম্ব ফি (প্রতি কিস্তিতে একবার) |
+| #19 | রিসিট ডিজাইনার (সংস্করণসহ) |
+| #20 | ছাত্রের ছবি |
+| #21 | আইডি কার্ড |
+| পরের PR | গেটওয়ে চার্জ ছাত্র দেবে (ঐচ্ছিক সেটিং), রক্তের গ্রুপ, এই নোট হালনাগাদ |
 
 **ব্যবহারকারী নিজে যা করেছেন**
 - production DB deploy করেছেন।
@@ -159,27 +183,13 @@ DB টেস্ট চলে `supabase/tests`-এ (pgTAP), CI-র "Database test
 
 ## ৭. বাকি কাজ (অগ্রাধিকার অনুযায়ী)
 
-### লাইভ চালুর আগে (Admin)
-1. **ছাড় ও অনুমোদনের পাতা:**
-   - ছাত্রের পাতা থেকে ছাড় দেওয়া যাবে (`give_discount`)।
-   - `/approvals` পাতায় অপেক্ষমাণ অনুরোধের তালিকা থাকবে, সাথে অনুমোদন বা বাতিলের বোতাম (`decide_approval`)।
-   - অনুরোধকারী নিজের অনুরোধ তুলে নিতে পারবেন (`withdraw_approval`)।
-   - রসিদ বাতিলের অনুরোধ (`request_receipt_cancel`) আর ফেরতের অনুরোধ (`request_refund`)-ও এই পাতায় আনা ভালো। এখন প্যানেলে রসিদ বাতিলের কোনো বোতাম নেই।
-   - DB function আগে থেকেই তৈরি আছে, শুধু UI বানাতে হবে। শুরুর আগে mockup দেখান।
-2. **স্টাফ পাতা** (শুধু super_admin):
-   - ইমেইল আর ভূমিকা দিয়ে invite পাঠানো যাবে।
-   - কারো ভূমিকা বদলানো বা তাকে বন্ধ করা যাবে।
-   - কারো 2FA factor রিসেট করা যাবে।
-   - invite পাঠাতে service_role key লাগবে। key থাকবে **শুধু সার্ভারে**: Vercel-এর server-only env (যেমন `SUPABASE_SERVICE_ROLE_KEY`, কোনো `NEXT_PUBLIC_` ছাড়া) অথবা একটা Supabase Edge Function। ব্যবহারকারীকে শুধু বলে দেবেন key কোথায় বসাতে হবে।
-   - ব্যবহারকারী স্টাফ যোগ করতে চান প্যানেল থেকেই, SQL দিয়ে নয়।
-3. **২২০ জন ছাত্র ইমপোর্ট:**
-   - Tracker-এর Excel ফাইল আপলোড হবে, তারপর preview আর যাচাই, তারপর একবারে সব commit।
-   - সাথে ছাত্রদের পুরনো জমা বা বাকি টাকাও আনতে হবে।
-   - `import_batches` আর `import_rows` টেবিল তৈরি আছে।
-   - ব্যবহারকারীর কাছে **শুধু কলামের নাম** চাইবেন, আসল ডেটা নয়।
-4. ছোট কাজগুলো:
-   - রসিদের ডিজাইনে প্রতিষ্ঠানের পুরো নাম, ঠিকানা আর লোগো বসাতে হবে। এখন শুধু "ITTC" লেখা আছে, পুরো নাম ব্যবহারকারীর কাছ থেকে জেনে নিতে হবে।
-   - পরে রিপোর্টের পাতা (দৈনিক বা মাসিক জমা, বকেয়ার তালিকা) লাগবে।
+### ব্যবহারকারীর দিক থেকে
+- SSLCommerz sandbox অ্যাকাউন্ট পেলে অনলাইন পেমেন্ট পুরোটা পরীক্ষা করা (SSLCommerz-এর দিকের সমস্যায় এখনো অ্যাকাউন্ট হয়নি)। তারপর live store।
+- প্রতিটা migration-এর PR merge-এর পরে Deploy database চালানো।
+- ছবি আপলোড আর আইডি কার্ড আসল প্রিন্টারে একবার পরীক্ষা করা (প্রিন্টে "১০০%" মাপ)।
+
+### ঐচ্ছিক (Admin)
+- বকেয়ার SMS রিমাইন্ডার: SMS প্রোভাইডার ঠিক হলে (অ্যাপের OTP-র জন্যও একই প্রোভাইডার লাগবে)।
 
 ### Android ছাত্র অ্যাপ (MVP)
 - `android/` ফোল্ডারে Kotlin, Jetpack Compose আর supabase-kt দিয়ে লিখতে হবে।
@@ -198,9 +208,7 @@ DB টেস্ট চলে `supabase/tests`-এ (pgTAP), CI-র "Database test
   - `GOOGLE_SERVICES_JSON` লাগবে শুধু push notification-এর সময়।
 
 ### পরে
-- অনলাইনে পেমেন্ট (SSLCommerz):
-  - store ID আর password সুপার অ্যাডমিন প্যানেলের সেটিং পাতায় দেন (ব্যবহারকারীর সিদ্ধান্ত)। এগুলো এনক্রিপ্ট হয়ে Supabase Vault-এ থাকে। প্যানেল বা অ্যাপ কখনো এগুলো আবার পড়তে পারে না, শুধু edge function পারে।
-  - টাকা জমা হবে IPN আর validation edge function দিয়ে।
+- অনলাইন পেমেন্ট (তৈরি হয়ে গেছে, তথ্যের জন্য): store ID আর password সুপার অ্যাডমিন প্যানেলের সেটিং পাতায় দেন (ব্যবহারকারীর সিদ্ধান্ত)। এগুলো এনক্রিপ্ট হয়ে Supabase Vault-এ থাকে; শুধু edge function (`pay-start`, `sslcommerz-callback`) পড়তে পারে। জমা নিশ্চিত হয় SSLCommerz-এর validation API দিয়ে।
 - push notification
 - staging environment
 - Vercel-এ preview deployment বন্ধ করা
@@ -212,3 +220,6 @@ DB টেস্ট চলে `supabase/tests`-এ (pgTAP), CI-র "Database test
 - Supabase-এর নিজের ইমেইল সার্ভিস ঘণ্টায় ২-৩টা ইমেইল পাঠায়। স্টাফ বাড়লে নিজস্ব SMTP লাগবে।
 - A1-এর e2e টেস্টে ড্যাশবোর্ডের "আজকের জমা" চেকটা তারিখ আর আগে নেওয়া টেস্ট পেমেন্টের ওপর নির্ভর করে, তাই মাঝে মাঝে ফেল করে। এটা নতুন কোনো সমস্যা নয়।
 - Next.js 16-এর API আগের সংস্করণ থেকে আলাদা। কোড লেখার আগে `admin/AGENTS.md` পড়ুন।
+- নতুন RPC বানালে `supabase/tests/01_fees.sql`-এর allow-list-এ (authenticated বা anon কোন কোন function ডাকতে পারে) যোগ করতে হয়, নইলে DB টেস্ট ফেল করে।
+- DB টেস্টের shim (`supabase/tests/supabase_shim.sql`) Vault আর Storage-এর নকল বানায়। নতুন Supabase অংশ ব্যবহার করলে সেখানে যোগ করুন।
+- edge function-এর টেস্ট: `supabase/functions` ফোল্ডারে `deno test _shared/`।
