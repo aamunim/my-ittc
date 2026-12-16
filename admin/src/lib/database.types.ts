@@ -40,6 +40,7 @@ export type Database = {
         Row: {
           discount_approval_threshold: number;
           gateway_charge_payer: Database["public"]["Enums"]["gateway_charge_payer"];
+          gateway_charge_percent: number;
           id: boolean;
           institution_address: string | null;
           institution_logo: string | null;
@@ -67,6 +68,7 @@ export type Database = {
         Insert: {
           discount_approval_threshold?: number;
           gateway_charge_payer?: Database["public"]["Enums"]["gateway_charge_payer"];
+          gateway_charge_percent?: number;
           id?: boolean;
           institution_address?: string | null;
           institution_logo?: string | null;
@@ -93,6 +95,7 @@ export type Database = {
         Update: {
           discount_approval_threshold?: number;
           gateway_charge_payer?: Database["public"]["Enums"]["gateway_charge_payer"];
+          gateway_charge_percent?: number;
           id?: boolean;
           institution_address?: string | null;
           institution_logo?: string | null;
@@ -760,6 +763,7 @@ export type Database = {
           amount: number;
           bank_tran_id: string | null;
           card_type: string | null;
+          charge: number;
           created_at: string;
           finished_at: string | null;
           id: string;
@@ -1142,6 +1146,7 @@ export type Database = {
       students: {
         Row: {
           admitted_on: string | null;
+          blood_group: string | null;
           batch_id: string | null;
           campus_id: string;
           course_id: string | null;
@@ -1161,6 +1166,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           admitted_on?: string | null;
+          blood_group?: string | null;
           batch_id?: string | null;
           campus_id?: string;
           course_id?: string | null;
@@ -1179,6 +1185,7 @@ export type Database = {
         };
         Update: {
           admitted_on?: string | null;
+          blood_group?: string | null;
           batch_id?: string | null;
           campus_id?: string;
           course_id?: string | null;

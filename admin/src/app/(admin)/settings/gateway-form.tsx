@@ -15,11 +15,13 @@ export type GatewayStatus = {
   updated_at: string | null;
   updated_by: string | null;
 };
+export type ChargeSettings = { payer: "institute" | "student"; percent: number };
 
-export function GatewayForm({ status }: { status: GatewayStatus }) {
+export function GatewayForm({ status, charge }: { status: GatewayStatus; charge: ChargeSettings }) {
   const [state, formAction] = useActionState<GatewayState, FormData>(saveGateway, undefined);
   const key = useResponseKey(state);
   const [mode, setMode] = useState(status.live ? "live" : "sandbox");
+  const [payer, setPayer] = useState(charge.payer);
   const e = state?.errors ?? {};
   const set = Boolean(status.store_id_hint && status.has_password);
 
@@ -55,6 +57,24 @@ export function GatewayForm({ status }: { status: GatewayStatus }) {
         </label>
       </fieldset>
       {mode === "live" ? <Notice tone="warn">Live-এ ছাত্রদের আসল টাকা কাটবে। sandbox-এ পুরোটা পরীক্ষা করে তবেই চালু করুন। live store-এর ID আর password আলাদা।</Notice> : null}
+      <fieldset className="flex flex-col gap-1.5 text-sm">
+        <legend className="mb-1 font-medium">গেটওয়ের চার্জ কে দেবে</legend>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="charge_payer" value="institute" checked={payer === "institute"} onChange={() => setPayer("institute")} />
+          প্রতিষ্ঠান (ছাত্র যত দেবে, SSLCommerz তার থেকে চার্জ কেটে রাখবে)
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="charge_payer" value="student" checked={payer === "student"} onChange={() => setPayer("student")} />
+          ছাত্র (চার্জটা ছাত্রের দেওয়া টাকার সাথে যোগ হবে)
+        </label>
+      </fieldset>
+      {payer === "student" ? (
+        <Field label="SSLCommerz-এর হার (%)" hint="আপনার চুক্তিতে যা আছে, যেমন ২ বা ২.৫। ৳১০০০ বাকি আর ২% হলে ছাত্র দেবে ৳১০২১, যাতে চার্জ কাটার পরেও প্রতিষ্ঠান পুরো ৳১০০০ পায়। রসিদ হবে ৳১০০০-এর।" error={e.charge_percent}>
+          <input name="charge_percent" inputMode="decimal" defaultValue={charge.percent > 0 ? String(charge.percent) : ""} className={`${inputClass} max-w-32`} />
+        </Field>
+      ) : (
+        <input type="hidden" name="charge_percent" value={charge.percent > 0 ? String(charge.percent) : "0"} />
+      )}
       <label className="flex items-center gap-2 text-sm font-medium">
         <input type="checkbox" name="enabled" defaultChecked={status.enabled} />
         অনলাইন পেমেন্ট চালু

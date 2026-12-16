@@ -15,6 +15,7 @@ const SAMPLE: CardStudent = {
   course: "কোর্সের নাম",
   batch: "সকাল-১",
   phone: "01XXXXXXXXX",
+  blood: "B+",
   guardian_phone: "01XXXXXXXXX",
   photo: null,
 };

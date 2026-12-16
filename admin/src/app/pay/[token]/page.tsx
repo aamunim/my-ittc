@@ -33,7 +33,8 @@ export default async function PayPage({ params, searchParams }: PageProps<"/pay/
         {result?.status === "paid" ? (
           <>
             <Notice tone="ok">
-              <b>{taka(result.amount)} জমা হয়েছে।</b> রসিদ নং <span className="font-mono">{result.receipt_no}</span>
+              <b>{taka(result.amount)} জমা হয়েছে।</b>
+              {result.charge > 0 ? ` (গেটওয়ে চার্জ ${taka(result.charge)} আলাদা)` : ""} রসিদ নং <span className="font-mono">{result.receipt_no}</span>
             </Notice>
             {result.verify_token ? (
               <Link href={`/verify/${result.verify_token}`} className="inline-flex h-11 items-center justify-center rounded-xl bg-accent font-semibold text-white hover:bg-accent-dark">

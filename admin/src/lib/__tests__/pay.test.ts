@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type PayInfo, chooseAmount, toPayInfo, toPayResult } from "@/lib/pay";
+import { type PayInfo, chooseAmount, gatewayCharge, toPayInfo, toPayResult } from "@/lib/pay";
 
 const info: PayInfo = {
   student_name: "Test S.",
@@ -7,6 +7,7 @@ const info: PayInfo = {
   payable: 5000,
   partial_allowed: false,
   enabled: true,
+  charge_percent: 0,
   installments: [
     { id: "i1", label: "কিস্তি ১", due_on: "2026-12-05", due: 3000 },
     { id: "i2", label: "কিস্তি ২", due_on: "2027-01-05", due: 2000 },
@@ -39,5 +40,14 @@ describe("chooseAmount", () => {
     expect(chooseAmount(on, "other", "6000")).toHaveProperty("error");
     expect(chooseAmount(on, "other", "5")).toHaveProperty("error");
     expect(chooseAmount(on, "other", "12.345")).toHaveProperty("error");
+  });
+});
+
+describe("gateway charge", () => {
+  it("lets the institute keep the whole amount, rounded up like the database", () => {
+    expect(gatewayCharge(1000, 2)).toBe(21); // 20.41
+    expect(gatewayCharge(4900, 2)).toBe(100); // exactly 100
+    expect(gatewayCharge(1000, 0)).toBe(0);
+    expect(gatewayCharge(0, 2)).toBe(0);
   });
 });

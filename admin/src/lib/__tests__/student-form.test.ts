@@ -27,6 +27,7 @@ describe("parseStudentForm", () => {
         course_id: COURSE,
         batch_id: BATCH,
         admitted_on: "2026-01-15",
+        blood_group: "ab+",
         status: "active",
       }),
       { upperCaseCode: true },
@@ -42,6 +43,7 @@ describe("parseStudentForm", () => {
         course_id: COURSE,
         batch_id: BATCH,
         admitted_on: "2026-01-15",
+        blood_group: "AB+",
         status: "active",
       },
     });

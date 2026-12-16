@@ -37,6 +37,9 @@ Deno.test("session form", () => {
   assertEquals(f.get("ipn_url"), "https://abc.supabase.co/functions/v1/sslcommerz-callback");
   assertEquals(f.get("cus_email"), "noreply@panel.example.com");
   assertEquals(f.get("cus_phone"), "N/A");
+  // With the student paying the gateway charge, SSLCommerz takes the total.
+  const g = sessionForm(config, { tran_id: TRAN, amount: "1000", total: "1021", full_name: "T", phone: null, student_code: "T-1" }, TOKEN);
+  assertEquals(g.get("total_amount"), "1021.00");
 });
 
 Deno.test("session result only trusts an sslcommerz page", () => {

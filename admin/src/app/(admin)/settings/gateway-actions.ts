@@ -21,6 +21,14 @@ export async function saveGateway(_prev: GatewayState, formData: FormData): Prom
   await requireRole(CAN.manageSettings);
   const h = await headers();
   const site = publicSiteUrl(h.get("x-forwarded-host") ?? h.get("host"));
+  const payer = formData.get("charge_payer") === "student" ? "student" : "institute";
+  const percentText = String(formData.get("charge_percent") ?? "").trim().replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d)));
+  const percent = percentText === "" ? 0 : Number(percentText);
+  if (!/^\d{0,1}(\.\d{1,2})?$/.test(percentText) || !(percent >= 0 && percent <= 5)) {
+    return { errors: { charge_percent: "০ থেকে ৫-এর মধ্যে লিখুন, যেমন ২ বা ২.৫।" } };
+  }
+  if (payer === "student" && percent <= 0) return { errors: { charge_percent: "ছাত্র দিলে SSLCommerz-এর হার লিখুন।" } };
+
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_gateway_settings", {
     p_enabled: formData.get("enabled") === "on",
@@ -34,6 +42,11 @@ export async function saveGateway(_prev: GatewayState, formData: FormData): Prom
     if (!known) return { message: "সেভ করা যায়নি। আবার চেষ্টা করুন।" };
     return known[0] ? { errors: { [known[0]]: known[1] } } : { message: known[1] };
   }
+  const { error: chargeError } = await supabase
+    .from("app_settings")
+    .update({ gateway_charge_payer: payer, gateway_charge_percent: percent })
+    .eq("id", true);
+  if (chargeError) return { message: "গেটওয়ের তথ্য সেভ হয়েছে, কিন্তু চার্জের সেটিং হয়নি। আবার চেষ্টা করুন।" };
   revalidatePath("/settings");
   return { saved: true };
 }

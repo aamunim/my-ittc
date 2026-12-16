@@ -8,6 +8,7 @@ export type CardStudent = {
   course: string | null;
   batch: string | null;
   phone: string | null;
+  blood: string | null;
   guardian_phone: string | null;
   photo: string | null;
 };
@@ -69,6 +70,7 @@ function Rows({ d, s }: { d: IdCardDesign; s: CardStudent }) {
   const rows: [string, string][] = [];
   if (d.show.course && s.course) rows.push(["কোর্স", s.course]);
   if (d.show.batch && s.batch) rows.push(["ব্যাচ", s.batch]);
+  if (d.show.blood && s.blood) rows.push(["রক্ত", s.blood]);
   if (d.show.phone && s.phone) rows.push(["ফোন", s.phone]);
   if (d.valid_until) rows.push(["মেয়াদ", d.valid_until]);
   return (

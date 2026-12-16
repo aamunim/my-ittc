@@ -79,7 +79,7 @@ export default async function IdCardsPage({ searchParams }: PageProps<"/id-cards
   if (course || batch || student) {
     let q = supabase
       .from("students")
-      .select("id, student_code, full_name, phone, guardian_phone, photo_path, courses(name), batches(name)")
+      .select("id, student_code, full_name, phone, guardian_phone, blood_group, photo_path, courses(name), batches(name)")
       .order("student_code")
       .limit(MAX_CARDS + 1);
     if (student) q = q.eq("id", student);
@@ -100,6 +100,7 @@ export default async function IdCardsPage({ searchParams }: PageProps<"/id-cards
       course: s.courses?.name ?? null,
       batch: s.batches?.name ?? null,
       phone: s.phone,
+      blood: s.blood_group,
       guardian_phone: s.guardian_phone,
       photo: s.photo_path ? (links.get(s.photo_path) ?? null) : null,
     }));
