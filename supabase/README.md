@@ -33,6 +33,7 @@ migrations and the tests that check them.
 | `20261223090000_bulk_students` | Bulk edits for students picked on the students page (up to 500, all or nothing, request id, skipped students listed): `bulk_set_batch`, `bulk_set_status`, `bulk_add_charge`, `bulk_assign_fee_plan` |
 | `20261224090000_staff_security_log` | `log_staff_security`: an audit line (action `SECURITY` on the staff row) when a super admin sets a staff member's password, sends a reset link or email, or resets their 2FA from the staff page |
 | `20261225090000_approval_followups` | Approvals: approve a discount or refund for less (`approved_amount`), questions to the requester and their answers (`approval_messages`, `ask_approval`, `answer_approval`, `question_open`); `decide_approval` gains `p_amount` |
+| `20261226090000_fee_overview` | Read-only views for the fee set-up overview: `fee_plan_stats` (per plan: students, billed, paid, balance, overdue), `fee_head_usage` (per head: switched-on plans using it, total charged) and `fee_plan_gaps` (active students with no plan, or a plan of another course) |
 
 ## Rules the schema keeps
 

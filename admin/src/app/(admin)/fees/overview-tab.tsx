@@ -1,0 +1,212 @@
+import Link from "next/link";
+import { Card } from "@/components/ui";
+import { collectedPercent, courseCollection, coursesWithoutPlan, groupGaps, staleFixedPlans } from "@/lib/fee-overview";
+import { bnDate, bnNumber, taka, todayDhaka } from "@/lib/format";
+import { createClient } from "@/lib/supabase/server";
+
+const GAP_LIMIT = 1000;
+const SHOW_STUDENTS = 12;
+
+// The overview: totals over every plan, what needs a look, and collection per course.
+export async function OverviewTab() {
+  const supabase = await createClient();
+  const [plans, stats, gaps, courses, fixed] = await Promise.all([
+    supabase.from("fee_plans").select("id, name, active, course_id, courses(name)"),
+    supabase.from("fee_plan_stats").select("fee_plan_id, students, billed, paid, balance, overdue"),
+    supabase.from("fee_plan_gaps").select("student_id, student_code, full_name, course_id, gap").order("full_name").limit(GAP_LIMIT),
+    supabase.from("courses").select("id, name, active").order("name"),
+    supabase.from("fee_plan_installments").select("fee_plan_id, label, due_on").not("due_on", "is", null),
+  ]);
+  for (const r of [plans, stats, gaps, courses, fixed]) if (r.error) throw new Error(r.error.message);
+
+  const planRows = (plans.data ?? []).map((p) => ({
+    id: p.id,
+    name: p.name,
+    active: p.active,
+    course_id: p.course_id,
+    course: p.courses?.name ?? "?",
+  }));
+  const statRows = (stats.data ?? []).map((s) => ({
+    ...s,
+    billed: Number(s.billed),
+    paid: Number(s.paid),
+    balance: Number(s.balance),
+    overdue: Number(s.overdue),
+  }));
+  const courseName = new Map((courses.data ?? []).map((c) => [c.id, c.name]));
+
+  const activePlans = planRows.filter((p) => p.active);
+  const billed = statRows.reduce((s, x) => s + x.billed, 0);
+  const paid = statRows.reduce((s, x) => s + x.paid, 0);
+  const balance = statRows.reduce((s, x) => s + x.balance, 0);
+  const overdue = statRows.reduce((s, x) => s + x.overdue, 0);
+  const pct = collectedPercent(billed, paid);
+
+  const { noPlan, otherCourse } = groupGaps(gaps.data ?? [], courseName);
+  const gapCount = (gaps.data ?? []).length;
+  const stale = staleFixedPlans(planRows, fixed.data ?? [], todayDhaka());
+  const bare = coursesWithoutPlan(courses.data ?? [], planRows);
+  const byCourse = courseCollection(planRows, statRows);
+  const issues = noPlan.length + (otherCourse.length > 0 ? 1 : 0) + stale.length + bare.length;
+
+  return (
+    <>
+      <section aria-label="সারসংক্ষেপ" className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <Card className="px-4 py-3">
+          <div className="text-[13px] text-muted">চালু প্ল্যান</div>
+          <div className="text-[22px] font-bold">{bnNumber(activePlans.length)}টি</div>
+          <div className="text-xs text-muted">{bnNumber(new Set(activePlans.map((p) => p.course_id)).size)}টি কোর্সে</div>
+        </Card>
+        <Card className="px-4 py-3">
+          <div className="text-[13px] text-muted">প্ল্যান থেকে মোট বিল</div>
+          <div className="text-[22px] font-bold">{taka(billed)}</div>
+          <div className="text-xs text-muted">
+            বাকি {taka(balance)} · মেয়াদ পার {taka(overdue)}
+          </div>
+        </Card>
+        <Card className="px-4 py-3">
+          <div className="text-[13px] text-muted">আদায় হয়েছে</div>
+          <div className="text-[22px] font-bold">{pct === null ? "—" : `${bnNumber(pct)}%`}</div>
+          <Meter pct={pct ?? 0} label="মোট আদায়" />
+        </Card>
+        <Card className={`px-4 py-3 ${gapCount > 0 ? "border-warn-line! bg-warn-soft!" : ""}`}>
+          <div className="text-[13px] text-muted">ফি-তে গোলমাল</div>
+          <div className={`text-[22px] font-bold ${gapCount > 0 ? "text-warn" : ""}`}>
+            {bnNumber(gapCount)}
+            {gapCount >= GAP_LIMIT ? "+" : ""} জন
+          </div>
+          <div className="text-xs text-muted">প্ল্যান নেই বা অন্য কোর্সের প্ল্যান</div>
+        </Card>
+      </section>
+
+      <div className="grid items-start gap-3 lg:grid-cols-[1.4fr_1fr]">
+        <Card className="flex flex-col p-5">
+          <h2 className="text-lg font-semibold">যা দেখা দরকার</h2>
+          {issues === 0 ? (
+            <p className="mt-2 rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">
+              সব ঠিক আছে: প্রত্যেক চালু স্টুডেন্টের নিজের কোর্সের প্ল্যান আছে।
+            </p>
+          ) : (
+            <ul className="mt-1 divide-y divide-line">
+              {noPlan.map((g) => (
+                <Issue key={g.courseId} tone="warn">
+                  <details>
+                    <summary className="cursor-pointer">
+                      <b>{g.course}</b>: {bnNumber(g.students.length)} জন চালু স্টুডেন্টকে কোনো প্ল্যান দেওয়া হয়নি
+                    </summary>
+                    <StudentLinks students={g.students} plan />
+                  </details>
+                </Issue>
+              ))}
+              {otherCourse.length > 0 ? (
+                <Issue tone="bad">
+                  <details>
+                    <summary className="cursor-pointer">
+                      {bnNumber(otherCourse.length)} জনের প্ল্যান অন্য কোর্সের (সম্ভবত পরে কোর্স বদলানো হয়েছে)
+                    </summary>
+                    <StudentLinks students={otherCourse} />
+                  </details>
+                </Issue>
+              ) : null}
+              {stale.map((p) => (
+                <Issue key={p.id} tone="warn">
+                  <Link href={`/fees/plans/${p.id}`} className="hover:text-accent">
+                    <b>{p.name}</b>: কিস্তি &ldquo;{p.label}&rdquo;-এর তারিখ ({bnDate(p.due_on)}) পার হয়ে গেছে
+                    {p.count > 1 ? `, মোট ${bnNumber(p.count)}টি কিস্তির` : ""}। এখন কাউকে দিলে সেটা শুরু থেকেই মেয়াদোত্তীর্ণ হবে →
+                  </Link>
+                </Issue>
+              ))}
+              {bare.map((c) => (
+                <Issue key={c.id} tone="warn">
+                  <b>{c.name}</b> কোর্সের কোনো চালু প্ল্যান নেই
+                </Issue>
+              ))}
+            </ul>
+          )}
+          <p className="mt-3 text-xs text-muted">ইমপোর্ট করে আনা স্টুডেন্টদের পুরনো হিসাব প্ল্যান ছাড়া আসে, তাই তাঁরা এখানে গোনা হন না।</p>
+        </Card>
+
+        <Card className="p-5">
+          <h2 className="text-lg font-semibold">কোর্স অনুযায়ী আদায়</h2>
+          {byCourse.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">এখনো কাউকে প্ল্যান দেওয়া হয়নি।</p>
+          ) : (
+            <ul className="mt-2 flex flex-col gap-3">
+              {byCourse.map((c) => {
+                const p = collectedPercent(c.billed, c.paid) ?? 0;
+                return (
+                  <li key={c.id}>
+                    <div className="flex items-baseline justify-between gap-2 text-sm">
+                      <Link href={`/fees?tab=plans&course=${c.id}&status=all`} className="truncate hover:text-accent">
+                        {c.course}
+                      </Link>
+                      <span className="text-xs whitespace-nowrap text-muted">
+                        {taka(c.paid)} / {taka(c.billed)} · <b className="text-ink">{bnNumber(p)}%</b>
+                      </span>
+                    </div>
+                    <Meter pct={p} label={`${c.course}: আদায়`} />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}
+
+function Meter({ pct, label }: { pct: number; label: string }) {
+  return (
+    <div
+      role="meter"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={pct}
+      aria-label={label}
+      className="mt-1.5 h-2 overflow-hidden rounded-full bg-line"
+    >
+      <div className="h-full rounded-full bg-ok" style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+function Issue({ tone, children }: { tone: "warn" | "bad"; children: React.ReactNode }) {
+  return (
+    <li className="flex items-start gap-2.5 py-2.5 text-sm">
+      <span aria-hidden className={`mt-1.5 size-2.5 flex-none rounded-full ${tone === "bad" ? "bg-bad" : "bg-[#d97706]"}`} />
+      <div className="min-w-0 flex-1">{children}</div>
+    </li>
+  );
+}
+
+function StudentLinks({
+  students,
+  plan = false,
+}: {
+  students: { student_id: string; student_code: string; full_name: string }[];
+  plan?: boolean;
+}) {
+  const shown = students.slice(0, SHOW_STUDENTS);
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      {shown.map((s) => (
+        <Link
+          key={s.student_id}
+          href={plan ? `/students/${s.student_id}/plan` : `/students/${s.student_id}`}
+          className="rounded-full border border-line bg-page px-2.5 py-0.5 text-[13px] hover:border-accent hover:text-accent"
+        >
+          {s.full_name} <span className="text-muted">{s.student_code}</span>
+        </Link>
+      ))}
+      {students.length > shown.length ? (
+        <span className="px-1 py-0.5 text-[13px] text-muted">আরো {bnNumber(students.length - shown.length)} জন</span>
+      ) : null}
+      {plan ? (
+        <p className="w-full text-xs text-muted">
+          নামে ক্লিক করলে সেই স্টুডেন্টকে প্ল্যান দেওয়ার পাতা খুলবে। পুরো ব্যাচকে একসাথে দিতে কোর্স → ব্যাচ পাতায় যান।
+        </p>
+      ) : null}
+    </div>
+  );
+}

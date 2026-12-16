@@ -49,7 +49,7 @@ export function HeadForm({
       </Field>
       <div className="flex flex-wrap gap-2 sm:col-span-2">
         <SubmitButton>সেভ করুন</SubmitButton>
-        <Link href="/fees" className={btn.secondary}>
+        <Link href="/fees?tab=heads" className={btn.secondary}>
           বাতিল
         </Link>
       </div>

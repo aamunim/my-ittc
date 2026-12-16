@@ -1311,6 +1311,37 @@ export type Database = {
         };
         Relationships: [];
       };
+      fee_head_usage: {
+        Row: {
+          charged: number;
+          fee_head_id: string;
+          plans: number;
+        };
+        Relationships: [];
+      };
+      fee_plan_gaps: {
+        Row: {
+          batch_id: string | null;
+          course_id: string | null;
+          full_name: string;
+          gap: string;
+          student_code: string;
+          student_id: string;
+        };
+        Relationships: [];
+      };
+      fee_plan_stats: {
+        Row: {
+          balance: number;
+          billed: number;
+          fee_plan_id: string;
+          overdue: number;
+          overdue_students: number;
+          paid: number;
+          students: number;
+        };
+        Relationships: [];
+      };
       fee_plan_summary: {
         Row: {
           fee_plan_id: string;

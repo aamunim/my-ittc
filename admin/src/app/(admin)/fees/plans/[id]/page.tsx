@@ -35,7 +35,7 @@ export default async function PlanPage({ params }: PageProps<"/fees/plans/[id]">
         </>
       }
       actions={
-        <Link href="/fees" className={btn.secondary}>
+        <Link href="/fees?tab=plans" className={btn.secondary}>
           ← ফি সেটআপ
         </Link>
       }
