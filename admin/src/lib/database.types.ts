@@ -1548,6 +1548,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      bulk_add_charge: {
+        Args: { p_ids: string[]; p_fee_head_id: string; p_amount: number; p_label: string; p_due_on: string; p_note?: string; p_client_request_id?: string };
+        Returns: Json;
+      };
+      bulk_assign_fee_plan: { Args: { p_ids: string[]; p_fee_plan_id: string; p_start_on?: string; p_client_request_id?: string }; Returns: Json };
+      bulk_set_batch: { Args: { p_ids: string[]; p_batch_id: string; p_client_request_id?: string }; Returns: Json };
+      bulk_set_status: {
+        Args: { p_ids: string[]; p_status: Database["public"]["Enums"]["student_status"]; p_client_request_id?: string };
+        Returns: Json;
+      };
       close_cash: { Args: { p_opening: number; p_notes: Json; p_note?: string }; Returns: Json };
       current_staff_role: {
         Args: Record<PropertyKey, never>;

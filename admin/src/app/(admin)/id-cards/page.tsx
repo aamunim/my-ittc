@@ -62,6 +62,8 @@ export default async function IdCardsPage({ searchParams }: PageProps<"/id-cards
   const course = UUID.test(one(params.course)) ? one(params.course) : "";
   const batch = UUID.test(one(params.batch)) ? one(params.batch) : "";
   const student = UUID.test(one(params.student)) ? one(params.student) : "";
+  // Students ticked on the students page.
+  const ids = one(params.ids).split(",").filter((x) => UUID.test(x)).slice(0, MAX_CARDS);
 
   const supabase = await createClient();
   const [{ allCourses, allBatches }, institution, designRow] = await Promise.all([
@@ -76,13 +78,14 @@ export default async function IdCardsPage({ searchParams }: PageProps<"/id-cards
 
   let cards: CardStudent[] = [];
   let tooMany = false;
-  if (course || batch || student) {
+  if (course || batch || student || ids.length) {
     let q = supabase
       .from("students")
       .select("id, student_code, full_name, phone, guardian_phone, blood_group, photo_path, courses(name), batches(name)")
       .order("student_code")
       .limit(MAX_CARDS + 1);
     if (student) q = q.eq("id", student);
+    else if (ids.length) q = q.in("id", ids);
     else {
       q = q.eq("status", "active");
       if (course) q = q.eq("course_id", course);
@@ -123,6 +126,7 @@ export default async function IdCardsPage({ searchParams }: PageProps<"/id-cards
           }
         />
         <form className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+          {ids.length ? <input type="hidden" name="ids" value={ids.join(",")} /> : null}
           <select name="course" defaultValue={course} aria-label="কোর্স" className={inputClass}>
             <option value="">কোর্স বেছে নিন</option>
             {allCourses.map((c) => (
@@ -148,7 +152,7 @@ export default async function IdCardsPage({ searchParams }: PageProps<"/id-cards
           </button>
         </form>
 
-        {course || batch || student ? (
+        {course || batch || student || ids.length ? (
           cards.length === 0 ? (
             <Card className="p-4 text-muted">এখানে কোনো চালু স্টুডেন্ট নেই।</Card>
           ) : (
