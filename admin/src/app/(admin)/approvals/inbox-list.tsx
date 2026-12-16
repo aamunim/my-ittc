@@ -19,7 +19,19 @@ const WAIT_CLS = {
 } as const;
 
 // The queue: one row per request, the open one marked.
-export function InboxList({ items, openId, href }: { items: ApprovalItem[]; openId: string | null; href: (id: string) => string }) {
+export function InboxList({
+  items,
+  openId,
+  href,
+  userId,
+  canDecide,
+}: {
+  items: ApprovalItem[];
+  openId: string | null;
+  href: (id: string) => string;
+  userId: string;
+  canDecide: boolean;
+}) {
   const now = new Date();
   return (
     <ul aria-label="অনুরোধের তালিকা" className="overflow-hidden rounded-2xl border border-line bg-card">
@@ -28,11 +40,16 @@ export function InboxList({ items, openId, href }: { items: ApprovalItem[]; open
         const pending = i.status === "pending";
         const st = APPROVAL_STATUS[i.status];
         return (
-          <li key={i.id} className="border-b border-line last:border-b-0">
+          <li key={i.id} className="flex border-b border-line last:border-b-0">
+            {canDecide && pending && i.requestedBy !== userId && !i.questionOpen && i.flags.length === 0 ? (
+              <label className="flex items-center pl-3">
+                <input type="checkbox" data-approve value={i.id} aria-label={`${i.student.name}-এর অনুরোধ বাছাই`} className="size-4" />
+              </label>
+            ) : null}
             <Link
               href={`${href(i.id)}#open`}
               aria-current={i.id === openId ? "true" : undefined}
-              className="relative grid grid-cols-[36px_minmax(0,1fr)_auto] gap-2.5 px-3.5 py-3 hover:bg-page aria-[current=true]:bg-accent-soft aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-0 aria-[current=true]:before:left-0 aria-[current=true]:before:w-1 aria-[current=true]:before:bg-accent"
+              className="relative grid min-w-0 flex-1 grid-cols-[36px_minmax(0,1fr)_auto] gap-2.5 px-3.5 py-3 hover:bg-page aria-[current=true]:bg-accent-soft aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-0 aria-[current=true]:before:left-0 aria-[current=true]:before:w-1 aria-[current=true]:before:bg-accent"
             >
               <span aria-hidden className={`grid size-9 place-items-center rounded-lg text-base font-bold ${look.cls}`}>
                 {look.mark}
@@ -50,6 +67,14 @@ export function InboxList({ items, openId, href }: { items: ApprovalItem[]; open
                   {i.student.name} · {i.receipt && i.kind === "cancel_receipt" ? i.receipt.no : i.student.code}
                   {i.detail ? ` · ${i.detail}` : ""}
                 </span>
+                {i.questionOpen ? (
+                  <span className="mt-1 mr-1 inline-block rounded-full bg-accent-soft px-2 text-xs text-accent">
+                    {i.requestedBy === userId ? "উত্তর দিন" : "প্রশ্ন পাঠানো হয়েছে"}
+                  </span>
+                ) : null}
+                {typeof i.approvedAmount === "number" ? (
+                  <span className="mt-1 mr-1 inline-block rounded-full bg-ok-soft px-2 text-xs text-ok">কম অঙ্কে অনুমোদিত</span>
+                ) : null}
                 {pending ? (
                   <span className={`mt-1 inline-block rounded-full px-2 text-xs ${WAIT_CLS[waitTone(i.requestedAt, now)]}`}>
                     {waitText(i.requestedAt, now)} অপেক্ষায়
@@ -62,7 +87,7 @@ export function InboxList({ items, openId, href }: { items: ApprovalItem[]; open
                   </span>
                 )}
               </span>
-              <span className="text-right font-bold">{taka(i.value)}</span>
+              <span className="text-right font-bold">{taka(typeof i.approvedAmount === "number" ? i.approvedAmount : i.value)}</span>
             </Link>
           </li>
         );

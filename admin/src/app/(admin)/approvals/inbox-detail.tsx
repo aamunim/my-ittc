@@ -3,8 +3,8 @@ import { Badge, btn } from "@/components/ui";
 import { APPROVAL_STATUS } from "@/lib/approvals";
 import { bnDate, bnDateTime, bnNumber, taka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES } from "@/lib/labels";
-import { decideApproval, withdrawApproval } from "./actions";
-import { DecideForm, WithdrawButton } from "./approval-buttons";
+import { answerApproval, askApproval, decideApproval, withdrawApproval } from "./actions";
+import { DecideForm, MessageForm, WithdrawButton } from "./approval-buttons";
 import { KIND_LOOK } from "./inbox-list";
 import type { ApprovalDetail, ApprovalItem } from "./load";
 
@@ -138,15 +138,70 @@ export function InboxDetail({
         </section>
       </div>
 
+      {detail.thread.length > 0 ? (
+        <section aria-label="প্রশ্ন ও উত্তর" className="border-b border-line px-5 py-4">
+          <h3 className="mb-2 text-[13px] font-semibold text-muted">প্রশ্ন ও উত্তর</h3>
+          <ol className="flex flex-col gap-2">
+            {detail.thread.map((m) => (
+              <li
+                key={m.id}
+                className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${m.kind === "question" ? "self-start bg-accent-soft" : "self-end bg-ok-soft"}`}
+              >
+                <div className="text-xs text-muted">
+                  {m.kind === "question" ? "প্রশ্ন" : "উত্তর"} · {m.author} · {bnDateTime(m.at)}
+                </div>
+                {m.body}
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+
       <footer className="bg-page/60 px-5 py-4">
         {pending ? (
           mine ? (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[13px] text-muted">নিজের অনুরোধ অন্য কেউ অনুমোদন করবেন।</span>
-              <WithdrawButton action={withdrawApproval.bind(null, item.id, item.student.id)} />
+            <div className="flex flex-col gap-3">
+              {item.questionOpen ? (
+                <MessageForm
+                  action={answerApproval.bind(null, item.id, item.student.id)}
+                  field="answer"
+                  label="প্রশ্নের উত্তর দিন"
+                  placeholder="যেমন: কাগজ জমা দিয়েছে, অফিসে রাখা আছে"
+                  submit="উত্তর পাঠান"
+                />
+              ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[13px] text-muted">নিজের অনুরোধ অন্য কেউ অনুমোদন করবেন।</span>
+                <WithdrawButton action={withdrawApproval.bind(null, item.id, item.student.id)} />
+              </div>
             </div>
           ) : canDecide ? (
-            <DecideForm inbox action={decideApproval.bind(null, item.id, item.student.id)} />
+            <div className="flex flex-col gap-3">
+              {item.questionOpen ? (
+                <p className="rounded-lg bg-warn-soft px-3 py-2 text-[13px] text-warn">
+                  প্রশ্নের উত্তরের অপেক্ষায়। চাইলে উত্তর ছাড়াই এখন সিদ্ধান্ত দিতে পারেন।
+                </p>
+              ) : null}
+              <DecideForm
+                inbox
+                action={decideApproval.bind(null, item.id, item.student.id)}
+                partialMax={item.kind === "discount" || item.kind === "refund" ? item.value : undefined}
+              />
+              {!item.questionOpen ? (
+                <details className="rounded-lg border border-line bg-card px-3 py-2">
+                  <summary className="cursor-pointer text-sm font-semibold">প্রশ্ন করুন</summary>
+                  <div className="mt-2">
+                    <MessageForm
+                      action={askApproval.bind(null, item.id, item.student.id)}
+                      field="question"
+                      label={`${item.requesterName}-কে জিজ্ঞেস করুন`}
+                      placeholder="যেমন: অসুস্থতার কাগজ দেখেছেন?"
+                      submit="প্রশ্ন পাঠান"
+                    />
+                  </div>
+                </details>
+              ) : null}
+            </div>
           ) : (
             <span className="text-[13px] text-muted">অনুমোদন দেবেন হিসাব বা সুপার অ্যাডমিন।</span>
           )
@@ -154,6 +209,11 @@ export function InboxDetail({
           <div className="text-sm">
             {item.status === "withdrawn" ? "তুলে নিয়েছেন" : "সিদ্ধান্ত"}: <b>{item.deciderName}</b> ·{" "}
             {item.decidedAt ? bnDateTime(item.decidedAt) : "—"}
+            {typeof item.approvedAmount === "number" ? (
+              <div className="mt-1 text-ok">
+                অনুমোদিত {taka(item.approvedAmount)} (চাওয়া হয়েছিল {taka(item.value)})
+              </div>
+            ) : null}
             {item.decisionNote ? <div className="mt-1 text-muted">নোট: {item.decisionNote}</div> : null}
           </div>
         )}

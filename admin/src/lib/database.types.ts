@@ -121,9 +121,38 @@ export type Database = {
         };
         Relationships: [];
       };
+      approval_messages: {
+        Row: {
+          approval_id: string;
+          author: string;
+          body: string;
+          created_at: string;
+          id: string;
+          kind: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          approval_id: string;
+          author: string;
+          body: string;
+          created_at?: string;
+          id?: string;
+          kind: string;
+        };
+        Update: {
+          approval_id?: string;
+          author?: string;
+          body?: string;
+          created_at?: string;
+          id?: string;
+          kind?: string;
+        };
+        Relationships: [];
+      };
       approvals: {
         Row: {
           amount: number | null;
+          approved_amount: number | null;
           decided_at: string | null;
           decided_by: string | null;
           decision_note: string | null;
@@ -131,6 +160,7 @@ export type Database = {
           id: string;
           kind: Database["public"]["Enums"]["approval_kind"];
           payload: NonNullable<Json>;
+          question_open: boolean;
           reason: string;
           receipt_id: string | null;
           requested_at: string;
@@ -141,6 +171,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           amount?: number | null;
+          approved_amount?: number | null;
           decided_at?: string | null;
           decided_by?: string | null;
           decision_note?: string | null;
@@ -148,6 +179,7 @@ export type Database = {
           id?: string;
           kind: Database["public"]["Enums"]["approval_kind"];
           payload?: NonNullable<Json>;
+          question_open?: boolean;
           reason: string;
           receipt_id?: string | null;
           requested_at?: string;
@@ -157,6 +189,7 @@ export type Database = {
         };
         Update: {
           amount?: number | null;
+          approved_amount?: number | null;
           decided_at?: string | null;
           decided_by?: string | null;
           decision_note?: string | null;
@@ -164,6 +197,7 @@ export type Database = {
           id?: string;
           kind?: Database["public"]["Enums"]["approval_kind"];
           payload?: NonNullable<Json>;
+          question_open?: boolean;
           reason?: string;
           receipt_id?: string | null;
           requested_at?: string;
@@ -1563,8 +1597,10 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: Database["public"]["Enums"]["staff_role"];
       };
+      answer_approval: { Args: { p_approval_id: string; p_answer: string }; Returns: undefined };
+      ask_approval: { Args: { p_approval_id: string; p_question: string }; Returns: undefined };
       decide_approval: {
-        Args: { p_approval_id: string; p_approve: boolean; p_note?: string };
+        Args: { p_approval_id: string; p_approve: boolean; p_note?: string; p_amount?: number };
         Returns: Json;
       };
       default_campus_id: { Args: Record<PropertyKey, never>; Returns: string };
