@@ -3,17 +3,47 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ApprovalCard } from "@/app/(admin)/approvals/approval-card";
 import { loadApprovals } from "@/app/(admin)/approvals/load";
-import { Badge, Card, Notice, PageHeader, Table, btn } from "@/components/ui";
+import { Badge, Card, Notice, Table, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
-import { bnDate, bnDateTime, taka } from "@/lib/format";
+import { APPROVAL_STATUS } from "@/lib/approvals";
+import { bnDate, bnDateTime, bnNumber, taka, todayDhaka } from "@/lib/format";
+import { APPROVAL_KIND_NAMES, ENTRY_KIND_NAMES, METHOD_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { photoLinks } from "@/lib/photo";
-import { ENTRY_KIND_NAMES, INSTALLMENT_STATUS, METHOD_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { can } from "@/lib/roles";
-import { isRevokeReason } from "@/lib/scan-types";
+import { CARD_REVOKE_REASONS, isRevokeReason } from "@/lib/scan-types";
+import {
+  type Money,
+  type TimelineEvent,
+  daysBetween,
+  groupEntries,
+  nextInstallment,
+  overdueInstallments,
+  runningBalances,
+} from "@/lib/student-profile";
 import { createClient } from "@/lib/supabase/server";
 import { revokeCard } from "./card-actions";
 import { type CardRow, CardPanel } from "./card-panel";
+import { MoreMenu, type MoreLink } from "./more-menu";
 import { PayLink } from "./pay-link";
+import {
+  type InstallmentCardData,
+  type RailStep,
+  type ReceiptItem,
+  type TabKey,
+  Hero,
+  InstallmentCards,
+  InstallmentRail,
+  OverdueAlert,
+  Panel,
+  ReceiptList,
+  Stat,
+  Tabs,
+  Timeline,
+  heroBtn,
+  isTab,
+  shortDate,
+  tabHref,
+} from "./profile-parts";
 import { StudentPhoto } from "./student-photo";
 
 export const metadata: Metadata = { title: "স্টুডেন্ট" };
@@ -25,66 +55,130 @@ const ONLINE_STATUS = {
   cancelled: { label: "বাতিল করেছে", tone: "warn" },
 } as const;
 
-function Info({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-[13px] text-muted">{label}</dt>
-      <dd className="text-[15px]">{children}</dd>
-    </div>
-  );
-}
-
 const DONE: Record<string, string> = {
-  plan: "প্ল্যান দেওয়া হয়েছে। কিস্তিগুলো নিচে দেখুন।",
+  plan: "প্ল্যান দেওয়া হয়েছে।",
   charge: "চার্জ যোগ হয়েছে।",
   discount: "ডিসকাউন্ট দেওয়া হয়েছে।",
   discount_pending: "ডিসকাউন্টের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে বাকি কমবে।",
 };
 
+// How many ledger entries the page reads. A student has far fewer; the running balance still
+// starts from the true balance if one ever has more.
+const ENTRY_LIMIT = 500;
+
 export default async function StudentPage({ params, searchParams }: PageProps<"/students/[id]">) {
   const staff = await requireStaff();
   const { id } = await params;
-  const doneParam = (await searchParams).done;
-  const done = typeof doneParam === "string" && Object.hasOwn(DONE, doneParam) ? DONE[doneParam] : null;
+  const sp = await searchParams;
+  const done = typeof sp.done === "string" && Object.hasOwn(DONE, sp.done) ? DONE[sp.done] : null;
+  const tab: TabKey = isTab(sp.tab) ? sp.tab : "summary";
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const supabase = await createClient();
+  const today = todayDhaka();
 
   const { data: s, error } = await supabase
     .from("students")
     .select(
-      "id, student_code, full_name, phone, guardian_name, guardian_phone, admitted_on, status, photo_path, blood_group, courses(name), batches(name)",
+      "id, student_code, full_name, phone, guardian_name, guardian_phone, admitted_on, status, photo_path, blood_group, created_at, courses(name), batches(name)",
     )
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!s) notFound();
 
-  const [pending, balance, installments, receipts, entries, heads, online, settings, lateFees, cardRows] = await Promise.all([
-    loadApprovals({ tab: "student", studentId: id }),
-    supabase.from("student_balances").select("charged, discounted, paid, refunded, balance").eq("student_id", id).maybeSingle(),
-    supabase.from("installment_balances").select("installment_id, seq, label, due_on, charged, discounted, paid, refunded, balance, status").eq("student_id", id).order("seq"),
-    supabase.from("receipts").select("id, receipt_no, kind, amount, method, reference, received_at, cancelled_at, external_receipt_no").eq("student_id", id).order("received_at", { ascending: false }),
-    supabase.from("ledger_entries").select("id, seq, kind, amount, signed_amount, is_reversal, fee_head_id, installment_id, entry_date, note").eq("student_id", id).order("seq", { ascending: false }).limit(100),
-    supabase.from("fee_heads").select("id, name_bn"),
-    supabase.from("online_payments").select("id, created_at, amount, status, card_type, note, risk_level, receipt_id, receipts(receipt_no)").eq("student_id", id).order("created_at", { ascending: false }).limit(10),
-    supabase.from("app_settings").select("online_payment_enabled").maybeSingle(),
-    supabase.from("late_fee_charges").select("installment_id, amount").eq("student_id", id),
-    supabase
-      .from("student_cards")
-      .select("serial, issued_at, revoked_at, revoke_reason, revoke_note, issuer:staff!student_cards_issued_by_fkey(full_name), revoker:staff!student_cards_revoked_by_fkey(full_name)")
-      .eq("student_id", id)
-      .order("serial", { ascending: false }),
-  ]);
-  const photoUrl = s.photo_path ? ((await photoLinks(supabase, [s.photo_path])).get(s.photo_path) ?? null) : null;
-  // Both steps of a late fee on one installment add up.
-  const lateFee = new Map<string, number>();
-  for (const x of lateFees.data ?? []) lateFee.set(x.installment_id, (lateFee.get(x.installment_id) ?? 0) + Number(x.amount));
-  for (const r of [balance, installments, receipts, entries, heads, online, cardRows]) {
+  const [pending, balance, installments, receipts, entries, heads, online, settings, lateFees, cardRows, approvals, staffRows] =
+    await Promise.all([
+      loadApprovals({ tab: "student", studentId: id }),
+      supabase.from("student_balances").select("charged, discounted, paid, refunded, balance").eq("student_id", id).maybeSingle(),
+      supabase
+        .from("installment_balances")
+        .select("installment_id, seq, label, due_on, charged, discounted, paid, refunded, balance, status")
+        .eq("student_id", id)
+        .order("seq"),
+      supabase
+        .from("receipts")
+        .select(
+          "id, receipt_no, kind, amount, method, reference, received_at, received_by, cancelled_at, cancelled_by, external_receipt_no",
+        )
+        .eq("student_id", id)
+        .order("received_at", { ascending: false }),
+      supabase
+        .from("ledger_entries")
+        .select(
+          "id, seq, kind, amount, signed_amount, is_reversal, reverses_id, fee_head_id, installment_id, entry_date, note, created_at, created_by",
+        )
+        .eq("student_id", id)
+        .order("seq", { ascending: false })
+        .limit(ENTRY_LIMIT),
+      supabase.from("fee_heads").select("id, name_bn"),
+      supabase
+        .from("online_payments")
+        .select("id, created_at, amount, status, card_type, note, risk_level, receipt_id, receipts(receipt_no)")
+        .eq("student_id", id)
+        .order("created_at", { ascending: false })
+        .limit(10),
+      supabase.from("app_settings").select("online_payment_enabled").maybeSingle(),
+      supabase.from("late_fee_charges").select("installment_id, amount, entry_id").eq("student_id", id),
+      supabase
+        .from("student_cards")
+        .select(
+          "serial, issued_at, revoked_at, revoke_reason, revoke_note, issuer:staff!student_cards_issued_by_fkey(full_name), revoker:staff!student_cards_revoked_by_fkey(full_name)",
+        )
+        .eq("student_id", id)
+        .order("serial", { ascending: false }),
+      supabase
+        .from("approvals")
+        .select("id, kind, status, amount, approved_amount, requested_at, requested_by, decided_at, decided_by")
+        .eq("student_id", id)
+        .order("requested_at", { ascending: false })
+        .limit(50),
+      supabase.from("staff").select("user_id, full_name"),
+    ]);
+  for (const r of [balance, installments, receipts, entries, heads, online, lateFees, cardRows, approvals, staffRows]) {
     if (r.error) throw new Error(r.error.message);
   }
+  const receiptRows = receipts.data ?? [];
+  const [photoUrl, checks] = await Promise.all([
+    s.photo_path ? photoLinks(supabase, [s.photo_path]).then((m) => m.get(s.photo_path!) ?? null) : Promise.resolve(null),
+    receiptRows.length
+      ? supabase
+          .from("receipt_paper_checks")
+          .select("receipt_id")
+          .in(
+            "receipt_id",
+            receiptRows.map((r) => r.id),
+          )
+      : Promise.resolve({ data: [] as { receipt_id: string }[], error: null }),
+  ]);
+  if (checks.error) throw new Error(checks.error.message);
+  const checked = new Set((checks.data ?? []).map((c) => c.receipt_id));
+
+  const who = new Map((staffRows.data ?? []).map((x) => [x.user_id, x.full_name]));
   const headName = new Map((heads.data ?? []).map((h) => [h.id, h.name_bn]));
-  const installmentLabel = new Map((installments.data ?? []).map((i) => [i.installment_id, i.label]));
+  const instRows = installments.data ?? [];
+  const installmentLabel = new Map(instRows.map((i) => [i.installment_id, i.label]));
+  const entryRows = entries.data ?? [];
+  // Both steps of a late fee on one installment add up.
+  const lateFee = new Map<string, number>();
+  const lateEntry = new Set<string>();
+  for (const x of lateFees.data ?? []) {
+    lateFee.set(x.installment_id, (lateFee.get(x.installment_id) ?? 0) + Number(x.amount));
+    lateEntry.add(x.entry_id);
+  }
+  // A late fee taken back is still a late fee, not part of the installment's own charge.
+  for (const e of entryRows) if (e.reverses_id && lateEntry.has(e.reverses_id)) lateEntry.add(e.id);
+
   const b = balance.data;
+  const money: Money = {
+    charged: Number(b?.charged ?? 0),
+    discounted: Number(b?.discounted ?? 0),
+    paid: Number(b?.paid ?? 0),
+    refunded: Number(b?.refunded ?? 0),
+    balance: Number(b?.balance ?? 0),
+  };
+  const live = s.status !== "archived";
+  const canPay = can(staff.role, "takePayment") && live;
+
   const cards: CardRow[] = (cardRows.data ?? []).map((c) => ({
     serial: c.serial,
     issuedAt: c.issued_at,
@@ -94,267 +188,593 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     reason: isRevokeReason(c.revoke_reason) ? c.revoke_reason : null,
     note: c.revoke_note,
   }));
+  const liveCard = cards.find((c) => !c.revokedAt) ?? null;
+
+  // Installments, with each fee head's share of the charge (late fees shown on their own).
+  const headsByInstallment = new Map<string, Map<string, number>>();
+  for (const e of entryRows) {
+    if (e.kind !== "charge" || lateEntry.has(e.id)) continue;
+    const m = headsByInstallment.get(e.installment_id) ?? new Map<string, number>();
+    m.set(e.fee_head_id, (m.get(e.fee_head_id) ?? 0) + Number(e.signed_amount ?? 0));
+    headsByInstallment.set(e.installment_id, m);
+  }
+  // The chips need every charge; with a cut-off ledger they would not add up, so leave them out.
+  const headsKnown = entryRows.length < ENTRY_LIMIT;
+  const steps: InstallmentCardData[] = instRows.map((i) => ({
+    key: i.installment_id ?? String(i.seq),
+    label: i.label ?? "—",
+    due: i.due_on,
+    amount: Number(i.charged) - Number(i.discounted),
+    balance: Number(i.balance),
+    status: i.status ?? "due",
+    lateFee: i.installment_id ? (lateFee.get(i.installment_id) ?? 0) : 0,
+    charged: Number(i.charged),
+    discounted: Number(i.discounted),
+    paidNet: Number(i.paid) - Number(i.refunded),
+    heads: [...((headsKnown && headsByInstallment.get(i.installment_id ?? "")) || new Map<string, number>())]
+      .filter(([, v]) => v > 0)
+      .map(([h, v]) => ({ name: headName.get(h) ?? "—", amount: v })),
+  }));
+  // Cancelled installments stay on the installments tab only.
+  const shown = instRows.filter((i) => i.status !== "cancelled");
+  const rail: RailStep[] = steps.filter((i) => i.status !== "cancelled");
+
+  const overdue = overdueInstallments(shown);
+  const next = nextInstallment(shown, today);
+  const receiptItems: ReceiptItem[] = receiptRows.map((r) => ({
+    id: r.id,
+    no: r.receipt_no,
+    oldNo: r.external_receipt_no,
+    kind: r.kind,
+    amount: Number(r.amount),
+    at: r.received_at,
+    method: METHOD_NAMES[r.method],
+    reference: r.reference,
+    by: r.received_by ? (who.get(r.received_by) ?? null) : null,
+    cancelled: !!r.cancelled_at,
+    checked: checked.has(r.id),
+  }));
+  const goodPayments = receiptRows.filter((r) => r.kind === "payment" && !r.cancelled_at);
+  const lastPayment = goodPayments[0] ?? null;
+
+  // The "আরও" menu: jobs used now and then.
+  const more: MoreLink[] = [];
+  if (can(staff.role, "editFees") && live) {
+    more.push({ href: `/students/${s.id}/plan`, label: "প্ল্যান দিন" }, { href: `/students/${s.id}/charge`, label: "চার্জ যোগ" });
+  }
+  if (canPay) more.push({ href: `${tabHref(s.id, "receipts")}#online`, label: "পেমেন্ট লিংক" });
+  if (can(staff.role, "idCards") && live) more.push({ href: `/id-cards?student=${s.id}`, label: "আইডি কার্ড প্রিন্ট" });
+  if (can(staff.role, "editStudents")) more.push({ href: `/students/${s.id}/edit`, label: "তথ্য বদলান" });
+  if (can(staff.role, "viewAudit")) more.push({ href: `/audit?student=${s.id}`, label: "পরিবর্তনের পুরো লগ" });
+
+  const chips = [
+    [s.courses?.name, s.batches?.name].filter(Boolean).join(" · "),
+    s.admitted_on ? `ভর্তি ${bnDate(s.admitted_on)}` : "",
+    s.blood_group ? `রক্ত ${s.blood_group}` : "",
+    liveCard ? `কার্ড নং ${bnNumber(liveCard.serial)} · বৈধ` : "",
+    s.phone ? `ফোন ${s.phone}` : "",
+    s.guardian_phone
+      ? `অভিভাবক ${s.guardian_name ? `${s.guardian_name} · ` : ""}${s.guardian_phone}`
+      : s.guardian_name
+        ? `অভিভাবক ${s.guardian_name}`
+        : "",
+  ].filter(Boolean);
+
+  const counts: Partial<Record<TabKey, { n: number; alert?: boolean }>> = {
+    installments: { n: overdue.length, alert: true },
+    receipts: { n: receiptRows.length },
+  };
 
   return (
     <>
-      <PageHeader
-        title={s.full_name}
-        subtitle={
-          <>
-            <span className="font-mono">{s.student_code}</span>
-            {s.courses ? ` · ${s.courses.name}` : ""}
-            {s.batches ? ` · ${s.batches.name}` : ""} {s.status !== "active" ? <Badge>{STUDENT_STATUS_NAMES[s.status]}</Badge> : null}
-          </>
-        }
+      <nav aria-label="অবস্থান" className="text-[13px] text-muted">
+        <Link href="/students" className="hover:text-ink">
+          স্টুডেন্ট
+        </Link>{" "}
+        › {s.full_name}
+      </nav>
+      {done ? <Notice tone="ok">{done}</Notice> : null}
+
+      <Hero
+        name={s.full_name}
+        code={s.student_code}
+        status={s.status}
+        statusLabel={STUDENT_STATUS_NAMES[s.status]}
+        photoUrl={photoUrl}
+        photoHref={can(staff.role, "editStudents") && live ? `${tabHref(s.id, "card")}#photo` : null}
+        chips={chips}
+        money={money}
         actions={
           <>
-            {can(staff.role, "takePayment") && s.status !== "archived" ? (
-              <Link href={`/counter?id=${s.id}`} className={btn.primary}>
-                টাকা নিন
+            {canPay ? (
+              <Link href={`/counter?id=${s.id}`} className={heroBtn.primary}>
+                ৳ টাকা নিন
               </Link>
             ) : null}
-            {can(staff.role, "approve") && s.status !== "archived" ? (
-              <Link href={`/students/${s.id}/discount`} className={btn.secondary}>
+            {can(staff.role, "approve") && live ? (
+              <Link href={`/students/${s.id}/discount`} className={heroBtn.secondary}>
                 ডিসকাউন্ট দিন
               </Link>
             ) : null}
-            {can(staff.role, "editFees") && s.status !== "archived" ? (
-              <>
-                <Link href={`/students/${s.id}/plan`} className={btn.secondary}>
-                  প্ল্যান দিন
-                </Link>
-                <Link href={`/students/${s.id}/charge`} className={btn.secondary}>
-                  চার্জ যোগ
-                </Link>
-              </>
-            ) : null}
-            {can(staff.role, "idCards") && s.status !== "archived" ? (
-              <Link href={`/id-cards?student=${s.id}`} className={btn.secondary}>
-                আইডি কার্ড
-              </Link>
-            ) : null}
-            {can(staff.role, "editStudents") ? (
-              <Link href={`/students/${s.id}/edit`} className={btn.secondary}>
-                তথ্য বদলান
-              </Link>
-            ) : null}
+            <MoreMenu links={more} />
           </>
         }
       />
-      {done ? <Notice tone="ok">{done}</Notice> : null}
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_2fr]">
-        <Card className="grid gap-4 p-5">
-          <StudentPhoto studentId={s.id} url={photoUrl} canEdit={can(staff.role, "editStudents") && s.status !== "archived"} />
-          <dl className="grid gap-3">
-            <Info label="মোবাইল">{s.phone ?? "—"}</Info>
-            <Info label="অভিভাবক">
-              {s.guardian_name ?? "—"}
-              {s.guardian_phone ? ` · ${s.guardian_phone}` : ""}
-            </Info>
-            <Info label="ভর্তি">{bnDate(s.admitted_on)}</Info>
-            {s.blood_group ? <Info label="রক্তের গ্রুপ">{s.blood_group}</Info> : null}
-          </dl>
-        </Card>
-        <Card className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
-          <Info label="মোট ফি">{taka(b?.charged ?? 0)}</Info>
-          <Info label="ডিসকাউন্ট">{taka(b?.discounted ?? 0)}</Info>
-          <Info label="দেওয়া হয়েছে">{taka(Number(b?.paid ?? 0) - Number(b?.refunded ?? 0))}</Info>
-          <div>
-            <dt className="text-[13px] text-muted">বাকি</dt>
-            <dd className="text-xl font-bold text-accent">{taka(b?.balance ?? 0)}</dd>
-          </div>
-        </Card>
-      </div>
-      {pending.length > 0 ? (
-        <section className="flex flex-col gap-2.5">
-          <h2 className="text-lg font-semibold">অপেক্ষমাণ অনুরোধ</h2>
-          {pending.map((item) => (
-            <ApprovalCard key={item.id} item={item} userId={staff.id} canDecide={can(staff.role, "approve")} showStudent={false} />
-          ))}
-        </section>
+      {overdue.length > 0 ? (
+        <OverdueAlert
+          title={`${overdue[0].label}-এর মেয়াদ ${bnNumber(Math.max(0, daysBetween(overdue[0].due_on ?? today, today)))} দিন আগে পেরিয়েছে${
+            overdue.length > 1 ? ` (আরও ${bnNumber(overdue.length - 1)}টি)` : ""
+          }`}
+          detail={[
+            `মেয়াদ পেরোনো বাকি ${taka(overdue.reduce((t, i) => t + Number(i.balance), 0))}`,
+            overdue[0].installment_id && lateFee.has(overdue[0].installment_id)
+              ? `বিলম্ব ফি ${taka(lateFee.get(overdue[0].installment_id))} যোগ হয়েছে`
+              : "",
+            lastPayment ? `শেষ জমা ${shortDate(lastPayment.received_at)}` : "এখনো কোনো জমা নেই",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          action={
+            canPay ? (
+              <Link
+                href={`/counter?id=${s.id}`}
+                className="inline-flex h-10 items-center rounded-xl bg-bad px-4 text-[14px] font-bold text-white hover:opacity-90"
+              >
+                এখনই নিন
+              </Link>
+            ) : null
+          }
+        />
       ) : null}
 
-      <section className="flex flex-col gap-2.5">
-        <h2 className="text-lg font-semibold">কিস্তি</h2>
-        {installments.data && installments.data.length > 0 ? (
-          <Table>
-            <thead>
-              <tr>
-                <th scope="col">কিস্তি</th>
-                <th scope="col">শেষ তারিখ</th>
-                <th scope="col" className="text-right!">ফি</th>
-                <th scope="col" className="text-right!">ডিসকাউন্ট</th>
-                <th scope="col" className="text-right!">দেওয়া</th>
-                <th scope="col" className="text-right!">বাকি</th>
-                <th scope="col">অবস্থা</th>
-              </tr>
-            </thead>
-            <tbody>
-              {installments.data.map((i) => {
-                const st = INSTALLMENT_STATUS[i.status ?? ""] ?? { label: i.status ?? "—", tone: "neutral" as const };
-                return (
-                  <tr key={i.installment_id}>
-                    <td>
-                      {i.label}
-                      {i.installment_id && lateFee.has(i.installment_id) ? (
-                        <span className="text-[13px] text-bad"> · বিলম্ব ফি {taka(lateFee.get(i.installment_id))}</span>
-                      ) : null}
-                    </td>
-                    <td className="whitespace-nowrap">{bnDate(i.due_on)}</td>
-                    <td className="text-right whitespace-nowrap">{taka(i.charged)}</td>
-                    <td className="text-right whitespace-nowrap">{taka(i.discounted)}</td>
-                    <td className="text-right whitespace-nowrap">{taka(Number(i.paid) - Number(i.refunded))}</td>
-                    <td className="text-right whitespace-nowrap font-semibold">{taka(i.balance)}</td>
-                    <td>
-                      <Badge tone={st.tone}>{st.label}</Badge>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Table>
+      <Tabs studentId={s.id} current={tab} counts={counts} />
+
+      {tab === "summary" ? (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+          <div className="grid content-start gap-4">
+            <Panel
+              title="কিস্তির পথ"
+              aside={
+                rail.length > 0 ? (
+                  <Link href={tabHref(s.id, "installments")} className={`${btn.link} text-[13px]`}>
+                    সব কিস্তি →
+                  </Link>
+                ) : null
+              }
+            >
+              {rail.length > 0 ? (
+                <InstallmentRail steps={rail} />
+              ) : (
+                <p className="text-muted">
+                  এখনো কোনো ফি প্ল্যান বসানো হয়নি।
+                  {can(staff.role, "editFees") && live ? (
+                    <>
+                      {" "}
+                      <Link href={`/students/${s.id}/plan`} className={btn.link}>
+                        প্ল্যান দিন →
+                      </Link>
+                    </>
+                  ) : null}
+                </p>
+              )}
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <Stat
+                  label="পরের কিস্তি"
+                  value={next ? taka(next.balance) : "—"}
+                  sub={
+                    next
+                      ? `${shortDate(next.due_on ?? "")} · ${bnNumber(daysBetween(today, next.due_on ?? today))} দিন বাকি`
+                      : "সামনে কিছু বাকি নেই"
+                  }
+                />
+                <Stat
+                  label="শেষ জমা"
+                  value={lastPayment ? taka(lastPayment.amount) : "—"}
+                  sub={lastPayment ? `${shortDate(lastPayment.received_at)} · ${METHOD_NAMES[lastPayment.method]}` : "এখনো জমা নেই"}
+                />
+                <Stat
+                  label="মেয়াদ পেরোনো"
+                  value={overdue.length > 0 ? taka(overdue.reduce((t, i) => t + Number(i.balance), 0)) : "নেই"}
+                  sub={overdue.length > 0 ? `${bnNumber(overdue.length)}টি কিস্তি` : "সব সময়মতো"}
+                  tone={overdue.length > 0 ? "bad" : "ok"}
+                />
+              </div>
+            </Panel>
+            <Panel
+              title="শেষ রিসিট"
+              aside={
+                receiptItems.length > 3 ? (
+                  <Link href={tabHref(s.id, "receipts")} className={`${btn.link} text-[13px]`}>
+                    সব দেখুন ({bnNumber(receiptItems.length)}) →
+                  </Link>
+                ) : null
+              }
+            >
+              {receiptItems.length > 0 ? (
+                <ReceiptList items={receiptItems.slice(0, 3)} />
+              ) : (
+                <p className="text-muted">এখনো কোনো রিসিট নেই।</p>
+              )}
+            </Panel>
+          </div>
+          <div className="grid content-start gap-4">
+            {pending.length > 0 ? (
+              <section className="flex flex-col gap-2.5">
+                <h2 className="text-[16.5px] font-bold">
+                  অপেক্ষমাণ অনুরোধ <Badge tone="warn">{bnNumber(pending.length)}টি</Badge>
+                </h2>
+                {pending.map((item) => (
+                  <ApprovalCard key={item.id} item={item} userId={staff.id} canDecide={can(staff.role, "approve")} showStudent={false} />
+                ))}
+              </section>
+            ) : null}
+            <Panel title="আইডি কার্ড">
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="relative h-23.5 w-37.5 shrink-0 rounded-xl bg-linear-135 from-[#0f4c81] to-[#1d74b8] p-2.5 text-[10px] text-white">
+                  <b className="text-[11px]">ITTC</b>
+                  <div className="truncate">{s.full_name}</div>
+                  <div className="font-mono opacity-80">{s.student_code}</div>
+                  <span className="absolute right-2 bottom-2 grid size-7.5 place-items-center rounded-md bg-white text-ink">
+                    <svg viewBox="0 0 24 24" className="size-5" aria-hidden>
+                      <path
+                        fill="currentColor"
+                        d="M3 3h7v7H3zm2 2v3h3V5zm9-2h7v7h-7zm2 2v3h3V5zM3 14h7v7H3zm2 2v3h3v-3zm9-2h3v3h-3zm4 0h3v3h-3zm-4 4h3v3h-3zm4 0h3v3h-3z"
+                      />
+                    </svg>
+                  </span>
+                </div>
+                <div className="min-w-0 text-[13.5px]">
+                  {liveCard ? (
+                    <>
+                      <b className="text-[15px]">কার্ড নং {bnNumber(liveCard.serial)}</b>
+                      <div className="text-muted">
+                        প্রিন্ট {bnDate(liveCard.issuedAt)} · <span className="text-ok">বৈধ</span>
+                      </div>
+                    </>
+                  ) : (
+                    <b className="text-[15px]">QR কার্ড এখনো প্রিন্ট হয়নি</b>
+                  )}
+                  {cards.filter((c) => c.revokedAt).length > 0 ? (
+                    <div className="text-bad">{bnNumber(cards.filter((c) => c.revokedAt).length)}টি পুরোনো কার্ড বাতিল</div>
+                  ) : null}
+                  <Link href={tabHref(s.id, "card")} className={`${btn.link} text-[13px]`}>
+                    বিস্তারিত →
+                  </Link>
+                </div>
+              </div>
+            </Panel>
+            <Panel title="যোগাযোগ">
+              <dl className="grid gap-2.5 text-[14.5px]">
+                <div>
+                  <dt className="text-[12.5px] text-muted">মোবাইল</dt>
+                  <dd>{s.phone ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-[12.5px] text-muted">অভিভাবক</dt>
+                  <dd>
+                    {s.guardian_name ?? "—"}
+                    {s.guardian_phone ? ` · ${s.guardian_phone}` : ""}
+                  </dd>
+                </div>
+              </dl>
+            </Panel>
+          </div>
+        </div>
+      ) : null}
+
+      {tab === "installments" ? (
+        steps.length > 0 ? (
+          <InstallmentCards items={steps} />
         ) : (
           <Card className="p-4 text-muted">এখনো কোনো ফি প্ল্যান বসানো হয়নি।</Card>
-        )}
-      </section>
+        )
+      ) : null}
 
-      <section className="flex flex-col gap-2.5">
-        <h2 className="text-lg font-semibold">রিসিট</h2>
-        {receipts.data && receipts.data.length > 0 ? (
-          <Table>
-            <thead>
-              <tr>
-                <th scope="col">তারিখ</th>
-                <th scope="col">রিসিট</th>
-                <th scope="col">পদ্ধতি</th>
-                <th scope="col" className="text-right!">টাকা</th>
-                <th scope="col">অবস্থা</th>
-              </tr>
-            </thead>
-            <tbody>
-              {receipts.data.map((r) => (
-                <tr key={r.id}>
-                  <td className="whitespace-nowrap">{bnDate(r.received_at)}</td>
-                  <td className="whitespace-nowrap">
-                    <Link href={`/receipts/${r.id}`} className={btn.link}>
-                      {r.receipt_no}
-                    </Link>
-                    {r.external_receipt_no ? <span className="text-muted"> (আগের {r.external_receipt_no})</span> : null}
-                  </td>
-                  <td>
-                    {METHOD_NAMES[r.method]}
-                    {r.reference ? <span className="text-muted"> · {r.reference}</span> : null}
-                  </td>
-                  <td className="text-right whitespace-nowrap">
-                    {r.kind === "refund" ? "− " : ""}
-                    {taka(r.amount)}
-                  </td>
-                  <td>
-                    {r.cancelled_at ? <Badge tone="bad">বাতিল</Badge> : r.kind === "refund" ? <Badge tone="warn">রিফান্ড</Badge> : <Badge tone="ok">ঠিক আছে</Badge>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        ) : (
-          <Card className="p-4 text-muted">এখনো কোনো রিসিট নেই।</Card>
-        )}
-      </section>
-
-      <section className="flex flex-col gap-2.5">
-        <h2 className="text-lg font-semibold">আইডি কার্ড</h2>
-        <CardPanel studentId={s.id} cards={cards} action={can(staff.role, "idCards") ? revokeCard.bind(null, s.id) : null} />
-      </section>
-
-      {(can(staff.role, "takePayment") && s.status !== "archived") || (online.data ?? []).length > 0 ? (
-        <section className="flex flex-col gap-2.5">
-          <h2 className="text-lg font-semibold">অনলাইনে টাকা দেওয়া</h2>
-          {can(staff.role, "takePayment") && s.status !== "archived" ? (
-            <Card className="p-4">
-              <PayLink studentId={s.id} enabled={settings.data?.online_payment_enabled ?? false} />
-            </Card>
+      {tab === "receipts" ? (
+        <div className="grid gap-4">
+          <Panel
+            title="রিসিট"
+            aside={
+              receiptItems.length > 0 ? (
+                <span className="text-[13px] text-muted">
+                  {bnNumber(goodPayments.length)}টি জমা · মোট {taka(goodPayments.reduce((t, r) => t + Number(r.amount), 0))}
+                </span>
+              ) : null
+            }
+          >
+            {receiptItems.length > 0 ? <ReceiptList items={receiptItems} /> : <p className="text-muted">এখনো কোনো রিসিট নেই।</p>}
+          </Panel>
+          {canPay || (online.data ?? []).length > 0 ? (
+            <section id="online" className="flex scroll-mt-4 flex-col gap-2.5">
+              <h2 className="text-[16.5px] font-bold">অনলাইনে টাকা দেওয়া</h2>
+              {canPay ? (
+                <Card className="p-4">
+                  <PayLink studentId={s.id} enabled={settings.data?.online_payment_enabled ?? false} />
+                </Card>
+              ) : null}
+              {(online.data ?? []).length > 0 ? (
+                <Table>
+                  <thead>
+                    <tr>
+                      <th scope="col">সময়</th>
+                      <th scope="col" className="text-right!">
+                        টাকা
+                      </th>
+                      <th scope="col">অবস্থা</th>
+                      <th scope="col">বিবরণ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(online.data ?? []).map((o) => (
+                      <tr key={o.id}>
+                        <td className="whitespace-nowrap">{bnDateTime(o.created_at)}</td>
+                        <td className="text-right whitespace-nowrap">{taka(o.amount)}</td>
+                        <td>
+                          <Badge tone={ONLINE_STATUS[o.status].tone}>{ONLINE_STATUS[o.status].label}</Badge>
+                        </td>
+                        <td className="text-sm">
+                          {o.receipt_id && o.receipts ? (
+                            <Link href={`/receipts/${o.receipt_id}`} className={btn.link}>
+                              {o.receipts.receipt_no}
+                            </Link>
+                          ) : null}
+                          {o.card_type ? <span className="text-muted"> · {o.card_type}</span> : null}
+                          {o.risk_level === 1 ? <Badge tone="warn">ঝুঁকিপূর্ণ</Badge> : null}
+                          {o.note ? <div className="text-[13px] text-muted">{o.note}</div> : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              ) : null}
+            </section>
           ) : null}
-          {(online.data ?? []).length > 0 ? (
+        </div>
+      ) : null}
+
+      {tab === "ledger" ? (
+        entryRows.length > 0 ? (
+          <>
             <Table>
               <thead>
                 <tr>
-                  <th scope="col">সময়</th>
-                  <th scope="col" className="text-right!">টাকা</th>
-                  <th scope="col">অবস্থা</th>
-                  <th scope="col">বিবরণ</th>
+                  <th scope="col">তারিখ</th>
+                  <th scope="col">ধরন</th>
+                  <th scope="col">খাত · কিস্তি</th>
+                  <th scope="col" className="text-right!">
+                    বাকিতে
+                  </th>
+                  <th scope="col" className="text-right!">
+                    এরপর বাকি
+                  </th>
+                  <th scope="col">নোট</th>
                 </tr>
               </thead>
               <tbody>
-                {(online.data ?? []).map((o) => (
-                  <tr key={o.id}>
-                    <td className="whitespace-nowrap">{bnDateTime(o.created_at)}</td>
-                    <td className="text-right whitespace-nowrap">{taka(o.amount)}</td>
-                    <td>
-                      <Badge tone={ONLINE_STATUS[o.status].tone}>{ONLINE_STATUS[o.status].label}</Badge>
-                    </td>
-                    <td className="text-sm">
-                      {o.receipt_id && o.receipts ? (
-                        <Link href={`/receipts/${o.receipt_id}`} className={btn.link}>
-                          {o.receipts.receipt_no}
-                        </Link>
-                      ) : null}
-                      {o.card_type ? <span className="text-muted"> · {o.card_type}</span> : null}
-                      {o.risk_level === 1 ? <Badge tone="warn">ঝুঁকিপূর্ণ</Badge> : null}
-                      {o.note ? <div className="text-[13px] text-muted">{o.note}</div> : null}
-                    </td>
-                  </tr>
-                ))}
+                {(() => {
+                  const after = runningBalances(entryRows, money.balance);
+                  return entryRows.map((e, i) => (
+                    <tr key={e.id}>
+                      <td className="whitespace-nowrap">{bnDate(e.entry_date)}</td>
+                      <td className="whitespace-nowrap">
+                        {lateEntry.has(e.id) ? "বিলম্ব ফি" : ENTRY_KIND_NAMES[e.kind]}
+                        {e.is_reversal ? (
+                          <>
+                            {" "}
+                            <Badge tone="warn">উল্টো এন্ট্রি</Badge>
+                          </>
+                        ) : null}
+                      </td>
+                      <td>
+                        {headName.get(e.fee_head_id) ?? "—"} · {installmentLabel.get(e.installment_id) ?? "—"}
+                      </td>
+                      <td className={`text-right whitespace-nowrap ${Number(e.signed_amount) < 0 ? "text-ok" : "text-bad"}`}>
+                        {Number(e.signed_amount) > 0 ? "+ " : ""}
+                        {taka(e.signed_amount)}
+                      </td>
+                      <td className="text-right font-semibold whitespace-nowrap">{taka(after[i])}</td>
+                      <td className="text-muted">{e.note ?? ""}</td>
+                    </tr>
+                  ));
+                })()}
               </tbody>
             </Table>
-          ) : null}
-        </section>
-      ) : null}
-
-      <section className="flex flex-col gap-2.5">
-        <h2 className="text-lg font-semibold">হিসাবের খাতা</h2>
-        {entries.data && entries.data.length > 0 ? (
-          <Table>
-            <thead>
-              <tr>
-                <th scope="col">তারিখ</th>
-                <th scope="col">ধরন</th>
-                <th scope="col">খাত · কিস্তি</th>
-                <th scope="col" className="text-right!">বাকিতে</th>
-                <th scope="col">নোট</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.data.map((e) => (
-                <tr key={e.id}>
-                  <td className="whitespace-nowrap">{bnDate(e.entry_date)}</td>
-                  <td className="whitespace-nowrap">
-                    {ENTRY_KIND_NAMES[e.kind]}
-                    {e.is_reversal ? <Badge tone="warn">উল্টো এন্ট্রি</Badge> : null}
-                  </td>
-                  <td>
-                    {headName.get(e.fee_head_id) ?? "—"} · {installmentLabel.get(e.installment_id) ?? "—"}
-                  </td>
-                  <td className={`text-right whitespace-nowrap ${Number(e.signed_amount) < 0 ? "text-ok" : ""}`}>
-                    {Number(e.signed_amount) > 0 ? "+ " : ""}
-                    {taka(e.signed_amount)}
-                  </td>
-                  <td className="text-muted">{e.note ?? ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+            <p className="text-[13px] text-muted">
+              চার্জ আর রিফান্ড বাকি বাড়ায় (লাল), পেমেন্ট আর ডিসকাউন্ট কমায় (সবুজ)।
+              {entryRows.length >= ENTRY_LIMIT ? ` শুধু শেষ ${bnNumber(ENTRY_LIMIT)}টি এন্ট্রি দেখানো হয়েছে।` : ""}
+            </p>
+          </>
         ) : (
           <Card className="p-4 text-muted">খাতায় এখনো কিছু নেই।</Card>
-        )}
-      </section>
-      {can(staff.role, "viewAudit") ? (
-        <p className="text-sm">
-          <Link href={`/audit?student=${s.id}`} className={btn.link}>
-            এই ছাত্রের পরিবর্তনের ইতিহাস →
-          </Link>
-        </p>
+        )
+      ) : null}
+
+      {tab === "card" ? (
+        <div className="grid gap-4">
+          <section className="flex flex-col gap-2.5">
+            <h2 className="text-[16.5px] font-bold">আইডি কার্ড</h2>
+            <CardPanel studentId={s.id} cards={cards} action={can(staff.role, "idCards") ? revokeCard.bind(null, s.id) : null} />
+          </section>
+          <section id="photo" className="flex scroll-mt-4 flex-col gap-2.5">
+            <h2 className="text-[16.5px] font-bold">ছবি</h2>
+            <Card className="p-5">
+              <StudentPhoto studentId={s.id} url={photoUrl} canEdit={can(staff.role, "editStudents") && live} />
+            </Card>
+          </section>
+        </div>
+      ) : null}
+
+      {tab === "history" ? (
+        <Panel
+          title="ইতিহাস"
+          aside={
+            can(staff.role, "viewAudit") ? (
+              <Link href={`/audit?student=${s.id}`} className={`${btn.link} text-[13px]`}>
+                পরিবর্তনের পুরো লগ →
+              </Link>
+            ) : null
+          }
+        >
+          <Timeline
+            events={buildTimeline({
+              admittedOn: s.admitted_on,
+              receipts: receiptRows,
+              entries: entryRows,
+              lateEntry,
+              headName,
+              installmentLabel,
+              cards,
+              approvals: approvals.data ?? [],
+              online: online.data ?? [],
+              who,
+            })}
+          />
+        </Panel>
       ) : null}
     </>
   );
+}
+
+function buildTimeline(x: {
+  admittedOn: string | null;
+  receipts: {
+    id: string;
+    receipt_no: string;
+    kind: string;
+    amount: number;
+    method: keyof typeof METHOD_NAMES;
+    received_at: string;
+    received_by: string | null;
+    cancelled_at: string | null;
+    cancelled_by: string | null;
+  }[];
+  entries: {
+    id: string;
+    kind: keyof typeof ENTRY_KIND_NAMES;
+    amount: number;
+    is_reversal: boolean;
+    created_at: string;
+    created_by: string | null;
+    fee_head_id: string;
+    installment_id: string;
+  }[];
+  lateEntry: Set<string>;
+  headName: Map<string, string>;
+  installmentLabel: Map<string | null, string | null>;
+  cards: CardRow[];
+  approvals: {
+    id: string;
+    kind: keyof typeof APPROVAL_KIND_NAMES;
+    status: string;
+    amount: number | null;
+    approved_amount: number | null;
+    requested_at: string;
+    requested_by: string;
+    decided_at: string | null;
+    decided_by: string | null;
+  }[];
+  online: { id: string; created_at: string; amount: number; status: keyof typeof ONLINE_STATUS }[];
+  who: Map<string, string>;
+}): TimelineEvent[] {
+  const name = (id: string | null) => (id ? x.who.get(id) : undefined);
+  const by = (id: string | null) => {
+    const n = name(id);
+    return n ? `করেছেন ${n}` : undefined;
+  };
+  const ev: TimelineEvent[] = x.admittedOn ? [{ at: x.admittedOn, tone: "accent", title: "ভর্তি হয়েছে" }] : [];
+
+  for (const r of x.receipts) {
+    const refund = r.kind === "refund";
+    ev.push({
+      at: r.received_at,
+      tone: refund ? "warn" : "ok",
+      title: `${refund ? "রিফান্ড" : "টাকা জমা"} ${taka(r.amount)} · ${r.receipt_no}`,
+      detail: [METHOD_NAMES[r.method], name(r.received_by) ? `নিয়েছেন ${name(r.received_by)}` : ""].filter(Boolean).join(" · "),
+      href: `/receipts/${r.id}`,
+    });
+    if (r.cancelled_at) {
+      ev.push({
+        at: r.cancelled_at,
+        tone: "bad",
+        title: `রিসিট ${r.receipt_no} বাতিল`,
+        detail: by(r.cancelled_by),
+        href: `/receipts/${r.id}`,
+      });
+    }
+  }
+
+  // Payments and refunds are told by their receipts; charges and discounts come from the ledger.
+  const own = x.entries.filter((e) => (e.kind === "charge" || e.kind === "discount") && !e.is_reversal);
+  for (const g of groupEntries(own)) {
+    const late = g.items.every((e) => x.lateEntry.has(e.id));
+    const where = [...new Set(g.items.map((e) => x.installmentLabel.get(e.installment_id) ?? "—"))];
+    const what = [...new Set(g.items.map((e) => x.headName.get(e.fee_head_id) ?? "—"))];
+    const kind = late ? "বিলম্ব ফি" : g.kind === "charge" ? (g.items.length > 2 ? "ফি প্ল্যান বসানো" : "চার্জ যোগ") : "ডিসকাউন্ট";
+    ev.push({
+      at: g.at,
+      tone: g.kind === "discount" ? "accent" : late ? "bad" : "warn",
+      title: `${kind} ${taka(g.total)}`,
+      detail: [
+        where.length > 3 ? `${bnNumber(where.length)}টি কিস্তি` : where.join(", "),
+        what.length > 3 ? `${bnNumber(what.length)}টি খাত` : what.join(", "),
+        by(g.items[0].created_by),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    });
+  }
+  const reversed = x.entries.filter((e) => (e.kind === "charge" || e.kind === "discount") && e.is_reversal);
+  for (const g of groupEntries(reversed)) {
+    ev.push({
+      at: g.at,
+      tone: "bad",
+      title: `${ENTRY_KIND_NAMES[g.kind as keyof typeof ENTRY_KIND_NAMES]} বাতিল ${taka(g.total)}`,
+      detail: by(g.items[0].created_by),
+    });
+  }
+
+  for (const c of x.cards) {
+    ev.push({ at: c.issuedAt, tone: "accent", title: `আইডি কার্ড নং ${bnNumber(c.serial)} প্রিন্ট`, detail: c.issuedBy ?? undefined });
+    if (c.revokedAt) {
+      ev.push({
+        at: c.revokedAt,
+        tone: "bad",
+        title: `কার্ড নং ${bnNumber(c.serial)} বাতিল`,
+        detail: [c.reason ? CARD_REVOKE_REASONS[c.reason] : "", c.revokedBy ?? ""].filter(Boolean).join(" · "),
+      });
+    }
+  }
+
+  for (const a of x.approvals) {
+    const label = `${APPROVAL_KIND_NAMES[a.kind]}${a.amount !== null ? ` ${taka(a.amount)}` : ""}`;
+    ev.push({
+      at: a.requested_at,
+      tone: "warn",
+      title: `${label}-এর অনুরোধ`,
+      detail: name(a.requested_by) ? `চেয়েছেন ${name(a.requested_by)}` : undefined,
+    });
+    if (a.decided_at && a.status !== "pending") {
+      const st = APPROVAL_STATUS[a.status];
+      ev.push({
+        at: a.decided_at,
+        tone: a.status === "approved" ? "ok" : a.status === "rejected" ? "bad" : "accent",
+        title:
+          a.status === "approved" && a.approved_amount !== null && Number(a.approved_amount) !== Number(a.amount)
+            ? `${APPROVAL_KIND_NAMES[a.kind]} ${taka(a.amount)}: ${taka(a.approved_amount)} অনুমোদিত`
+            : `${label}: ${st?.label ?? a.status}`,
+        detail: a.status === "withdrawn" ? undefined : name(a.decided_by),
+      });
+    }
+  }
+
+  for (const o of x.online) {
+    if (o.status === "paid") continue; // its receipt is already in the list
+    ev.push({
+      at: o.created_at,
+      tone: o.status === "failed" ? "bad" : "accent",
+      title: `অনলাইন পেমেন্ট ${taka(o.amount)}: ${ONLINE_STATUS[o.status].label}`,
+    });
+  }
+  return ev;
 }

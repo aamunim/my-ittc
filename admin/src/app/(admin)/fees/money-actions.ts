@@ -72,7 +72,7 @@ export async function assignPlanToStudent(studentId: string, _prev: MoneyFormSta
   });
   if (error) return { message: feeActionError(error), values };
   revalidatePath(`/students/${studentId}`);
-  redirect(`/students/${studentId}?done=plan`);
+  redirect(`/students/${studentId}?tab=installments&done=plan`);
 }
 
 export async function addStudentCharge(studentId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
@@ -97,7 +97,7 @@ export async function addStudentCharge(studentId: string, _prev: MoneyFormState,
   });
   if (error) return { message: feeActionError(error), values };
   revalidatePath(`/students/${studentId}`);
-  redirect(`/students/${studentId}?done=charge`);
+  redirect(`/students/${studentId}?tab=installments&done=charge`);
 }
 
 // ---------------------------------------------------------------------------
