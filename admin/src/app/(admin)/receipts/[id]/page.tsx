@@ -312,6 +312,11 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
               <span className="font-mono">{s?.student_code}</span> · এখন বাকি {taka(balance.data?.balance ?? 0)} →
             </span>
           </Link>
+          {can(staff.role, "viewAudit") ? (
+            <Link href={`/audit?receipt=${r.id}`} className={`${btn.link} px-1 text-sm`}>
+              এই রসিদের সব বদল (অডিট লগ) →
+            </Link>
+          ) : null}
         </aside>
       </div>
     </>
