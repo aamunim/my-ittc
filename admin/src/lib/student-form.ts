@@ -3,6 +3,7 @@ import { normalizeBdPhone } from "@/lib/phone";
 
 type StudentStatus = Database["public"]["Enums"]["student_status"];
 const STATUSES: StudentStatus[] = ["active", "completed", "dropped", "archived"];
+export const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type StudentInput = {
@@ -14,6 +15,7 @@ export type StudentInput = {
   course_id: string | null;
   batch_id: string | null;
   admitted_on: string | null;
+  blood_group: string | null;
   status: StudentStatus;
 };
 
@@ -66,6 +68,9 @@ export function parseStudentForm(
   if (admitted_on && (!/^\d{4}-\d{2}-\d{2}$/.test(admitted_on) || Number.isNaN(Date.parse(admitted_on))))
     errors.admitted_on = "সঠিক তারিখ দিন।";
 
+  const blood_group = text(formData, "blood_group").toUpperCase() || null;
+  if (blood_group && !(BLOOD_GROUPS as readonly string[]).includes(blood_group)) errors.blood_group = "তালিকা থেকে বাছুন।";
+
   const statusRaw = text(formData, "status") || "active";
   const status = STATUSES.includes(statusRaw as StudentStatus) ? (statusRaw as StudentStatus) : null;
   if (!status) errors.status = "অবস্থা বাছুন।";
@@ -73,7 +78,7 @@ export function parseStudentForm(
   if (Object.keys(errors).length > 0 || !status) return { ok: false, errors };
   return {
     ok: true,
-    value: { student_code, full_name, phone, guardian_name, guardian_phone, course_id, batch_id, admitted_on, status },
+    value: { student_code, full_name, phone, guardian_name, guardian_phone, course_id, batch_id, admitted_on, blood_group, status },
   };
 }
 

@@ -17,7 +17,7 @@ export default async function EditStudentPage({ params }: PageProps<"/students/[
   const supabase = await createClient();
   const { data: s, error } = await supabase
     .from("students")
-    .select("id, student_code, full_name, phone, guardian_name, guardian_phone, course_id, batch_id, admitted_on, status")
+    .select("id, student_code, full_name, phone, guardian_name, guardian_phone, course_id, batch_id, admitted_on, blood_group, status")
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(error.message);

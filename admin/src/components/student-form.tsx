@@ -6,6 +6,7 @@ import type { StudentFormState } from "@/app/(admin)/students/actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Notice, btn, inputClass } from "@/components/ui";
 import { STUDENT_STATUS_NAMES } from "@/lib/labels";
+import { BLOOD_GROUPS } from "@/lib/student-form";
 
 export type CourseOption = { id: string; name: string };
 export type BatchOption = { id: string; name: string; course_id: string };
@@ -19,6 +20,7 @@ export type StudentDefaults = {
   course_id?: string | null;
   batch_id?: string | null;
   admitted_on?: string | null;
+  blood_group?: string | null;
   status?: string;
 };
 
@@ -121,6 +123,16 @@ function StudentFields({
       </Field>
       <Field label="ভর্তির তারিখ" error={e.admitted_on}>
         <input name="admitted_on" type="date" defaultValue={defaults.admitted_on ?? ""} className={inputClass} />
+      </Field>
+      <Field label="রক্তের গ্রুপ" error={e.blood_group}>
+        <select name="blood_group" defaultValue={defaults.blood_group ?? ""} className={inputClass}>
+          <option value="">— জানা নেই —</option>
+          {BLOOD_GROUPS.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
       </Field>
       <Field label="কোর্স" error={e.course_id}>
         <select name="course_id" defaultValue={defaults.course_id ?? ""} onChange={(ev) => setCourseId(ev.target.value)} className={inputClass}>

@@ -57,6 +57,7 @@ const FIELD_NAMES: Record<string, string> = {
   admitted_on: "ভর্তির তারিখ",
   status: "অবস্থা",
   photo_path: "ছবি",
+  blood_group: "রক্তের গ্রুপ",
   config: "নকশা",
   seq: "ক্রম",
   label: "নাম",

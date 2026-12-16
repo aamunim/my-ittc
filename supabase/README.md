@@ -26,6 +26,7 @@ migrations and the tests that check them.
 | `20261219090000_student_photos` | Student photos: private Storage bucket `student-photos` (JPEG only, at most 200 KB). Files live at `<student id>/<uuid>.jpg` and `students.photo_path` must point inside the student's own folder. Staff, and the student themselves, can read; super admins and accounts add and remove |
 | `20261219120000_id_cards` | ID card design: a single-row `id_card_design` table (`config` jsonb holds the choices; `signature` is a small image data: URL). Staff read it; super admins and accounts change it. Changes are audited. `audit_entries` now leaves out the signature image too, adding a `signature_changed` flag |
 | `20261219150000_gateway_charge` | Gateway charge paid by the student: `app_settings.gateway_charge_percent` (0–5). With `gateway_charge_payer = 'student'`, `online_payment_start` adds `charge = ceil(amount × p / (100 − p))` (kept in `online_payments.charge`) and returns `total`, which pay-start sends to SSLCommerz. `online_payment_finish` checks the total, but the receipt and ledger record only the amount; the receipt's note mentions the charge |
+| `20261219160000_blood_group` | `students.blood_group` (optional; one of the eight groups). Shown on the student page and, if the design says so, on ID cards |
 
 ## Rules the schema keeps
 

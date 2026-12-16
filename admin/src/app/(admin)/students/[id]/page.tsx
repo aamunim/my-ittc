@@ -49,7 +49,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const { data: s, error } = await supabase
     .from("students")
     .select(
-      "id, student_code, full_name, phone, guardian_name, guardian_phone, admitted_on, status, photo_path, courses(name), batches(name)",
+      "id, student_code, full_name, phone, guardian_name, guardian_phone, admitted_on, status, photo_path, blood_group, courses(name), batches(name)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -134,6 +134,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
               {s.guardian_phone ? ` · ${s.guardian_phone}` : ""}
             </Info>
             <Info label="ভর্তি">{bnDate(s.admitted_on)}</Info>
+            {s.blood_group ? <Info label="রক্তের গ্রুপ">{s.blood_group}</Info> : null}
           </dl>
         </Card>
         <Card className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">

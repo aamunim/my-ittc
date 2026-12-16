@@ -1146,6 +1146,7 @@ export type Database = {
       students: {
         Row: {
           admitted_on: string | null;
+          blood_group: string | null;
           batch_id: string | null;
           campus_id: string;
           course_id: string | null;
@@ -1165,6 +1166,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           admitted_on?: string | null;
+          blood_group?: string | null;
           batch_id?: string | null;
           campus_id?: string;
           course_id?: string | null;
@@ -1183,6 +1185,7 @@ export type Database = {
         };
         Update: {
           admitted_on?: string | null;
+          blood_group?: string | null;
           batch_id?: string | null;
           campus_id?: string;
           course_id?: string | null;
