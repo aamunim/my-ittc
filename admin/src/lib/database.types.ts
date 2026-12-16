@@ -422,6 +422,67 @@ export type Database = {
         };
         Relationships: [];
       };
+      discount_rule_uses: {
+        Row: {
+          amount: number;
+          approval_id: string | null;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          request_id: string | null;
+          rule_id: string;
+          student_id: string;
+        };
+        ComputedFields: never;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      discount_rules: {
+        Row: {
+          active: boolean;
+          always_approve: boolean;
+          created_at: string;
+          created_by: string | null;
+          fee_head_id: string | null;
+          id: string;
+          kind: string;
+          name: string;
+          note: string | null;
+          sort_order: number;
+          value: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          always_approve?: boolean;
+          fee_head_id?: string | null;
+          kind: string;
+          name: string;
+          note?: string | null;
+          sort_order?: number;
+          value: number;
+        };
+        Update: {
+          active?: boolean;
+          always_approve?: boolean;
+          fee_head_id?: string | null;
+          kind?: string;
+          name?: string;
+          note?: string | null;
+          sort_order?: number;
+          value?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "discount_rules_fee_head_id_fkey";
+            columns: ["fee_head_id"];
+            isOneToOne: false;
+            referencedRelation: "fee_heads";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       fee_heads: {
         Row: {
           active: boolean;
@@ -1362,6 +1423,15 @@ export type Database = {
         };
         Relationships: [];
       };
+      discount_rule_stats: {
+        Row: {
+          given: number;
+          pending: number;
+          rule_id: string;
+          students: number;
+        };
+        Relationships: [];
+      };
       fee_head_usage: {
         Row: {
           charged: number;
@@ -1701,6 +1771,16 @@ export type Database = {
           p_fee_head_id?: string;
           p_installment_id?: string;
           p_reason: string;
+          p_student_id: string;
+        };
+        Returns: Json;
+      };
+      give_rule_discount: {
+        Args: {
+          p_amount: number;
+          p_client_request_id?: string;
+          p_note?: string;
+          p_rule_id: string;
           p_student_id: string;
         };
         Returns: Json;

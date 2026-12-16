@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
+import { checkRule, type RuleErrors, type RuleValues } from "@/lib/discount-rules";
 import { checkPlan, planSaveError, readDraft, type PlanDraft, type PlanErrors } from "@/lib/fee-plan";
 import { parseAmount, toAsciiDigits } from "@/lib/money";
 import { CAN } from "@/lib/roles";
@@ -99,6 +100,56 @@ export async function assignChosen(prev: BulkState, formData: FormData): Promise
   const result = await bulkPlan(prev, formData);
   if (result?.done) revalidatePath("/fees");
   return result;
+}
+
+// ---------------------------------------------------------------------------
+// Discount rules
+// ---------------------------------------------------------------------------
+
+export type RuleState = { errors?: RuleErrors; message?: string; values?: RuleValues } | undefined;
+
+// `id` null makes a new rule; otherwise that rule changes. Discounts already given stay as they are.
+export async function saveRule(id: string | null, _prev: RuleState, formData: FormData): Promise<RuleState> {
+  await requireRole(CAN.editFees);
+  const values: RuleValues = {
+    name: String(formData.get("name") ?? ""),
+    note: String(formData.get("note") ?? ""),
+    kind: String(formData.get("kind") ?? ""),
+    value: String(formData.get("value") ?? ""),
+    fee_head_id: String(formData.get("fee_head_id") ?? ""),
+    always_approve: String(formData.get("always_approve") ?? ""),
+    sort_order: String(formData.get("sort_order") ?? ""),
+  };
+  const checked = checkRule(values);
+  if (!checked.ok) return { errors: checked.errors, values };
+  if (id !== null && !UUID.test(id)) return { message: "নিয়মটি পাওয়া যায়নি।", values };
+
+  const supabase = await createClient();
+  const { error } =
+    id === null
+      ? await supabase.from("discount_rules").insert(checked.row)
+      : await supabase.from("discount_rules").update(checked.row).eq("id", id).select("id").single();
+  if (error) {
+    if (error.code === "23505") return { errors: { name: "এই নামে আরেকটি নিয়ম আছে।" }, values };
+    if (error.code === "42501") return { message: "ছাড়ের নিয়ম বদলানোর অনুমতি আপনার নেই।", values };
+    if (error.code === "PGRST116") return { message: "নিয়মটি পাওয়া যায়নি।", values };
+    return { message: "সেভ করা যায়নি। আবার চেষ্টা করুন।", values };
+  }
+  revalidatePath("/fees");
+  redirect("/fees?tab=rules&done=rule");
+}
+
+export async function setRuleActive(formData: FormData): Promise<void> {
+  await requireRole(CAN.editFees);
+  const id = String(formData.get("id") ?? "");
+  if (!UUID.test(id)) return;
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("discount_rules")
+    .update({ active: formData.get("active") === "true" })
+    .eq("id", id);
+  if (error) throw new Error("নিয়মটি বদলানো যায়নি।");
+  revalidatePath("/fees");
 }
 
 // ---------------------------------------------------------------------------

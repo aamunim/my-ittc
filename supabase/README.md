@@ -36,6 +36,7 @@ migrations and the tests that check them.
 | `20261226090000_fee_overview` | Read-only views for the fee set-up overview: `fee_plan_stats` (per plan: students, billed, paid, balance, overdue), `fee_head_usage` (per head: switched-on plans using it, total charged) and `fee_plan_gaps` (active students with no plan, or a plan of another course) |
 | `20261227090000_fee_plan_drafts_versions` | Fee plan drafts and versions: `fee_plans.activated_at` (null = a draft never switched on; switched-off plans cannot be assigned), table `fee_plan_versions` (a copy of the plan at every save, never changed), and `save_fee_plan(..., p_draft)` wrapping the old save (renamed `_save_fee_plan`, not callable) to save new plans as drafts and record versions; existing plans become version 1 |
 | `20261228090000_fee_heads_assign` | `fee_heads.default_amount` (filled in on the charge forms), `reorder_fee_heads()` (the heads' order as one list; OPENING stays first) and the `student_fee_plans` view (which plans each student has, for the fee set-up's assign tab, which gives plans through `bulk_assign_fee_plan`) |
+| `20261229090000_discount_rules` | `discount_rules` (named discounts: a percent or fixed amount, on one head or all, optionally always sent for approval), `discount_rule_uses`, the `discount_rule_stats` view and `give_rule_discount()` (a discount under a rule, through `give_discount` or straight to approval) |
 
 ## Rules the schema keeps
 

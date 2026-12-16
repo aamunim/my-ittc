@@ -23,6 +23,7 @@ describe("feeTab", () => {
     expect(feeTab("", "draft")).toBe("plans");
     expect(feeTab("", "order")).toBe("heads");
     expect(feeTab("assign", "")).toBe("assign");
+    expect(feeTab("", "rule")).toBe("rules");
     expect(planState({ active: true, activated_at: null })).toBe("active");
     expect(planState({ active: false, activated_at: null })).toBe("draft");
     expect(planState({ active: false, activated_at: "2026-12-01T00:00:00Z" })).toBe("off");

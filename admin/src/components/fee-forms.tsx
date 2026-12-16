@@ -6,6 +6,7 @@ import type { MoneyFormState } from "@/app/(admin)/fees/money-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Notice, btn, inputClass } from "@/components/ui";
 import { discountNeedsApproval } from "@/lib/approvals";
+import { ruleValueText, suggestedAmount, type DiscountRule } from "@/lib/discount-rules";
 import { bnDate, bnNumber, taka } from "@/lib/format";
 import { STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { addDays, parseAmount, parseDate } from "@/lib/money";
@@ -574,6 +575,8 @@ export function DiscountForm({
   action,
   installments,
   heads,
+  rules,
+  dues,
   balance,
   threshold,
   recentDirect,
@@ -583,6 +586,8 @@ export function DiscountForm({
   action: Action;
   installments: { id: string; label: string; due_on: string; balance: number }[];
   heads: HeadOption[];
+  rules: DiscountRule[];
+  dues: Record<string, number>;
   balance: number;
   threshold: number;
   recentDirect: number;
@@ -598,6 +603,8 @@ export function DiscountForm({
       state={state}
       installments={installments}
       heads={heads}
+      rules={rules}
+      dues={dues}
       balance={balance}
       threshold={threshold}
       recentDirect={recentDirect}
@@ -612,6 +619,8 @@ function DiscountFields({
   state,
   installments,
   heads,
+  rules,
+  dues,
   balance,
   threshold,
   recentDirect,
@@ -622,6 +631,8 @@ function DiscountFields({
   state: MoneyFormState;
   installments: { id: string; label: string; due_on: string; balance: number }[];
   heads: HeadOption[];
+  rules: DiscountRule[];
+  dues: Record<string, number>;
   balance: number;
   threshold: number;
   recentDirect: number;
@@ -634,44 +645,76 @@ function DiscountFields({
   const [where, setWhere] = useState(v.where === "installment" || v.where === "head" ? v.where : "all");
   const [amount, setAmount] = useState(v.amount ?? "");
   const [rid, setRid] = useState(v.request_id ?? requestId);
+  const [ruleId, setRuleId] = useState(rules.some((r) => r.id === v.rule_id) ? (v.rule_id ?? "") : "");
+  const rule = rules.find((r) => r.id === ruleId) ?? null;
+  const ruleDue = rule ? (rule.fee_head_id ? (dues[rule.fee_head_id] ?? 0) : balance) : 0;
+  const ruleHead = rule?.fee_head_id ? (heads.find((h) => h.id === rule.fee_head_id)?.name ?? "একটি ফি হেড") : null;
   const n = parseAmount(amount);
-  const needsApproval = n !== null && discountNeedsApproval(n, recentDirect, threshold);
+  const needsApproval = n !== null && (rule?.always_approve || discountNeedsApproval(n, recentDirect, threshold));
+  function pickRule(id: string) {
+    setRuleId(id);
+    const r = rules.find((x) => x.id === id);
+    if (!r) return;
+    const due = r.fee_head_id ? (dues[r.fee_head_id] ?? 0) : balance;
+    const suggested = suggestedAmount(r, due);
+    setAmount(suggested > 0 ? String(suggested) : "");
+  }
   return (
-    <form
-      action={formAction}
-      onChange={() => setRid(newRequestId())}
-      className="grid max-w-2xl gap-4 sm:grid-cols-2"
-    >
+    <form action={formAction} onChange={() => setRid(newRequestId())} className="grid max-w-2xl gap-4 sm:grid-cols-2">
       <input type="hidden" name="request_id" value={rid} />
       {state?.message ? (
         <div className="sm:col-span-2">
           <Notice tone="bad">{state.message}</Notice>
         </div>
       ) : null}
-      <fieldset className="flex flex-col gap-1.5 text-sm sm:col-span-2">
-        <legend className="pb-1.5 font-medium">কোথা থেকে কমবে</legend>
-        <label className="flex min-h-8 items-center gap-2 text-[15px]">
-          <input type="radio" name="where" value="all" checked={where === "all"} onChange={() => setWhere("all")} className="size-4" />
-          পুরো বাকি থেকে <span className="text-muted">(শেষের কিস্তি থেকে আগে কমে)</span>
-        </label>
-        <label className="flex min-h-8 items-center gap-2 text-[15px]">
-          <input
-            type="radio"
-            name="where"
-            value="installment"
-            checked={where === "installment"}
-            onChange={() => setWhere("installment")}
-            disabled={open.length === 0}
-            className="size-4"
-          />
-          একটি কিস্তি থেকে
-        </label>
-        <label className="flex min-h-8 items-center gap-2 text-[15px]">
-          <input type="radio" name="where" value="head" checked={where === "head"} onChange={() => setWhere("head")} className="size-4" />
-          একটি ফি হেড থেকে
-        </label>
-      </fieldset>
-      {where === "installment" ? (
+      {rules.length > 0 ? (
+        <div className="sm:col-span-2">
+          <Field label="ছাড়ের নিয়ম (ঐচ্ছিক)" hint="বাছলে টাকা আপনা থেকে হিসাব হবে, কারণে নিয়মের নাম বসবে; টাকা বদলানো যায়">
+            <select name="rule_id" value={ruleId} onChange={(ev) => pickRule(ev.target.value)} className={inputClass}>
+              <option value="">— নিয়ম ছাড়া, নিজে লিখব —</option>
+              {rules.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name} · {ruleValueText(r.kind, r.value)}
+                  {r.always_approve ? " · সবসময় অনুমোদনে" : ""}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      ) : null}
+      {rule ? (
+        <div className="rounded-lg bg-page px-3.5 py-2.5 text-sm sm:col-span-2">
+          {ruleHead ? `${ruleHead}-এর বাকি থেকে কমবে` : "পুরো বাকি থেকে কমবে"} · সেখানে এখন বাকি {taka(ruleDue)} ·{" "}
+          {ruleValueText(rule.kind, rule.value)} হিসাবে {taka(suggestedAmount(rule, ruleDue))}
+          {ruleDue <= 0 ? <span className="block text-bad">এই নিয়মের হেডে কোনো বাকি নেই, তাই এই নিয়মে ছাড় দেওয়া যাবে না।</span> : null}
+        </div>
+      ) : null}
+      {rule ? null : (
+        <fieldset className="flex flex-col gap-1.5 text-sm sm:col-span-2">
+          <legend className="pb-1.5 font-medium">কোথা থেকে কমবে</legend>
+          <label className="flex min-h-8 items-center gap-2 text-[15px]">
+            <input type="radio" name="where" value="all" checked={where === "all"} onChange={() => setWhere("all")} className="size-4" />
+            পুরো বাকি থেকে <span className="text-muted">(শেষের কিস্তি থেকে আগে কমে)</span>
+          </label>
+          <label className="flex min-h-8 items-center gap-2 text-[15px]">
+            <input
+              type="radio"
+              name="where"
+              value="installment"
+              checked={where === "installment"}
+              onChange={() => setWhere("installment")}
+              disabled={open.length === 0}
+              className="size-4"
+            />
+            একটি কিস্তি থেকে
+          </label>
+          <label className="flex min-h-8 items-center gap-2 text-[15px]">
+            <input type="radio" name="where" value="head" checked={where === "head"} onChange={() => setWhere("head")} className="size-4" />
+            একটি ফি হেড থেকে
+          </label>
+        </fieldset>
+      )}
+      {!rule && where === "installment" ? (
         <Field label="কিস্তি" error={e.installment_id}>
           <select name="installment_id" defaultValue={v.installment_id ?? ""} className={inputClass}>
             <option value="">— কিস্তি বাছুন —</option>
@@ -683,7 +726,7 @@ function DiscountFields({
           </select>
         </Field>
       ) : null}
-      {where === "head" ? (
+      {!rule && where === "head" ? (
         <Field label="ফি হেড" error={e.fee_head_id}>
           <select name="fee_head_id" defaultValue={v.fee_head_id ?? ""} className={inputClass}>
             <option value="">— বাছুন —</option>
@@ -706,16 +749,30 @@ function DiscountFields({
         />
       </Field>
       <div className="sm:col-span-2">
-        <Field label="কারণ" hint="কেন, কার কথায়। অনুমোদনকারী আর অডিটে দেখাবে।" error={e.reason}>
-          <input name="reason" defaultValue={v.reason ?? ""} maxLength={300} className={inputClass} />
+        <Field
+          label={rule ? "নোট (ঐচ্ছিক)" : "কারণ"}
+          hint={
+            rule
+              ? `কারণে বসবে "ছাড়ের নিয়ম: ${rule.name}", পরে এই নোট। যেমন কোন ভাই/বোন, কোন কাগজ দেখা হয়েছে।`
+              : "কেন, কার কথায়। অনুমোদনকারী আর অডিটে দেখাবে।"
+          }
+          error={e.reason}
+        >
+          <input name="reason" defaultValue={v.reason ?? ""} maxLength={rule ? 200 : 300} className={inputClass} />
         </Field>
       </div>
       {needsApproval ? (
         <div className="sm:col-span-2">
           <Notice tone="warn">
-            {taka(threshold)}-এর বেশি
-            {recentDirect > 0 ? ` (গত ৩০ দিনের ${taka(recentDirect)} ডিসকাউন্ট মিলিয়ে)` : ""}। এটা এখনই বসবে না: অন্য একজন
-            অনুমোদন দিলে বসবে।
+            {rule?.always_approve ? (
+              <>এই নিয়মে ছাড় সবসময় অনুমোদনে যায়।</>
+            ) : (
+              <>
+                {taka(threshold)}-এর বেশি
+                {recentDirect > 0 ? ` (গত ৩০ দিনের ${taka(recentDirect)} ডিসকাউন্ট মিলিয়ে)` : ""}।
+              </>
+            )}{" "}
+            এটা এখনই বসবে না: অন্য একজন অনুমোদন দিলে বসবে।
           </Notice>
         </div>
       ) : null}

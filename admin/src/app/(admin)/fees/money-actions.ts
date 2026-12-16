@@ -173,7 +173,28 @@ export async function giveStudentDiscount(studentId: string, _prev: MoneyFormSta
   const amount = parseAmount(field(formData, "amount"));
   const reason = field(formData, "reason").replace(/\s+/g, " ").slice(0, 300);
   const requestId = field(formData, "request_id");
+  const ruleId = field(formData, "rule_id");
   const errors: Record<string, string> = {};
+
+  // Under a rule: the rule gives the head and the reason; what was typed is a note.
+  if (UUID.test(ruleId)) {
+    if (amount === null) return { errors: { amount: "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।" }, values };
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("give_rule_discount", {
+      p_student_id: studentId,
+      p_rule_id: ruleId,
+      p_amount: amount,
+      ...(reason ? { p_note: reason } : {}),
+      ...(UUID.test(requestId) ? { p_client_request_id: requestId } : {}),
+    });
+    if (error) return { message: feeActionError(error, "discount"), values };
+    const pending = (data as { status?: string } | null)?.status === "pending_approval";
+    revalidatePath(`/students/${studentId}`);
+    revalidatePath("/approvals");
+    revalidatePath("/fees");
+    redirect(`/students/${studentId}?done=${pending ? "discount_pending" : "discount"}`);
+  }
+
   if (where === "installment" && !UUID.test(installmentId)) errors.installment_id = "কোন কিস্তিতে বাছুন।";
   if (where === "head" && !UUID.test(headId)) errors.fee_head_id = "কোন ফি হেডে বাছুন।";
   if (amount === null) errors.amount = "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।";
