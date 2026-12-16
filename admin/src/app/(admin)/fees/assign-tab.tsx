@@ -1,0 +1,121 @@
+import { Card, btn, inputClass } from "@/components/ui";
+import { bnNumber, taka } from "@/lib/format";
+import { createClient } from "@/lib/supabase/server";
+import { AssignList, type AssignStudent } from "./assign-list";
+
+const LIMIT = 300;
+
+// "Plan assignment": a course's (or one batch's) active students with the plans they have, to
+// give a plan to the ones ticked. Students with no plan are ticked to begin with.
+export async function AssignTab({ editable, course, batch }: { editable: boolean; course: string; batch: string }) {
+  const supabase = await createClient();
+  const courses = await supabase.from("courses").select("id, name, active").order("name");
+  if (courses.error) throw new Error(courses.error.message);
+
+  const picker = (batches: { id: string; name: string }[]) => (
+    <form className="flex flex-wrap items-center gap-2" action="/fees">
+      <input type="hidden" name="tab" value="assign" />
+      <select name="course" defaultValue={course} aria-label="কোর্স" className={`${inputClass} h-10 w-auto!`}>
+        <option value="">— কোর্স বাছুন —</option>
+        {(courses.data ?? [])
+          .filter((c) => c.active || c.id === course)
+          .map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+      </select>
+      {course ? (
+        <select name="batch" defaultValue={batch} aria-label="ব্যাচ" className={`${inputClass} h-10 w-auto!`}>
+          <option value="">সব ব্যাচ</option>
+          {batches.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+          <option value="none">ব্যাচ ছাড়া</option>
+        </select>
+      ) : null}
+      <button type="submit" className={`${btn.secondary} h-10`}>
+        দেখান
+      </button>
+    </form>
+  );
+
+  if (!course) {
+    return (
+      <Card className="flex flex-col gap-3 p-5">
+        <h2 className="text-lg font-semibold">প্ল্যান প্রয়োগ</h2>
+        <p className="text-sm text-muted">
+          কোর্স বাছলে তার চালু স্টুডেন্টরা কোন প্ল্যানে আছেন দেখাবে; বেছে নিয়ে একসাথে প্ল্যান দেওয়া যাবে।
+        </p>
+        {picker([])}
+      </Card>
+    );
+  }
+
+  let students = supabase
+    .from("student_list")
+    .select("id, student_code, full_name, batch_id, admitted_on, balance")
+    .eq("course_id", course)
+    .eq("status", "active")
+    .order("student_code")
+    .limit(LIMIT + 1);
+  if (batch === "none") students = students.is("batch_id", null);
+  else if (batch) students = students.eq("batch_id", batch);
+  const [batches, list, plans, gaps] = await Promise.all([
+    supabase.from("batches").select("id, name, active").eq("course_id", course).order("name"),
+    students,
+    supabase.from("fee_plans").select("id, name, active, activated_at").eq("course_id", course).order("name"),
+    supabase.from("fee_plan_gaps").select("student_id").eq("course_id", course).eq("gap", "other_course"),
+  ]);
+  for (const r of [batches, list, plans, gaps]) if (r.error) throw new Error(r.error.message);
+  const planIds = (plans.data ?? []).map((p) => p.id);
+  const has = planIds.length
+    ? await supabase.from("student_fee_plans").select("student_id, fee_plan_id").in("fee_plan_id", planIds).limit(5000)
+    : { data: [], error: null };
+  if (has.error) throw new Error(has.error.message);
+
+  const planName = new Map((plans.data ?? []).map((p) => [p.id, p.name]));
+  const batchName = new Map((batches.data ?? []).map((b) => [b.id, b.name]));
+  const plansOf = new Map<string, string[]>();
+  for (const r of has.data ?? []) plansOf.set(r.student_id, [...(plansOf.get(r.student_id) ?? []), planName.get(r.fee_plan_id) ?? "?"]);
+  const otherCourse = new Set((gaps.data ?? []).map((g) => g.student_id));
+  const rows = list.data ?? [];
+
+  const shown: AssignStudent[] = rows.slice(0, LIMIT).map((s) => ({
+    id: s.id,
+    code: s.student_code,
+    name: s.full_name,
+    batch: s.batch_id ? (batchName.get(s.batch_id) ?? "") : "",
+    admitted: s.admitted_on,
+    balance: Number(s.balance),
+    plans: plansOf.get(s.id) ?? [],
+    otherCourse: otherCourse.has(s.id),
+  }));
+  const without = shown.filter((s) => s.plans.length === 0).length;
+  const activePlans = (plans.data ?? []).filter((p) => p.active);
+
+  return (
+    <Card className="flex flex-col gap-3 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">প্ল্যান প্রয়োগ</h2>
+          <p className="text-sm text-muted">
+            চালু স্টুডেন্ট {bnNumber(shown.length)} জন{rows.length > LIMIT ? `+ (প্রথম ${bnNumber(LIMIT)} জন দেখানো হচ্ছে)` : ""}, প্ল্যান
+            ছাড়া <b className={without ? "text-warn" : ""}>{bnNumber(without)} জন</b>। বাকি মোট{" "}
+            {taka(shown.reduce((t, s) => t + s.balance, 0))}।
+          </p>
+        </div>
+        {picker((batches.data ?? []).filter((b) => b.active || b.id === batch))}
+      </div>
+      <AssignList
+        key={`${course}:${batch}`}
+        students={shown}
+        plans={activePlans.map((p) => ({ id: p.id, name: p.name }))}
+        drafts={(plans.data ?? []).filter((p) => !p.active && !p.activated_at).length}
+        editable={editable}
+      />
+    </Card>
+  );
+}

@@ -1,0 +1,202 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { SubmitButton } from "@/components/submit-button";
+import { Badge, Notice, Table, inputClass } from "@/components/ui";
+import { bnDate, bnNumber, taka } from "@/lib/format";
+import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
+import type { BulkState } from "../students/bulk-actions";
+import { assignChosen } from "./actions";
+
+export type AssignStudent = {
+  id: string;
+  code: string;
+  name: string;
+  batch: string;
+  admitted: string | null;
+  balance: number;
+  plans: string[];
+  otherCourse: boolean;
+};
+
+// The students with tick boxes, and a bar to give the ticked ones a plan. Those without any
+// plan of this course start ticked.
+export function AssignList({
+  students,
+  plans,
+  drafts,
+  editable,
+}: {
+  students: AssignStudent[];
+  plans: { id: string; name: string }[];
+  drafts: number;
+  editable: boolean;
+}) {
+  const [state, action] = useSafeAction<BulkState>(assignChosen);
+  const [onlyWithout, setOnlyWithout] = useState(false);
+  const [picked, setPicked] = useState(() => new Set(students.filter((s) => s.plans.length === 0 && !s.otherCourse).map((s) => s.id)));
+  const [planId, setPlanId] = useState(plans.length === 1 ? plans[0].id : "");
+  const [mode, setMode] = useState<"own" | "one">("own");
+  const [rid, setRid] = useState(newRequestId);
+  // After a plan is given, start again with nobody ticked (the list below comes back fresh).
+  const [seen, setSeen] = useState(state);
+  if (state !== seen) {
+    setSeen(state);
+    if (state?.done) setPicked(new Set());
+  }
+
+  const shown = onlyWithout ? students.filter((s) => s.plans.length === 0) : students;
+  const allShown = shown.length > 0 && shown.every((s) => picked.has(s.id));
+  const toggle = (id: string) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const toggleAll = () =>
+    setPicked((p) => {
+      const n = new Set(p);
+      for (const s of shown) {
+        if (allShown) n.delete(s.id);
+        else n.add(s.id);
+      }
+      return n;
+    });
+  const planName = plans.find((p) => p.id === planId)?.name ?? "";
+
+  return (
+    <div className="flex flex-col gap-3">
+      {state?.done ? (
+        <Notice tone="ok">
+          {state.done}
+          {state.skipped?.length ? (
+            <span className="mt-1 block text-sm">
+              বাদ গেছে {bnNumber(state.skipped.length)} জন: {state.skipped.map((s) => `${s.name} (${s.reason})`).join(", ")}
+            </span>
+          ) : null}
+        </Notice>
+      ) : null}
+      {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
+
+      <label className="flex items-center gap-2 text-sm text-muted">
+        <input type="checkbox" checked={onlyWithout} onChange={(e) => setOnlyWithout(e.target.checked)} className="size-4" />
+        শুধু প্ল্যান ছাড়া স্টুডেন্ট দেখান
+      </label>
+
+      {shown.length === 0 ? (
+        <p className="text-sm text-muted">{onlyWithout ? "সবার প্ল্যান আছে।" : "এই কোর্সে (বা ব্যাচে) কোনো চালু স্টুডেন্ট নেই।"}</p>
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              {editable ? (
+                <th className="w-10">
+                  <input type="checkbox" checked={allShown} onChange={toggleAll} aria-label="দেখানো সবাইকে বাছুন" className="size-4" />
+                </th>
+              ) : null}
+              <th>স্টুডেন্ট</th>
+              <th>ব্যাচ</th>
+              <th>ভর্তি</th>
+              <th>এখনকার প্ল্যান</th>
+              <th className="text-right">বাকি</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((s) => (
+              <tr key={s.id} className={picked.has(s.id) && editable ? "bg-accent-soft/60" : undefined}>
+                {editable ? (
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={picked.has(s.id)}
+                      onChange={() => toggle(s.id)}
+                      aria-label={`${s.name} বাছুন`}
+                      className="size-4"
+                    />
+                  </td>
+                ) : null}
+                <td>
+                  <Link href={`/students/${s.id}`} className="hover:text-accent">
+                    {s.name}
+                  </Link>{" "}
+                  <span className="text-xs text-muted">{s.code}</span>
+                </td>
+                <td className="text-muted">{s.batch || "—"}</td>
+                <td className="whitespace-nowrap text-muted">{s.admitted ? bnDate(s.admitted) : "—"}</td>
+                <td>
+                  <span className="flex flex-wrap gap-1">
+                    {s.plans.map((p) => (
+                      <Badge key={p} tone="ok">
+                        {p}
+                      </Badge>
+                    ))}
+                    {s.otherCourse ? <Badge tone="bad">অন্য কোর্সের প্ল্যান</Badge> : null}
+                    {s.plans.length === 0 && !s.otherCourse ? <Badge tone="warn">নেই</Badge> : null}
+                  </span>
+                </td>
+                <td className="text-right whitespace-nowrap">{taka(s.balance)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+
+      {editable ? (
+        plans.length === 0 ? (
+          <Notice tone="warn">
+            এই কোর্সের কোনো চালু প্ল্যান নেই{drafts ? ` (খসড়া আছে ${bnNumber(drafts)}টি; চালু করলে এখানে আসবে)` : ""}। আগে প্ল্যান ট্যাবে
+            একটা প্ল্যান চালু করুন।
+          </Notice>
+        ) : (
+          <form
+            action={action}
+            onChange={() => setRid(newRequestId())}
+            onSubmit={(e) => {
+              if (
+                !window.confirm(
+                  `${bnNumber(picked.size)} জনকে "${planName}" প্ল্যান দেওয়া হবে। যাঁদের আগে থেকেই আছে, তাঁরা বাদ যাবেন। চালিয়ে যাবেন?`,
+                )
+              )
+                e.preventDefault();
+            }}
+            className="sticky bottom-2 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-accent-soft px-4 py-3 shadow-sm"
+          >
+            <input type="hidden" name="ids" value={[...picked].join(",")} />
+            <input type="hidden" name="request_id" value={rid} />
+            <b className="text-sm">{bnNumber(picked.size)} জন বাছা</b>
+            <select
+              name="fee_plan_id"
+              value={planId}
+              onChange={(e) => setPlanId(e.target.value)}
+              aria-label="প্ল্যান"
+              className={`${inputClass} h-10 w-auto!`}
+            >
+              <option value="">— প্ল্যান বাছুন —</option>
+              {plans.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={mode}
+              onChange={(e) => setMode(e.target.value as "own" | "one")}
+              aria-label="কিস্তি শুরু"
+              className={`${inputClass} h-10 w-auto!`}
+            >
+              <option value="own">শুরু: প্রত্যেকের ভর্তির দিন</option>
+              <option value="one">শুরু: একটা তারিখ থেকে</option>
+            </select>
+            {mode === "one" ? (
+              <input type="date" name="start_on" required aria-label="শুরুর তারিখ" className={`${inputClass} h-10 w-auto!`} />
+            ) : null}
+            <span className="flex-1" />
+            <SubmitButton disabled={picked.size === 0 || !planId}>{bnNumber(picked.size)} জনকে দিন</SubmitButton>
+          </form>
+        )
+      ) : null}
+    </div>
+  );
+}

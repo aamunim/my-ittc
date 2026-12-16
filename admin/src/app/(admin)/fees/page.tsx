@@ -4,6 +4,7 @@ import { Notice, PageHeader, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { FEE_TABS, feeTab, planStatus, type FeeTab } from "@/lib/fee-overview";
 import { can } from "@/lib/roles";
+import { AssignTab } from "./assign-tab";
 import { HeadsTab } from "./heads-tab";
 import { OverviewTab } from "./overview-tab";
 import { PlansTab } from "./plans-tab";
@@ -14,6 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const DONE: Record<string, string> = {
   head: "ফি হেড সেভ হয়েছে।",
+  order: "ফি হেডের নতুন ক্রম সেভ হয়েছে। রসিদে এই ক্রমে দেখাবে।",
   plan: "প্ল্যান সেভ হয়েছে।",
   draft: 'খসড়া সেভ হয়েছে। তৈরি হলে কার্ড থেকে "চালু করুন" চাপুন; তার আগে কাউকে দেওয়া যাবে না।',
 };
@@ -68,6 +70,13 @@ export default async function FeesPage({ searchParams }: PageProps<"/fees">) {
         />
       ) : null}
       {tab === "heads" ? <HeadsTab editable={editable} /> : null}
+      {tab === "assign" ? (
+        <AssignTab
+          editable={editable}
+          course={UUID.test(one(params.course)) ? one(params.course) : ""}
+          batch={UUID.test(one(params.batch)) || one(params.batch) === "none" ? one(params.batch) : ""}
+        />
+      ) : null}
     </>
   );
 }

@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { checkPlan, planSaveError, readDraft, type PlanDraft, type PlanErrors } from "@/lib/fee-plan";
-import { toAsciiDigits } from "@/lib/money";
+import { parseAmount, toAsciiDigits } from "@/lib/money";
 import { CAN } from "@/lib/roles";
+import { bulkPlan, type BulkState } from "../students/bulk-actions";
 import { createClient } from "@/lib/supabase/server";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -14,7 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Fee heads
 // ---------------------------------------------------------------------------
 
-export type HeadErrors = Partial<Record<"name_bn" | "name_en" | "code" | "sort_order", string>>;
+export type HeadErrors = Partial<Record<"name_bn" | "name_en" | "code" | "sort_order" | "default_amount", string>>;
 export type HeadState = { errors?: HeadErrors; message?: string; values?: Record<string, string> } | undefined;
 
 function text(formData: FormData, key: string): string {
@@ -31,6 +32,7 @@ export async function saveHead(id: string | null, _prev: HeadState, formData: Fo
     name_en: text(formData, "name_en"),
     code: text(formData, "code").toUpperCase(),
     sort_order: toAsciiDigits(text(formData, "sort_order")),
+    default_amount: text(formData, "default_amount"),
   };
   const errors: HeadErrors = {};
   if (!values.name_bn) errors.name_bn = "বাংলা নাম লিখুন।";
@@ -41,11 +43,13 @@ export async function saveHead(id: string | null, _prev: HeadState, formData: Fo
     errors.code = "ইংরেজি বড় হাতের অক্ষর, সংখ্যা আর _ দিয়ে, অক্ষর দিয়ে শুরু (যেমন LAB_FEE)।";
   const order = values.sort_order === "" ? 100 : Number(values.sort_order);
   if (!Number.isInteger(order) || order < 0 || order > 10000) errors.sort_order = "০ থেকে ১০০০০-এর মধ্যে একটি সংখ্যা।";
+  const defaultAmount = values.default_amount === "" ? null : parseAmount(values.default_amount);
+  if (values.default_amount !== "" && defaultAmount === null) errors.default_amount = "টাকা সংখ্যায় লিখুন, বা খালি রাখুন।";
   if (Object.keys(errors).length) return { errors, values };
   if (id !== null && !UUID.test(id)) return { message: "ফি হেডটি পাওয়া যায়নি।", values };
 
   const supabase = await createClient();
-  const row = { name_bn: values.name_bn, name_en: values.name_en, sort_order: order };
+  const row = { name_bn: values.name_bn, name_en: values.name_en, sort_order: order, default_amount: defaultAmount };
   const { error } =
     id === null
       ? await supabase.from("fee_heads").insert({ ...row, code: values.code })
@@ -73,6 +77,28 @@ export async function setHeadActive(formData: FormData): Promise<void> {
     .neq("code", "OPENING");
   if (error) throw new Error("ফি হেড বদলানো যায়নি।");
   revalidatePath("/fees");
+}
+
+// The heads' new order, as a comma-separated list of ids.
+export async function reorderHeads(formData: FormData): Promise<void> {
+  await requireRole(CAN.editFees);
+  const ids = String(formData.get("ids") ?? "")
+    .split(",")
+    .filter((x) => UUID.test(x));
+  if (ids.length === 0 || ids.length > 200) return;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("reorder_fee_heads", { p_ids: ids });
+  if (error) throw new Error("ক্রম সেভ করা যায়নি।");
+  revalidatePath("/fees");
+  redirect("/fees?tab=heads&done=order");
+}
+
+// A plan for the students ticked on the "assign" tab: the students page's bulk assignment,
+// then this page shown afresh.
+export async function assignChosen(prev: BulkState, formData: FormData): Promise<BulkState> {
+  const result = await bulkPlan(prev, formData);
+  if (result?.done) revalidatePath("/fees");
+  return result;
 }
 
 // ---------------------------------------------------------------------------

@@ -36,7 +36,7 @@ export default async function StudentChargePage({ params }: PageProps<"/students
     );
 
   const [heads, installments] = await Promise.all([
-    supabase.from("fee_heads").select("id, code, name_bn").eq("active", true).order("sort_order").order("name_bn"),
+    supabase.from("fee_heads").select("id, code, name_bn, default_amount").eq("active", true).order("sort_order").order("name_bn"),
     supabase.from("student_installments").select("id, label, due_on, seq").eq("student_id", s.id).order("seq"),
   ]);
   if (heads.error) throw new Error(heads.error.message);
@@ -49,7 +49,7 @@ export default async function StudentChargePage({ params }: PageProps<"/students
       <Card className="p-5">
         <StudentChargeForm
           action={addStudentCharge.bind(null, s.id)}
-          heads={(heads.data ?? []).filter((h) => h.code !== "OPENING").map((h) => ({ id: h.id, name: h.name_bn }))}
+          heads={(heads.data ?? []).filter((h) => h.code !== "OPENING").map((h) => ({ id: h.id, name: h.name_bn, amount: h.default_amount }))}
           installments={(installments.data ?? []).map((i) => ({ id: i.id, label: i.label, due_on: i.due_on }))}
           requestId={crypto.randomUUID()}
           cancelHref={back}

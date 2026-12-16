@@ -16,7 +16,7 @@ export default async function EditHeadPage({ params }: PageProps<"/fees/heads/[i
   const supabase = await createClient();
   const { data: h, error } = await supabase
     .from("fee_heads")
-    .select("id, code, name_bn, name_en, sort_order")
+    .select("id, code, name_bn, name_en, sort_order, default_amount")
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -28,7 +28,13 @@ export default async function EditHeadPage({ params }: PageProps<"/fees/heads/[i
       <Card className="p-5">
         <HeadForm
           action={saveHead.bind(null, h.id)}
-          initial={{ name_bn: h.name_bn, name_en: h.name_en, code: h.code, sort_order: String(h.sort_order) }}
+          initial={{
+            name_bn: h.name_bn,
+            name_en: h.name_en,
+            code: h.code,
+            sort_order: String(h.sort_order),
+            default_amount: h.default_amount ? String(h.default_amount) : "",
+          }}
           isNew={false}
         />
       </Card>
