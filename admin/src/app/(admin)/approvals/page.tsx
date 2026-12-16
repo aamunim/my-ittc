@@ -1,14 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Card, PageHeader } from "@/components/ui";
+import { type ApprovalKind, KIND_FILTERS, kindFilter, neighbours } from "@/lib/approval-inbox";
 import { APPROVAL_TABS, type ApprovalTab, approvalTab } from "@/lib/approvals";
 import { requireStaff } from "@/lib/auth";
-import { bnNumber } from "@/lib/format";
+import { bnNumber, taka } from "@/lib/format";
+import { APPROVAL_KIND_NAMES } from "@/lib/labels";
 import { can } from "@/lib/roles";
-import { ApprovalCard } from "./approval-card";
-import { loadApprovals, pendingApprovalCount } from "./load";
+import { ApprovalKeys } from "./approval-keys";
+import { InboxDetail } from "./inbox-detail";
+import { InboxList } from "./inbox-list";
+import { type ApprovalItem, loadApprovalDetail, loadApprovals, loadApprovalStats } from "./load";
 
 export const metadata: Metadata = { title: "অনুমোদন" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const EMPTY: Record<ApprovalTab, string> = {
   pending: "কোনো অনুরোধ অপেক্ষায় নেই।",
@@ -16,45 +23,156 @@ const EMPTY: Record<ApprovalTab, string> = {
   done: "এখনো কোনো সিদ্ধান্ত হয়নি।",
 };
 
+function inboxHref(tab: ApprovalTab, kind: ApprovalKind | "flagged" | null, id?: string | null): string {
+  const q = new URLSearchParams();
+  if (tab !== "pending") q.set("tab", tab);
+  if (kind) q.set("kind", kind);
+  if (id) q.set("id", id);
+  const s = q.toString();
+  return s ? `/approvals?${s}` : "/approvals";
+}
+
+function hoursText(h: number | null): string {
+  if (h === null) return "—";
+  return h < 1 ? "এক ঘণ্টার কম" : h < 48 ? `${bnNumber(Math.round(h))} ঘণ্টা` : `${bnNumber(Math.round(h / 24))} দিন`;
+}
+
+// An inbox: requests on the left, the open one on the right with what the decider needs to know.
 export default async function ApprovalsPage({ searchParams }: PageProps<"/approvals">) {
   const staff = await requireStaff();
-  const tab = approvalTab((await searchParams).tab);
+  const sp = await searchParams;
+  const tab = approvalTab(sp.tab);
+  const kind = kindFilter(sp.kind);
+  const wanted = typeof sp.id === "string" && UUID.test(sp.id) ? sp.id : null;
   const canDecide = can(staff.role, "approve");
-  const [items, pendingCount] = await Promise.all([
-    loadApprovals(tab === "mine" ? { tab, userId: staff.id } : { tab }),
-    pendingApprovalCount(),
-  ]);
+
+  const [items, stats] = await Promise.all([loadApprovals(tab === "mine" ? { tab, userId: staff.id } : { tab }), loadApprovalStats()]);
+  const shown = items.filter((i) => (kind === "flagged" ? i.flags.length > 0 : kind ? i.kind === kind : true));
+
+  // Always open one, so deciding it keeps it on screen with its outcome.
+  if (!wanted && shown.length > 0) redirect(inboxHref(tab, kind, shown[0].id));
+
+  let open: ApprovalItem | undefined = shown.find((i) => i.id === wanted);
+  if (!open && wanted) open = (await loadApprovals({ tab: "one", id: wanted }))[0];
+  const detail = open ? await loadApprovalDetail(open) : null;
+  const near = neighbours(
+    shown.map((i) => i.id),
+    open?.id ?? null,
+  );
+  const prevHref = near.prev ? inboxHref(tab, kind, near.prev) : null;
+  const nextHref = near.next && near.next !== open?.id ? inboxHref(tab, kind, near.next) : null;
+
+  const counts = new Map<string, number>();
+  for (const i of items) counts.set(i.kind, (counts.get(i.kind) ?? 0) + 1);
+  const flagged = items.filter((i) => i.flags.length > 0).length;
+  const chip =
+    "rounded-full border border-line bg-card px-3 py-1 text-[13px] hover:bg-page aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft aria-[current=page]:font-semibold aria-[current=page]:text-accent";
 
   return (
     <>
       <PageHeader
         title="অনুমোদন"
-        subtitle="বড় ডিসকাউন্ট, রিফান্ড আর রিসিট বাতিল: একজন চান, আরেকজন অনুমোদন দেন।"
+        subtitle="বড় ডিসকাউন্ট, রিফান্ড, রিসিট বাতিল আর এন্ট্রি বাতিল: একজন চান, আরেকজন দেখে সিদ্ধান্ত দেন।"
+        actions={
+          <nav aria-label="অনুমোদনের ভাগ" className="flex rounded-xl border border-line bg-card p-1">
+            {(Object.keys(APPROVAL_TABS) as ApprovalTab[]).map((t) => (
+              <Link
+                key={t}
+                href={inboxHref(t, null)}
+                aria-current={t === tab ? "page" : undefined}
+                className="rounded-lg px-3.5 py-1.5 text-sm hover:bg-page aria-[current=page]:bg-nav aria-[current=page]:text-white"
+              >
+                {APPROVAL_TABS[t]}
+                {t === "pending" && stats.pendingCount > 0 ? (
+                  <span className="ml-1.5 rounded-full bg-[#f47230] px-1.5 text-xs font-semibold text-white">
+                    {bnNumber(stats.pendingCount)}
+                  </span>
+                ) : null}
+              </Link>
+            ))}
+          </nav>
+        }
       />
-      <nav aria-label="অনুমোদনের ভাগ" className="flex flex-wrap gap-1.5">
-        {(Object.keys(APPROVAL_TABS) as ApprovalTab[]).map((t) => (
-          <Link
-            key={t}
-            href={t === "pending" ? "/approvals" : `/approvals?tab=${t}`}
-            aria-current={t === tab ? "page" : undefined}
-            className="rounded-lg border border-line bg-card px-3.5 py-2 text-sm hover:bg-page aria-[current=page]:border-accent aria-[current=page]:bg-accent aria-[current=page]:text-white"
-          >
-            {APPROVAL_TABS[t]}
-            {t === "pending" ? ` (${bnNumber(pendingCount)})` : ""}
+
+      <section aria-label="সারসংক্ষেপ" className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <Card className="px-4 py-3">
+          <div className="text-[13px] text-muted">অপেক্ষায়</div>
+          <div className="text-[22px] font-bold">{bnNumber(stats.pendingCount)}টি</div>
+          <div className="text-xs text-muted">মোট {taka(stats.pendingTotal)}</div>
+        </Card>
+        <Card
+          className={`px-4 py-3 ${stats.oldest && hoursSince(stats.oldest.requestedAt) >= 24 ? "border-warn-line! bg-warn-soft!" : ""}`}
+        >
+          <div className="text-[13px] text-muted">সবচেয়ে পুরনো</div>
+          <div className="text-[22px] font-bold text-warn">{stats.oldest ? hoursText(hoursSince(stats.oldest.requestedAt)) : "—"}</div>
+          <div className="truncate text-xs text-muted">
+            {stats.oldest ? `${APPROVAL_KIND_NAMES[stats.oldest.kind]} · ${stats.oldest.studentName}` : "কিছু অপেক্ষায় নেই"}
+          </div>
+        </Card>
+        <Card className="px-4 py-3">
+          <div className="text-[13px] text-muted">এ মাসে অনুমোদিত ডিসকাউন্ট</div>
+          <div className="text-[22px] font-bold">{taka(stats.discountApproved)}</div>
+          <div className="text-xs text-muted">{bnNumber(stats.discountApprovedCount)}টি অনুরোধ</div>
+        </Card>
+        <Card className="px-4 py-3">
+          <div className="text-[13px] text-muted">এ মাসে নাকচ</div>
+          <div className="text-[22px] font-bold">{bnNumber(stats.rejected)}টি</div>
+          <div className="text-xs text-muted">সিদ্ধান্তে গড় সময়: {hoursText(stats.avgHours)}</div>
+        </Card>
+      </section>
+
+      <nav aria-label="ধরন" className="flex flex-wrap items-center gap-1.5">
+        <Link href={inboxHref(tab, null)} aria-current={kind === null ? "page" : undefined} className={chip}>
+          সব {bnNumber(items.length)}
+        </Link>
+        {KIND_FILTERS.filter((k) => counts.has(k) || kind === k).map((k) => (
+          <Link key={k} href={inboxHref(tab, k)} aria-current={kind === k ? "page" : undefined} className={chip}>
+            {APPROVAL_KIND_NAMES[k]} {bnNumber(counts.get(k) ?? 0)}
           </Link>
         ))}
+        {flagged > 0 || kind === "flagged" ? (
+          <Link href={inboxHref(tab, "flagged")} aria-current={kind === "flagged" ? "page" : undefined} className={chip}>
+            ⚑ সতর্কতা আছে {bnNumber(flagged)}
+          </Link>
+        ) : null}
+        <span className="ml-auto hidden text-xs text-muted lg:inline">
+          <Kbd>J</Kbd>/<Kbd>K</Kbd> আগে-পরে
+          {canDecide ? (
+            <>
+              {" "}
+              · <Kbd>A</Kbd> অনুমোদন · <Kbd>R</Kbd> নাকচ
+            </>
+          ) : null}
+        </span>
       </nav>
-      {items.length === 0 ? (
-        <Card className="p-4 text-muted">{EMPTY[tab]}</Card>
+
+      {shown.length === 0 && !open ? (
+        <Card className="p-4 text-muted">{kind ? "এই ধরনের কোনো অনুরোধ নেই।" : EMPTY[tab]}</Card>
       ) : (
-        <div className="flex flex-col gap-3">
-          {items.map((item) => (
-            <ApprovalCard key={item.id} item={item} userId={staff.id} canDecide={canDecide} />
-          ))}
-          {tab !== "pending" && items.length >= 100 ? <p className="text-[13px] text-muted">সর্বশেষ ১০০টি দেখানো হচ্ছে।</p> : null}
+        <div className="grid items-start gap-3.5 lg:grid-cols-[360px_minmax(0,1fr)]">
+          <div className="order-2 lg:order-none">
+            {shown.length > 0 ? (
+              <InboxList items={shown} openId={open?.id ?? null} href={(id) => inboxHref(tab, kind, id)} />
+            ) : (
+              <Card className="p-4 text-muted">{EMPTY[tab]}</Card>
+            )}
+            {tab !== "pending" && items.length >= 100 ? <p className="mt-2 text-[13px] text-muted">সর্বশেষ ১০০টি দেখানো হচ্ছে।</p> : null}
+          </div>
+          {open && detail ? (
+            <InboxDetail key={open.id} item={open} detail={detail} userId={staff.id} canDecide={canDecide} nextHref={nextHref} />
+          ) : null}
         </div>
       )}
       {!canDecide ? <p className="text-[13px] text-muted">অনুমোদন বা নাকচ করতে পারেন শুধু হিসাব আর সুপার অ্যাডমিন।</p> : null}
+      <ApprovalKeys prevHref={prevHref} nextHref={nextHref} />
     </>
   );
+}
+
+function hoursSince(at: string): number {
+  return (Date.now() - new Date(at).getTime()) / 3_600_000;
+}
+
+function Kbd({ children }: { children: string }) {
+  return <kbd className="rounded border border-b-2 border-line bg-card px-1 font-mono text-[11px] text-muted">{children}</kbd>;
 }

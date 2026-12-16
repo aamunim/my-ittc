@@ -1,0 +1,72 @@
+import Link from "next/link";
+import { waitText, waitTone } from "@/lib/approval-inbox";
+import { APPROVAL_STATUS } from "@/lib/approvals";
+import { taka } from "@/lib/format";
+import { APPROVAL_KIND_NAMES } from "@/lib/labels";
+import type { ApprovalItem } from "./load";
+
+export const KIND_LOOK = {
+  discount: { mark: "%", cls: "bg-accent-soft text-accent" },
+  refund: { mark: "↩", cls: "bg-warn-soft text-warn" },
+  cancel_receipt: { mark: "✕", cls: "bg-bad-soft text-bad" },
+  reverse_entry: { mark: "⇄", cls: "bg-page text-muted" },
+} as const;
+
+const WAIT_CLS = {
+  new: "bg-page text-muted",
+  mid: "bg-warn-soft text-warn",
+  old: "bg-bad-soft text-bad",
+} as const;
+
+// The queue: one row per request, the open one marked.
+export function InboxList({ items, openId, href }: { items: ApprovalItem[]; openId: string | null; href: (id: string) => string }) {
+  const now = new Date();
+  return (
+    <ul aria-label="অনুরোধের তালিকা" className="overflow-hidden rounded-2xl border border-line bg-card">
+      {items.map((i) => {
+        const look = KIND_LOOK[i.kind];
+        const pending = i.status === "pending";
+        const st = APPROVAL_STATUS[i.status];
+        return (
+          <li key={i.id} className="border-b border-line last:border-b-0">
+            <Link
+              href={`${href(i.id)}#open`}
+              aria-current={i.id === openId ? "true" : undefined}
+              className="relative grid grid-cols-[36px_minmax(0,1fr)_auto] gap-2.5 px-3.5 py-3 hover:bg-page aria-[current=true]:bg-accent-soft aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-0 aria-[current=true]:before:left-0 aria-[current=true]:before:w-1 aria-[current=true]:before:bg-accent"
+            >
+              <span aria-hidden className={`grid size-9 place-items-center rounded-lg text-base font-bold ${look.cls}`}>
+                {look.mark}
+              </span>
+              <span className="min-w-0">
+                <span className="block font-semibold">
+                  {APPROVAL_KIND_NAMES[i.kind]}
+                  {i.flags.length > 0 ? (
+                    <span title="সতর্কতা আছে" className="ml-1.5 inline-block size-2 rounded-full bg-bad align-middle">
+                      <span className="sr-only">সতর্কতা আছে</span>
+                    </span>
+                  ) : null}
+                </span>
+                <span className="block truncate text-[13px] text-muted">
+                  {i.student.name} · {i.receipt && i.kind === "cancel_receipt" ? i.receipt.no : i.student.code}
+                  {i.detail ? ` · ${i.detail}` : ""}
+                </span>
+                {pending ? (
+                  <span className={`mt-1 inline-block rounded-full px-2 text-xs ${WAIT_CLS[waitTone(i.requestedAt, now)]}`}>
+                    {waitText(i.requestedAt, now)} অপেক্ষায়
+                  </span>
+                ) : (
+                  <span
+                    className={`mt-1 inline-block rounded-full px-2 text-xs ${WAIT_CLS[st.tone === "bad" ? "old" : st.tone === "ok" ? "new" : "mid"]}`}
+                  >
+                    {st.label}
+                  </span>
+                )}
+              </span>
+              <span className="text-right font-bold">{taka(i.value)}</span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

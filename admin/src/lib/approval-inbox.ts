@@ -1,0 +1,181 @@
+// What the approvals inbox works out for the person deciding: warnings worth a second look,
+// the balance after a yes, how long a request has waited and the numbers at the top. The
+// database still decides what is allowed; nothing here blocks a decision.
+import { bnNumber, taka } from "@/lib/format";
+
+export type ApprovalKind = "discount" | "refund" | "cancel_receipt" | "reverse_entry";
+
+// Discounts that bring the total off a student's fee to this share or more get a warning.
+export const DISCOUNT_SHARE_ALERT = 0.25;
+// A receipt cancelled or refunded this many days after it was written gets a warning.
+export const OLD_RECEIPT_DAYS = 7;
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+export type Flag = { tone: "bad" | "warn"; text: string };
+
+export type FlagInput = {
+  kind: ApprovalKind;
+  value: number; // the request's amount, or the receipt's for a cancellation
+  requestedBy: string;
+  charged: number; // everything charged to the student, before discounts
+  discounted: number; // discounts already given
+  paid: number; // payments less refunds
+  balance: number;
+  recentDirect: number; // discounts and charges taken back without approval, last 30 days
+  otherPending: number; // this student's other requests still waiting
+  receipt: { receivedAt: string; receivedBy: string | null } | null;
+  now: Date;
+};
+
+export function approvalFlags(i: FlagInput): Flag[] {
+  const flags: Flag[] = [];
+  if (i.kind === "discount") {
+    const total = i.discounted + i.value;
+    if (i.charged > 0 && total / i.charged >= DISCOUNT_SHARE_ALERT) {
+      const pct = Math.round((total / i.charged) * 100);
+      const before = i.discounted > 0 ? `, আগের ${taka(i.discounted)} সহ` : "";
+      flags.push({
+        tone: "bad",
+        text: `মোট ফি-র ${bnNumber(pct)}% ছাড় হয়ে যাবে (${taka(i.charged)}-এর মধ্যে ${taka(total)}${before})।`,
+      });
+    }
+    if (i.value > i.balance) {
+      flags.push({
+        tone: "bad",
+        text: `ছাত্রের বাকি ${taka(i.balance)}, চাওয়া ছাড় তার চেয়ে বেশি।`,
+      });
+    }
+    if (i.recentDirect > 0) {
+      flags.push({
+        tone: "warn",
+        text: `গত ৩০ দিনে অনুমোদন ছাড়াই আগে ${taka(i.recentDirect)} ছাড় বা চার্জ বাতিল হয়েছে।`,
+      });
+    }
+  }
+  if (i.kind === "refund" && i.value > i.paid) {
+    flags.push({
+      tone: "bad",
+      text: `ছাত্র মোট জমা দিয়েছে ${taka(i.paid)}, ফেরত চাওয়া হচ্ছে তার চেয়ে বেশি।`,
+    });
+  }
+  if (i.kind === "cancel_receipt" && i.receipt?.receivedBy && i.receipt.receivedBy === i.requestedBy) {
+    flags.push({
+      tone: "warn",
+      text: "যিনি রিসিটটি কেটেছিলেন, তিনিই বাতিল চাইছেন।",
+    });
+  }
+  if ((i.kind === "cancel_receipt" || i.kind === "refund") && i.receipt) {
+    const days = Math.floor((i.now.getTime() - new Date(i.receipt.receivedAt).getTime()) / DAY);
+    if (days >= OLD_RECEIPT_DAYS) flags.push({ tone: "warn", text: `রিসিটটি ${bnNumber(days)} দিন আগের।` });
+  }
+  if (i.otherPending > 0) {
+    flags.push({
+      tone: "warn",
+      text: `এই ছাত্রের আরও ${bnNumber(i.otherPending)}টি অনুরোধ অপেক্ষায় আছে।`,
+    });
+  }
+  return flags;
+}
+
+// The student's balance once the request is approved. A reversed entry undoes what it added
+// (entrySigned); a cancelled payment receipt is owed again, a cancelled refund receipt is not.
+export function balanceAfter(
+  kind: ApprovalKind,
+  value: number,
+  balance: number,
+  extra: { entrySigned?: number | null; receiptKind?: string | null } = {},
+): number | null {
+  if (kind === "discount") return balance - value;
+  if (kind === "refund") return balance + value;
+  if (kind === "cancel_receipt") return extra.receiptKind === "refund" ? balance - value : balance + value;
+  if (extra.entrySigned === null || extra.entrySigned === undefined) return null;
+  return balance - extra.entrySigned;
+}
+
+export type WaitTone = "new" | "mid" | "old";
+
+export function waitTone(requestedAt: string, now: Date): WaitTone {
+  const ms = now.getTime() - new Date(requestedAt).getTime();
+  return ms < HOUR ? "new" : ms < DAY ? "mid" : "old";
+}
+
+// "৪০ মিনিট", "৫ ঘণ্টা", "২ দিন".
+export function waitText(requestedAt: string, now: Date): string {
+  const ms = Math.max(0, now.getTime() - new Date(requestedAt).getTime());
+  if (ms < HOUR) return `${bnNumber(Math.max(1, Math.floor(ms / 60_000)))} মিনিট`;
+  if (ms < DAY) return `${bnNumber(Math.floor(ms / HOUR))} ঘণ্টা`;
+  return `${bnNumber(Math.floor(ms / DAY))} দিন`;
+}
+
+// The first moment of this month in Dhaka, for "this month" counts.
+export function monthStartDhaka(today: string): string {
+  return `${today.slice(0, 7)}-01T00:00:00+06:00`;
+}
+
+export type StatsPending = {
+  value: number;
+  requestedAt: string;
+  kind: ApprovalKind;
+  studentName: string;
+};
+export type StatsDecided = {
+  kind: ApprovalKind;
+  status: string;
+  amount: number | null;
+  requestedAt: string;
+  decidedAt: string | null;
+};
+
+export type ApprovalStats = {
+  pendingCount: number;
+  pendingTotal: number;
+  oldest: StatsPending | null;
+  discountApproved: number;
+  discountApprovedCount: number;
+  rejected: number;
+  avgHours: number | null; // from request to decision, over approved and rejected
+};
+
+export function approvalStats(pending: StatsPending[], decided: StatsDecided[]): ApprovalStats {
+  let oldest: StatsPending | null = null;
+  for (const p of pending) if (!oldest || p.requestedAt < oldest.requestedAt) oldest = p;
+  const approvedDiscounts = decided.filter((d) => d.kind === "discount" && d.status === "approved");
+  const judged = decided.filter((d) => (d.status === "approved" || d.status === "rejected") && d.decidedAt);
+  const totalMs = judged.reduce((s, d) => s + (new Date(d.decidedAt!).getTime() - new Date(d.requestedAt).getTime()), 0);
+  return {
+    pendingCount: pending.length,
+    pendingTotal: pending.reduce((s, p) => s + p.value, 0),
+    oldest,
+    discountApproved: approvedDiscounts.reduce((s, d) => s + Number(d.amount ?? 0), 0),
+    discountApprovedCount: approvedDiscounts.length,
+    rejected: decided.filter((d) => d.status === "rejected").length,
+    avgHours: judged.length ? Math.round((totalMs / judged.length / HOUR) * 10) / 10 : null,
+  };
+}
+
+// The items before and after the open one, for J/K and "next". If the open one has left the
+// list (just decided), "next" is the first left.
+export function neighbours(ids: string[], current: string | null): { prev: string | null; next: string | null } {
+  const i = current ? ids.indexOf(current) : -1;
+  if (i === -1) return { prev: null, next: ids[0] ?? null };
+  return { prev: ids[i - 1] ?? null, next: ids[i + 1] ?? null };
+}
+
+// Short notes a decider adds with one click.
+export const NOTE_CHIPS = ["কাগজপত্র দেখে নিয়েছি", "প্রধানের সাথে কথা হয়েছে", "নিয়মের বাইরে", "প্রমাণ নিয়ে আবার চান"] as const;
+
+export function addNote(current: string, chip: string): string {
+  const t = current.trim();
+  if (!t) return chip;
+  if (t.includes(chip)) return t;
+  return `${t.replace(/[।.]$/, "")}। ${chip}`;
+}
+
+export const KIND_FILTERS = ["discount", "refund", "cancel_receipt", "reverse_entry"] as const;
+
+export function kindFilter(raw: unknown): ApprovalKind | "flagged" | null {
+  if (raw === "flagged") return "flagged";
+  return typeof raw === "string" && (KIND_FILTERS as readonly string[]).includes(raw) ? (raw as ApprovalKind) : null;
+}
