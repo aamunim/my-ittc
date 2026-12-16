@@ -14,6 +14,9 @@ export async function saveGeneral(_prev: GeneralState, formData: FormData): Prom
     threshold: String(formData.get("threshold") ?? ""),
     partial: formData.get("partial") === "on",
     prefix: String(formData.get("prefix") ?? ""),
+    lateOn: formData.get("late_on") === "on",
+    lateAmount: String(formData.get("late_amount") ?? ""),
+    lateDays: String(formData.get("late_days") ?? ""),
   });
   if (!checked.ok) return { errors: checked.errors };
   const supabase = await createClient();

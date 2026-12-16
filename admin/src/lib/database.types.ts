@@ -55,6 +55,7 @@ export type Database = {
           late_fee_amount: number;
           late_fee_enabled: boolean;
           late_fee_grace_days: number;
+          late_fee_since: string | null;
           partial_payment_enabled: boolean;
           receipt_footer: string | null;
           receipt_prefix: string;
@@ -81,6 +82,7 @@ export type Database = {
           late_fee_amount?: number;
           late_fee_enabled?: boolean;
           late_fee_grace_days?: number;
+          late_fee_since?: string | null;
           partial_payment_enabled?: boolean;
           receipt_footer?: string | null;
           receipt_prefix?: string;
@@ -106,6 +108,7 @@ export type Database = {
           late_fee_amount?: number;
           late_fee_enabled?: boolean;
           late_fee_grace_days?: number;
+          late_fee_since?: string | null;
           partial_payment_enabled?: boolean;
           receipt_footer?: string | null;
           receipt_prefix?: string;
@@ -700,6 +703,27 @@ export type Database = {
           },
           {
             foreignKeyName: "ledger_entries_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "students";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      late_fee_charges: {
+        Row: {
+          amount: number;
+          charged_on: string;
+          created_at: string;
+          entry_id: string;
+          installment_id: string;
+          student_id: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "late_fee_charges_student_id_fkey";
             columns: ["student_id"];
             isOneToOne: false;
             referencedRelation: "students";

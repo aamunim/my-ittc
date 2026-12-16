@@ -54,7 +54,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   if (error) throw new Error(error.message);
   if (!s) notFound();
 
-  const [pending, balance, installments, receipts, entries, heads, online, settings] = await Promise.all([
+  const [pending, balance, installments, receipts, entries, heads, online, settings, lateFees] = await Promise.all([
     loadApprovals({ tab: "student", studentId: id }),
     supabase.from("student_balances").select("charged, discounted, paid, refunded, balance").eq("student_id", id).maybeSingle(),
     supabase.from("installment_balances").select("installment_id, seq, label, due_on, charged, discounted, paid, refunded, balance, status").eq("student_id", id).order("seq"),
@@ -63,7 +63,9 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     supabase.from("fee_heads").select("id, name_bn"),
     supabase.from("online_payments").select("id, created_at, amount, status, card_type, note, risk_level, receipt_id, receipts(receipt_no)").eq("student_id", id).order("created_at", { ascending: false }).limit(10),
     supabase.from("app_settings").select("online_payment_enabled").maybeSingle(),
+    supabase.from("late_fee_charges").select("installment_id, amount").eq("student_id", id),
   ]);
+  const lateFee = new Map((lateFees.data ?? []).map((x) => [x.installment_id, Number(x.amount)]));
   for (const r of [balance, installments, receipts, entries, heads, online]) {
     if (r.error) throw new Error(r.error.message);
   }
@@ -164,7 +166,12 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                 const st = INSTALLMENT_STATUS[i.status ?? ""] ?? { label: i.status ?? "—", tone: "neutral" as const };
                 return (
                   <tr key={i.installment_id}>
-                    <td>{i.label}</td>
+                    <td>
+                      {i.label}
+                      {i.installment_id && lateFee.has(i.installment_id) ? (
+                        <span className="text-[13px] text-bad"> · বিলম্ব ফি {taka(lateFee.get(i.installment_id))}</span>
+                      ) : null}
+                    </td>
                     <td className="whitespace-nowrap">{bnDate(i.due_on)}</td>
                     <td className="text-right whitespace-nowrap">{taka(i.charged)}</td>
                     <td className="text-right whitespace-nowrap">{taka(i.discounted)}</td>
