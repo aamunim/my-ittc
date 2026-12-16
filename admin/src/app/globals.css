@@ -41,6 +41,58 @@ body {
   outline-offset: 2px;
 }
 
+/* The sidebar, "রসিদের ফিতা": a dark ribbon whose right edge is punched like a receipt book. */
+.ribbon,
+.ribbon-flat {
+  background:
+    radial-gradient(120% 55% at 0% 0%, #1a4a5d 0%, transparent 60%),
+    linear-gradient(180deg, var(--color-nav), #123645);
+}
+.ribbon::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  background: radial-gradient(circle at 8px 6px, var(--color-page) 3.2px, transparent 3.6px) 0 0 / 8px 12px repeat-y;
+  pointer-events: none;
+}
+/* The page you are on: a tab that runs into the page, with curved corners above and below. */
+.nav-tab[aria-current="page"]::before,
+.nav-tab[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+.nav-tab[aria-current="page"]::before {
+  top: -16px;
+  border-bottom-right-radius: 12px;
+  box-shadow: 6px 6px 0 6px var(--color-page);
+}
+.nav-tab[aria-current="page"]::after {
+  bottom: -16px;
+  border-top-right-radius: 12px;
+  box-shadow: 6px -6px 0 6px var(--color-page);
+}
+
+/* The dashboard's recent payments, torn off a till roll. */
+.receipt-tape::after {
+  content: "";
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: -8px;
+  height: 9px;
+  background:
+    linear-gradient(-45deg, transparent 6px, #fffdf8 0) 0 0 / 12px 9px repeat-x,
+    linear-gradient(45deg, transparent 6px, #fffdf8 0) 0 0 / 12px 9px repeat-x;
+  pointer-events: none;
+}
+
 /* Receipts print on A5 (or half an A4 sheet) with the page's own margins. */
 @media print {
   @page {
