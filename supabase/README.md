@@ -41,6 +41,7 @@ migrations and the tests that check them.
 | `20261231090000_plan_update` | Bringing students already on a plan up to its latest version: `plan_updates`, `student_plan_versions`, `ledger_entries.plan_update_id` (not counted as a direct reduction), `plan_update_preview()` and `apply_plan_update()` (by installment position; only future installments, untouched ones unless mode `partial`; dates only where the plan's date changed) |
 | `20270101090000_scanner` | What the 2D scanner reads: `student_cards` (random QR token per ID card, one live card per student, serial numbers; `ensure_student_cards()` on print, `revoke_student_card()`), public `verify_card()` for `/c/<token>`, `receipt_paper_checks` with `check_receipt_paper()` / `uncheck_receipt_paper()` for the day-end office-copy check, and `cash_closings.papers_total` / `papers_checked` filled by `close_cash()` |
 | `20270102090000_report_insights` | `report_insights(from, to)` for the reports page: the period just before (for comparison), by course (fee, paid, owed, overdue, collected in range), overdue money by age (≤30, 31–60, 60+ days), discounts written and their rules, refunds and cancellations, and per staff member receipts, cancellations, paper checks and cash-closing days |
+| `20270103090000_course_overview` | `course_overview()` for the courses page: one row per course and batch with students (all and active), fee, paid, owed, overdue (capped at what is owed) and money collected this month, leaving out archived students |
 
 ## Rules the schema keeps
 

@@ -2000,6 +2000,20 @@ export type Database = {
         Args: { p_from: string; p_to: string };
         Returns: Json;
       };
+      course_overview: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          active: number;
+          batch_id: string | null;
+          collected_month: number;
+          course_id: string | null;
+          due: number;
+          fee: number;
+          overdue: number;
+          paid: number;
+          students: number;
+        }[];
+      };
       report_insights: {
         Args: { p_from: string; p_to: string };
         Returns: Json;
