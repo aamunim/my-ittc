@@ -20,6 +20,7 @@ migrations and the tests that check them.
 | `20261216150000_institution` | The institute's name (Bangla, English), address, phone, website, logo and receipt footer on `app_settings` (super admin edits them on the Settings page), and `institution_profile()`, which anyone, signed in or not, may call: receipts and the public receipt check show it |
 | `20261217090000_online_payments` | Online payments through SSLCommerz. `pay_links` (one link per student, sent by staff; `staff_pay_link(student, renew)`, cashier and up) and `online_payments` (every attempt). Public: `pay_link_info(token)` (masked name, what is owed) and `pay_link_result(token, tran_id)`. Service role only, for the edge functions: `online_payment_start()` and `online_payment_finish()`, which issues the receipt once (method online), after the edge function has checked the payment with SSLCommerz. Money that is no longer owed when it arrives stays as an advance |
 | `20261217120000_gateway_settings` | SSLCommerz settings from the panel: `save_gateway_settings()` and `gateway_settings_status()` (super admin; the store ID and password go to Supabase Vault and are never read back), `gateway_config()` for the edge functions only, and the on/off switch (`online_payment_enabled`), which stops new payments only |
+| `20261217150000_audit_entries` | `audit_entries`: the audit log for the panel's audit page, without the logo (only `logo_changed`). Read with the caller's rights, so super admin and accounts only, as `audit_log` |
 
 ## Rules the schema keeps
 

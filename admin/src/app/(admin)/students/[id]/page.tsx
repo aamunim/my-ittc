@@ -307,6 +307,13 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
           <Card className="p-4 text-muted">খাতায় এখনো কিছু নেই।</Card>
         )}
       </section>
+      {can(staff.role, "viewAudit") ? (
+        <p className="text-sm">
+          <Link href={`/audit?student=${s.id}`} className={btn.link}>
+            এই ছাত্রের পরিবর্তনের ইতিহাস →
+          </Link>
+        </p>
+      ) : null}
     </>
   );
 }
