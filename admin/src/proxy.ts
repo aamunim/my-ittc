@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { supabaseEnv } from "@/lib/env";
 
 // Pages anyone may open without signing in.
-const PUBLIC_PATHS = ["/login", "/forgot-password", "/auth/confirm", "/verify", "/pay"];
+const PUBLIC_PATHS = ["/login", "/forgot-password", "/auth/confirm", "/verify", "/pay", "/c"];
 
 function isPublic(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));

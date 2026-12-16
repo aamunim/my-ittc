@@ -390,6 +390,8 @@ export type Database = {
           note: string | null;
           notes: Json;
           opening: number;
+          papers_checked: number | null;
+          papers_total: number | null;
           staff_id: string;
         };
         Insert: never;
@@ -1020,6 +1022,71 @@ export type Database = {
         Insert: never;
         Update: never;
         Relationships: [];
+      };
+      student_cards: {
+        Row: {
+          id: string;
+          issued_at: string;
+          issued_by: string | null;
+          revoke_note: string | null;
+          revoke_reason: string | null;
+          revoked_at: string | null;
+          revoked_by: string | null;
+          serial: number;
+          student_id: string;
+          token: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "student_cards_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "students";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "student_cards_issued_by_fkey";
+            columns: ["issued_by"];
+            isOneToOne: false;
+            referencedRelation: "staff";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "student_cards_revoked_by_fkey";
+            columns: ["revoked_by"];
+            isOneToOne: false;
+            referencedRelation: "staff";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      receipt_paper_checks: {
+        Row: {
+          checked_at: string;
+          checked_by: string;
+          how: string;
+          receipt_id: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "receipt_paper_checks_receipt_id_fkey";
+            columns: ["receipt_id"];
+            isOneToOne: true;
+            referencedRelation: "receipts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "receipt_paper_checks_checked_by_fkey";
+            columns: ["checked_by"];
+            isOneToOne: false;
+            referencedRelation: "staff";
+            referencedColumns: ["user_id"];
+          },
+        ];
       };
       receipt_counters: {
         Row: {
@@ -1826,6 +1893,14 @@ export type Database = {
       bulk_set_status: {
         Args: { p_ids: string[]; p_status: Database["public"]["Enums"]["student_status"]; p_client_request_id?: string };
         Returns: Json;
+      };
+      check_receipt_paper: { Args: { p_token?: string; p_receipt_id?: string }; Returns: Json };
+      ensure_student_cards: { Args: { p_ids: string[] }; Returns: { student_id: string; serial: number; token: string }[] };
+      revoke_student_card: { Args: { p_student_id: string; p_reason: string; p_note?: string }; Returns: number | null };
+      uncheck_receipt_paper: { Args: { p_receipt_id: string }; Returns: boolean };
+      verify_card: {
+        Args: { p_token: string };
+        Returns: { status: string; student_name: string; course: string | null; serial: number; issued_on: string; revoked_on: string | null }[];
       };
       close_cash: { Args: { p_opening: number; p_notes: Json; p_note?: string }; Returns: Json };
       current_staff_role: {

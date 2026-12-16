@@ -668,17 +668,17 @@ select tests.eq((
   where p.pronamespace = 'public'::regnamespace
     and has_function_privilege('authenticated', p.oid, 'execute')
 ), array[
-  'add_batch_charge', 'add_charge', 'answer_approval', 'apply_plan_update', 'ask_approval', 'assign_fee_plan', 'assign_fee_plan_batch', 'bulk_add_charge', 'bulk_assign_fee_plan', 'bulk_give_rule_discount', 'bulk_set_batch', 'bulk_set_status', 'close_cash', 'current_staff_role', 'decide_approval', 'default_campus_id',
+  'add_batch_charge', 'add_charge', 'answer_approval', 'apply_plan_update', 'ask_approval', 'assign_fee_plan', 'assign_fee_plan_batch', 'bulk_add_charge', 'bulk_assign_fee_plan', 'bulk_give_rule_discount', 'bulk_set_batch', 'bulk_set_status', 'check_receipt_paper', 'close_cash', 'current_staff_role', 'decide_approval', 'default_campus_id', 'ensure_student_cards',
   'gateway_settings_status', 'give_discount', 'give_rule_discount', 'has_staff_role', 'import_students', 'institution_profile', 'is_staff', 'late_fee_preview', 'log_staff_security', 'my_cash_today', 'my_student_ids', 'normalize_bd_phone',
   'pay_link_info', 'pay_link_result', 'plan_update_preview', 'record_payment', 'reorder_fee_heads', 'report_collection', 'report_dues',
-  'request_receipt_cancel', 'request_refund', 'reverse_entry', 'save_fee_plan', 'save_gateway_settings', 'save_receipt_template', 'staff_batch_dues', 'staff_daily_collections', 'staff_dashboard', 'staff_pay_link', 'today_dhaka',
-  'verify_receipt', 'withdraw_approval'
+  'request_receipt_cancel', 'request_refund', 'reverse_entry', 'revoke_student_card', 'save_fee_plan', 'save_gateway_settings', 'save_receipt_template', 'staff_batch_dues', 'staff_daily_collections', 'staff_dashboard', 'staff_pay_link', 'today_dhaka',
+  'uncheck_receipt_paper', 'verify_card', 'verify_receipt', 'withdraw_approval'
 ], 'callable functions for signed-in users');
 select tests.eq((
   select array_agg(p.proname::text order by p.proname)
   from pg_proc p
   where p.pronamespace = 'public'::regnamespace
     and has_function_privilege('anon', p.oid, 'execute')
-), array['institution_profile', 'pay_link_info', 'pay_link_result', 'verify_receipt'], 'callable functions for anon');
+), array['institution_profile', 'pay_link_info', 'pay_link_result', 'verify_card', 'verify_receipt'], 'callable functions for anon');
 
 \echo '01_fees: ok'
