@@ -21,6 +21,7 @@ const MESSAGES: Record<string, string> = {
   installment_not_due: "এই কিস্তিতে কোনো বাকি নেই। অন্য কিস্তি বা \"আগে পুরনো বাকিতে\" বাছুন।",
   reason_required: "কারণ লিখুন।",
   discount_rule_not_found: "ছাড়ের নিয়মটি পাওয়া যায়নি।",
+  invalid_mode: "কোন কিস্তি বদলাবে, বাছুন।",
   discount_rule_inactive: "এই ছাড়ের নিয়ম বন্ধ করা আছে। অন্য নিয়ম বাছুন বা ফি সেটআপে চালু করুন।",
   approval_not_found: "অনুরোধটি পাওয়া যায়নি।",
   approval_not_pending: "এই অনুরোধের সিদ্ধান্ত আগেই হয়ে গেছে।",

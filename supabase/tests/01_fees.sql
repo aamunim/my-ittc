@@ -668,9 +668,9 @@ select tests.eq((
   where p.pronamespace = 'public'::regnamespace
     and has_function_privilege('authenticated', p.oid, 'execute')
 ), array[
-  'add_batch_charge', 'add_charge', 'answer_approval', 'ask_approval', 'assign_fee_plan', 'assign_fee_plan_batch', 'bulk_add_charge', 'bulk_assign_fee_plan', 'bulk_give_rule_discount', 'bulk_set_batch', 'bulk_set_status', 'close_cash', 'current_staff_role', 'decide_approval', 'default_campus_id',
+  'add_batch_charge', 'add_charge', 'answer_approval', 'apply_plan_update', 'ask_approval', 'assign_fee_plan', 'assign_fee_plan_batch', 'bulk_add_charge', 'bulk_assign_fee_plan', 'bulk_give_rule_discount', 'bulk_set_batch', 'bulk_set_status', 'close_cash', 'current_staff_role', 'decide_approval', 'default_campus_id',
   'gateway_settings_status', 'give_discount', 'give_rule_discount', 'has_staff_role', 'import_students', 'institution_profile', 'is_staff', 'late_fee_preview', 'log_staff_security', 'my_cash_today', 'my_student_ids', 'normalize_bd_phone',
-  'pay_link_info', 'pay_link_result', 'record_payment', 'reorder_fee_heads', 'report_collection', 'report_dues',
+  'pay_link_info', 'pay_link_result', 'plan_update_preview', 'record_payment', 'reorder_fee_heads', 'report_collection', 'report_dues',
   'request_receipt_cancel', 'request_refund', 'reverse_entry', 'save_fee_plan', 'save_gateway_settings', 'save_receipt_template', 'staff_batch_dues', 'staff_daily_collections', 'staff_dashboard', 'staff_pay_link', 'today_dhaka',
   'verify_receipt', 'withdraw_approval'
 ], 'callable functions for signed-in users');

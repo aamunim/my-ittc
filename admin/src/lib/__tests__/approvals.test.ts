@@ -20,6 +20,7 @@ describe("countsAsDirectReduction", () => {
     expect(countsAsDirectReduction({ kind: "discount", is_reversal: true, approval_id: null })).toBe(false);
     expect(countsAsDirectReduction({ kind: "charge", is_reversal: false, approval_id: null })).toBe(false);
     expect(countsAsDirectReduction({ kind: "payment", is_reversal: false, approval_id: null })).toBe(false);
+    expect(countsAsDirectReduction({ kind: "charge", is_reversal: true, approval_id: null, plan_update_id: "u" })).toBe(false);
   });
 });
 

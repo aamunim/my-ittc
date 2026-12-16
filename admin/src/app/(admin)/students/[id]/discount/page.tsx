@@ -48,7 +48,7 @@ export default async function StudentDiscountPage({ params }: PageProps<"/studen
     supabase.from("app_settings").select("discount_approval_threshold").maybeSingle(),
     supabase
       .from("ledger_entries")
-      .select("kind, is_reversal, approval_id, amount")
+      .select("kind, is_reversal, approval_id, plan_update_id, amount")
       .eq("student_id", s.id)
       .gte("entry_date", since)
       .in("kind", ["discount", "charge"]),

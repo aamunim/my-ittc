@@ -8,13 +8,14 @@ export function discountNeedsApproval(amount: number, recentDirect: number, thre
 }
 
 // What a ledger row adds to recentDirect: a discount given without an approval, or a charge
-// taken back without one (_direct_reductions_recent).
+// taken back without one (_direct_reductions_recent). A plan update's rows are not discounts.
 export function countsAsDirectReduction(e: {
   kind: string;
   is_reversal: boolean;
   approval_id: string | null;
+  plan_update_id?: string | null;
 }): boolean {
-  if (e.approval_id) return false;
+  if (e.approval_id || e.plan_update_id) return false;
   return (e.kind === "discount" && !e.is_reversal) || (e.kind === "charge" && e.is_reversal);
 }
 
