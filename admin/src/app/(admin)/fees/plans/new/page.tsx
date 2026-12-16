@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/ui";
+import { todayDhaka } from "@/lib/format";
 import { requireRole } from "@/lib/auth";
 import type { PlanDraft } from "@/lib/fee-plan";
 import { defaultHeads, loadHeads, loadPlan, loadPlanCourses } from "@/lib/fee-plan-load";
@@ -40,7 +41,8 @@ export default async function NewPlanPage({ searchParams }: PageProps<"/fees/pla
       <PlanEditor
         action={savePlan.bind(null, null)}
         initial={initial}
-        heads={heads.map((h) => ({ id: h.id, name: h.name_bn, active: h.active && h.code !== "OPENING" }))}
+        heads={heads.map((h) => ({ id: h.id, code: h.code, name: h.name_bn, active: h.active && h.code !== "OPENING" }))}
+        today={todayDhaka()}
         courses={courses}
         studentsWithPlan={0}
       />
