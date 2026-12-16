@@ -20,6 +20,7 @@ import {
   setActive,
   setStaffPassword,
 } from "./actions";
+import { SuccessNotice } from "@/components/toast";
 
 const ROLES = Object.keys(ROLE_NAMES) as StaffRole[];
 const small = "inline-flex h-9 items-center rounded-lg border border-field bg-card px-3 text-sm hover:bg-page disabled:opacity-60";
@@ -75,7 +76,7 @@ export function InviteForm({ disabled }: { disabled: boolean }) {
       <p className="text-[13px] text-muted">{ROLES.map((r) => `${ROLE_NAMES[r]}: ${ROLE_HINTS[r]}`).join(" · ")}</p>
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
       {state?.sent ? (
-        <Notice tone="ok">
+        <SuccessNotice>
           <div className="flex flex-col gap-2">
             <span>{state.sent.email}-এ আমন্ত্রণ গেছে। লিংকে ঢুকে তিনি 2FA চালু করবেন, তারপর পাসওয়ার্ড দেবেন।</span>
             {linkState?.link ? (
@@ -95,7 +96,7 @@ export function InviteForm({ disabled }: { disabled: boolean }) {
             )}
             {linkState?.message ? <span className="text-bad">{linkState.message}</span> : null}
           </div>
-        </Notice>
+        </SuccessNotice>
       ) : null}
     </div>
   );

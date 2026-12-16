@@ -10,6 +10,7 @@ import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { applyPlanUpdate } from "../../../actions";
 import { UpdateList } from "./update-list";
+import { SuccessNotice } from "@/components/toast";
 
 export const metadata: Metadata = { title: "পুরনো ছাত্রদের হালনাগাদ" };
 
@@ -76,10 +77,10 @@ export default async function PlanUpdatePage({ params, searchParams }: PageProps
         }
       />
       {saved ? (
-        <Notice tone="ok">
+        <SuccessNotice>
           প্ল্যানের নতুন সংস্করণ সেভ হয়েছে। নতুন যাঁদের দেবেন তাঁরা নতুন হিসাবে পাবেন। আগে থেকে যাঁরা আছেন তাঁদের কিস্তি পুরনো টাকাতেই আছে;
           নিচে দেখে চাইলে তাঁদেরও হালনাগাদ করুন। না করলেও চলে।
-        </Notice>
+        </SuccessNotice>
       ) : null}
       {!p.active ? <Notice tone="warn">প্ল্যানটি বন্ধ। হালনাগাদ করতে আগে চালু করুন।</Notice> : null}
 

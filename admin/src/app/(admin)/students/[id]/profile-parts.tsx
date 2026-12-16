@@ -170,7 +170,7 @@ export function Hero({
 
 /** Light buttons for the dark hero. */
 export const heroBtn = {
-  primary: "inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#f2a600] px-4 text-[14.5px] font-bold text-ink hover:bg-[#ffb81f]",
+  primary: "inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#f2a600] px-4 text-[14.5px] font-bold text-[#13202b] hover:bg-[#ffb81f]",
   secondary:
     "inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 text-[14.5px] text-white hover:bg-white/20",
 };

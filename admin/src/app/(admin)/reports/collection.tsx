@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Badge, Card, Table, btn } from "@/components/ui";
+import { Badge, EmptyState, Table, btn } from "@/components/ui";
 import type { Database } from "@/lib/database.types";
 import { bnDate, bnDateTime, bnNumber, taka } from "@/lib/format";
 import { METHOD_NAMES } from "@/lib/labels";
@@ -117,7 +117,9 @@ export async function CollectionReport({
       </div>
 
       {c.receipt_total === 0 ? (
-        <Card className="p-4 text-muted">এই সময়ে কোনো জমা বা ফেরত নেই।</Card>
+        <EmptyState art="money" title="এই সময়ে কোনো জমা বা ফেরত নেই">
+          ওপর থেকে অন্য সময় বাছুন।
+        </EmptyState>
       ) : (
         <>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">

@@ -8,6 +8,7 @@ import { bnDate, bnNumber, taka } from "@/lib/format";
 import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
 import type { BulkState } from "../students/bulk-actions";
 import { assignChosen } from "./actions";
+import { SuccessNotice } from "@/components/toast";
 
 export type AssignStudent = {
   id: string;
@@ -73,14 +74,14 @@ export function AssignList({
   return (
     <div className="flex flex-col gap-3">
       {state?.done ? (
-        <Notice tone="ok">
+        <SuccessNotice>
           {state.done}
           {state.skipped?.length ? (
             <span className="mt-1 block text-sm">
               বাদ গেছে {bnNumber(state.skipped.length)} জন: {state.skipped.map((s) => `${s.name} (${s.reason})`).join(", ")}
             </span>
           ) : null}
-        </Notice>
+        </SuccessNotice>
       ) : null}
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
 

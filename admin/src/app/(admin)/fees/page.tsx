@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Notice, PageHeader, btn } from "@/components/ui";
+import { PageHeader, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { FEE_TABS, feeTab, planStatus, type FeeTab } from "@/lib/fee-overview";
 import { can } from "@/lib/roles";
@@ -10,6 +10,7 @@ import { LateTab } from "./late-tab";
 import { OverviewTab } from "./overview-tab";
 import { PlansTab } from "./plans-tab";
 import { RulesTab } from "./rules-tab";
+import { SuccessNotice } from "@/components/toast";
 
 export const metadata: Metadata = { title: "ফি সেটআপ" };
 
@@ -61,7 +62,7 @@ export default async function FeesPage({ searchParams }: PageProps<"/fees">) {
           </Link>
         ))}
       </nav>
-      {done ? <Notice tone="ok">{done}</Notice> : null}
+      {done ? <SuccessNotice>{done}</SuccessNotice> : null}
 
       {tab === "overview" ? <OverviewTab /> : null}
       {tab === "plans" ? (

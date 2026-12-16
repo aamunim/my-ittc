@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Card, PageHeader } from "@/components/ui";
+import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { type ApprovalKind, KIND_FILTERS, kindFilter, neighbours } from "@/lib/approval-inbox";
 import { historyQuery, readHistoryParams } from "@/lib/approval-history";
 import { APPROVAL_TABS, type ApprovalTab, approvalTab } from "@/lib/approvals";
@@ -166,7 +166,9 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/approv
       </nav>
 
       {shown.length === 0 && !open ? (
-        <Card className="p-4 text-muted">{kind ? "এই ধরনের কোনো অনুরোধ নেই।" : EMPTY[tab]}</Card>
+        <EmptyState art={tab === "pending" && !kind ? "done" : "list"} title={kind ? "এই ধরনের কোনো অনুরোধ নেই" : EMPTY[tab]}>
+          {tab === "pending" && !kind ? "সব কাজ শেষ। নতুন অনুরোধ এলে এখানে আর মেনুতে দেখাবে।" : null}
+        </EmptyState>
       ) : (
         <div className="grid items-start gap-3.5 lg:grid-cols-[360px_minmax(0,1fr)]">
           <div className="order-2 lg:order-none">

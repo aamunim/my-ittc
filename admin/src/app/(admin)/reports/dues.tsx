@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card, Table, btn, inputClass } from "@/components/ui";
+import { EmptyState, Table, btn, inputClass } from "@/components/ui";
 import { bnDate, bnNumber, taka } from "@/lib/format";
 import { shortTaka } from "@/lib/dashboard";
 import { HEAT, heatStep } from "@/lib/report-view";
@@ -231,7 +231,7 @@ export async function DuesReport({ sp, today }: { sp: Record<string, string | st
       <h2 className="text-[16.5px] font-bold">{filtered ? "এই কোর্স বা ব্যাচের তালিকা" : "পুরো তালিকা"}</h2>
 
       {d.rows.length === 0 ? (
-        <Card className="p-4 text-muted">{overdueOnly ? "কারও মেয়াদ পার হওয়া বাকি নেই।" : "কারও কোনো বাকি নেই।"}</Card>
+        <EmptyState art="done" title={overdueOnly ? "কারও মেয়াদ পার হওয়া বাকি নেই" : "কারও কোনো বাকি নেই"} />
       ) : (
         <>
           <Table>

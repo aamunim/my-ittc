@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ApprovalCard } from "@/app/(admin)/approvals/approval-card";
 import { loadApprovals } from "@/app/(admin)/approvals/load";
-import { Badge, Card, Notice, Table, btn } from "@/components/ui";
+import { Badge, Card, EmptyState, Table, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { APPROVAL_STATUS } from "@/lib/approvals";
 import { bnDate, bnDateTime, bnNumber, taka, todayDhaka } from "@/lib/format";
@@ -45,6 +45,7 @@ import {
   tabHref,
 } from "./profile-parts";
 import { StudentPhoto } from "./student-photo";
+import { SuccessNotice } from "@/components/toast";
 
 export const metadata: Metadata = { title: "স্টুডেন্ট" };
 
@@ -273,7 +274,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
         </Link>{" "}
         › {s.full_name}
       </nav>
-      {done ? <Notice tone="ok">{done}</Notice> : null}
+      {done ? <SuccessNotice>{done}</SuccessNotice> : null}
 
       <Hero
         name={s.full_name}
@@ -467,7 +468,19 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
         steps.length > 0 ? (
           <InstallmentCards items={steps} />
         ) : (
-          <Card className="p-4 text-muted">এখনো কোনো ফি প্ল্যান বসানো হয়নি।</Card>
+          <EmptyState
+            art="calendar"
+            title="এখনো কোনো ফি প্ল্যান বসানো হয়নি"
+            action={
+              can(staff.role, "editFees") && live ? (
+                <Link href={`/students/${s.id}/plan`} className={btn.primary}>
+                  ফি প্ল্যান দিন
+                </Link>
+              ) : null
+            }
+          >
+            প্ল্যান দিলে কিস্তি আর শেষ তারিখ এখানে দেখাবে।
+          </EmptyState>
         )
       ) : null}
 

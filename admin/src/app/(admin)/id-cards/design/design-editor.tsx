@@ -4,7 +4,20 @@ import { useActionState, useState } from "react";
 import { type CardStudent, IdCardBack, IdCardFront } from "@/components/id-card-view";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Notice, btn, inputClass } from "@/components/ui";
-import { CARD_LIMITS, CARD_SHOW, type CardShowKey, type IdCardDesign, ORIENTATIONS, type Orientation, SIGNATURE_MAX_CHARS } from "@/lib/id-card";
+import { Thumb } from "@/components/thumb";
+import {
+  CARD_LIMITS,
+  CARD_PRESETS,
+  CARD_SHOW,
+  type CardShowKey,
+  type IdCardDesign,
+  ORIENTATIONS,
+  type Orientation,
+  SIGNATURE_MAX_CHARS,
+  applyCardLook,
+  cardSize,
+  hasCardLook,
+} from "@/lib/id-card";
 import type { Institution } from "@/lib/institution";
 import { loadImage, releaseImage } from "@/lib/photo-canvas";
 import { type DesignState, saveDesign } from "./actions";
@@ -71,83 +84,163 @@ export function DesignEditor({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
-      <style>{"@media print { @page { size: A4; margin: 10mm; } }"}</style>
-      <form action={formAction} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 print:hidden">
-        <div className="grid grid-cols-[1fr_auto] gap-3">
-          <Field label="দিক" error={e.orientation}>
-            <select name="orientation" value={d.orientation} onChange={(ev) => set("orientation", ev.target.value as Orientation)} className={inputClass}>
-              {Object.entries(ORIENTATIONS).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="রং" error={e.color}>
-            <input type="color" name="color" value={d.color} onChange={(ev) => set("color", ev.target.value)} className="h-11 w-16 rounded border border-field" />
-          </Field>
+    <div className="flex flex-col gap-4">
+      <section className="flex flex-col gap-2 print:hidden">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold">তৈরি নকশা</h2>
+          <span className="text-[13px] text-muted">একটায় ক্লিক করলেই বসবে; শিরোনাম, নিয়মাবলি আর সই যেমন আছে থাকবে।</span>
         </div>
-        <Field label="শিরোনাম" error={e.title}>
-          <input name="title" value={d.title} maxLength={CARD_LIMITS.title} onChange={(ev) => set("title", ev.target.value)} className={inputClass} />
-        </Field>
-        <Field label="মেয়াদ (ফাঁকা রাখলে দেখাবে না)" hint="যেমন: ৩১ ডিসেম্বর ২০২৭" error={e.valid_until}>
-          <input name="valid_until" value={d.valid_until} maxLength={CARD_LIMITS.valid_until} onChange={(ev) => set("valid_until", ev.target.value)} className={inputClass} />
-        </Field>
-        <fieldset className="flex flex-col gap-1 border-t border-line pt-3 text-sm">
-          <legend className="mb-1 font-medium">কী কী থাকবে</legend>
-          {(Object.keys(CARD_SHOW) as CardShowKey[]).map((k) => (
-            <label key={k} className={`flex items-center gap-2 ${!d.show.back && ["rules", "guardian", "address", "signature"].includes(k) ? "opacity-50" : ""}`}>
-              <input type="checkbox" name="show" value={k} checked={d.show[k]} onChange={(ev) => set("show", { ...d.show, [k]: ev.target.checked })} />
-              {CARD_SHOW[k]}
-            </label>
-          ))}
-        </fieldset>
-        <Field label="নিয়মাবলি (প্রতি লাইনে একটা)" error={e.rules}>
-          <textarea name="rules" value={d.rules} maxLength={CARD_LIMITS.rules} rows={4} onChange={(ev) => set("rules", ev.target.value)} className={`${inputClass} h-auto py-2`} />
-        </Field>
-        <Field label="সইয়ের নিচের লেখা" error={e.signature_label}>
-          <input name="signature_label" value={d.signature_label} maxLength={CARD_LIMITS.signature_label} onChange={(ev) => set("signature_label", ev.target.value)} className={inputClass} />
-        </Field>
-        <Field label="সইয়ের ছবি" hint="সাদা কাগজে সই করে ছবি তুলুন বা স্ক্যান করুন" error={e.signature ?? sigError ?? undefined}>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className={`${btn.secondary} cursor-pointer`}>
-              {signature ? "বদলান" : "ছবি দিন"}
-              <input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={pickSignature} />
-            </label>
-            {signature ? (
-              <button type="button" className={`${btn.secondary} text-bad`} onClick={() => setSignature(null)}>
-                সরান
+        <div className="flex gap-3 overflow-x-auto pb-1">
+          {CARD_PRESETS.map((p) => {
+            const on = hasCardLook(d, p.look);
+            const look = applyCardLook(d, p.look);
+            const w = cardSize(look.orientation).w * 3.78;
+            return (
+              <button
+                key={p.key}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setD(look)}
+                className={`flex w-48 shrink-0 flex-col gap-2 rounded-2xl border bg-card p-2.5 text-left hover:border-accent ${on ? "border-accent ring-2 ring-accent/30" : "border-line"}`}
+              >
+                <Thumb width={w} scale={look.orientation === "portrait" ? 0.5 : 0.52} height={180}>
+                  <IdCardFront design={look} student={sample} institution={institution} />
+                </Thumb>
+                <span className="px-1">
+                  <span className="flex items-center gap-1.5 text-sm font-semibold">
+                    {p.name}
+                    {on ? <span className="text-accent">✓</span> : null}
+                  </span>
+                  <span className="block text-xs text-muted">{p.note}</span>
+                </span>
               </button>
-            ) : null}
-          </div>
-        </Field>
-        <input type="hidden" name="signature" value={signature ?? ""} />
-        {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
-        <div className="flex flex-wrap gap-2">
-          <SubmitButton>সেভ করুন</SubmitButton>
-          <button type="button" className={btn.secondary} onClick={() => window.print()}>
-            পরীক্ষার প্রিন্ট
-          </button>
+            );
+          })}
         </div>
-      </form>
-      <div className="flex flex-col gap-3">
-        <span className="text-sm font-medium print:hidden">নমুনা (আসল মাপে)</span>
-        <div className="flex flex-wrap items-start gap-6">
-          <div className="grid justify-items-center gap-1">
-            <div className="shadow-md print:shadow-none print:outline print:outline-dashed print:outline-neutral-400">
-              <IdCardFront design={d} student={sample} institution={institution} />
-            </div>
-            <span className="text-[13px] text-muted print:hidden">সামনে</span>
+      </section>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+        <style>{"@media print { @page { size: A4; margin: 10mm; } }"}</style>
+        <form action={formAction} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 print:hidden">
+          <div className="grid grid-cols-[1fr_auto] gap-3">
+            <Field label="দিক" error={e.orientation}>
+              <select
+                name="orientation"
+                value={d.orientation}
+                onChange={(ev) => set("orientation", ev.target.value as Orientation)}
+                className={inputClass}
+              >
+                {Object.entries(ORIENTATIONS).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="রং" error={e.color}>
+              <input
+                type="color"
+                name="color"
+                value={d.color}
+                onChange={(ev) => set("color", ev.target.value)}
+                className="h-11 w-16 rounded border border-field"
+              />
+            </Field>
           </div>
-          {d.show.back ? (
+          <Field label="শিরোনাম" error={e.title}>
+            <input
+              name="title"
+              value={d.title}
+              maxLength={CARD_LIMITS.title}
+              onChange={(ev) => set("title", ev.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="মেয়াদ (ফাঁকা রাখলে দেখাবে না)" hint="যেমন: ৩১ ডিসেম্বর ২০২৭" error={e.valid_until}>
+            <input
+              name="valid_until"
+              value={d.valid_until}
+              maxLength={CARD_LIMITS.valid_until}
+              onChange={(ev) => set("valid_until", ev.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <fieldset className="flex flex-col gap-1 border-t border-line pt-3 text-sm">
+            <legend className="mb-1 font-medium">কী কী থাকবে</legend>
+            {(Object.keys(CARD_SHOW) as CardShowKey[]).map((k) => (
+              <label
+                key={k}
+                className={`flex items-center gap-2 ${!d.show.back && ["rules", "guardian", "address", "signature"].includes(k) ? "opacity-50" : ""}`}
+              >
+                <input
+                  type="checkbox"
+                  name="show"
+                  value={k}
+                  checked={d.show[k]}
+                  onChange={(ev) => set("show", { ...d.show, [k]: ev.target.checked })}
+                />
+                {CARD_SHOW[k]}
+              </label>
+            ))}
+          </fieldset>
+          <Field label="নিয়মাবলি (প্রতি লাইনে একটা)" error={e.rules}>
+            <textarea
+              name="rules"
+              value={d.rules}
+              maxLength={CARD_LIMITS.rules}
+              rows={4}
+              onChange={(ev) => set("rules", ev.target.value)}
+              className={`${inputClass} h-auto py-2`}
+            />
+          </Field>
+          <Field label="সইয়ের নিচের লেখা" error={e.signature_label}>
+            <input
+              name="signature_label"
+              value={d.signature_label}
+              maxLength={CARD_LIMITS.signature_label}
+              onChange={(ev) => set("signature_label", ev.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="সইয়ের ছবি" hint="সাদা কাগজে সই করে ছবি তুলুন বা স্ক্যান করুন" error={e.signature ?? sigError ?? undefined}>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className={`${btn.secondary} cursor-pointer`}>
+                {signature ? "বদলান" : "ছবি দিন"}
+                <input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={pickSignature} />
+              </label>
+              {signature ? (
+                <button type="button" className={`${btn.secondary} text-bad`} onClick={() => setSignature(null)}>
+                  সরান
+                </button>
+              ) : null}
+            </div>
+          </Field>
+          <input type="hidden" name="signature" value={signature ?? ""} />
+          {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
+          <div className="flex flex-wrap gap-2">
+            <SubmitButton>সেভ করুন</SubmitButton>
+            <button type="button" className={btn.secondary} onClick={() => window.print()}>
+              পরীক্ষার প্রিন্ট
+            </button>
+          </div>
+        </form>
+        <div className="flex flex-col gap-3">
+          <span className="text-sm font-medium print:hidden">নমুনা (আসল মাপে)</span>
+          <div className="flex flex-wrap items-start gap-6">
             <div className="grid justify-items-center gap-1">
               <div className="shadow-md print:shadow-none print:outline print:outline-dashed print:outline-neutral-400">
-                <IdCardBack design={d} student={sample} institution={institution} signature={signature} />
+                <IdCardFront design={d} student={sample} institution={institution} />
               </div>
-              <span className="text-[13px] text-muted print:hidden">পেছনে</span>
+              <span className="text-[13px] text-muted print:hidden">সামনে</span>
             </div>
-          ) : null}
+            {d.show.back ? (
+              <div className="grid justify-items-center gap-1">
+                <div className="shadow-md print:shadow-none print:outline print:outline-dashed print:outline-neutral-400">
+                  <IdCardBack design={d} student={sample} institution={institution} signature={signature} />
+                </div>
+                <span className="text-[13px] text-muted print:hidden">পেছনে</span>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

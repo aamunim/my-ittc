@@ -28,7 +28,7 @@ function Kpi({ icon, label, value, note, href, tone = "plain" }: { icon: IconNam
   const warn = tone === "warn";
   const body = (
     <>
-      <span className={`absolute top-3.5 right-3.5 hidden sm:grid size-8 place-items-center rounded-[10px] ${warn ? "bg-[#ffe3c7] text-warn" : "bg-accent-soft text-accent"}`}>
+      <span className={`absolute top-3.5 right-3.5 hidden sm:grid size-8 place-items-center rounded-[10px] ${warn ? "bg-[#ffe3c7] text-warn dark:bg-warn-soft" : "bg-accent-soft text-accent"}`}>
         <Icon name={icon} className="size-4.5" />
       </span>
       <div className={`text-[13px] ${warn ? "text-warn" : "text-muted"}`}>{label}</div>
@@ -267,12 +267,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
           <h2 className="text-[16.5px] font-semibold">শেষ লেনদেন</h2>
           <p className="mb-3 text-[13px] text-muted">নতুনটা উপরে</p>
           {recent.data && recent.data.length > 0 ? (
-            <div className="receipt-tape relative rounded-[4px] border border-[#efe7d6] bg-[#fffdf8] px-4 pt-1.5 pb-3.5">
+            <div className="receipt-tape relative rounded-[4px] border border-[#efe7d6] bg-(--tape) dark:border-line px-4 pt-1.5 pb-3.5">
               {recent.data.map((r) => (
                 <Link
                   key={r.id}
                   href={`/receipts/${r.id}`}
-                  className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-dashed border-[#e8dfcb] py-2.5 text-sm last:border-b-0 hover:bg-[#fbf6ea]"
+                  className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-dashed border-[#e8dfcb] py-2.5 text-sm last:border-b-0 hover:bg-[#fbf6ea] dark:border-line dark:hover:bg-page"
                 >
                   <time className="text-[12.5px] text-muted">{bnDate(r.received_at) === bnDate(new Date()) ? bnTime(r.received_at) : bnDate(r.received_at)}</time>
                   <span className="min-w-0">
@@ -283,7 +283,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
                   </span>
                   <span className="text-right whitespace-nowrap">
                     <b className={`tabular-nums ${r.cancelled_at ? "text-muted line-through" : ""}`}>{taka(r.amount)}</b>
-                    <span className={`ml-1.5 rounded-full px-1.75 py-px text-[11px] ${r.received_by ? "bg-accent-soft text-accent" : "bg-[#fff0e6] text-[#a44514]"}`}>
+                    <span className={`ml-1.5 rounded-full px-1.75 py-px text-[11px] ${r.received_by ? "bg-accent-soft text-accent" : "bg-[#fff0e6] text-[#a44514] dark:bg-warn-soft dark:text-warn"}`}>
                       {r.cancelled_at ? "বাতিল" : r.received_by ? METHOD_NAMES[r.method] : "অনলাইন"}
                     </span>
                   </span>

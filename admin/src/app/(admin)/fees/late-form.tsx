@@ -7,6 +7,7 @@ import { bnDate } from "@/lib/format";
 import { type LateFeeSettings, lateFeeExample } from "@/lib/late-fee";
 import { toAsciiDigits } from "@/lib/money";
 import { saveLateFee, type LateFeeState } from "./actions";
+import { SuccessNotice } from "@/components/toast";
 
 function days(v: string): number {
   return Number(toAsciiDigits(v)) || 0;
@@ -87,7 +88,7 @@ export function LateFeeForm({ initial, since, today }: { initial: LateFeeSetting
         <Notice tone="warn">বন্ধ করলে আবার চালু করার দিন থেকে নতুন করে গোনা শুরু হবে।</Notice>
       ) : null}
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
-      {state?.saved ? <Notice tone="ok">সেভ হয়েছে।</Notice> : null}
+      {state?.saved ? <SuccessNotice>সেভ হয়েছে।</SuccessNotice> : null}
       <div>
         <SubmitButton>সেভ করুন</SubmitButton>
       </div>

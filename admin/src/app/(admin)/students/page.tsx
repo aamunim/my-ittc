@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FormAutoSubmit, SlashToSearch } from "@/components/form-autosubmit";
 import { Icon } from "@/components/icons";
-import { btn } from "@/components/ui";
+import { EmptyState, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { loadCourseOptions } from "@/lib/courses";
 import { bnNumber, taka } from "@/lib/format";
@@ -244,9 +244,36 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
       <div className={`grid items-start gap-4 ${p.peek ? "lg:grid-cols-[minmax(0,1fr)_340px]" : ""}`}>
         <div className="min-w-0">
           {students.length === 0 ? (
-            <div className="rounded-[18px] border border-line bg-card p-8 text-center text-muted">
-              {hasFilters(p) ? "এই ফিল্টারে কাউকে পাওয়া যায়নি।" : "এখানে এখনো কেউ নেই।"}
-            </div>
+            hasFilters(p) ? (
+              <EmptyState
+                art="search"
+                title="এই ফিল্টারে কাউকে পাওয়া যায়নি"
+                action={
+                  <Link href="/students" className={btn.secondary}>
+                    সব ফিল্টার মুছুন
+                  </Link>
+                }
+              >
+                বানান বা আইডি আরেকবার দেখুন, অথবা অন্য ট্যাবে খুঁজুন।
+              </EmptyState>
+            ) : (
+              <EmptyState
+                art="people"
+                title="এখানে এখনো কেউ নেই"
+                action={
+                  can(staff.role, "editStudents") ? (
+                    <>
+                      <Link href="/students/new" className={btn.primary}>
+                        নতুন স্টুডেন্ট ভর্তি
+                      </Link>
+                      <Link href="/import" className={btn.secondary}>
+                        এক্সেল থেকে আনুন
+                      </Link>
+                    </>
+                  ) : null
+                }
+              />
+            )
           ) : p.view === "cards" ? (
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
               {students.map((s) => {

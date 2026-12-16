@@ -44,3 +44,18 @@ describe("id card design", () => {
     expect(backs).toEqual([[3, 2, 1, 6, 5, 4, 9, 8, 7], [null, 11, 10]]);
   });
 });
+
+describe("card presets", () => {
+  it("apply a look and keep the words already written", async () => {
+    const { CARD_PRESETS, applyCardLook, hasCardLook } = await import("@/lib/id-card");
+    const mine = { ...DEFAULT_DESIGN, title: "আমার কার্ড", rules: "নিয়ম" };
+    for (const p of CARD_PRESETS) {
+      const d = applyCardLook(mine, p.look);
+      expect(toDesign(d)).toEqual(d);
+      expect(d.title).toBe("আমার কার্ড");
+      expect(d.rules).toBe("নিয়ম");
+      expect(hasCardLook(d, p.look)).toBe(true);
+    }
+    expect(hasCardLook(DEFAULT_DESIGN, CARD_PRESETS[1].look)).toBe(false);
+  });
+});

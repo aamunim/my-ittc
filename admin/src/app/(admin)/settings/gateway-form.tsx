@@ -6,6 +6,7 @@ import { Badge, Field, Notice, inputClass } from "@/components/ui";
 import { bnDateTime } from "@/lib/format";
 import { useResponseKey } from "@/lib/use-response-key";
 import { type GatewayState, saveGateway } from "./gateway-actions";
+import { SuccessNotice } from "@/components/toast";
 
 export type GatewayStatus = {
   enabled: boolean;
@@ -83,7 +84,7 @@ export function GatewayForm({ status, charge }: { status: GatewayStatus; charge:
         বন্ধ করলে নতুন পেমেন্ট শুরু হবে না। তবে যাঁরা এর মধ্যে টাকা দিয়ে ফেলেছেন, তাঁদের রসিদ ঠিকই হবে। password এনক্রিপ্ট করে রাখা হয়, কেউ আর দেখতে পায় না।
       </p>
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
-      {state?.saved ? <Notice tone="ok">সেভ হয়েছে।</Notice> : null}
+      {state?.saved ? <SuccessNotice>সেভ হয়েছে।</SuccessNotice> : null}
       <div>
         <SubmitButton>সেভ করুন</SubmitButton>
       </div>

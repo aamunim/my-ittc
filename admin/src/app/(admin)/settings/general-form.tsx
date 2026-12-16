@@ -6,6 +6,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { Field, Notice, inputClass } from "@/components/ui";
 import { type GeneralSettings, prefixExample } from "@/lib/general-settings";
 import { type GeneralState, saveGeneral } from "./general-actions";
+import { SuccessNotice } from "@/components/toast";
 
 export function GeneralForm({ initial, year }: { initial: GeneralSettings; year: number }) {
   const [state, formAction] = useActionState<GeneralState, FormData>(saveGeneral, undefined);
@@ -50,7 +51,7 @@ export function GeneralForm({ initial, year }: { initial: GeneralSettings; year:
         ট্যাবে: নিয়ম, দ্বিতীয় ধাপ, কারা বাদ যাবে আর আজ রাতে কী বসবে।
       </p>
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
-      {state?.saved ? <Notice tone="ok">সেভ হয়েছে।</Notice> : null}
+      {state?.saved ? <SuccessNotice>সেভ হয়েছে।</SuccessNotice> : null}
       <div>
         <SubmitButton>সেভ করুন</SubmitButton>
       </div>

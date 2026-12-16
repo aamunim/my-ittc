@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { signOut } from "@/app/login/actions";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Toaster } from "@/components/toast";
 import { CommandPalette } from "@/components/command-palette";
 import { Icon } from "@/components/icons";
 import { ScanListener } from "@/components/scan/scan-listener";
@@ -201,10 +203,11 @@ export function AdminShell({
           {mini ? null : (
             <div className="min-w-0 leading-tight">
               <div className="truncate text-[13.5px] font-semibold text-white">{staffName}</div>
-              <div className="text-xs text-nav-muted">{roleName}</div>
+              <div className="truncate text-xs text-nav-muted">{roleName}</div>
             </div>
           )}
-          <form action={signOut} className={mini ? "" : "ml-auto"}>
+          <ThemeToggle className={`grid size-8 place-items-center rounded-lg text-nav-muted hover:bg-white/10 hover:text-white ${mini ? "" : "ml-auto"}`} />
+          <form action={signOut}>
             <button type="submit" title="লগআউট" aria-label="লগআউট" className="grid size-8 place-items-center rounded-lg text-nav-muted hover:bg-white/10 hover:text-white">
               <Icon name="logout" className="size-4.5" />
             </button>
@@ -238,7 +241,7 @@ export function AdminShell({
             <div className="mb-3 flex items-center justify-between">
               <div className="leading-tight">
                 <div className="font-semibold text-white">{staffName}</div>
-                <div className="text-xs text-nav-muted">{roleName}</div>
+                <div className="truncate text-xs text-nav-muted">{roleName}</div>
               </div>
               <button type="button" onClick={() => setMoreOn(null)} aria-label="বন্ধ করুন" className="grid size-9 place-items-center rounded-full bg-white/10">
                 <Icon name="x" className="size-4.5" />
@@ -264,7 +267,11 @@ export function AdminShell({
                 </div>
               </div>
             ))}
-            <form action={signOut} className="mt-4">
+            <ThemeToggle
+              withLabel
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 py-2.5 text-sm"
+            />
+            <form action={signOut} className="mt-2">
               <button type="submit" className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 py-2.5 text-sm">
                 <Icon name="logout" className="size-4" /> লগআউট
               </button>
@@ -274,6 +281,7 @@ export function AdminShell({
       ) : null}
 
       {palette ? <CommandPalette items={items} onClose={() => setPalette(false)} /> : null}
+      <Toaster />
     </div>
   );
 }

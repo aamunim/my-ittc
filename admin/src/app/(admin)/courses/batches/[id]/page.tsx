@@ -1,0 +1,224 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Progress } from "@/app/(admin)/reports/report-parts";
+import { Badge, Card, EmptyState, PageHeader, Table, btn } from "@/components/ui";
+import { requireStaff } from "@/lib/auth";
+import { addUp, batchTone, chunks, paidPct, type OverviewRow } from "@/lib/course-overview";
+import { bnDateTime, bnNumber, taka } from "@/lib/format";
+import { STUDENT_STATUS_NAMES } from "@/lib/labels";
+import { can } from "@/lib/roles";
+import { createClient } from "@/lib/supabase/server";
+import { loadBatch } from "../load-batch";
+
+export const metadata: Metadata = { title: "ব্যাচ" };
+
+type Money = { fee: number; paid: number; due: number; overdue: number };
+
+function Tile({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "ok" | "bad" }) {
+  const color = tone === "bad" ? "text-bad" : tone === "ok" ? "text-ok" : "text-ink";
+  return (
+    <Card className="min-w-0 p-4">
+      <div className="text-xs text-muted">{label}</div>
+      <div className={`truncate text-xl font-semibold tabular-nums ${color}`}>{value}</div>
+      {sub ? <div className="truncate text-xs text-muted">{sub}</div> : null}
+    </Card>
+  );
+}
+
+export default async function BatchPage({ params }: PageProps<"/courses/batches/[id]">) {
+  const staff = await requireStaff();
+  const { id } = await params;
+  const supabase = await createClient();
+  const b = await loadBatch(supabase, id);
+  const fees = can(staff.role, "editFees");
+
+  const [students, overview, recent] = await Promise.all([
+    supabase
+      .from("students")
+      .select("id, student_code, full_name, status")
+      .eq("batch_id", b.id)
+      .neq("status", "archived")
+      .order("student_code"),
+    supabase.rpc("course_overview"),
+    supabase
+      .from("receipts")
+      .select("id, receipt_no, amount, kind, received_at, cancelled_at, student_id, students!inner(full_name, batch_id)")
+      .eq("students.batch_id", b.id)
+      .order("received_at", { ascending: false })
+      .limit(8),
+  ]);
+  if (students.error) throw new Error(students.error.message);
+  if (overview.error) throw new Error(overview.error.message);
+  if (recent.error) throw new Error(recent.error.message);
+
+  // Money per student: balances and overdue installments, read in chunks to keep URLs short.
+  const list = students.data ?? [];
+  const money = new Map<string, Money>();
+  for (const ids of chunks(list.map((s) => s.id))) {
+    const [bal, late] = await Promise.all([
+      supabase.from("student_balances").select("student_id, charged, discounted, paid, refunded, balance").in("student_id", ids),
+      supabase.from("installment_balances").select("student_id, balance").in("student_id", ids).eq("status", "overdue").gt("balance", 0),
+    ]);
+    if (bal.error) throw new Error(bal.error.message);
+    if (late.error) throw new Error(late.error.message);
+    const lateOf = new Map<string, number>();
+    for (const l of late.data ?? []) lateOf.set(l.student_id, (lateOf.get(l.student_id) ?? 0) + Number(l.balance ?? 0));
+    for (const r of bal.data ?? []) {
+      const due = Math.max(0, Number(r.balance ?? 0));
+      money.set(r.student_id, {
+        fee: Number(r.charged ?? 0) - Number(r.discounted ?? 0),
+        paid: Number(r.paid ?? 0) - Number(r.refunded ?? 0),
+        due,
+        overdue: Math.min(lateOf.get(r.student_id) ?? 0, due),
+      });
+    }
+  }
+
+  const t = addUp(((overview.data ?? []) as OverviewRow[]).filter((r) => r.batch_id === b.id));
+  const rows = list
+    .map((s) => ({ ...s, m: money.get(s.id) ?? { fee: 0, paid: 0, due: 0, overdue: 0 } }))
+    .sort((x, y) => y.m.overdue - x.m.overdue || y.m.due - x.m.due || x.student_code.localeCompare(y.student_code));
+  const owing = rows.filter((r) => r.m.due > 0).length;
+  const pct = paidPct(t);
+
+  return (
+    <>
+      <PageHeader
+        title={b.name}
+        subtitle={
+          <>
+            <Link href="/courses" className={btn.link}>
+              কোর্স ও ব্যাচ
+            </Link>{" "}
+            › {b.courses?.name ?? ""}
+          </>
+        }
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/students?batch=${b.id}`} className={btn.secondary}>
+              স্টুডেন্ট তালিকায় খুলুন
+            </Link>
+            {fees ? (
+              <>
+                <Link href={`/courses/batches/${b.id}/plan`} className={btn.secondary}>
+                  প্ল্যান দিন
+                </Link>
+                <Link href={`/courses/batches/${b.id}/charge`} className={btn.secondary}>
+                  চার্জ
+                </Link>
+              </>
+            ) : null}
+          </div>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Tile label="স্টুডেন্ট" value={bnNumber(t.students)} sub={`সক্রিয় ${bnNumber(t.active)} জন`} />
+        <Tile label="এ মাসে আদায়" value={taka(t.collected_month)} tone="ok" />
+        <Tile label="বাকি" value={taka(t.due)} sub={`${bnNumber(owing)} জনের কাছে`} />
+        <Tile
+          label="মেয়াদোত্তীর্ণ"
+          value={taka(t.overdue)}
+          sub={t.overdue > 0 ? "কিস্তির তারিখ পার হয়েছে" : "কারো দেরি নেই"}
+          tone={t.overdue > 0 ? "bad" : undefined}
+        />
+      </div>
+
+      <Card className="flex flex-col gap-2 p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold">ফি আদায়</h2>
+          <span className="text-sm text-muted tabular-nums">
+            {taka(t.paid)} / {taka(t.fee)} · {bnNumber(Math.round(pct))}%
+          </span>
+        </div>
+        <Progress pct={pct} tone={batchTone(t)} />
+      </Card>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="font-semibold">স্টুডেন্ট ({bnNumber(rows.length)})</h2>
+        {rows.length === 0 ? (
+          <EmptyState
+            art="people"
+            title="এই ব্যাচে এখনো কেউ নেই"
+            action={
+              can(staff.role, "editStudents") ? (
+                <Link href="/students/new" className={btn.primary}>
+                  নতুন স্টুডেন্ট ভর্তি করুন
+                </Link>
+              ) : null
+            }
+          />
+        ) : (
+          <Table>
+            <thead>
+              <tr>
+                <th>স্টুডেন্ট</th>
+                <th className="hidden sm:table-cell">অবস্থা</th>
+                <th className="hidden text-right! md:table-cell">ফি</th>
+                <th className="min-w-24">আদায়</th>
+                <th className="text-right!">বাকি</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td className="whitespace-nowrap">
+                    <Link href={`/students/${r.id}`} className={`${btn.link} font-medium`}>
+                      {r.full_name}
+                    </Link>
+                    <div className="text-xs text-muted">{r.student_code}</div>
+                  </td>
+                  <td className="hidden whitespace-nowrap sm:table-cell">
+                    <Badge tone={r.status === "active" ? "ok" : r.status === "dropped" ? "warn" : "accent"}>
+                      {STUDENT_STATUS_NAMES[r.status]}
+                    </Badge>
+                  </td>
+                  <td className="hidden text-right whitespace-nowrap tabular-nums md:table-cell">{taka(r.m.fee)}</td>
+                  <td>
+                    <Progress pct={paidPct(r.m)} tone={batchTone(r.m)} />
+                    <div className="mt-1 text-xs text-muted">{bnNumber(Math.round(paidPct(r.m)))}%</div>
+                  </td>
+                  <td className="text-right whitespace-nowrap tabular-nums">
+                    {r.m.due > 0 ? taka(r.m.due) : <span className="text-ok">—</span>}
+                    {r.m.overdue > 0 ? <div className="text-xs text-bad">দেরি {taka(r.m.overdue)}</div> : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="font-semibold">সাম্প্রতিক রসিদ</h2>
+        {(recent.data ?? []).length === 0 ? (
+          <Card className="p-4 text-sm text-muted">এই ব্যাচে এখনো কোনো রসিদ নেই।</Card>
+        ) : (
+          <Card className="divide-y divide-line">
+            {(recent.data ?? []).map((r) => (
+              <Link
+                key={r.id}
+                href={`/receipts/${r.id}`}
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-page"
+              >
+                <span className="min-w-0">
+                  <span className="font-medium">{r.students?.full_name}</span>
+                  <span className="block text-xs text-muted">
+                    {r.receipt_no} · {bnDateTime(r.received_at)}
+                  </span>
+                </span>
+                <span className="flex items-center gap-2 tabular-nums">
+                  {r.cancelled_at ? <Badge tone="bad">বাতিল</Badge> : null}
+                  <span className={r.kind === "refund" ? "text-bad" : r.cancelled_at ? "text-muted line-through" : "text-ok"}>
+                    {r.kind === "refund" ? "−" : "+"}
+                    {taka(r.amount)}
+                  </span>
+                </span>
+              </Link>
+            ))}
+          </Card>
+        )}
+      </section>
+    </>
+  );
+}

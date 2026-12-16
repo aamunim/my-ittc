@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Card, PageHeader, Table } from "@/components/ui";
+import { EmptyState, PageHeader, Table } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
 import { bnDateTime, bnNumber, taka } from "@/lib/format";
 import type { BatchRef, CourseRef, ExistingStudent } from "@/lib/import";
@@ -109,7 +109,7 @@ export default async function ImportPage() {
             </tbody>
           </Table>
         ) : (
-          <Card className="p-4 text-muted">এখনো কোনো ইমপোর্ট হয়নি।</Card>
+          <EmptyState title="এখনো কোনো ইমপোর্ট হয়নি">ওপরে ফাইল দিলে প্রতিটা ইমপোর্টের হিসাব এখানে থাকবে।</EmptyState>
         )}
       </section>
     </>

@@ -8,6 +8,7 @@ import { bnNumber } from "@/lib/format";
 import { changeText, skipReason, type UpdateMode } from "@/lib/plan-update";
 import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
 import type { PlanUpdateState } from "../../../actions";
+import { SuccessNotice } from "@/components/toast";
 
 type Row = {
   student_id: string;
@@ -64,7 +65,7 @@ export function UpdateList({
 
   return (
     <div className="flex flex-col gap-3">
-      {state?.done ? <Notice tone="ok">{state.done}</Notice> : null}
+      {state?.done ? <SuccessNotice>{state.done}</SuccessNotice> : null}
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
       <label className="flex items-center gap-2 text-sm text-muted">
         <input type="checkbox" checked={onlyLeft} onChange={(e) => setOnlyLeft(e.target.checked)} className="size-4" />

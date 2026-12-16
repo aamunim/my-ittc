@@ -7,6 +7,7 @@ import { Notice, btn, inputClass } from "@/components/ui";
 import { bnDate, bnNumber } from "@/lib/format";
 import { CARD_REVOKE_REASONS, type CardRevokeReason } from "@/lib/scan-types";
 import type { CardFormState } from "./card-actions";
+import { SuccessNotice } from "@/components/toast";
 
 export type CardRow = {
   serial: number;
@@ -54,7 +55,7 @@ export function CardPanel({ studentId, cards, action }: { studentId: string; car
       </div>
 
       <div className="rounded-[20px] border border-line bg-card p-4">
-        {state?.done ? <Notice tone="ok">{state.done}</Notice> : null}
+        {state?.done ? <SuccessNotice>{state.done}</SuccessNotice> : null}
         {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
         {action ? (
           live && !open ? (

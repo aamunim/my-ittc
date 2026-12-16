@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import QRCode from "qrcode";
 import Link from "next/link";
-import { Notice, PageHeader, btn } from "@/components/ui";
+import { PageHeader, btn } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
 import { publicSiteUrl } from "@/lib/env";
 import { toDesign } from "@/lib/id-card";
@@ -11,6 +11,7 @@ import { CAN } from "@/lib/roles";
 import { cardPath } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
 import { DesignEditor } from "./design-editor";
+import { SuccessNotice } from "@/components/toast";
 
 export const metadata: Metadata = { title: "আইডি কার্ডের নকশা" };
 
@@ -41,7 +42,7 @@ export default async function IdCardDesignPage({ searchParams }: PageProps<"/id-
           </Link>
         }
       />
-      {saved ? <Notice tone="ok">নকশা সেভ হয়েছে।</Notice> : null}
+      {saved ? <SuccessNotice>নকশা সেভ হয়েছে।</SuccessNotice> : null}
       <DesignEditor sampleQr={sampleQr} initial={toDesign(data?.config)} signature={data?.signature ?? null} institution={institution} />
     </>
   );

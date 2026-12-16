@@ -1,6 +1,7 @@
 // The audit log page: turns audit_log rows (whole old and new rows as JSON) into short Bangla
 // lines with only the fields that changed.
 import { APPROVAL_STATUS } from "@/lib/approvals";
+import { bnDateTime } from "@/lib/format";
 import { APPROVAL_KIND_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { ROLE_NAMES, type StaffRole } from "@/lib/roles";
 
@@ -118,6 +119,7 @@ const FIELD_NAMES: Record<string, string> = {
   partial_payment_enabled: "অনলাইনে আংশিক পেমেন্ট",
   discount_approval_threshold: "অনুমোদনের সীমা",
   receipt_prefix: "রসিদ নম্বরের শুরু",
+  default_amount: "সাধারণ অঙ্ক",
   require_staff_mfa: "স্টাফের 2FA বাধ্যতামূলক",
   gateway_charge_payer: "গেটওয়ে চার্জ কে দেবে",
   late_fee_enabled: "বিলম্ব ফি",
@@ -158,7 +160,7 @@ const HIDDEN = new Set([
 // Shown only as "changed".
 const BULKY = new Set(["institution_logo", "photo_path", "config"]);
 const STAFF_FIELDS = new Set(["cancelled_by", "decided_by", "staff_id"]);
-const MONEY = new Set(["amount", "discount_approval_threshold", "late_fee_amount", "opening", "cash_in", "cash_out", "expected", "counted", "difference"]);
+const MONEY = new Set(["amount", "default_amount", "discount_approval_threshold", "late_fee_amount", "opening", "cash_in", "cash_out", "expected", "counted", "difference"]);
 
 export type Names = { staff: Map<string, string>; courses: Map<string, string>; batches: Map<string, string> };
 export type AuditRow = {
@@ -188,6 +190,7 @@ export function formatValue(field: string, value: unknown, names: Names): string
     const n = Number(s);
     if (Number.isFinite(n)) return `৳${bnDigits(n.toLocaleString("en-IN", { maximumFractionDigits: 2 }))}`;
   }
+  if (/_at$/.test(field) && typeof value === "string" && Number.isFinite(Date.parse(value))) return bnDateTime(value);
   if (field === "status") return STUDENT_STATUS_NAMES[s as keyof typeof STUDENT_STATUS_NAMES] ?? APPROVAL_STATUS[s]?.label ?? s;
   if (field === "role") return ROLE_NAMES[s as StaffRole] ?? s;
   if (field === "kind") return APPROVAL_KIND_NAMES[s as keyof typeof APPROVAL_KIND_NAMES] ?? s;
@@ -269,7 +272,16 @@ export function describe(row: AuditRow, names: Names): AuditLine {
 }
 
 // The page's filters from the address bar, cleaned.
-export type AuditFilters = { from: string; to: string; actor: string; group: AuditGroup | ""; action: AuditAction | ""; student: string; page: number };
+export type AuditFilters = {
+  from: string;
+  to: string;
+  actor: string;
+  group: AuditGroup | "";
+  action: AuditAction | "";
+  student: string;
+  receipt: string;
+  page: number;
+};
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -286,6 +298,7 @@ export function readAuditFilters(sp: Record<string, string | string[] | undefine
     group: isAuditGroup(one("group")) ? (one("group") as AuditGroup) : "",
     action: isAuditAction(one("action")) ? (one("action") as AuditAction) : "",
     student: UUID.test(one("student")) ? one("student") : "",
+    receipt: UUID.test(one("receipt")) ? one("receipt") : "",
     page,
   };
 }
@@ -295,4 +308,39 @@ export function nextDay(date: string): string {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
+}
+
+// Which filter group a table belongs to (for the timeline icon); "" when none.
+export function auditGroupOf(table: string | null): AuditGroup | "" {
+  for (const [k, g] of Object.entries(AUDIT_GROUPS)) if ((g.tables as readonly string[]).includes(table ?? "")) return k as AuditGroup;
+  return "";
+}
+
+// The Asia/Dhaka calendar day (YYYY-MM-DD) of a timestamp. Dhaka has no daylight saving: UTC+6.
+export function dhakaDay(at: string): string {
+  const t = Date.parse(at);
+  return Number.isFinite(t) ? new Date(t + 6 * 3600e3).toISOString().slice(0, 10) : "";
+}
+
+// Rows (newest first) split into days, keeping their order.
+export function groupAuditDays<T extends { at: string }>(rows: readonly T[]): { day: string; rows: T[] }[] {
+  const out: { day: string; rows: T[] }[] = [];
+  for (const r of rows) {
+    const day = dhakaDay(r.at);
+    const last = out[out.length - 1];
+    if (last && last.day === day) last.rows.push(r);
+    else out.push({ day, rows: [r] });
+  }
+  return out;
+}
+
+// PostgREST or-filter for every change about one receipt: the receipt itself, its refunds and
+// requests (cancel or refund) about it.
+export function receiptAuditFilter(id: string): string {
+  return [
+    `and(table_name.eq.receipts,row_id.eq.${id})`,
+    `and(table_name.eq.receipts,new_data->>refund_of.eq.${id})`,
+    `and(table_name.eq.approvals,new_data->>receipt_id.eq.${id})`,
+    `and(table_name.eq.approvals,old_data->>receipt_id.eq.${id})`,
+  ].join(",");
 }

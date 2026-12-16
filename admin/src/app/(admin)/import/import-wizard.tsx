@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { Fragment, useMemo, useState, useTransition } from "react";
 import { Badge, Card, Notice, btn, inputClass } from "@/components/ui";
 import { bnNumber, taka } from "@/lib/format";
 import {
@@ -25,9 +25,52 @@ import {
 } from "@/lib/import";
 import { newRequestId } from "@/lib/use-safe-action";
 import { type ImportResult, commitImport } from "./actions";
+import { SuccessNotice } from "@/components/toast";
 
 type Sheet = { fileName: string; headers: string[]; rows: Cell[][]; firstRowNo: number };
 type Filter = "problem" | "new" | "update" | "same" | "all";
+type Step = 1 | 2 | 3;
+
+const STEPS: { n: Step; label: string; hint: string }[] = [
+  { n: 1, label: "ফাইল", hint: ".xlsx বা .csv বাছুন" },
+  { n: 2, label: "কলাম মেলানো", hint: "কোন কলামে কী আছে" },
+  { n: 3, label: "যাচাই ও ইমপোর্ট", hint: "ভুল সারি ঠিক করুন" },
+];
+
+function Stepper({ step, can, go }: { step: Step; can: (n: Step) => boolean; go: (n: Step) => void }) {
+  return (
+    <ol className="grid grid-cols-3 gap-2">
+      {STEPS.map((s) => {
+        const state = s.n === step ? "on" : s.n < step ? "done" : "next";
+        return (
+          <li key={s.n}>
+            <button
+              type="button"
+              disabled={!can(s.n)}
+              onClick={() => go(s.n)}
+              aria-current={state === "on" ? "step" : undefined}
+              className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left disabled:cursor-not-allowed ${
+                state === "on" ? "border-accent bg-accent-soft" : "border-line bg-card enabled:hover:bg-page"
+              }`}
+            >
+              <span
+                className={`grid size-7 shrink-0 place-items-center rounded-full text-sm font-semibold ${
+                  state === "done" ? "bg-ok text-white" : state === "on" ? "bg-accent text-white" : "bg-page text-muted"
+                }`}
+              >
+                {state === "done" ? "✓" : bnNumber(s.n)}
+              </span>
+              <span className="min-w-0">
+                <span className={`block truncate text-sm ${state === "on" ? "font-semibold text-accent" : "font-medium"}`}>{s.label}</span>
+                <span className="hidden truncate text-xs text-muted sm:block">{s.hint}</span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 const FILTERS: { key: Filter; label: string; tone: "bad" | "ok" | "accent" | "neutral" }[] = [
   { key: "problem", label: "সমস্যা", tone: "bad" },
@@ -76,6 +119,8 @@ export function ImportWizard({
   const [mapping, setMapping] = useState<Mapping | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("problem");
+  const [step, setStep] = useState<Step>(1);
+  const [editing, setEditing] = useState<number | null>(null);
   const [rid, setRid] = useState(requestId);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [pending, start] = useTransition();
@@ -104,7 +149,9 @@ export function ImportWizard({
         const m = autoMap(s.headers);
         setMapping(m);
         setFilter("problem");
+        setEditing(null);
         setRid(newRequestId());
+        setStep(2);
       },
       (e: unknown) => setReadError(e instanceof Error && e.message ? e.message : "ফাইলটি পড়া যায়নি। Excel-এ খুলে আবার সেভ করে দেখুন।"),
     );
@@ -115,6 +162,22 @@ export function ImportWizard({
     setMapping({ ...mapping, [f]: value === "" ? null : Number(value) });
     setRid(newRequestId()); // a different reading is a different request
   }
+
+  // Fix one cell of the file in place; the check runs again on the new value.
+  function setCell(rowNo: number, col: number, value: string) {
+    if (!sheet) return;
+    const i = rowNo - sheet.firstRowNo;
+    const rows = sheet.rows.slice();
+    const row = (rows[i] ?? []).slice();
+    while (row.length <= col) row.push(null);
+    row[col] = value;
+    rows[i] = row;
+    setSheet({ ...sheet, rows });
+    setRid(newRequestId()); // different rows are a different request
+  }
+
+  const mappedReady = mapping !== null && REQUIRED_FIELDS.every((f) => mapping[f] !== null);
+  const canGo = (n: Step) => n === 1 || (n === 2 && sheet !== null) || (n === 3 && sheet !== null && mappedReady);
 
   function downloadProblems() {
     if (!sheet) return;
@@ -149,7 +212,7 @@ export function ImportWizard({
         setResult(r);
       } catch {
         // Same request id: pressing the button again is the same import and cannot happen twice.
-        setResult({ ok: false, message: "সার্ভারের উত্তর আসেনি। কিছু না বদলে আবার \"ইমপোর্ট করুন\" চাপুন: আগেরটা হয়ে থাকলে দুবার হবে না।" });
+        setResult({ ok: false, message: 'সার্ভারের উত্তর আসেনি। কিছু না বদলে আবার "ইমপোর্ট করুন" চাপুন: আগেরটা হয়ে থাকলে দুবার হবে না।' });
       }
     });
   }
@@ -158,11 +221,13 @@ export function ImportWizard({
     return (
       <Card className="flex flex-col gap-3 p-5">
         <h2 className="text-lg font-semibold">ইমপোর্ট শেষ</h2>
-        <Notice tone="ok">
+        <SuccessNotice>
           নতুন {bnNumber(result.created)} জন, বদলানো {bnNumber(result.updated)} জন, একই {bnNumber(result.unchanged)} জন।
-          {result.openingCount ? ` ${bnNumber(result.openingCount)} জনের মোট ${taka(result.openingTotal)} বাকি "পূর্বের হিসাব" কিস্তিতে বসেছে (শেষ তারিখ আজ)।` : ""}
+          {result.openingCount
+            ? ` ${bnNumber(result.openingCount)} জনের মোট ${taka(result.openingTotal)} বাকি "পূর্বের হিসাব" কিস্তিতে বসেছে (শেষ তারিখ আজ)।`
+            : ""}
           {result.skipped ? ` সমস্যার ${bnNumber(result.skipped)}টি সারি বাদ গেছে।` : ""}
-        </Notice>
+        </SuccessNotice>
         <div className="flex flex-wrap gap-2">
           {problems.length ? (
             <button type="button" onClick={downloadProblems} className={btn.secondary}>
@@ -179,6 +244,7 @@ export function ImportWizard({
               setSheet(null);
               setMapping(null);
               setResult(null);
+              setStep(1);
               setRid(newRequestId());
             }}
           >
@@ -191,29 +257,40 @@ export function ImportWizard({
 
   return (
     <div className="flex flex-col gap-4">
-      <Card className="flex flex-col gap-3 p-5">
-        <h2 className="text-lg font-semibold">১ · ফাইল</h2>
-        <input
-          type="file"
-          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-          onChange={(e) => onFile(e.target.files?.[0])}
-          className="text-sm file:mr-3 file:h-10 file:rounded-lg file:border file:border-field file:bg-card file:px-4 file:text-[15px]"
-        />
-        <p className="text-[13px] text-muted">
-          .xlsx বা .csv। প্রথম sheet-এর প্রথম সারিতে কলামের নাম থাকবে। ফাইল আপনার ব্রাউজারেই পড়া হয়; ইমপোর্ট না চাপা পর্যন্ত কিছুই পাঠানো হয় না।
-        </p>
-        {readError ? <Notice tone="bad">{readError}</Notice> : null}
-        {sheet ? (
-          <p className="text-sm">
-            {sheet.fileName} · {bnNumber(sheet.rows.length)}টি সারি পড়া হয়েছে
+      <Stepper step={step} can={canGo} go={setStep} />
+      {step === 1 ? (
+        <Card className="flex flex-col gap-3 p-5">
+          <h2 className="text-lg font-semibold">১ · ফাইল</h2>
+          <input
+            type="file"
+            accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+            onChange={(e) => onFile(e.target.files?.[0])}
+            className="text-sm file:mr-3 file:h-10 file:rounded-lg file:border file:border-field file:bg-card file:px-4 file:text-[15px]"
+          />
+          <p className="text-[13px] text-muted">
+            .xlsx বা .csv। প্রথম sheet-এর প্রথম সারিতে কলামের নাম থাকবে। ফাইল আপনার ব্রাউজারেই পড়া হয়; ইমপোর্ট না চাপা পর্যন্ত কিছুই
+            পাঠানো হয় না।
           </p>
-        ) : null}
-      </Card>
+          {readError ? <Notice tone="bad">{readError}</Notice> : null}
+          {sheet ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm">
+                {sheet.fileName} · {bnNumber(sheet.rows.length)}টি সারি পড়া হয়েছে
+              </p>
+              <button type="button" className={btn.primary} onClick={() => setStep(2)}>
+                পরের ধাপ →
+              </button>
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
 
-      {sheet && mapping ? (
+      {step === 2 && sheet && mapping ? (
         <Card className="flex flex-col gap-3 p-5">
           <h2 className="text-lg font-semibold">২ · কলাম মেলানো</h2>
-          <p className="text-[13px] text-muted">নাম দেখে নিজে থেকেই মেলানো হয়েছে; ভুল হলে বদলান। ID আর নাম লাগবেই। বাকির কলাম না থাকলে মোট ফি − জমা ধরা হবে।</p>
+          <p className="text-[13px] text-muted">
+            নাম দেখে নিজে থেকেই মেলানো হয়েছে; ভুল হলে বদলান। ID আর নাম লাগবেই। বাকির কলাম না থাকলে মোট ফি − জমা ধরা হবে।
+          </p>
           <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
             {IMPORT_FIELDS.map((f) => {
               const col = mapping[f];
@@ -226,7 +303,12 @@ export function ImportWizard({
                     {REQUIRED_FIELDS.includes(f) ? " *" : ""}
                   </span>
                   <span className="flex min-w-0 flex-col">
-                    <select value={col ?? ""} disabled={disabled} onChange={(e) => setField(f, e.target.value)} className={`${inputClass} h-9`}>
+                    <select
+                      value={col ?? ""}
+                      disabled={disabled}
+                      onChange={(e) => setField(f, e.target.value)}
+                      className={`${inputClass} h-9`}
+                    >
                       <option value="">— নেই —</option>
                       {sheet.headers.map((h, i) => (
                         <option key={i} value={i}>
@@ -241,13 +323,23 @@ export function ImportWizard({
             })}
           </div>
           {REQUIRED_FIELDS.some((f) => mapping[f] === null) ? <Notice tone="warn">স্টুডেন্ট ID আর নামের কলাম বাছুন।</Notice> : null}
+          <div className="flex flex-wrap justify-between gap-2">
+            <button type="button" className={btn.secondary} onClick={() => setStep(1)}>
+              ← ফাইল বদলান
+            </button>
+            <button type="button" className={btn.primary} disabled={!mappedReady} onClick={() => setStep(3)}>
+              যাচাই করুন →
+            </button>
+          </div>
         </Card>
       ) : null}
 
-      {preview && sum ? (
+      {step === 3 && sheet && mapping && preview && sum ? (
         <Card className="flex flex-col gap-3 p-5">
           <h2 className="text-lg font-semibold">৩ · যাচাই</h2>
-          <p className="text-[13px] text-muted">এখনো কিছুই ডাটাবেসে যায়নি। সমস্যার সারিগুলো বাদ যাবে; চাইলে Excel ঠিক করে আবার ফাইল দিন।</p>
+          <p className="text-[13px] text-muted">
+            এখনো কিছুই ডাটাবেসে যায়নি। লাল সারিতে &quot;ঠিক করুন&quot; চেপে এখানেই ভুল শুধরে নিন; যা ঠিক হবে না, সেই সারি বাদ যাবে।
+          </p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {[
               { label: "নতুন", value: bnNumber(sum.new), cls: "text-ok" },
@@ -296,30 +388,69 @@ export function ImportWizard({
               </thead>
               <tbody>
                 {shown.slice(0, 500).map((r) => (
-                  <tr key={r.rowNo}>
-                    <td>{r.rowNo}</td>
-                    <td>
-                      <span className="font-mono text-[13px]">{r.code || "—"}</span> · {r.name || "—"}
-                    </td>
-                    <td>
-                      {r.course || "—"}
-                      {r.batch ? ` › ${r.batch}` : ""}
-                    </td>
-                    <td className="text-right whitespace-nowrap">{r.due !== null ? taka(r.due) : "—"}</td>
-                    <td>
-                      <Badge tone={STATUS_BADGE[r.status].tone}>{STATUS_BADGE[r.status].label}</Badge>
-                      {r.problems.map((p, i) => (
-                        <div key={`p${i}`} className="text-[13px] text-bad">
-                          {p}
-                        </div>
-                      ))}
-                      {r.notes.map((n, i) => (
-                        <div key={`n${i}`} className="text-[13px] text-muted">
-                          {n}
-                        </div>
-                      ))}
-                    </td>
-                  </tr>
+                  <Fragment key={r.rowNo}>
+                    <tr className={r.status === "problem" ? "bg-bad-soft/60" : undefined}>
+                      <td className={r.status === "problem" ? "shadow-[inset_4px_0_0_var(--color-bad)]" : undefined}>{r.rowNo}</td>
+                      <td>
+                        <span className="font-mono text-[13px]">{r.code || "—"}</span> · {r.name || "—"}
+                      </td>
+                      <td>
+                        {r.course || "—"}
+                        {r.batch ? ` › ${r.batch}` : ""}
+                      </td>
+                      <td className="text-right whitespace-nowrap">{r.due !== null ? taka(r.due) : "—"}</td>
+                      <td>
+                        <Badge tone={STATUS_BADGE[r.status].tone}>{STATUS_BADGE[r.status].label}</Badge>
+                        {r.problems.map((p, i) => (
+                          <div key={`p${i}`} className="text-[13px] text-bad">
+                            {p}
+                          </div>
+                        ))}
+                        {r.notes.map((n, i) => (
+                          <div key={`n${i}`} className="text-[13px] text-muted">
+                            {n}
+                          </div>
+                        ))}
+                        {r.status === "problem" ? (
+                          <button
+                            type="button"
+                            className={`${btn.link} mt-1 text-[13px]`}
+                            aria-expanded={editing === r.rowNo}
+                            onClick={() => setEditing(editing === r.rowNo ? null : r.rowNo)}
+                          >
+                            {editing === r.rowNo ? "বন্ধ করুন" : "ঠিক করুন"}
+                          </button>
+                        ) : null}
+                      </td>
+                    </tr>
+                    {editing === r.rowNo ? (
+                      <tr className="bg-page">
+                        <td colSpan={5}>
+                          <div className="grid gap-2 py-1 sm:grid-cols-2 lg:grid-cols-3">
+                            {IMPORT_FIELDS.filter((f) => mapping[f] !== null).map((f) => {
+                              const col = mapping[f]!;
+                              return (
+                                <label key={f} className="flex flex-col gap-1 text-[13px] text-muted">
+                                  {FIELD_LABELS[f]}
+                                  <input
+                                    defaultValue={r.raw[col] ?? ""}
+                                    list={f === "course" ? "import-courses" : f === "batch" ? "import-batches" : undefined}
+                                    onBlur={(e) => {
+                                      if (e.target.value !== (r.raw[col] ?? "")) setCell(r.rowNo, col, e.target.value);
+                                    }}
+                                    className={`${inputClass} h-9 text-ink`}
+                                  />
+                                </label>
+                              );
+                            })}
+                          </div>
+                          <p className="text-[12px] text-muted">
+                            ঘর থেকে বের হলেই আবার যাচাই হবে। ঠিক হয়ে গেলে সারিটি &quot;সমস্যা&quot; ভাগ থেকে সরে যাবে।
+                          </p>
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
                 ))}
                 {shown.length === 0 ? (
                   <tr>
@@ -332,8 +463,21 @@ export function ImportWizard({
             </table>
           </div>
           {shown.length > 500 ? <p className="text-[13px] text-muted">প্রথম ৫০০টি দেখানো হচ্ছে।</p> : null}
+          <datalist id="import-courses">
+            {courses.map((c) => (
+              <option key={c.id} value={c.name} />
+            ))}
+          </datalist>
+          <datalist id="import-batches">
+            {batches.map((b) => (
+              <option key={b.id} value={b.name} />
+            ))}
+          </datalist>
           {result && !result.ok ? <Notice tone="bad">{result.message}</Notice> : null}
           <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className={btn.secondary} onClick={() => setStep(2)}>
+              ← কলাম
+            </button>
             <button type="button" onClick={commit} disabled={pending || toSend.length === 0} className={btn.primary}>
               {pending ? "ইমপোর্ট হচ্ছে…" : `${bnNumber(toSend.length)}টি সারি ইমপোর্ট করুন`}
             </button>

@@ -77,7 +77,7 @@ export function InboxDetail({
       </header>
 
       {item.flags.length > 0 ? (
-        <section aria-label="সতর্কতা" className="border-b border-line bg-[#fffaf9] px-5 py-4">
+        <section aria-label="সতর্কতা" className="border-b border-line bg-[#fffaf9] px-5 py-4 dark:bg-bad-soft">
           <h3 className="mb-2 text-[13px] font-semibold text-muted">⚑ খেয়াল করুন</h3>
           <ul className="flex flex-col gap-1.5">
             {item.flags.map((f) => (

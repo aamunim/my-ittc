@@ -55,3 +55,26 @@ describe("checkTemplate", () => {
     if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(["color", "name", "paper", "title"]);
   });
 });
+
+describe("receipt presets", () => {
+  it("are all valid designs with distinct keys", async () => {
+    const { RECEIPT_PRESETS, receiptPreset } = await import("@/lib/receipt-template");
+    expect(new Set(RECEIPT_PRESETS.map((p) => p.key)).size).toBe(RECEIPT_PRESETS.length);
+    for (const p of RECEIPT_PRESETS) expect(toTemplate(p.config)).toEqual(p.config);
+    expect(receiptPreset("blue")?.config.color).toBe("#0b6e99");
+    expect(receiptPreset("nope")).toBeNull();
+  });
+});
+
+describe("applying a receipt preset", () => {
+  it("changes the look and keeps the words", async () => {
+    const { RECEIPT_PRESETS, applyReceiptLook, hasReceiptLook } = await import("@/lib/receipt-template");
+    const mine = { ...DEFAULT_TEMPLATE, title: "আমার রসিদ", refund_title: "ফেরত", signature_label: "হিসাবরক্ষক" };
+    for (const p of RECEIPT_PRESETS) {
+      const t = applyReceiptLook(mine, p.config);
+      expect(t.title).toBe("আমার রসিদ");
+      expect(t.signature_label).toBe("হিসাবরক্ষক");
+      expect(hasReceiptLook(t, p.config)).toBe(true);
+    }
+  });
+});
