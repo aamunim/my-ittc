@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useState, type KeyboardEvent } from "react";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Notice, btn, inputClass } from "@/components/ui";
 import { MAX_INSTALLMENTS, rowTotal, type DueMode, type PlanDraft, type PlanErrors, type PlanRow } from "@/lib/fee-plan";
-import { bnNumber, taka } from "@/lib/format";
-import { parseAmount } from "@/lib/money";
+import { bnDate, bnNumber, taka } from "@/lib/format";
+import { parseAmount, parseDays } from "@/lib/money";
+import { EVERY, MAX_BUILD, ROUNDS, buildRows, planWarnings, previewDates, type Every, type Round } from "@/lib/plan-builder";
 import { useResponseKey } from "@/lib/use-response-key";
 import type { PlanState } from "../actions";
 
-export type HeadOption = { id: string; name: string; active: boolean };
+export type HeadOption = { id: string; code: string; name: string; active: boolean };
 export type CourseOption = { id: string; name: string };
 
 // The plan editor. The whole plan travels as JSON in one hidden field, so the server checks
@@ -21,12 +22,14 @@ export function PlanEditor({
   heads,
   courses,
   studentsWithPlan,
+  today,
 }: {
   action: (prev: PlanState, formData: FormData) => Promise<PlanState>;
   initial: PlanDraft;
   heads: HeadOption[];
   courses: CourseOption[];
   studentsWithPlan: number;
+  today: string;
 }) {
   const [state, formAction] = useActionState(action, undefined);
   const attempt = useResponseKey(state);
@@ -40,6 +43,7 @@ export function PlanEditor({
       heads={heads}
       courses={courses}
       studentsWithPlan={studentsWithPlan}
+      today={today}
     />
   );
 }
@@ -51,6 +55,7 @@ function EditorFields({
   heads,
   courses,
   studentsWithPlan,
+  today,
 }: {
   formAction: (formData: FormData) => void;
   initial: PlanDraft;
@@ -58,6 +63,7 @@ function EditorFields({
   heads: HeadOption[];
   courses: CourseOption[];
   studentsWithPlan: number;
+  today: string;
 }) {
   const [draft, setDraft] = useState<PlanDraft>(initial);
   const headName = new Map(heads.map((h) => [h.id, h.name]));
@@ -97,8 +103,29 @@ function EditorFields({
         return { ...r, amounts };
       }),
     }));
-  const setMode = (mode: DueMode) =>
-    setDraft((d) => (d.mode === mode ? d : { ...d, mode, rows: d.rows.map((r) => ({ ...r, due: "" })) }));
+  const setMode = (mode: DueMode) => setDraft((d) => (d.mode === mode ? d : { ...d, mode, rows: d.rows.map((r) => ({ ...r, due: "" })) }));
+
+  // Copy a row's amounts onto the next row, adding one if it is the last.
+  const copyDown = (i: number) =>
+    setDraft((d) => {
+      const rows = [...d.rows];
+      if (i + 1 >= rows.length) {
+        if (rows.length >= MAX_INSTALLMENTS) return d;
+        rows.push({ label: `কিস্তি ${bnNumber(rows.length + 1)}`, due: "", amounts: {} });
+      }
+      rows[i + 1] = { ...rows[i + 1], amounts: { ...rows[i].amounts } };
+      return { ...d, rows };
+    });
+  // Enter in an amount cell goes to the same cell one row down, instead of sending the form.
+  const nextCell = (e: KeyboardEvent<HTMLInputElement>, i: number, h: string) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    e.currentTarget.form?.querySelector<HTMLInputElement>(`input[data-cell="${i + 1}:${h}"]`)?.focus();
+  };
+  const build = (rows: PlanRow[], add: string[]) =>
+    setDraft((d) => ({ ...d, heads: [...d.heads, ...add.filter((h) => h && !d.heads.includes(h))], rows }));
+  const warnings = planWarnings(draft, today);
+  const preview = previewDates(draft, today);
 
   const headTotal = (h: string) => draft.rows.reduce((s, r) => s + (parseAmount(r.amounts[h] ?? "") ?? 0), 0);
   const grand = draft.rows.reduce((s, r) => s + rowTotal(r, draft.heads), 0);
@@ -108,8 +135,8 @@ function EditorFields({
       <input type="hidden" name="draft" value={JSON.stringify(draft)} />
       {studentsWithPlan > 0 ? (
         <Notice tone="warn">
-          এই প্ল্যান {bnNumber(studentsWithPlan)} জন স্টুডেন্টকে দেওয়া আছে। এখানে বদলালে শুধু এরপর যাদের দেওয়া হবে তাদের জন্য
-          খাটবে; যাদের আগেই দেওয়া হয়েছে তাদের কিস্তি বদলাবে না।
+          এই প্ল্যান {bnNumber(studentsWithPlan)} জন স্টুডেন্টকে দেওয়া আছে। এখানে বদলালে শুধু এরপর যাদের দেওয়া হবে তাদের জন্য খাটবে; যাদের
+          আগেই দেওয়া হয়েছে তাদের কিস্তি বদলাবে না।
         </Notice>
       ) : null}
       {errors.form ? <Notice tone="bad">{errors.form}</Notice> : null}
@@ -140,6 +167,16 @@ function EditorFields({
           </label>
         </fieldset>
       </div>
+
+      <QuickBuild
+        key={draft.mode}
+        mode={draft.mode}
+        heads={heads}
+        draftHeads={draft.heads}
+        hasAmounts={grand > 0}
+        today={today}
+        onBuild={build}
+      />
 
       <div className="rounded-2xl border border-line bg-card">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
@@ -226,6 +263,8 @@ function EditorFields({
                         <input
                           value={r.amounts[h] ?? ""}
                           onChange={(e) => setAmount(i, h, e.target.value)}
+                          onKeyDown={(e) => nextCell(e, i, h)}
+                          data-cell={`${i}:${h}`}
                           inputMode="decimal"
                           maxLength={14}
                           aria-label={`কিস্তি ${i + 1}: ${headName.get(h) ?? ""}`}
@@ -235,11 +274,33 @@ function EditorFields({
                     ))}
                     <td className="text-right font-semibold whitespace-nowrap">{taka(rowTotal(r, draft.heads))}</td>
                     <td className="whitespace-nowrap">
-                      <button type="button" onClick={() => moveRow(i, -1)} disabled={i === 0} aria-label={`কিস্তি ${i + 1} উপরে`} className="h-10 px-1.5 text-muted disabled:opacity-30">
+                      <button
+                        type="button"
+                        onClick={() => moveRow(i, -1)}
+                        disabled={i === 0}
+                        aria-label={`কিস্তি ${i + 1} উপরে`}
+                        className="h-10 px-1.5 text-muted disabled:opacity-30"
+                      >
                         ↑
                       </button>
-                      <button type="button" onClick={() => moveRow(i, 1)} disabled={i === draft.rows.length - 1} aria-label={`কিস্তি ${i + 1} নিচে`} className="h-10 px-1.5 text-muted disabled:opacity-30">
+                      <button
+                        type="button"
+                        onClick={() => moveRow(i, 1)}
+                        disabled={i === draft.rows.length - 1}
+                        aria-label={`কিস্তি ${i + 1} নিচে`}
+                        className="h-10 px-1.5 text-muted disabled:opacity-30"
+                      >
                         ↓
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => copyDown(i)}
+                        disabled={i + 1 >= MAX_INSTALLMENTS}
+                        title="এই কিস্তির টাকা নিচের কিস্তিতে কপি করুন"
+                        aria-label={`কিস্তি ${i + 1}-এর টাকা নিচে কপি`}
+                        className="h-10 px-1.5 text-muted hover:text-accent disabled:opacity-30"
+                      >
+                        ↧
                       </button>
                       <button type="button" onClick={() => removeRow(i)} className="h-10 px-2 text-bad">
                         সরান
@@ -272,7 +333,51 @@ function EditorFields({
           <button type="button" onClick={addRow} disabled={draft.rows.length >= MAX_INSTALLMENTS} className={btn.secondary}>
             + কিস্তি যোগ করুন
           </button>
+          <span className="ml-3 text-xs text-muted">টাকার ঘরে Enter চাপলে নিচের ঘরে যায়; ↧ দিয়ে টাকা নিচের কিস্তিতে কপি হয়।</span>
         </div>
+      </div>
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <section aria-label="স্টুডেন্ট কী দেখবে" className="rounded-2xl border border-line bg-card p-5">
+          <h2 className="font-semibold">স্টুডেন্ট কী দেখবে</h2>
+          <p className="text-[13px] text-muted">
+            {draft.mode === "offset" ? `আজ (${bnDate(today)}) কেউ ভর্তি হলে বা প্ল্যান পেলে:` : "সবার জন্য একই তারিখ:"}
+          </p>
+          <ol className="mt-2 flex flex-col text-sm">
+            {preview.map((p, i) => (
+              <li key={i} className="flex gap-3 border-b border-line py-1.5 last:border-0">
+                <span className={`w-36 flex-none ${p.date && p.date < today ? "text-warn" : "text-muted"}`}>
+                  {p.date ? bnDate(p.date) : "তারিখ নেই"}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{p.label}</span>
+                <b className="whitespace-nowrap">{taka(p.total)}</b>
+              </li>
+            ))}
+          </ol>
+          {preview.length > 0 ? (
+            <p className="mt-2 text-sm">
+              মোট <b>{taka(grand)}</b>
+              {draft.mode === "offset" && preview.at(-1)?.date ? (
+                <span className="text-muted"> · শেষ কিস্তি {bnDate(preview.at(-1)?.date)}</span>
+              ) : null}
+            </p>
+          ) : null}
+        </section>
+        <section aria-label="যাচাই" className="rounded-2xl border border-line bg-card p-5">
+          <h2 className="font-semibold">যাচাই</h2>
+          {warnings.length === 0 ? (
+            <p className="mt-2 rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">✓ তারিখ ক্রমানুসারে আছে, প্রতিটি কিস্তিতে টাকা আছে।</p>
+          ) : (
+            <ul className="mt-2 flex flex-col gap-1.5">
+              {warnings.map((w) => (
+                <li key={w} className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+                  {w}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-2 text-xs text-muted">এগুলো সতর্কতা; সেভ করার সময় পুরো যাচাই আবার হবে।</p>
+        </section>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -287,4 +392,140 @@ function EditorFields({
 
 function FragmentRow({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
+}
+
+// "Quick build": a total spread over some installments fills the table; the rows can be changed
+// by hand afterwards. It replaces the rows there are, after asking if they have amounts.
+function QuickBuild({
+  mode,
+  heads,
+  draftHeads,
+  hasAmounts,
+  today,
+  onBuild,
+}: {
+  mode: DueMode;
+  heads: HeadOption[];
+  draftHeads: string[];
+  hasAmounts: boolean;
+  today: string;
+  onBuild: (rows: PlanRow[], addHeads: string[]) => void;
+}) {
+  const usable = heads.filter((h) => h.active);
+  const byCode = (code: string) => usable.find((h) => h.code === code)?.id;
+  const [total, setTotal] = useState("");
+  const [totalHead, setTotalHead] = useState(byCode("TUITION") ?? draftHeads[0] ?? usable[0]?.id ?? "");
+  const [count, setCount] = useState("4");
+  const [every, setEvery] = useState<Every>("1m");
+  const [start, setStart] = useState(today);
+  const [firstHead, setFirstHead] = useState(byCode("ADMISSION") ?? "");
+  const [firstAmount, setFirstAmount] = useState("");
+  const [round, setRound] = useState<Round>(100);
+  const [error, setError] = useState("");
+
+  const apply = () => {
+    const n = parseDays(count);
+    const t = parseAmount(total);
+    const extra = firstAmount.trim() ? parseAmount(firstAmount) : 0;
+    if (t === null) return setError("মোট টাকা ঠিক করে লিখুন।");
+    if (n === null || n < 1 || n > MAX_BUILD) return setError(`কিস্তি ১ থেকে ${bnNumber(MAX_BUILD)}টি দিন।`);
+    if (extra === null) return setError("প্রথম কিস্তির টাকা ঠিক করে লিখুন, বা খালি রাখুন।");
+    const rows = buildRows({ mode, count: n, every, start, total: t, totalHead, firstHead, firstAmount: extra, round });
+    if (!rows) return setError(mode === "date" ? "প্রথম কিস্তির তারিখ দিন।" : "ফি হেড বাছুন।");
+    if (hasAmounts && !window.confirm("এখনকার কিস্তিগুলো মুছে নতুন ছক বসবে। চালিয়ে যাবেন?")) return;
+    setError("");
+    onBuild(rows, [firstHead && extra ? firstHead : "", totalHead]);
+  };
+
+  const field = `${inputClass} h-10`;
+  return (
+    <details open={!hasAmounts} className="rounded-2xl border border-dashed border-accent bg-accent-soft p-4 [&[open]>summary]:mb-3">
+      <summary className="cursor-pointer font-semibold">
+        ⚡ দ্রুত বানান{" "}
+        <span className="text-sm font-normal text-muted">মোট টাকা আর কিস্তি দিলে ছক নিজে ভরে যাবে, পরে হাতে বদলাতে পারবেন।</span>
+      </summary>
+      <div className="flex flex-wrap items-end gap-3 text-[13px] text-muted">
+        <label className="flex flex-col gap-1">
+          মোট টাকা
+          <input value={total} onChange={(e) => setTotal(e.target.value)} inputMode="decimal" maxLength={14} className={`${field} w-32!`} />
+        </label>
+        <label className="flex flex-col gap-1">
+          কোন ফি-তে
+          <select value={totalHead} onChange={(e) => setTotalHead(e.target.value)} className={`${field} w-auto!`}>
+            {usable.map((h) => (
+              <option key={h.id} value={h.id}>
+                {h.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          কিস্তি
+          <input value={count} onChange={(e) => setCount(e.target.value)} inputMode="numeric" maxLength={2} className={`${field} w-16!`} />
+        </label>
+        <label className="flex flex-col gap-1">
+          ব্যবধান
+          <select value={every} onChange={(e) => setEvery(e.target.value as Every)} className={`${field} w-auto!`}>
+            {(Object.keys(EVERY) as Every[]).map((k) => (
+              <option key={k} value={k}>
+                {EVERY[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {mode === "date" ? (
+          <label className="flex flex-col gap-1">
+            প্রথম কিস্তির তারিখ
+            <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className={`${field} w-auto!`} />
+          </label>
+        ) : null}
+        <label className="flex flex-col gap-1">
+          প্রথম কিস্তিতে আলাদা
+          <span className="flex gap-1">
+            <select
+              value={firstHead}
+              onChange={(e) => setFirstHead(e.target.value)}
+              aria-label="প্রথম কিস্তির ফি"
+              className={`${field} w-auto!`}
+            >
+              <option value="">— নেই —</option>
+              {usable.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name}
+                </option>
+              ))}
+            </select>
+            <input
+              value={firstAmount}
+              onChange={(e) => setFirstAmount(e.target.value)}
+              disabled={!firstHead}
+              inputMode="decimal"
+              maxLength={14}
+              placeholder="টাকা"
+              aria-label="প্রথম কিস্তির আলাদা টাকা"
+              className={`${field} w-28!`}
+            />
+          </span>
+        </label>
+        <label className="flex flex-col gap-1">
+          রাউন্ড
+          <select value={round} onChange={(e) => setRound(Number(e.target.value) as Round)} className={`${field} w-auto!`}>
+            {ROUNDS.map((r) => (
+              <option key={r} value={r}>
+                {r === 1 ? "১ টাকায়" : `${bnNumber(r)} টাকায়`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" onClick={apply} className={`${btn.primary} h-10`}>
+          ছক ভরুন
+        </button>
+      </div>
+      <p className="mt-2 text-xs text-muted">
+        ভাগ সমান না হলে বাড়তি টাকা শেষ কিস্তিতে যায়।
+        {mode === "offset" ? " প্রথম কিস্তি ভর্তির দিন; ১ মাস মানে ৩০ দিন।" : ""}
+      </p>
+      {error ? <p className="mt-1 text-sm text-bad">{error}</p> : null}
+    </details>
+  );
 }

@@ -5,7 +5,7 @@ import { Badge, Card, PageHeader, Table, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { rowTotal } from "@/lib/fee-plan";
 import { loadHeads, loadPlan, loadPlanCourses } from "@/lib/fee-plan-load";
-import { bnDate, bnNumber, taka } from "@/lib/format";
+import { bnDate, bnNumber, taka, todayDhaka } from "@/lib/format";
 import { parseAmount } from "@/lib/money";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
@@ -50,7 +50,8 @@ export default async function PlanPage({ params }: PageProps<"/fees/plans/[id]">
         <PlanEditor
           action={savePlan.bind(null, plan.id)}
           initial={draft}
-          heads={heads.map((h) => ({ id: h.id, name: h.name_bn, active: h.active && h.code !== "OPENING" }))}
+          heads={heads.map((h) => ({ id: h.id, code: h.code, name: h.name_bn, active: h.active && h.code !== "OPENING" }))}
+          today={todayDhaka()}
           courses={courses}
           studentsWithPlan={students}
         />
