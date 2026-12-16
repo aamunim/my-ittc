@@ -3,7 +3,10 @@ import Link from "next/link";
 import { Badge, Card, PageHeader, Table, btn } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
 import { bnDateTime } from "@/lib/format";
-import { PAPERS, toTemplate } from "@/lib/receipt-template";
+import QRCode from "qrcode";
+import { ReceiptThumb } from "@/components/receipt-presets";
+import { getInstitution } from "@/lib/institution-load";
+import { PAPERS, RECEIPT_PRESETS, toTemplate } from "@/lib/receipt-template";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { ActiveToggle } from "./active-toggle";
@@ -19,6 +22,10 @@ export default async function ReceiptDesignerPage() {
     .order("is_default", { ascending: false })
     .order("name");
   if (error) throw new Error(error.message);
+  const [institution, sampleQr] = await Promise.all([
+    getInstitution(),
+    QRCode.toString("https://example.com/verify/sample", { type: "svg", margin: 0, errorCorrectionLevel: "M" }),
+  ]);
   const rows = (data ?? []).map((t) => {
     const latest = [...t.receipt_template_versions].sort((a, b) => b.version - a.version)[0];
     return { ...t, latest, paper: toTemplate(latest?.config).paper };
@@ -35,6 +42,28 @@ export default async function ReceiptDesignerPage() {
           </Link>
         }
       />
+      <section className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold">তৈরি নকশা থেকে শুরু করুন</h2>
+          <span className="text-[13px] text-muted">একটা বাছুন, দেখে নিন, তারপর সেভ করুন।</span>
+        </div>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-3">
+          {RECEIPT_PRESETS.map((p) => (
+            <Link
+              key={p.key}
+              href={`/receipt-designer/new?preset=${p.key}`}
+              className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-2.5 hover:border-accent"
+            >
+              <ReceiptThumb template={p.config} institution={institution} qr={sampleQr} />
+              <span className="px-1">
+                <span className="block text-sm font-semibold">{p.name}</span>
+                <span className="block text-xs text-muted">{p.note}</span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+      <h2 className="font-semibold">আপনার নকশা</h2>
       {rows.length === 0 ? (
         <Card className="p-4 text-muted">
           এখনো কোনো নকশা সেভ করা হয়নি। রসিদ এখন প্যানেলের নিজস্ব নকশায় আসে। প্রথম যে নকশা সেভ করবেন, সেটাই সব কোর্সের ডিফল্ট হবে।
@@ -61,9 +90,7 @@ export default async function ReceiptDesignerPage() {
                 </td>
                 <td>{PAPERS[t.paper]}</td>
                 <td>{t.courses?.name ?? "সব কোর্স"}</td>
-                <td className="whitespace-nowrap">
-                  {t.latest ? `${t.latest.version} · ${bnDateTime(t.latest.created_at)}` : "—"}
-                </td>
+                <td className="whitespace-nowrap">{t.latest ? `${t.latest.version} · ${bnDateTime(t.latest.created_at)}` : "—"}</td>
                 <td>
                   <ActiveToggle id={t.id} active={t.active} />
                 </td>

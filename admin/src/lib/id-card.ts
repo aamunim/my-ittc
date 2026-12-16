@@ -76,7 +76,10 @@ export function toDesign(raw: unknown): IdCardDesign {
     rules: text(r.rules, CARD_LIMITS.rules, DEFAULT_DESIGN.rules),
     signature_label: text(r.signature_label, CARD_LIMITS.signature_label, DEFAULT_DESIGN.signature_label),
     show: Object.fromEntries(
-      (Object.keys(CARD_SHOW) as CardShowKey[]).map((k) => [k, typeof show[k] === "boolean" ? (show[k] as boolean) : DEFAULT_DESIGN.show[k]]),
+      (Object.keys(CARD_SHOW) as CardShowKey[]).map((k) => [
+        k,
+        typeof show[k] === "boolean" ? (show[k] as boolean) : DEFAULT_DESIGN.show[k],
+      ]),
     ) as Record<CardShowKey, boolean>,
   };
 }
@@ -101,7 +104,8 @@ export function checkDesign(input: DesignInput): { ok: true; design: IdCardDesig
   if (input.valid_until.trim().length > CARD_LIMITS.valid_until) errors.valid_until = `${CARD_LIMITS.valid_until} অক্ষরের মধ্যে লিখুন।`;
   const rules = input.rules.replace(/\r\n/g, "\n").trim();
   if (rules.length > CARD_LIMITS.rules) errors.rules = `${CARD_LIMITS.rules} অক্ষরের মধ্যে লিখুন।`;
-  if (input.signature_label.trim().length > CARD_LIMITS.signature_label) errors.signature_label = `${CARD_LIMITS.signature_label} অক্ষরের মধ্যে লিখুন।`;
+  if (input.signature_label.trim().length > CARD_LIMITS.signature_label)
+    errors.signature_label = `${CARD_LIMITS.signature_label} অক্ষরের মধ্যে লিখুন।`;
   if (Object.keys(errors).length) return { ok: false, errors };
   const shown = new Set(input.show);
   return {
@@ -154,4 +158,43 @@ export function paginate<T>(items: T[], o: Orientation): { fronts: (T | null)[][
     backs.push(back);
   }
   return { fronts, backs };
+}
+
+// Ready-made looks: orientation, colour and what shows. Picking one keeps the title, rules and
+// signature already written.
+type CardLook = Pick<IdCardDesign, "orientation" | "color" | "show">;
+const shows = (over: Partial<Record<CardShowKey, boolean>>): Record<CardShowKey, boolean> => ({ ...DEFAULT_DESIGN.show, ...over });
+export const CARD_PRESETS = [
+  {
+    key: "classic",
+    name: "ক্লাসিক নীল",
+    note: "খাড়া, ছবি, বারকোড আর QR",
+    look: { orientation: "portrait", color: "#0f4c81", show: DEFAULT_DESIGN.show },
+  },
+  {
+    key: "green",
+    name: "সবুজ আড়াআড়ি",
+    note: "আড়াআড়ি, ছাত্রের ফোনসহ",
+    look: { orientation: "landscape", color: "#0f7a4a", show: shows({ phone: true }) },
+  },
+  {
+    key: "maroon",
+    name: "মেরুন",
+    note: "খাড়া, বারকোড ছাড়া",
+    look: { orientation: "portrait", color: "#8a1c2b", show: shows({ barcode: false }) },
+  },
+  {
+    key: "simple",
+    name: "সাধারণ এক পাতা",
+    note: "আড়াআড়ি, শুধু সামনের দিক",
+    look: { orientation: "landscape", color: "#333333", show: shows({ name_en: false, blood: false, back: false }) },
+  },
+] as const satisfies readonly { key: string; name: string; note: string; look: CardLook }[];
+
+export function applyCardLook(d: IdCardDesign, look: CardLook): IdCardDesign {
+  return { ...d, orientation: look.orientation, color: look.color, show: { ...look.show } };
+}
+
+export function hasCardLook(d: IdCardDesign, look: CardLook): boolean {
+  return d.orientation === look.orientation && d.color.toLowerCase() === look.color && JSON.stringify(d.show) === JSON.stringify(look.show);
 }

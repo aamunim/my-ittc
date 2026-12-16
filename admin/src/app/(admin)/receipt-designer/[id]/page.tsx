@@ -6,7 +6,7 @@ import { Notice, PageHeader, btn } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
 import { bnDateTime } from "@/lib/format";
 import { getInstitution } from "@/lib/institution-load";
-import { DEFAULT_TEMPLATE, toTemplate } from "@/lib/receipt-template";
+import { DEFAULT_TEMPLATE, receiptPreset, toTemplate } from "@/lib/receipt-template";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { TemplateEditor } from "./template-editor";
@@ -40,6 +40,7 @@ export default async function TemplatePage({ params, searchParams }: PageProps<"
   const wanted = typeof sp.v === "string" ? Number(sp.v) : null;
   const base = versions.find((v) => v.version === wanted) ?? versions[0];
   const saved = typeof sp.saved === "string" ? sp.saved : null;
+  const preset = isNew ? receiptPreset(sp.preset) : null;
 
   const authorIds = [...new Set(versions.map((v) => v.created_by).filter((x): x is string => Boolean(x)))];
   const { data: authors } = authorIds.length
@@ -71,13 +72,13 @@ export default async function TemplatePage({ params, searchParams }: PageProps<"
         </div>
       ) : null}
       <TemplateEditor
-        key={`${id}-${base?.version ?? 0}`}
+        key={`${id}-${base?.version ?? 0}-${preset?.key ?? ""}`}
         templateId={isNew ? null : id}
         initial={{
-          name: tpl.data?.name ?? "",
+          name: tpl.data?.name ?? preset?.name ?? "",
           course_id: tpl.data?.course_id ?? "",
           is_default: tpl.data?.is_default ?? false,
-          config: base ? toTemplate(base.config) : DEFAULT_TEMPLATE,
+          config: base ? toTemplate(base.config) : (preset?.config ?? DEFAULT_TEMPLATE),
         }}
         courses={courses.data ?? []}
         institution={institution}
