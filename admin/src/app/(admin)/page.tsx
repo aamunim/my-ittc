@@ -89,7 +89,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     // The nightly run's charges (it runs at 01:00 Dhaka, so they carry today's date).
     supabase
       .from("late_fee_charges")
-      .select("installment_id, amount, students(id, full_name, student_code)")
+      .select("installment_id, tier, amount, students(id, full_name, student_code)")
       .eq("charged_on", todayDhaka())
       .limit(200),
     loadDailyCollections(),
@@ -155,7 +155,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {late.map((x) =>
               x.students ? (
-                <li key={x.installment_id}>
+                <li key={`${x.installment_id}-${x.tier}`}>
                   <Link href={`/students/${x.students.id}`} className={btn.link}>
                     {x.students.student_code} {x.students.full_name}
                   </Link>{" "}

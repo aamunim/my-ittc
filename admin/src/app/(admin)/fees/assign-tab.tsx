@@ -63,13 +63,15 @@ export async function AssignTab({ editable, course, batch }: { editable: boolean
     .limit(LIMIT + 1);
   if (batch === "none") students = students.is("batch_id", null);
   else if (batch) students = students.eq("batch_id", batch);
-  const [batches, list, plans, gaps] = await Promise.all([
+  const [batches, list, plans, gaps, ruleRows] = await Promise.all([
     supabase.from("batches").select("id, name, active").eq("course_id", course).order("name"),
     students,
     supabase.from("fee_plans").select("id, name, active, activated_at").eq("course_id", course).order("name"),
     supabase.from("fee_plan_gaps").select("student_id").eq("course_id", course).eq("gap", "other_course"),
+    supabase.from("discount_rules").select("id, name").eq("active", true).order("sort_order").order("name"),
   ]);
-  for (const r of [batches, list, plans, gaps]) if (r.error) throw new Error(r.error.message);
+  for (const r of [batches, list, plans, gaps, ruleRows]) if (r.error) throw new Error(r.error.message);
+  const rules = ruleRows.data ?? [];
   const planIds = (plans.data ?? []).map((p) => p.id);
   const has = planIds.length
     ? await supabase.from("student_fee_plans").select("student_id, fee_plan_id").in("fee_plan_id", planIds).limit(5000)
@@ -113,6 +115,7 @@ export async function AssignTab({ editable, course, batch }: { editable: boolean
         key={`${course}:${batch}`}
         students={shown}
         plans={activePlans.map((p) => ({ id: p.id, name: p.name }))}
+        rules={rules}
         drafts={(plans.data ?? []).filter((p) => !p.active && !p.activated_at).length}
         editable={editable}
       />

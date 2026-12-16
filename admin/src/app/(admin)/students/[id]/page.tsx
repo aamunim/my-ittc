@@ -68,7 +68,9 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     supabase.from("late_fee_charges").select("installment_id, amount").eq("student_id", id),
   ]);
   const photoUrl = s.photo_path ? ((await photoLinks(supabase, [s.photo_path])).get(s.photo_path) ?? null) : null;
-  const lateFee = new Map((lateFees.data ?? []).map((x) => [x.installment_id, Number(x.amount)]));
+  // Both steps of a late fee on one installment add up.
+  const lateFee = new Map<string, number>();
+  for (const x of lateFees.data ?? []) lateFee.set(x.installment_id, (lateFee.get(x.installment_id) ?? 0) + Number(x.amount));
   for (const r of [balance, installments, receipts, entries, heads, online]) {
     if (r.error) throw new Error(r.error.message);
   }
