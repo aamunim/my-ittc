@@ -337,6 +337,33 @@ export type Database = {
           },
         ];
       };
+      cash_closings: {
+        Row: {
+          cash_in: number;
+          cash_out: number;
+          closed_at: string;
+          counted: number;
+          day: string;
+          difference: number;
+          expected: number;
+          id: string;
+          note: string | null;
+          notes: Json;
+          opening: number;
+          staff_id: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "cash_closings_staff_id_fkey";
+            columns: ["staff_id"];
+            isOneToOne: false;
+            referencedRelation: "staff";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       id_card_design: {
         Row: {
           config: Json;
@@ -1501,6 +1528,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      close_cash: { Args: { p_opening: number; p_notes: Json; p_note?: string }; Returns: Json };
       current_staff_role: {
         Args: Record<PropertyKey, never>;
         Returns: Database["public"]["Enums"]["staff_role"];
@@ -1537,6 +1565,7 @@ export type Database = {
       };
       institution_profile: { Args: Record<PropertyKey, never>; Returns: Json };
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
+      my_cash_today: { Args: Record<PropertyKey, never>; Returns: Json };
       my_student_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       next_receipt_no: { Args: Record<PropertyKey, never>; Returns: string };
       normalize_bd_phone: { Args: { p: string }; Returns: string };

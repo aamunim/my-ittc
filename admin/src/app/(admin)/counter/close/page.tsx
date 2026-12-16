@@ -1,0 +1,110 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { btn } from "@/components/ui";
+import { requireRole } from "@/lib/auth";
+import { DENOMINATIONS, verdict } from "@/lib/cash-close";
+import { bnDate, bnTime, taka, todayDhaka } from "@/lib/format";
+import { CAN, can } from "@/lib/roles";
+import { createClient } from "@/lib/supabase/server";
+import { CloseForm } from "./close-form";
+
+export const metadata: Metadata = { title: "দিন শেষে ক্যাশ মেলানো" };
+
+export default async function CashClosePage() {
+  const staff = await requireRole(CAN.takePayment);
+  const everyone = can(staff.role, "approve");
+  const supabase = await createClient();
+  const [today, list] = await Promise.all([
+    supabase.rpc("my_cash_today"),
+    // Accounts and super admin see everyone's; others, by RLS, only their own.
+    supabase
+      .from("cash_closings")
+      .select("id, staff_id, day, opening, cash_in, cash_out, expected, counted, notes, note, closed_at, staff(full_name)")
+      .order("day", { ascending: false })
+      .order("closed_at", { ascending: false })
+      .limit(60),
+  ]);
+  if (today.error) throw new Error(today.error.message);
+  if (list.error) throw new Error(list.error.message);
+  const t = today.data as { cash_in: number; cash_out: number; receipts: number };
+  const rows = list.data ?? [];
+
+  // Today's closing so far, if any, fills the form again.
+  const mine = rows.find((r) => r.staff_id === staff.id && r.day === todayDhaka());
+  const start: Record<string, string> = {};
+  if (mine) {
+    const notes = (mine.notes ?? {}) as Record<string, number>;
+    start.opening = String(mine.opening);
+    for (const d of DENOMINATIONS) if (notes[`${d}`]) start[`n${d}`] = String(notes[`${d}`]);
+    if (notes.loose) start.loose = String(notes.loose);
+    start.note = mine.note ?? "";
+  }
+
+  return (
+    <>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[24px] font-bold">দিন শেষে ক্যাশ মেলানো</h1>
+          <p className="text-muted">
+            {bnDate(todayDhaka())} · {staff.fullName}
+            {mine ? ` · আজ ${bnTime(mine.closed_at)}-এ একবার জমা দেওয়া হয়েছে` : ""}
+          </p>
+        </div>
+        <Link href="/counter" className={btn.secondary}>
+          ← কাউন্টারে ফিরুন
+        </Link>
+      </header>
+
+      <CloseForm today={{ cashIn: Number(t.cash_in), cashOut: Number(t.cash_out), receipts: Number(t.receipts) }} start={start} />
+
+      <section className="rounded-[20px] border border-line bg-card p-5">
+        <h2 className="text-[16px] font-semibold">{everyone ? "সবার ক্যাশ মেলানো" : "আমার আগের ক্যাশ মেলানো"}</h2>
+        <p className="mb-2 text-[13px] text-muted">শেষ ৬০টি</p>
+        {rows.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-[14px]">
+              <thead className="text-left text-[12.5px] text-muted">
+                <tr className="border-b border-line">
+                  <th className="py-2 pr-3 font-normal">দিন</th>
+                  {everyone ? <th className="py-2 pr-3 font-normal">কে</th> : null}
+                  <th className="py-2 pr-3 text-right font-normal">থাকার কথা</th>
+                  <th className="py-2 pr-3 text-right font-normal">গোনা</th>
+                  <th className="py-2 pr-3 text-right font-normal">পার্থক্য</th>
+                  <th className="py-2 font-normal">নোট</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const v = verdict(Number(r.counted), Number(r.expected));
+                  return (
+                    <tr key={r.id} className="border-b border-dashed border-line last:border-0">
+                      <td className="py-2 pr-3 whitespace-nowrap">
+                        {bnDate(r.day)}
+                        <span className="block text-[12px] text-muted">{bnTime(r.closed_at)}</span>
+                      </td>
+                      {everyone ? <td className="py-2 pr-3">{r.staff?.full_name ?? "—"}</td> : null}
+                      <td className="py-2 pr-3 text-right whitespace-nowrap">{taka(r.expected)}</td>
+                      <td className="py-2 pr-3 text-right whitespace-nowrap">{taka(r.counted)}</td>
+                      <td className="py-2 pr-3 text-right whitespace-nowrap">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[12.5px] font-semibold ${
+                            v.tone === "ok" ? "bg-ok-soft text-ok" : v.tone === "short" ? "bg-bad-soft text-bad" : "bg-warn-soft text-warn"
+                          }`}
+                        >
+                          {v.tone === "ok" ? "মিলেছে" : `${taka(v.amount)} ${v.tone === "short" ? "কম" : "বেশি"}`}
+                        </span>
+                      </td>
+                      <td className="py-2 text-[13px] text-muted">{r.note ?? ""}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-muted">এখনো কেউ ক্যাশ মেলায়নি।</p>
+        )}
+      </section>
+    </>
+  );
+}

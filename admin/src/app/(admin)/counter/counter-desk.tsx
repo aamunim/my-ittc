@@ -7,7 +7,7 @@ import { PayLink } from "@/app/(admin)/students/[id]/pay-link";
 import { Icon } from "@/components/icons";
 import { SubmitButton } from "@/components/submit-button";
 import { Notice, inputClass } from "@/components/ui";
-import { METHOD_KEYS, changeDue, clickInstallment, coverage, nextRound } from "@/lib/counter";
+import { METHOD_KEYS, changeDue, clickInstallment, coverage, nextRound, payOrder } from "@/lib/counter";
 import { bnNumber, taka } from "@/lib/format";
 import { METHOD_NAMES } from "@/lib/labels";
 import { parseAmount } from "@/lib/money";
@@ -82,7 +82,12 @@ function Desk({
   const router = useRouter();
   const v = state?.values ?? {};
   const e = state?.errors ?? {};
-  const balances = useMemo(() => installments.map((i) => i.balance), [installments]);
+  // "Where it goes first": an installment chosen to be paid before older ones, or none.
+  const [first, setFirstRaw] = useState(v.installment_id ?? "");
+  const firstIdx = installments.findIndex((i) => i.id === first);
+  const order = useMemo(() => payOrder(installments.length, firstIdx), [installments.length, firstIdx]);
+  // Balances in the order money goes in; tiles stay in date order.
+  const balances = useMemo(() => order.map((i) => installments[i].balance), [order, installments]);
   const overdue = installments.filter((i) => i.overdue).reduce((t, i) => t + i.balance, 0);
 
   const [amount, setAmountRaw] = useState(v.amount ?? money(overdue));
@@ -104,11 +109,22 @@ function Desk({
 
   const n = parseAmount(amount);
   const tooMuch = n !== null && n > due;
-  const cover = coverage(balances, n);
+  const coverInOrder = coverage(balances, n);
+  const cover = installments.map((_, i) => coverInOrder[order.indexOf(i)]);
   const change = method === "cash" ? changeDue(parseAmount(given), n) : null;
-  const paidThrough = cover.filter((c) => c === "full").length;
+  const paidThrough = coverInOrder.filter((c) => c === "full").length;
   const coveredLabel =
-    n === null ? "" : n === due ? "সব বাকি" : paidThrough > 0 ? installments.slice(0, paidThrough).map((i) => i.label).join(" + ") + (cover[paidThrough] === "part" ? " ও আংশিক" : "") : "আংশিক";
+    n === null
+      ? ""
+      : n === due
+        ? "সব বাকি"
+        : paidThrough > 0
+          ? order.slice(0, paidThrough).map((i) => installments[i].label).join(" + ") + (coverInOrder[paidThrough] === "part" ? " ও আংশিক" : "")
+          : "আংশিক";
+  const setFirst = (id: string) => {
+    setFirstRaw(id);
+    setRid(newRequestId());
+  };
 
   useEffect(() => {
     function onKey(ev: KeyboardEvent) {
@@ -124,7 +140,7 @@ function Desk({
       } else if (!typing(ev.target) && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
         if (/^[1-9]$/.test(ev.key) && Number(ev.key) <= balances.length) {
           const i = Number(ev.key) - 1;
-          setAmountRaw((prev) => money(clickInstallment(balances, i, parseAmount(prev))));
+          setAmountRaw((prev) => money(clickInstallment(balances, order.indexOf(i), parseAmount(prev))));
           setRid(newRequestId());
         } else if (ev.key === "Escape") {
           router.push("/counter");
@@ -133,19 +149,43 @@ function Desk({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [balances, router]);
+  }, [balances, order, router]);
 
   const quick = [
     overdue > 0 && overdue < due ? { label: "মেয়াদ পার", value: overdue } : null,
-    installments.length > 0 && balances[0] !== overdue && balances[0] < due ? { label: "পরের কিস্তি", value: balances[0] } : null,
+    installments.length > 0 && balances[0] !== overdue && balances[0] < due ? { label: firstIdx >= 0 ? "বাছাই করা কিস্তি" : "পরের কিস্তি", value: balances[0] } : null,
     { label: "সব বাকি", value: due },
   ].filter((q) => q !== null);
 
   return (
     <>
       <section aria-label="কিস্তি" className="rounded-[20px] border border-line bg-card p-4.5 xl:[grid-area:inst]">
-        <h2 className="text-[15.5px] font-semibold">কিস্তি</h2>
-        <p className="mb-3 text-[13px] text-muted">কিস্তিতে চাপ দিলে টাকার ঘরে সেই পর্যন্ত বাকি বসে যাবে। টাকা সবসময় আগে পুরনো বাকিতে বসে।</p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-[15.5px] font-semibold">কিস্তি</h2>
+            <p className="mb-3 text-[13px] text-muted">কিস্তিতে চাপ দিলে টাকার ঘরে সেই পর্যন্ত বাকি বসে যাবে।</p>
+          </div>
+          {installments.length > 1 ? (
+            <label className="flex items-center gap-2 text-[13px] text-muted">
+              কোথায় বসবে
+              <select
+                name="installment_id"
+                form="counter-pay"
+                value={first}
+                onChange={(ev) => setFirst(ev.target.value)}
+                className={`h-9 rounded-lg border bg-card px-2 text-[13px] text-ink ${first ? "border-accent" : "border-field"}`}
+              >
+                <option value="">আগে পুরনো বাকিতে</option>
+                {installments.map((it) => (
+                  <option key={it.id} value={it.id}>
+                    আগে {it.label}-এ
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+        </div>
+        {e.installment_id ? <p className="mb-2 text-[13px] text-bad">{e.installment_id}</p> : null}
         {installments.length > 0 ? (
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 2xl:grid-cols-4">
             {installments.map((it, i) => {
@@ -155,7 +195,7 @@ function Desk({
                   key={it.id}
                   type="button"
                   aria-pressed={c === "full"}
-                  onClick={() => setAmount((prev) => money(clickInstallment(balances, i, parseAmount(prev))))}
+                  onClick={() => setAmount((prev) => money(clickInstallment(balances, order.indexOf(i), parseAmount(prev))))}
                   className={`relative rounded-2xl border-[1.5px] px-3 py-2.5 text-left transition ${
                     c === "full"
                       ? "border-accent bg-accent-soft shadow-[0_0_0_3px_#0b6e9922]"
@@ -177,6 +217,7 @@ function Desk({
                   <span className={`block pr-6 text-[12.5px] ${it.overdue ? "text-warn" : "text-muted"}`}>
                     {it.label}
                     {it.overdue ? " · মেয়াদ পার" : ""}
+                    {i === firstIdx ? " · আগে এখানে" : ""}
                   </span>
                   <b className="block text-[17px]">{taka(it.balance)}</b>
                   <span className="block text-[12px] text-muted">{c === "part" ? "আংশিক যাবে" : it.dueOn}</span>
@@ -196,6 +237,7 @@ function Desk({
 
       <aside aria-label="টাকা নিন" className="xl:[grid-area:pay]">
         <form
+          id="counter-pay"
           ref={form}
           action={formAction}
           className="overflow-hidden rounded-[20px] border border-line bg-card xl:sticky xl:top-5"

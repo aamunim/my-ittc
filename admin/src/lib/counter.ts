@@ -56,3 +56,10 @@ export function tallyByMethod(rows: MyRow[]): { total: number; count: number; by
 
 // F1–F4 pick the four common methods; the rest are a click away.
 export const METHOD_KEYS: Record<string, "cash" | "bkash" | "nagad" | "bank"> = { F1: "cash", F2: "bkash", F3: "nagad", F4: "bank" };
+
+// The order money goes in: the chosen installment first (record_payment's p_installment_id),
+// then the rest oldest first. Positions into the shown list.
+export function payOrder(count: number, first: number): number[] {
+  const all = Array.from({ length: count }, (_, i) => i);
+  return first >= 0 && first < count ? [first, ...all.filter((i) => i !== first)] : all;
+}

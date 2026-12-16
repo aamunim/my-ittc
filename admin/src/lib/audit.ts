@@ -17,6 +17,7 @@ export const AUDIT_GROUPS = {
   staff: { label: "স্টাফ", tables: ["staff"] },
   settings: { label: "সেটিং", tables: ["app_settings", "campuses", "receipt_templates", "id_card_design"] },
   import: { label: "ইমপোর্ট", tables: ["import_batches"] },
+  cash: { label: "ক্যাশ মেলানো", tables: ["cash_closings"] },
 } as const;
 export type AuditGroup = keyof typeof AUDIT_GROUPS;
 export const isAuditGroup = (v: unknown): v is AuditGroup => typeof v === "string" && Object.hasOwn(AUDIT_GROUPS, v);
@@ -43,6 +44,7 @@ const TABLE_NAMES: Record<string, string> = {
   receipt_templates: "রসিদের নকশা",
   id_card_design: "আইডি কার্ডের নকশা",
   import_batches: "ইমপোর্ট",
+  cash_closings: "ক্যাশ মেলানো",
 };
 
 const FIELD_NAMES: Record<string, string> = {
@@ -83,6 +85,7 @@ const FIELD_NAMES: Record<string, string> = {
   decided_by: "সিদ্ধান্ত দিয়েছেন",
   decided_at: "সিদ্ধান্তের সময়",
   decision_note: "সিদ্ধান্তের নোট",
+  note: "নোট",
   file_name: "ফাইল",
   undone_at: "ফেরানোর সময়",
   partial_payment_enabled: "অনলাইনে আংশিক পেমেন্ট",
@@ -105,6 +108,15 @@ const FIELD_NAMES: Record<string, string> = {
   public_site_url: "প্যানেলের ঠিকানা",
   paper: "কাগজ",
   is_default: "ডিফল্ট",
+  staff_id: "স্টাফ",
+  day: "দিন",
+  opening: "শুরুতে ড্রয়ারে",
+  cash_in: "নগদ নেওয়া",
+  cash_out: "নগদ ফেরত",
+  expected: "থাকার কথা",
+  counted: "গোনা হয়েছে",
+  difference: "পার্থক্য",
+  closed_at: "মেলানোর সময়",
 };
 
 // Bookkeeping fields nobody needs to read.
@@ -112,12 +124,12 @@ const HIDDEN = new Set([
   "id", "created_at", "created_by", "updated_at", "updated_by", "campus_id", "verify_token", "pdf_path",
   "template_version_id", "import_batch_id", "gateway_updated_at", "gateway_updated_by", "requested_by",
   "requested_at", "student_id", "receipt_id", "entry_id", "payload", "counts", "undone_by", "user_id",
-  "plan_installment_id", "source",
+  "plan_installment_id", "source", "notes",
 ]);
 // Shown only as "changed".
 const BULKY = new Set(["institution_logo", "photo_path", "config"]);
-const STAFF_FIELDS = new Set(["cancelled_by", "decided_by"]);
-const MONEY = new Set(["amount", "discount_approval_threshold", "late_fee_amount"]);
+const STAFF_FIELDS = new Set(["cancelled_by", "decided_by", "staff_id"]);
+const MONEY = new Set(["amount", "discount_approval_threshold", "late_fee_amount", "opening", "cash_in", "cash_out", "expected", "counted", "difference"]);
 
 export type Names = { staff: Map<string, string>; courses: Map<string, string>; batches: Map<string, string> };
 export type AuditRow = {

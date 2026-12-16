@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountThrough, changeDue, clickInstallment, coverage, nextRound, tallyByMethod } from "@/lib/counter";
+import { payOrder, amountThrough, changeDue, clickInstallment, coverage, nextRound, tallyByMethod } from "@/lib/counter";
 
 const b = [4000, 3000, 3000];
 
@@ -40,5 +40,13 @@ describe("tallyByMethod", () => {
       { amount: 2500, method: "cash" },
     ]);
     expect(t).toEqual({ total: 10500, count: 3, byMethod: [{ method: "cash", amount: 5500 }, { method: "bkash", amount: 5000 }] });
+  });
+});
+
+describe("payOrder", () => {
+  it("puts the chosen one first", () => {
+    expect(payOrder(3, -1)).toEqual([0, 1, 2]);
+    expect(payOrder(3, 2)).toEqual([2, 0, 1]);
+    expect(payOrder(3, 5)).toEqual([0, 1, 2]);
   });
 });
