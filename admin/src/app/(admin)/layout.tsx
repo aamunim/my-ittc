@@ -6,12 +6,12 @@ import { tillSummary } from "@/lib/dashboard";
 import { loadDailyCollections } from "@/lib/dashboard-load";
 import { getInstitution } from "@/lib/institution-load";
 import { navFor } from "@/lib/nav-items";
-import { ROLE_NAMES } from "@/lib/roles";
+import { ROLE_NAMES, can } from "@/lib/roles";
 
 export default async function AdminLayout({ children }: LayoutProps<"/">) {
   const staff = await requireStaff();
   const [pendingApprovals, institution, days, jar] = await Promise.all([
-    pendingApprovalCount(),
+    pendingApprovalCount(can(staff.role, "approve") ? undefined : staff.id),
     getInstitution(),
     loadDailyCollections(),
     cookies(),

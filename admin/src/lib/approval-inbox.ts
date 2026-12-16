@@ -179,3 +179,6 @@ export function kindFilter(raw: unknown): ApprovalKind | "flagged" | null {
   if (raw === "flagged") return "flagged";
   return typeof raw === "string" && (KIND_FILTERS as readonly string[]).includes(raw) ? (raw as ApprovalKind) : null;
 }
+
+// Most requests approved together in one go.
+export const BULK_APPROVE_MAX = 50;

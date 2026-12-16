@@ -33,6 +33,10 @@ export type ApprovalItem = {
   } | null;
   // The amount at stake: the request's own, or the receipt's for a cancellation.
   value: number;
+  // Set when approved for less than asked.
+  approvedAmount: number | null;
+  // A decider asked something and the person who asked has not answered yet.
+  questionOpen: boolean;
   // Where a discount lands, or how a refund is paid back.
   detail: string | null;
   balance: number | null;
@@ -43,7 +47,7 @@ export type ApprovalItem = {
 };
 
 const SELECT =
-  "id, kind, status, amount, reason, payload, requested_by, requested_at, decided_by, decided_at, decision_note, student_id, students!approvals_student_id_fkey(student_code, full_name), receipts!approvals_receipt_id_fkey(id, receipt_no, amount, kind, received_at, received_by), entry_id";
+  "id, kind, status, amount, reason, payload, requested_by, requested_at, decided_by, decided_at, decision_note, approved_amount, question_open, student_id, students!approvals_student_id_fkey(student_code, full_name), receipts!approvals_receipt_id_fkey(id, receipt_no, amount, kind, received_at, received_by), entry_id";
 
 export type ApprovalFilter =
   | { tab: "pending" }
@@ -212,6 +216,8 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
       },
       receipt,
       value,
+      approvedAmount: r.approved_amount,
+      questionOpen: r.question_open,
       detail,
       balance: bal,
       money: sums,
@@ -245,9 +251,13 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
   });
 }
 
-export async function pendingApprovalCount(): Promise<number> {
+// The menu's badge: for those who decide, every request waiting; for everyone else, their own
+// requests with a question to answer.
+export async function pendingApprovalCount(forUser?: string): Promise<number> {
   const supabase = await createClient();
-  const { count, error } = await supabase.from("approvals").select("id", { count: "exact", head: true }).eq("status", "pending");
+  let q = supabase.from("approvals").select("id", { count: "exact", head: true }).eq("status", "pending");
+  if (forUser) q = q.eq("requested_by", forUser).eq("question_open", true);
+  const { count, error } = await q;
   if (error) return 0;
   return count ?? 0;
 }
@@ -271,12 +281,14 @@ export type ApprovalDetail = {
     rejected: number;
     pending: number;
   };
+  // Questions from deciders and the answers, oldest first.
+  thread: { id: string; kind: "question" | "answer"; body: string; at: string; author: string }[];
 };
 
 // What the open request's side panel shows beyond the card itself.
 export async function loadApprovalDetail(item: ApprovalItem): Promise<ApprovalDetail> {
   const supabase = await createClient();
-  const [student, overdue, history, asked] = await Promise.all([
+  const [student, overdue, history, asked, messages] = await Promise.all([
     supabase.from("students").select("courses(name), batches(name)").eq("id", item.student.id).maybeSingle(),
     supabase.from("installment_balances").select("balance, due_on").eq("student_id", item.student.id).eq("status", "overdue"),
     supabase
@@ -287,8 +299,12 @@ export async function loadApprovalDetail(item: ApprovalItem): Promise<ApprovalDe
       .order("requested_at", { ascending: false })
       .limit(5),
     supabase.from("approvals").select("status").eq("requested_by", item.requestedBy).gte("requested_at", monthStartDhaka(todayDhaka())),
+    supabase.from("approval_messages").select("id, kind, body, created_at, author").eq("approval_id", item.id).order("created_at"),
   ]);
-  for (const r of [student, overdue, history, asked]) if (r.error) throw new Error(r.error.message);
+  for (const r of [student, overdue, history, asked, messages]) if (r.error) throw new Error(r.error.message);
+  const authors = [...new Set((messages.data ?? []).map((m) => m.author))];
+  const names = authors.length ? await supabase.from("staff").select("user_id, full_name").in("user_id", authors) : { data: [] };
+  const who = new Map((names.data ?? []).map((n) => [n.user_id, n.full_name]));
   const late = overdue.data ?? [];
   const count = (s: string) => (asked.data ?? []).filter((a) => a.status === s).length;
   return {
@@ -306,6 +322,13 @@ export async function loadApprovalDetail(item: ApprovalItem): Promise<ApprovalDe
       status: h.status,
       value: Number(h.amount ?? h.receipts?.amount ?? 0),
       at: h.requested_at,
+    })),
+    thread: (messages.data ?? []).map((m) => ({
+      id: m.id,
+      kind: m.kind === "answer" ? ("answer" as const) : ("question" as const),
+      body: m.body,
+      at: m.created_at,
+      author: who.get(m.author) ?? "অজানা",
     })),
     requester: {
       total: (asked.data ?? []).length,

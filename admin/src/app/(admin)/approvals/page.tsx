@@ -9,6 +9,7 @@ import { bnNumber, taka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES } from "@/lib/labels";
 import { can } from "@/lib/roles";
 import { ApprovalKeys } from "./approval-keys";
+import { ApproveBar } from "./approve-bar";
 import { InboxDetail } from "./inbox-detail";
 import { InboxList } from "./inbox-list";
 import { type ApprovalItem, loadApprovalDetail, loadApprovals, loadApprovalStats } from "./load";
@@ -152,7 +153,16 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/approv
         <div className="grid items-start gap-3.5 lg:grid-cols-[360px_minmax(0,1fr)]">
           <div className="order-2 lg:order-none">
             {shown.length > 0 ? (
-              <InboxList items={shown} openId={open?.id ?? null} href={(id) => inboxHref(tab, kind, id)} />
+              <div className="flex flex-col gap-2">
+                {tab === "pending" && canDecide ? <ApproveBar /> : null}
+                <InboxList
+                  items={shown}
+                  openId={open?.id ?? null}
+                  href={(id) => inboxHref(tab, kind, id)}
+                  userId={staff.id}
+                  canDecide={canDecide}
+                />
+              </div>
             ) : (
               <Card className="p-4 text-muted">{EMPTY[tab]}</Card>
             )}
