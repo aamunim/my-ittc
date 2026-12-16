@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Badge, Card, btn, inputClass } from "@/components/ui";
-import { PLAN_STATUSES, collectedPercent, planTimeline, type PlanStatus } from "@/lib/fee-overview";
+import { PLAN_STATUSES, collectedPercent, planState, planTimeline, type PlanStatus } from "@/lib/fee-overview";
 import { bnDate, bnNumber, taka } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { setPlanActive } from "./actions";
@@ -12,12 +12,14 @@ export async function PlansTab({ editable, course, status, q }: { editable: bool
   let query = supabase
     .from("fee_plans")
     .select(
-      "id, name, active, course_id, courses(name), fee_plan_installments(seq, label, due_offset_days, due_on, fee_plan_items(amount))",
+      "id, name, active, activated_at, course_id, courses(name), fee_plan_installments(seq, label, due_offset_days, due_on, fee_plan_items(amount))",
     )
     .order("active", { ascending: false })
     .order("name");
   if (course) query = query.eq("course_id", course);
-  if (status !== "all") query = query.eq("active", status === "active");
+  if (status === "active") query = query.eq("active", true);
+  if (status === "draft") query = query.eq("active", false).is("activated_at", null);
+  if (status === "off") query = query.eq("active", false).not("activated_at", "is", null);
   if (q) query = query.ilike("name", `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
   const [plans, stats, courses] = await Promise.all([
     query,
@@ -43,7 +45,7 @@ export async function PlansTab({ editable, course, status, q }: { editable: bool
         <select name="status" defaultValue={status} aria-label="অবস্থা" className={`${inputClass} h-10 w-auto!`}>
           {(Object.keys(PLAN_STATUSES) as PlanStatus[]).map((s) => (
             <option key={s} value={s}>
-              {s === "all" ? "চালু ও বন্ধ সব" : `শুধু ${PLAN_STATUSES[s]}`}
+              {s === "all" ? "সব প্ল্যান" : `শুধু ${PLAN_STATUSES[s]}`}
             </option>
           ))}
         </select>
@@ -79,9 +81,13 @@ export async function PlansTab({ editable, course, status, q }: { editable: bool
             const total = steps.reduce((s, x) => s + x.amount, 0);
             const fixed = steps.some((x) => x.due_on);
             const s = statOf.get(p.id);
+            const state = planState(p);
             const pct = s ? collectedPercent(Number(s.billed), Number(s.paid)) : null;
             return (
-              <Card key={p.id} className={`flex flex-col gap-2 p-4 ${p.active ? "" : "opacity-75"}`}>
+              <Card
+                key={p.id}
+                className={`flex flex-col gap-2 p-4 ${state === "off" ? "opacity-75" : ""} ${state === "draft" ? "border-dashed! border-warn-line!" : ""}`}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <h3 className="truncate text-[17px] font-semibold">
@@ -93,7 +99,13 @@ export async function PlansTab({ editable, course, status, q }: { editable: bool
                       {p.courses?.name ?? "—"} · {bnNumber(steps.length)} কিস্তি · {fixed ? "নির্দিষ্ট তারিখে" : "ভর্তির দিন থেকে"}
                     </div>
                   </div>
-                  {p.active ? <Badge tone="ok">চালু</Badge> : <Badge>বন্ধ</Badge>}
+                  {state === "active" ? (
+                    <Badge tone="ok">চালু</Badge>
+                  ) : state === "draft" ? (
+                    <Badge tone="warn">খসড়া</Badge>
+                  ) : (
+                    <Badge>বন্ধ</Badge>
+                  )}
                 </div>
 
                 <ol aria-label="কিস্তি" className="flex h-7 gap-0.5">
@@ -139,6 +151,7 @@ export async function PlansTab({ editable, course, status, q }: { editable: bool
                   </div>
                 ) : null}
 
+                {state === "draft" ? <p className="text-xs text-warn">খসড়া: চালু না করা পর্যন্ত কাউকে দেওয়া যাবে না।</p> : null}
                 <div className="mt-auto flex flex-wrap items-center gap-3 pt-1 text-sm">
                   <Link href={`/fees/plans/${p.id}`} className={btn.link}>
                     {editable ? "খুলুন ও এডিট" : "খুলুন"}
@@ -151,7 +164,14 @@ export async function PlansTab({ editable, course, status, q }: { editable: bool
                       <form action={setPlanActive} className="ml-auto">
                         <input type="hidden" name="id" value={p.id} />
                         <input type="hidden" name="active" value={String(!p.active)} />
-                        <button type="submit" className="text-muted hover:text-ink">
+                        <button
+                          type="submit"
+                          className={
+                            state === "draft"
+                              ? "rounded-lg bg-accent px-3 py-1 font-semibold text-white hover:bg-accent-dark"
+                              : "text-muted hover:text-ink"
+                          }
+                        >
                           {p.active ? "বন্ধ করুন" : "চালু করুন"}
                         </button>
                       </form>

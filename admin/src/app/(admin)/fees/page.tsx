@@ -15,6 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DONE: Record<string, string> = {
   head: "ফি হেড সেভ হয়েছে।",
   plan: "প্ল্যান সেভ হয়েছে।",
+  draft: 'খসড়া সেভ হয়েছে। তৈরি হলে কার্ড থেকে "চালু করুন" চাপুন; তার আগে কাউকে দেওয়া যাবে না।',
 };
 
 function one(v: string | string[] | undefined): string {

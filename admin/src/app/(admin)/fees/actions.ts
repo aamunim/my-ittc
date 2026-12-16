@@ -18,7 +18,9 @@ export type HeadErrors = Partial<Record<"name_bn" | "name_en" | "code" | "sort_o
 export type HeadState = { errors?: HeadErrors; message?: string; values?: Record<string, string> } | undefined;
 
 function text(formData: FormData, key: string): string {
-  return String(formData.get(key) ?? "").trim().replace(/\s+/g, " ");
+  return String(formData.get(key) ?? "")
+    .trim()
+    .replace(/\s+/g, " ");
 }
 
 // `id` null makes a new head (with a code); otherwise that head's names and order change.
@@ -88,16 +90,26 @@ export async function savePlan(id: string | null, _prev: PlanState, formData: Fo
   const checked = checkPlan(draft);
   if (!checked.ok) return { errors: checked.errors, draft };
 
+  // Which button: "draft" saves a new plan switched off; "activate" also switches a draft on.
+  const as = String(formData.get("as") ?? "");
+
   const supabase = await createClient();
-  const { error } = await supabase.rpc("save_fee_plan", {
+  const { data: planId, error } = await supabase.rpc("save_fee_plan", {
     p_course_id: checked.courseId,
     p_name: checked.name,
     p_installments: checked.installments,
-    ...(id ? { p_fee_plan_id: id } : {}),
+    ...(id ? { p_fee_plan_id: id } : { p_draft: as === "draft" }),
   });
   if (error) return { errors: planSaveError(error), draft };
+  if (id && as === "activate") {
+    const { error: on } = await supabase
+      .from("fee_plans")
+      .update({ active: true })
+      .eq("id", planId ?? id);
+    if (on) return { errors: { form: "প্ল্যান সেভ হয়েছে, কিন্তু চালু করা যায়নি। তালিকা থেকে চালু করুন।" }, draft };
+  }
   revalidatePath("/fees");
-  redirect("/fees?done=plan");
+  redirect(as === "draft" ? "/fees?done=draft" : "/fees?done=plan");
 }
 
 export async function setPlanActive(formData: FormData): Promise<void> {

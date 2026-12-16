@@ -533,9 +533,55 @@ export type Database = {
           },
         ];
       };
+      fee_plan_versions: {
+        Row: {
+          course_id: string;
+          fee_plan_id: string;
+          id: string;
+          installments: Json;
+          name: string;
+          saved_at: string;
+          saved_by: string | null;
+          total: number;
+          version: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          course_id: string;
+          fee_plan_id: string;
+          id?: string;
+          installments: Json;
+          name: string;
+          saved_at?: string;
+          saved_by?: string | null;
+          total: number;
+          version: number;
+        };
+        Update: {
+          course_id?: string;
+          fee_plan_id?: string;
+          id?: string;
+          installments?: Json;
+          name?: string;
+          saved_at?: string;
+          saved_by?: string | null;
+          total?: number;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fee_plan_versions_fee_plan_id_fkey";
+            columns: ["fee_plan_id"];
+            isOneToOne: false;
+            referencedRelation: "fee_plans";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       fee_plans: {
         Row: {
           academic_session_id: string | null;
+          activated_at: string | null;
           active: boolean;
           course_id: string;
           created_at: string;
@@ -546,6 +592,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           academic_session_id?: string | null;
+          activated_at?: string | null;
           active?: boolean;
           course_id: string;
           created_at?: string;
@@ -555,6 +602,7 @@ export type Database = {
         };
         Update: {
           academic_session_id?: string | null;
+          activated_at?: string | null;
           active?: boolean;
           course_id?: string;
           created_at?: string;
@@ -1734,6 +1782,7 @@ export type Database = {
       save_fee_plan: {
         Args: {
           p_course_id: string;
+          p_draft?: boolean;
           p_fee_plan_id?: string;
           p_installments: Json;
           p_name: string;

@@ -13,6 +13,8 @@ import type { PlanState } from "../actions";
 
 export type HeadOption = { id: string; code: string; name: string; active: boolean };
 export type CourseOption = { id: string; name: string };
+// "new" for a plan not saved yet; else the saved plan's state.
+export type PlanEditState = "new" | "active" | "draft" | "off";
 
 // The plan editor. The whole plan travels as JSON in one hidden field, so the server checks
 // and saves it in one go. After a failed save the editor comes back with what was typed.
@@ -23,6 +25,7 @@ export function PlanEditor({
   courses,
   studentsWithPlan,
   today,
+  state,
 }: {
   action: (prev: PlanState, formData: FormData) => Promise<PlanState>;
   initial: PlanDraft;
@@ -30,20 +33,22 @@ export function PlanEditor({
   courses: CourseOption[];
   studentsWithPlan: number;
   today: string;
+  state: PlanEditState;
 }) {
-  const [state, formAction] = useActionState(action, undefined);
-  const attempt = useResponseKey(state);
-  const draft = state?.draft ?? initial;
+  const [result, formAction] = useActionState(action, undefined);
+  const attempt = useResponseKey(result);
+  const draft = result?.draft ?? initial;
   return (
     <EditorFields
       key={attempt}
       formAction={formAction}
       initial={draft}
-      errors={state?.errors ?? {}}
+      errors={result?.errors ?? {}}
       heads={heads}
       courses={courses}
       studentsWithPlan={studentsWithPlan}
       today={today}
+      state={state}
     />
   );
 }
@@ -56,6 +61,7 @@ function EditorFields({
   courses,
   studentsWithPlan,
   today,
+  state,
 }: {
   formAction: (formData: FormData) => void;
   initial: PlanDraft;
@@ -64,6 +70,7 @@ function EditorFields({
   courses: CourseOption[];
   studentsWithPlan: number;
   today: string;
+  state: PlanEditState;
 }) {
   const [draft, setDraft] = useState<PlanDraft>(initial);
   const headName = new Map(heads.map((h) => [h.id, h.name]));
@@ -138,6 +145,9 @@ function EditorFields({
           এই প্ল্যান {bnNumber(studentsWithPlan)} জন স্টুডেন্টকে দেওয়া আছে। এখানে বদলালে শুধু এরপর যাদের দেওয়া হবে তাদের জন্য খাটবে; যাদের
           আগেই দেওয়া হয়েছে তাদের কিস্তি বদলাবে না।
         </Notice>
+      ) : null}
+      {state === "draft" ? (
+        <Notice tone="warn">এটা খসড়া: চালু না করা পর্যন্ত কাউকে দেওয়া যাবে না। তৈরি হলে &ldquo;সেভ ও চালু করুন&rdquo; চাপুন।</Notice>
       ) : null}
       {errors.form ? <Notice tone="bad">{errors.form}</Notice> : null}
 
@@ -381,7 +391,27 @@ function EditorFields({
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <SubmitButton>সেভ করুন</SubmitButton>
+        {state === "new" ? (
+          <>
+            <SubmitButton name="as" value="activate">
+              সেভ ও চালু করুন
+            </SubmitButton>
+            <SubmitButton name="as" value="draft" className={btn.secondary}>
+              খসড়া হিসেবে সেভ
+            </SubmitButton>
+          </>
+        ) : state === "draft" ? (
+          <>
+            <SubmitButton name="as" value="activate">
+              সেভ ও চালু করুন
+            </SubmitButton>
+            <SubmitButton name="as" value="draft" className={btn.secondary}>
+              সেভ (খসড়া থাকবে)
+            </SubmitButton>
+          </>
+        ) : (
+          <SubmitButton>সেভ করুন</SubmitButton>
+        )}
         <Link href="/fees?tab=plans" className={btn.secondary}>
           বাতিল
         </Link>

@@ -11,6 +11,8 @@ import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { savePlan } from "../../actions";
 import { PlanEditor } from "../plan-editor";
+import { VersionHistory } from "../version-history";
+import { planState } from "@/lib/fee-overview";
 
 export const metadata: Metadata = { title: "ফি প্ল্যান" };
 
@@ -25,13 +27,16 @@ export default async function PlanPage({ params }: PageProps<"/fees/plans/[id]">
   if (!loaded) notFound();
   const { plan, draft, students } = loaded;
   const headName = new Map(heads.map((h) => [h.id, h.name_bn]));
+  const state = planState(plan);
+  const history = <VersionHistory planId={plan.id} headName={headName} />;
 
   const header = (
     <PageHeader
       title={`প্ল্যান: ${plan.name}`}
       subtitle={
         <>
-          {plan.courses?.name ?? ""} · {bnNumber(students)} জন স্টুডেন্টকে দেওয়া {plan.active ? null : <Badge>বন্ধ</Badge>}
+          {plan.courses?.name ?? ""} · {bnNumber(students)} জন স্টুডেন্টকে দেওয়া{" "}
+          {state === "draft" ? <Badge tone="warn">খসড়া</Badge> : state === "off" ? <Badge>বন্ধ</Badge> : null}
         </>
       }
       actions={
@@ -54,7 +59,9 @@ export default async function PlanPage({ params }: PageProps<"/fees/plans/[id]">
           today={todayDhaka()}
           courses={courses}
           studentsWithPlan={students}
+          state={state}
         />
+        {history}
       </>
     );
   }
@@ -98,6 +105,7 @@ export default async function PlanPage({ params }: PageProps<"/fees/plans/[id]">
           </tfoot>
         </Table>
       </Card>
+      {history}
     </>
   );
 }

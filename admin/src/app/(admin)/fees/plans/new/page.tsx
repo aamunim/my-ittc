@@ -45,6 +45,7 @@ export default async function NewPlanPage({ searchParams }: PageProps<"/fees/pla
         today={todayDhaka()}
         courses={courses}
         studentsWithPlan={0}
+        state="new"
       />
     </>
   );
