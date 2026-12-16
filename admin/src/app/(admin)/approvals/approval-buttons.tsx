@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
+import { addNote, NOTE_CHIPS } from "@/lib/approval-inbox";
 import { SubmitButton } from "@/components/submit-button";
 import { btn, inputClass } from "@/components/ui";
 import { useResponseKey } from "@/lib/use-response-key";
@@ -27,15 +28,43 @@ function Result({ state }: { state: DecisionState }) {
   return null;
 }
 
-// Approve or reject, with a note (required to reject).
-export function DecideForm({ action }: { action: (prev: DecisionState, formData: FormData) => Promise<DecisionState> }) {
+// Approve or reject, with a note (required to reject). In the inbox it has quick notes and the
+// ids the A and R keys look for.
+export function DecideForm({
+  action,
+  inbox = false,
+}: {
+  action: (prev: DecisionState, formData: FormData) => Promise<DecisionState>;
+  inbox?: boolean;
+}) {
   const [state, formAction, pending] = useActionState(action, undefined);
+  const note = useRef<HTMLInputElement>(null);
   // Remount after each answer so the note typed before an error comes back (React resets forms).
   const key = useResponseKey(state);
   if (state?.done) return <Result state={state} />;
   return (
     <form key={key} action={formAction} className="flex flex-col gap-2">
+      {inbox ? (
+        <div className="flex flex-wrap gap-1.5">
+          {NOTE_CHIPS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => {
+                if (!note.current) return;
+                note.current.value = addNote(note.current.value, c);
+                note.current.focus();
+              }}
+              className="rounded-full border border-dashed border-field px-2.5 py-0.5 text-[12.5px] text-muted hover:bg-page"
+            >
+              + {c}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <input
+        ref={note}
+        id={inbox ? "decide-note" : undefined}
         name="note"
         defaultValue={state?.values?.note ?? ""}
         maxLength={300}
@@ -44,11 +73,20 @@ export function DecideForm({ action }: { action: (prev: DecisionState, formData:
         className={`${inputClass} h-10`}
       />
       <div className="flex flex-wrap gap-2">
-        <button type="submit" name="decision" value="approve" disabled={pending} className={okBtn}>
+        <button
+          id={inbox ? "decide-approve" : undefined}
+          type="submit"
+          name="decision"
+          value="approve"
+          disabled={pending}
+          className={okBtn}
+        >
           অনুমোদন
+          {inbox ? <kbd className="ml-2 hidden rounded border border-white/40 px-1 lg:inline font-mono text-[11px]">A</kbd> : null}
         </button>
-        <button type="submit" name="decision" value="reject" disabled={pending} className={badBtn}>
+        <button id={inbox ? "decide-reject" : undefined} type="submit" name="decision" value="reject" disabled={pending} className={badBtn}>
           নাকচ
+          {inbox ? <kbd className="ml-2 hidden rounded border border-bad/40 px-1 lg:inline font-mono text-[11px]">R</kbd> : null}
         </button>
       </div>
       <Result state={state} />
