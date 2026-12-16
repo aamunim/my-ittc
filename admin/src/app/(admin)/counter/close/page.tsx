@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Icon } from "@/components/icons";
 import { btn } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
 import { DENOMINATIONS, verdict } from "@/lib/cash-close";
-import { bnDate, bnTime, taka, todayDhaka } from "@/lib/format";
+import { bnDate, bnNumber, bnTime, taka, todayDhaka } from "@/lib/format";
 import { CAN, can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { CloseForm } from "./close-form";
@@ -14,16 +15,29 @@ export default async function CashClosePage() {
   const staff = await requireRole(CAN.takePayment);
   const everyone = can(staff.role, "approve");
   const supabase = await createClient();
-  const [today, list] = await Promise.all([
+  const [today, list, papers] = await Promise.all([
     supabase.rpc("my_cash_today"),
     // Accounts and super admin see everyone's; others, by RLS, only their own.
     supabase
       .from("cash_closings")
-      .select("id, staff_id, day, opening, cash_in, cash_out, expected, counted, notes, note, closed_at, staff(full_name)")
+      .select("id, staff_id, day, opening, cash_in, cash_out, expected, counted, notes, note, closed_at, papers_total, papers_checked, staff(full_name)")
       .order("day", { ascending: false })
       .order("closed_at", { ascending: false })
       .limit(60),
+    // Today's receipts of mine and whether their office copy was checked.
+    supabase
+      .from("receipts")
+      .select("id, amount, receipt_paper_checks(receipt_id)")
+      .eq("received_by", staff.id)
+      .is("cancelled_at", null)
+      .is("import_batch_id", null)
+      .gte("received_at", `${todayDhaka()}T00:00:00+06:00`)
+      .limit(1000),
   ]);
+  if (papers.error) throw new Error(papers.error.message);
+  const paperRows = papers.data ?? [];
+  const paperTotal = paperRows.length;
+  const paperDone = paperRows.filter((r) => r.receipt_paper_checks).length;
   if (today.error) throw new Error(today.error.message);
   if (list.error) throw new Error(list.error.message);
   const t = today.data as { cash_in: number; cash_out: number; receipts: number };
@@ -55,6 +69,33 @@ export default async function CashClosePage() {
         </Link>
       </header>
 
+      <Link
+        href="/counter/papers"
+        className={`flex flex-wrap items-center gap-4 rounded-[20px] border p-4 hover:border-accent ${
+          paperTotal > 0 && paperDone === paperTotal ? "border-ok/30 bg-ok-soft/50" : "border-line bg-card"
+        }`}
+      >
+        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-accent-soft text-accent">
+          <Icon name="scan" className="size-6" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[16px] font-semibold">রসিদের অফিস কপি মেলান</span>
+          <span className="text-[13.5px] text-muted">
+            {paperTotal === 0
+              ? "আজ এখনো কোনো রসিদ নেই।"
+              : paperDone === paperTotal
+                ? `আজকের ${bnNumber(paperTotal)}টি রসিদের সব কাগজ মিলেছে ✓`
+                : `আজকের ${bnNumber(paperTotal)}টি রসিদের ${bnNumber(paperDone)}টির কাগজ মিলেছে, ${bnNumber(paperTotal - paperDone)}টি বাকি। স্ক্যানার দিয়ে মিলিয়ে নিন।`}
+          </span>
+        </span>
+        {paperTotal > 0 ? (
+          <span className="h-2 w-32 overflow-hidden rounded-full bg-page" aria-hidden>
+            <span className="block h-full rounded-full bg-ok" style={{ width: `${Math.round((paperDone / paperTotal) * 100)}%` }} />
+          </span>
+        ) : null}
+        <span className="text-[14px] font-semibold text-accent">মেলান →</span>
+      </Link>
+
       <CloseForm today={{ cashIn: Number(t.cash_in), cashOut: Number(t.cash_out), receipts: Number(t.receipts) }} start={start} />
 
       <section className="rounded-[20px] border border-line bg-card p-5">
@@ -70,6 +111,7 @@ export default async function CashClosePage() {
                   <th className="py-2 pr-3 text-right font-normal">থাকার কথা</th>
                   <th className="py-2 pr-3 text-right font-normal">গোনা</th>
                   <th className="py-2 pr-3 text-right font-normal">পার্থক্য</th>
+                  <th className="py-2 pr-3 text-right font-normal">কাগজ</th>
                   <th className="py-2 font-normal">নোট</th>
                 </tr>
               </thead>
@@ -93,6 +135,15 @@ export default async function CashClosePage() {
                         >
                           {v.tone === "ok" ? "মিলেছে" : `${taka(v.amount)} ${v.tone === "short" ? "কম" : "বেশি"}`}
                         </span>
+                      </td>
+                      <td className="py-2 pr-3 text-right text-[13px] whitespace-nowrap">
+                        {r.papers_total === null ? (
+                          <span className="text-muted">—</span>
+                        ) : (
+                          <span className={r.papers_checked === r.papers_total ? "text-ok" : "text-warn"}>
+                            {bnNumber(r.papers_checked ?? 0)}/{bnNumber(r.papers_total)}
+                          </span>
+                        )}
                       </td>
                       <td className="py-2 text-[13px] text-muted">{r.note ?? ""}</td>
                     </tr>

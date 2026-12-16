@@ -39,7 +39,18 @@ async function signatureDataUrl(file: File): Promise<string> {
   }
 }
 
-export function DesignEditor({ initial, signature: initialSignature, institution }: { initial: IdCardDesign; signature: string | null; institution: Institution }) {
+export function DesignEditor({
+  initial,
+  signature: initialSignature,
+  institution,
+  sampleQr,
+}: {
+  initial: IdCardDesign;
+  signature: string | null;
+  institution: Institution;
+  sampleQr: string;
+}) {
+  const sample: CardStudent = { ...SAMPLE, qr: sampleQr, serial: 1 };
   const [state, formAction] = useActionState<DesignState, FormData>(saveDesign, undefined);
   const [d, setD] = useState<IdCardDesign>(initial);
   const [signature, setSignature] = useState<string | null>(initialSignature);
@@ -125,14 +136,14 @@ export function DesignEditor({ initial, signature: initialSignature, institution
         <div className="flex flex-wrap items-start gap-6">
           <div className="grid justify-items-center gap-1">
             <div className="shadow-md print:shadow-none print:outline print:outline-dashed print:outline-neutral-400">
-              <IdCardFront design={d} student={SAMPLE} institution={institution} />
+              <IdCardFront design={d} student={sample} institution={institution} />
             </div>
             <span className="text-[13px] text-muted print:hidden">সামনে</span>
           </div>
           {d.show.back ? (
             <div className="grid justify-items-center gap-1">
               <div className="shadow-md print:shadow-none print:outline print:outline-dashed print:outline-neutral-400">
-                <IdCardBack design={d} student={SAMPLE} institution={institution} signature={signature} />
+                <IdCardBack design={d} student={sample} institution={institution} signature={signature} />
               </div>
               <span className="text-[13px] text-muted print:hidden">পেছনে</span>
             </div>

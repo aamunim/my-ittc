@@ -25,7 +25,7 @@ export function cardPath(token: string): string {
  * card link from any other host is someone else's (foreign holds that host).
  */
 export function parseScan(raw: string, ourHosts: readonly string[]): ScanTarget {
-  // eslint-disable-next-line no-control-regex -- scanners can add control characters
+  // Scanners can add control characters.
   const text = raw.replace(/[\u0000-\u001f\u007f]/g, "").trim();
   if (/^https?:\/\//i.test(text)) {
     let url: URL;

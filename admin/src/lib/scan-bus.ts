@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 // Who gets a scan. The global listener (components/scan) reads the scanner on every page and
 // hands each scan to the newest handler a page registered; if none takes it, the scan popup
@@ -54,9 +54,26 @@ export function scanPref(name: ScanPref): boolean {
 export function setScanPref(name: ScanPref, on: boolean): void {
   try {
     localStorage.setItem(PREF[name], on ? "on" : "off");
+    window.dispatchEvent(new Event("scan-pref"));
   } catch {
     // Private mode: the default stays.
   }
+}
+
+/** A preference as React state, following changes in other tabs too. */
+export function useScanPref(name: ScanPref): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener("scan-pref", onChange);
+      window.addEventListener("storage", onChange);
+      return () => {
+        window.removeEventListener("scan-pref", onChange);
+        window.removeEventListener("storage", onChange);
+      };
+    },
+    () => scanPref(name),
+    () => true,
+  );
 }
 
 /** A short beep: ok rises, warn is two low notes. */

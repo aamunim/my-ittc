@@ -2,9 +2,10 @@
 
 import { useEffect } from "react";
 
-// "/" goes to the search box. A letter typed with nothing focused goes there too, so a barcode
-// scanner (which types the code and then Enter) works without a click first. Digits are left
-// for picking installments.
+// "/" goes to the search box. A letter typed with nothing focused goes there too. Digits are left
+// for picking installments. Scans are read by the panel-wide scan listener, which holds keys
+// typed on no box for a moment and then sends them on (not trusted), so the letter is put in
+// the box here.
 export function CounterKeys() {
   useEffect(() => {
     function onKey(ev: KeyboardEvent) {
@@ -19,7 +20,7 @@ export function CounterKeys() {
         box.focus();
         box.select();
       } else if (/^\p{L}$/u.test(ev.key)) {
-        box.value = "";
+        box.value = ev.isTrusted ? "" : ev.key;
         box.focus();
       }
     }

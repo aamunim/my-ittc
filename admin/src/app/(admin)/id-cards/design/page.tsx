@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import QRCode from "qrcode";
 import Link from "next/link";
 import { Notice, PageHeader, btn } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
+import { publicSiteUrl } from "@/lib/env";
 import { toDesign } from "@/lib/id-card";
 import { getInstitution } from "@/lib/institution-load";
 import { CAN } from "@/lib/roles";
+import { cardPath } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
 import { DesignEditor } from "./design-editor";
 
@@ -19,6 +23,13 @@ export default async function IdCardDesignPage({ searchParams }: PageProps<"/id-
     getInstitution(),
   ]);
   if (error) throw new Error(error.message);
+  // A QR of the right size for the preview; it opens no real card.
+  const h = await headers();
+  const sampleQr = await QRCode.toString(`${publicSiteUrl(h.get("x-forwarded-host") ?? h.get("host"))}${cardPath("0".repeat(24))}`, {
+    type: "svg",
+    margin: 0,
+    errorCorrectionLevel: "M",
+  });
   return (
     <>
       <PageHeader
@@ -31,7 +42,7 @@ export default async function IdCardDesignPage({ searchParams }: PageProps<"/id-
         }
       />
       {saved ? <Notice tone="ok">নকশা সেভ হয়েছে।</Notice> : null}
-      <DesignEditor initial={toDesign(data?.config)} signature={data?.signature ?? null} institution={institution} />
+      <DesignEditor sampleQr={sampleQr} initial={toDesign(data?.config)} signature={data?.signature ?? null} institution={institution} />
     </>
   );
 }
