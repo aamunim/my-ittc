@@ -21,15 +21,16 @@ export async function GET(request: NextRequest) {
   const courseName = new Map(allCourses.map((c) => [c.id, c.name]));
   const batchName = new Map(allBatches.map((b) => [b.id, b.name]));
   const order = SORT_ORDER[p.sort];
+  // Students ticked on the page (the bulk bar): just those, whatever the filters.
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const ids = (request.nextUrl.searchParams.get("ids") ?? "").split(",").filter((x) => UUID.test(x)).slice(0, 500);
 
   const lines = [
     ["Student ID", "নাম", "ফোন", "কোর্স", "ব্যাচ", "অবস্থা", "রক্তের গ্রুপ", "ভর্তির তারিখ", "মোট ফি", "জমা", "বাকি", "মেয়াদ পার"].map(csvField).join(","),
   ];
   for (let from = 0; from < MAX; from += CHUNK) {
-    const { data, error } = await applyListFilters(
-      supabase.from("student_list").select("student_code, full_name, phone, course_id, batch_id, status, blood_group, admitted_on, fee, paid, balance, overdue"),
-      p,
-    )
+    const base = supabase.from("student_list").select("student_code, full_name, phone, course_id, batch_id, status, blood_group, admitted_on, fee, paid, balance, overdue");
+    const { data, error } = await (ids.length ? base.in("id", ids) : applyListFilters(base, p))
       .order(order.column as "student_code", { ascending: order.ascending, nullsFirst: false })
       .order("student_code")
       .range(from, from + CHUNK - 1);

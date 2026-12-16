@@ -14,6 +14,7 @@ import { BLOOD_GROUPS } from "@/lib/student-form";
 import { type ListParams, SORTS, hasFilters, listHref, readListParams } from "@/lib/student-list";
 import { SORT_ORDER, applyListFilters } from "@/lib/student-list-query";
 import { createClient } from "@/lib/supabase/server";
+import { type BulkOptions, BulkBar } from "./bulk-bar";
 import { StudentPeek } from "./student-peek";
 
 export const metadata: Metadata = { title: "স্টুডেন্ট" };
@@ -91,6 +92,27 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const canEdit = can(staff.role, "editStudents");
   const canTake = can(staff.role, "takePayment");
+  const rights = {
+    edit: canEdit,
+    fees: can(staff.role, "editFees"),
+    payLinks: canTake,
+    idCards: can(staff.role, "idCards"),
+    exportList: canEdit,
+  };
+  const canBulk = Object.values(rights).some(Boolean);
+  // What the bulk dialogs offer; only loaded for those who can use them.
+  let bulkOptions: BulkOptions = { batches: [], plans: [], heads: [] };
+  if (rights.edit || rights.fees) {
+    const [plans, heads] = await Promise.all([
+      supabase.from("fee_plans").select("id, name, course_id").eq("active", true).order("name"),
+      supabase.from("fee_heads").select("id, name_bn").eq("active", true).order("sort_order"),
+    ]);
+    bulkOptions = {
+      batches: allBatches.filter((b) => b.active).map((b) => ({ id: b.id, label: `${courseName.get(b.course_id) ?? ""} · ${b.name}` })),
+      plans: (plans.data ?? []).map((x) => ({ id: x.id, label: `${courseName.get(x.course_id) ?? ""} · ${x.name}` })),
+      heads: (heads.data ?? []).map((h) => ({ id: h.id, label: h.name_bn })),
+    };
+  }
   const batches = p.course ? allBatches.filter((b) => b.course_id === p.course) : allBatches;
   const where = (s: { course_id: string | null; batch_id: string | null }) =>
     [s.course_id ? courseName.get(s.course_id) : null, s.batch_id ? batchName.get(s.batch_id) : null];
@@ -259,6 +281,11 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
               <table className="w-full text-[14px]">
                 <thead className="bg-[#fafcfd] text-left text-[12.5px] text-muted">
                   <tr className="border-b border-line">
+                    {canBulk ? (
+                      <th scope="col" className="w-10 pl-3.5">
+                        <input id="bulk-all" type="checkbox" aria-label="এই পাতার সবাইকে বাছুন" className="size-4.5 accent-accent" />
+                      </th>
+                    ) : null}
                     <th scope="col" className="px-3.5 py-2.5 font-normal">
                       স্টুডেন্ট
                     </th>
@@ -289,7 +316,12 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
                     const [cn, bn] = where(s);
                     const peeked = p.peek === s.id;
                     return (
-                      <tr key={s.id} className={`border-b border-[#eef2f5] last:border-0 ${peeked ? "bg-accent-soft" : "hover:bg-[#fafcfd]"}`}>
+                      <tr key={s.id} className={`border-b border-[#eef2f5] last:border-0 has-checked:bg-[#f1f8fc] ${peeked ? "bg-accent-soft" : "hover:bg-[#fafcfd]"}`}>
+                        {canBulk ? (
+                          <td className="pl-3.5">
+                            <input type="checkbox" data-bulk="" value={s.id} aria-label={`${s.full_name} বাছুন`} className="size-4.5 accent-accent" />
+                          </td>
+                        ) : null}
                         <td className="px-3.5 py-2">
                           <Link href={listHref(p, { peek: peeked ? "" : s.id })} scroll={false} className="group flex items-center gap-2.5">
                             {url ? (
@@ -369,6 +401,7 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
               ) : null}
             </nav>
           ) : null}
+          {canBulk && p.view === "table" ? <BulkBar key={listHref(p, { peek: "" })} options={bulkOptions} rights={rights} /> : null}
         </div>
 
         {p.peek ? <StudentPeek id={p.peek} closeHref={listHref(p, { peek: "" })} canTake={canTake} /> : null}
