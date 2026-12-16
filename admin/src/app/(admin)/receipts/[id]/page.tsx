@@ -6,14 +6,15 @@ import QRCode from "qrcode";
 import { ApprovalCard } from "@/app/(admin)/approvals/approval-card";
 import { loadApprovals } from "@/app/(admin)/approvals/load";
 import { requestReceiptCancel, requestRefund } from "@/app/(admin)/fees/money-actions";
-import { InstitutionHeader } from "@/components/institution-header";
+import { ReceiptView } from "@/components/receipt-view";
 import { Notice, btn } from "@/components/ui";
 import { isRefundMethod } from "@/lib/approvals";
 import { requireStaff } from "@/lib/auth";
 import { publicSiteUrl } from "@/lib/env";
 import { getInstitution } from "@/lib/institution-load";
-import { bnDateTime, taka } from "@/lib/format";
+import { taka } from "@/lib/format";
 import { METHOD_NAMES } from "@/lib/labels";
+import { PAGE_MARGIN, PAGE_SIZE, toTemplate } from "@/lib/receipt-template";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { PrintButton } from "./print-button";
@@ -46,14 +47,14 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
   const { data: r, error } = await supabase
     .from("receipts")
     .select(
-      "id, receipt_no, kind, amount, method, refund_of, reference, note, received_at, received_by, verify_token, cancelled_at, cancel_reason, external_receipt_no, student_id, students(student_code, full_name, courses(name), batches(name))",
+      "id, receipt_no, kind, amount, method, refund_of, reference, note, received_at, received_by, verify_token, cancelled_at, cancel_reason, external_receipt_no, student_id, template_version_id, students(student_code, full_name, courses(name), batches(name))",
     )
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!r) notFound();
 
-  const [lines, balance, receiver, refunds, original, pending, institution] = await Promise.all([
+  const [lines, balance, receiver, refunds, original, pending, institution, design] = await Promise.all([
     supabase
       .from("ledger_entries")
       .select("amount, student_installments(seq, label), fee_heads(name_bn, sort_order)")
@@ -69,7 +70,14 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
       : Promise.resolve({ data: null, error: null }),
     loadApprovals({ tab: "receipt", receiptId: r.id }),
     getInstitution(),
+    // The design version the receipt was issued with; none: the built-in design.
+    r.template_version_id
+      ? supabase.from("receipt_template_versions").select("version, config, receipt_templates(name)").eq("id", r.template_version_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
+  const template = toTemplate(design.data?.config);
+  const templateName = design.data?.receipt_templates?.name ?? null;
+  const templateVersion = design.data?.version ?? null;
   for (const x of [lines, balance, receiver, refunds, original]) if (x.error) throw new Error(x.error.message);
   const activeRefunds = (refunds.data ?? []).filter((x) => !x.cancelled_at);
   const refunded = activeRefunds.reduce((sum, x) => sum + Number(x.amount), 0);
@@ -158,74 +166,35 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
         </div>
       ) : null}
 
-      <article className="relative mx-auto w-full max-w-[148mm] rounded-md border border-dashed border-line bg-white p-6 text-[14px] text-black print:max-w-none print:border-0 print:p-0">
-        {r.cancelled_at ? (
-          <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -rotate-12 rounded border-4 border-bad px-4 py-1 text-3xl font-bold text-bad opacity-80">
-            বাতিল
-          </div>
-        ) : null}
-        <header>
-          <InstitutionHeader institution={institution} />
-          <div className="mt-2 text-center text-[13px] text-neutral-600">{r.kind === "refund" ? "টাকা ফেরতের রসিদ" : "টাকা জমার রসিদ"}</div>
-        </header>
-        <div className="mt-4 flex flex-wrap justify-between gap-2">
-          <span>
-            রসিদ নং <b className="font-mono">{r.receipt_no}</b>
-          </span>
-          <span>{bnDateTime(r.received_at)}</span>
-        </div>
-        <div className="mt-2">
-          <b>{s?.full_name}</b> · <span className="font-mono">{s?.student_code}</span>
-          <br />
-          {s?.courses?.name ?? ""}
-          {s?.batches?.name ? ` › ${s.batches.name}` : ""}
-        </div>
-        <table className="mt-3 w-full border-collapse">
-          <thead>
-            <tr className="border-b border-neutral-300 text-left text-[13px] text-neutral-600">
-              <th className="py-1 font-medium">বিবরণ</th>
-              <th className="py-1 text-right font-medium">টাকা</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((l, i) => (
-              <tr key={i} className="border-b border-neutral-200">
-                <td className="py-1">{l.text}</td>
-                <td className="py-1 text-right">{taka(l.amount)}</td>
-              </tr>
-            ))}
-            <tr>
-              <td className="py-1 font-bold">
-                মোট ({METHOD_NAMES[r.method]}
-                {r.reference ? ` · ${r.reference}` : ""})
-              </td>
-              <td className="py-1 text-right font-bold">{taka(r.amount)}</td>
-            </tr>
-          </tbody>
-        </table>
-        {r.note ? <p className="mt-2 text-[13px]">নোট: {r.note}</p> : null}
-        {r.cancelled_at ? <p className="mt-2 text-[13px] text-bad">বাতিলের কারণ: {r.cancel_reason}</p> : null}
-        <footer className="mt-4 flex items-end justify-between gap-4">
-          <div className="text-[13px]">
-            এখন মোট বাকি: {taka(balance.data?.balance ?? 0)}
-            <br />
-            গ্রহণকারী: {receiver.data?.full_name ?? (r.received_by ? "—" : "অনলাইন")}
-            {r.external_receipt_no ? (
-              <>
-                <br />
-                আগের রসিদ নং: {r.external_receipt_no}
-              </>
-            ) : null}
-          </div>
-          <div className="flex flex-col items-center gap-1">
-            <div className="size-24" aria-label="রসিদ যাচাইয়ের QR" dangerouslySetInnerHTML={{ __html: qr }} />
-            <span className="text-[11px] text-neutral-600">স্ক্যান করে যাচাই করুন</span>
-          </div>
-        </footer>
-        {institution.receipt_footer ? (
-          <p className="mt-3 border-t border-neutral-300 pt-1 text-center text-[11px] text-neutral-600">{institution.receipt_footer}</p>
-        ) : null}
-      </article>
+      <style>{`@media print { @page { size: ${PAGE_SIZE[template.paper]}; margin: ${PAGE_MARGIN[template.paper]}; } }`}</style>
+      <ReceiptView
+        template={template}
+        institution={institution}
+        qr={qr}
+        data={{
+          kind: r.kind,
+          receipt_no: r.receipt_no,
+          received_at: r.received_at,
+          student_name: s?.full_name ?? "",
+          student_code: s?.student_code ?? "",
+          course: s?.courses?.name ?? null,
+          batch: s?.batches?.name ?? null,
+          rows,
+          amount: Number(r.amount),
+          method: METHOD_NAMES[r.method],
+          reference: r.reference,
+          note: r.note,
+          balance: Number(balance.data?.balance ?? 0),
+          receiver: receiver.data?.full_name ?? (r.received_by ? "—" : "অনলাইন"),
+          external_receipt_no: r.external_receipt_no,
+          cancelled: Boolean(r.cancelled_at),
+          cancel_reason: r.cancel_reason,
+        }}
+      />
+      <p className="text-center text-[12px] text-muted print:hidden">
+        নকশা: {templateName ?? "প্যানেলের নিজস্ব নকশা"}
+        {templateVersion ? ` · সংস্করণ ${templateVersion}` : ""}
+      </p>
     </>
   );
 }
