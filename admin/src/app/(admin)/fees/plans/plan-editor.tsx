@@ -277,7 +277,7 @@ function EditorFields({
 
       <div className="flex flex-wrap gap-2">
         <SubmitButton>সেভ করুন</SubmitButton>
-        <Link href="/fees" className={btn.secondary}>
+        <Link href="/fees?tab=plans" className={btn.secondary}>
           বাতিল
         </Link>
       </div>

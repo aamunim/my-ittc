@@ -21,7 +21,7 @@ export default async function EditHeadPage({ params }: PageProps<"/fees/heads/[i
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!h) notFound();
-  if (h.code === "OPENING") redirect("/fees");
+  if (h.code === "OPENING") redirect("/fees?tab=heads");
   return (
     <>
       <PageHeader title={`ফি হেড: ${h.name_bn}`} subtitle="কোড বদলায় না; নাম আর ক্রম বদলানো যায়।" />

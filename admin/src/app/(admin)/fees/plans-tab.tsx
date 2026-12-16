@@ -1,0 +1,168 @@
+import Link from "next/link";
+import { Badge, Card, btn, inputClass } from "@/components/ui";
+import { PLAN_STATUSES, collectedPercent, planTimeline, type PlanStatus } from "@/lib/fee-overview";
+import { bnDate, bnNumber, taka } from "@/lib/format";
+import { createClient } from "@/lib/supabase/server";
+import { setPlanActive } from "./actions";
+
+// The plans as cards: each with its installments drawn as a bar, its total, how many students
+// have it and how much of what they were billed has come in.
+export async function PlansTab({ editable, course, status, q }: { editable: boolean; course: string; status: PlanStatus; q: string }) {
+  const supabase = await createClient();
+  let query = supabase
+    .from("fee_plans")
+    .select(
+      "id, name, active, course_id, courses(name), fee_plan_installments(seq, label, due_offset_days, due_on, fee_plan_items(amount))",
+    )
+    .order("active", { ascending: false })
+    .order("name");
+  if (course) query = query.eq("course_id", course);
+  if (status !== "all") query = query.eq("active", status === "active");
+  if (q) query = query.ilike("name", `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+  const [plans, stats, courses] = await Promise.all([
+    query,
+    supabase.from("fee_plan_stats").select("fee_plan_id, students, billed, paid, balance, overdue, overdue_students"),
+    supabase.from("courses").select("id, name").order("name"),
+  ]);
+  for (const r of [plans, stats, courses]) if (r.error) throw new Error(r.error.message);
+  const statOf = new Map((stats.data ?? []).map((s) => [s.fee_plan_id, s]));
+  const list = plans.data ?? [];
+
+  return (
+    <section aria-label="ফি প্ল্যান" className="flex flex-col gap-3">
+      <form className="flex flex-wrap items-center gap-2" action="/fees">
+        <input type="hidden" name="tab" value="plans" />
+        <select name="course" defaultValue={course} aria-label="কোর্স" className={`${inputClass} h-10 w-auto!`}>
+          <option value="">সব কোর্স</option>
+          {(courses.data ?? []).map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <select name="status" defaultValue={status} aria-label="অবস্থা" className={`${inputClass} h-10 w-auto!`}>
+          {(Object.keys(PLAN_STATUSES) as PlanStatus[]).map((s) => (
+            <option key={s} value={s}>
+              {s === "all" ? "চালু ও বন্ধ সব" : `শুধু ${PLAN_STATUSES[s]}`}
+            </option>
+          ))}
+        </select>
+        <input
+          name="q"
+          defaultValue={q}
+          placeholder="প্ল্যানের নাম খুঁজুন…"
+          maxLength={60}
+          className={`${inputClass} h-10 w-56! max-w-full`}
+        />
+        <button type="submit" className={`${btn.secondary} h-10`}>
+          দেখান
+        </button>
+      </form>
+      <p className="max-w-3xl text-sm text-muted">
+        প্ল্যান দিলে কিস্তিগুলো স্টুডেন্টের কাছে কপি হয়। পরে প্ল্যান বদলালে আগে যাদের দেওয়া হয়েছে তাদের বাকি বদলায় না।
+      </p>
+
+      {list.length === 0 ? (
+        <Card className="p-5 text-sm text-muted">কোনো প্ল্যান পাওয়া যায়নি।</Card>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {list.map((p) => {
+            const steps = planTimeline(
+              p.fee_plan_installments.map((i) => ({
+                seq: i.seq,
+                label: i.label,
+                due_offset_days: i.due_offset_days,
+                due_on: i.due_on,
+                amount: i.fee_plan_items.reduce((s, x) => s + Number(x.amount), 0),
+              })),
+            );
+            const total = steps.reduce((s, x) => s + x.amount, 0);
+            const fixed = steps.some((x) => x.due_on);
+            const s = statOf.get(p.id);
+            const pct = s ? collectedPercent(Number(s.billed), Number(s.paid)) : null;
+            return (
+              <Card key={p.id} className={`flex flex-col gap-2 p-4 ${p.active ? "" : "opacity-75"}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="truncate text-[17px] font-semibold">
+                      <Link href={`/fees/plans/${p.id}`} className="hover:text-accent">
+                        {p.name}
+                      </Link>
+                    </h3>
+                    <div className="text-[13px] text-muted">
+                      {p.courses?.name ?? "—"} · {bnNumber(steps.length)} কিস্তি · {fixed ? "নির্দিষ্ট তারিখে" : "ভর্তির দিন থেকে"}
+                    </div>
+                  </div>
+                  {p.active ? <Badge tone="ok">চালু</Badge> : <Badge>বন্ধ</Badge>}
+                </div>
+
+                <ol aria-label="কিস্তি" className="flex h-7 gap-0.5">
+                  {steps.map((x, i) => {
+                    const when = x.due_on
+                      ? bnDate(x.due_on)
+                      : x.due_offset_days
+                        ? `ভর্তির ${bnNumber(x.due_offset_days)} দিন পর`
+                        : "ভর্তির দিন";
+                    return (
+                      <li
+                        key={x.seq}
+                        title={`${x.label} · ${when} · ${taka(x.amount)}`}
+                        style={{ flexGrow: x.share }}
+                        className={`flex min-w-0 basis-0 items-center justify-center overflow-hidden rounded text-[11px] ${i === 0 ? "bg-accent text-white" : "bg-accent-soft text-accent-dark ring-1 ring-accent/20 ring-inset"}`}
+                      >
+                        <span className="truncate px-1">{steps.length === 1 ? "একবারে" : bnNumber(x.seq)}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+
+                <div className="flex items-baseline justify-between">
+                  <b className="text-lg">{taka(total)}</b>
+                  <span className="text-[13px] text-muted">{s ? `${bnNumber(s.students)} জন` : "এখনো কাউকে দেওয়া হয়নি"}</span>
+                </div>
+                {s && pct !== null ? (
+                  <div>
+                    <div
+                      role="meter"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={pct}
+                      aria-label="আদায়"
+                      className="h-2 overflow-hidden rounded-full bg-line"
+                    >
+                      <div className="h-full rounded-full bg-ok" style={{ width: `${pct}%` }} />
+                    </div>
+                    <div className="mt-1 text-xs text-muted">
+                      আদায় {bnNumber(pct)}% · বাকি {taka(s.balance)}
+                      {s.overdue_students > 0 ? <span className="text-warn"> · {bnNumber(s.overdue_students)} জনের মেয়াদ পার</span> : null}
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="mt-auto flex flex-wrap items-center gap-3 pt-1 text-sm">
+                  <Link href={`/fees/plans/${p.id}`} className={btn.link}>
+                    {editable ? "খুলুন ও এডিট" : "খুলুন"}
+                  </Link>
+                  {editable ? (
+                    <>
+                      <Link href={`/fees/plans/new?from=${p.id}`} className={btn.link}>
+                        কপি
+                      </Link>
+                      <form action={setPlanActive} className="ml-auto">
+                        <input type="hidden" name="id" value={p.id} />
+                        <input type="hidden" name="active" value={String(!p.active)} />
+                        <button type="submit" className="text-muted hover:text-ink">
+                          {p.active ? "বন্ধ করুন" : "চালু করুন"}
+                        </button>
+                      </form>
+                    </>
+                  ) : null}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
