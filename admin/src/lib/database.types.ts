@@ -1346,6 +1346,26 @@ export type Database = {
         ComputedFields: never;
         Relationships: [];
       };
+      student_list: {
+        Row: {
+          admitted_on: string | null;
+          balance: number;
+          batch_id: string | null;
+          blood_group: string | null;
+          course_id: string | null;
+          fee: number;
+          full_name: string;
+          id: string;
+          overdue: boolean;
+          paid: number;
+          phone: string | null;
+          photo_path: string | null;
+          status: Database["public"]["Enums"]["student_status"];
+          student_code: string;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
     };
     Functions: {
       _apply_discount: {
