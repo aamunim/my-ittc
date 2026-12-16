@@ -17,7 +17,10 @@ export default async function SettingsPage() {
   const [institution, gateway, general] = await Promise.all([
     getInstitution(),
     supabase.rpc("gateway_settings_status"),
-    supabase.from("app_settings").select("discount_approval_threshold, partial_payment_enabled, receipt_prefix").single(),
+    supabase
+      .from("app_settings")
+      .select("discount_approval_threshold, partial_payment_enabled, receipt_prefix, late_fee_enabled, late_fee_amount, late_fee_grace_days, late_fee_since")
+      .single(),
   ]);
   if (gateway.error) throw new Error(gateway.error.message);
   if (general.error) throw new Error(general.error.message);
@@ -36,8 +39,17 @@ export default async function SettingsPage() {
         <h2 className="text-lg font-semibold">সাধারণ</h2>
         <Card className="p-5">
           <GeneralForm
-            initial={{ ...general.data, discount_approval_threshold: Number(general.data.discount_approval_threshold) }}
+            initial={{
+              discount_approval_threshold: Number(general.data.discount_approval_threshold),
+              partial_payment_enabled: general.data.partial_payment_enabled,
+              receipt_prefix: general.data.receipt_prefix,
+              late_fee_enabled: general.data.late_fee_enabled,
+              late_fee_amount: Number(general.data.late_fee_amount),
+              late_fee_grace_days: general.data.late_fee_grace_days,
+            }}
             year={Number(todayDhaka().slice(0, 4))}
+            today={todayDhaka()}
+            lateSince={general.data.late_fee_since}
           />
         </Card>
       </section>

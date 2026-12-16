@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge, Card, Notice, PageHeader, Table, btn, inputClass } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
-import { bnDate, bnNumber, bnTime, taka } from "@/lib/format";
+import { bnDate, bnNumber, bnTime, taka, todayDhaka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES, METHOD_NAMES } from "@/lib/labels";
 import { createClient } from "@/lib/supabase/server";
 
@@ -35,7 +35,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const denied = (await searchParams).denied === "1";
   const supabase = await createClient();
 
-  const [dash, dues, recent, approvals] = await Promise.all([
+  const [dash, dues, recent, approvals, lateFees] = await Promise.all([
     supabase.rpc("staff_dashboard"),
     supabase.rpc("staff_batch_dues"),
     supabase
@@ -51,8 +51,14 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       .eq("status", "pending")
       .order("requested_at")
       .limit(3),
+    // The nightly run's charges (it runs at 01:00 Dhaka, so they carry today's date).
+    supabase
+      .from("late_fee_charges")
+      .select("installment_id, amount, students(id, full_name, student_code)")
+      .eq("charged_on", todayDhaka())
+      .limit(200),
   ]);
-  for (const r of [dash, dues, recent, approvals]) {
+  for (const r of [dash, dues, recent, approvals, lateFees]) {
     if (r.error) throw new Error(r.error.message);
   }
   const d = dash.data as unknown as Dashboard;
@@ -79,6 +85,26 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
         }
       />
       {denied ? <Notice tone="warn">ওই পাতাটি আপনার রোলের জন্য নয়।</Notice> : null}
+      {(lateFees.data ?? []).length > 0 ? (
+        <details className="rounded-xl border border-line bg-card px-4 py-3 text-[15px]">
+          <summary className="cursor-pointer">
+            আজ রাতে বিলম্ব ফি যোগ হয়েছে: <b>{bnNumber((lateFees.data ?? []).length)}টা কিস্তিতে</b>, মোট{" "}
+            <b>{taka((lateFees.data ?? []).reduce((sum, x) => sum + Number(x.amount), 0))}</b> · তালিকা
+          </summary>
+          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {(lateFees.data ?? []).map((x) =>
+              x.students ? (
+                <li key={x.installment_id}>
+                  <Link href={`/students/${x.students.id}`} className={btn.link}>
+                    {x.students.student_code} {x.students.full_name}
+                  </Link>{" "}
+                  {taka(x.amount)}
+                </li>
+              ) : null,
+            )}
+          </ul>
+        </details>
+      ) : null}
 
       <section aria-label="সারাংশ" className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
         <Stat
