@@ -21,7 +21,7 @@ export function countsAsDirectReduction(e: {
 export const APPROVAL_TABS = {
   pending: "অপেক্ষমাণ",
   mine: "আমার অনুরোধ",
-  done: "সিদ্ধান্ত হয়েছে",
+  done: "ইতিহাস ও রিপোর্ট",
 } as const;
 
 export type ApprovalTab = keyof typeof APPROVAL_TABS;

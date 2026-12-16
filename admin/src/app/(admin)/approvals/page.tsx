@@ -3,16 +3,18 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card, PageHeader } from "@/components/ui";
 import { type ApprovalKind, KIND_FILTERS, kindFilter, neighbours } from "@/lib/approval-inbox";
+import { historyQuery, readHistoryParams } from "@/lib/approval-history";
 import { APPROVAL_TABS, type ApprovalTab, approvalTab } from "@/lib/approvals";
 import { requireStaff } from "@/lib/auth";
-import { bnNumber, taka } from "@/lib/format";
+import { bnNumber, taka, todayDhaka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES } from "@/lib/labels";
 import { can } from "@/lib/roles";
 import { ApprovalKeys } from "./approval-keys";
 import { ApproveBar } from "./approve-bar";
 import { InboxDetail } from "./inbox-detail";
 import { InboxList } from "./inbox-list";
-import { type ApprovalItem, loadApprovalDetail, loadApprovals, loadApprovalStats } from "./load";
+import { HistoryPanel } from "./history-panel";
+import { type ApprovalItem, loadApprovalDetail, loadApprovalReport, loadApprovals, loadApprovalStats, loadStaffNames } from "./load";
 
 export const metadata: Metadata = { title: "অনুমোদন" };
 
@@ -21,13 +23,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMPTY: Record<ApprovalTab, string> = {
   pending: "কোনো অনুরোধ অপেক্ষায় নেই।",
   mine: "আপনি এখনো কোনো অনুরোধ করেননি।",
-  done: "এখনো কোনো সিদ্ধান্ত হয়নি।",
+  done: "এই সময়ে, এই বাছাইয়ে কোনো সিদ্ধান্ত নেই।",
 };
 
-function inboxHref(tab: ApprovalTab, kind: ApprovalKind | "flagged" | null, id?: string | null): string {
+function inboxHref(tab: ApprovalTab, kind: ApprovalKind | "flagged" | null, id?: string | null, extra: [string, string][] = []): string {
   const q = new URLSearchParams();
   if (tab !== "pending") q.set("tab", tab);
   if (kind) q.set("kind", kind);
+  for (const [k, v] of extra) q.set(k, v);
   if (id) q.set("id", id);
   const s = q.toString();
   return s ? `/approvals?${s}` : "/approvals";
@@ -47,11 +50,24 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/approv
   const wanted = typeof sp.id === "string" && UUID.test(sp.id) ? sp.id : null;
   const canDecide = can(staff.role, "approve");
 
-  const [items, stats] = await Promise.all([loadApprovals(tab === "mine" ? { tab, userId: staff.id } : { tab }), loadApprovalStats()]);
+  // The history keeps its date range and pickers in every link.
+  const history = tab === "done" ? readHistoryParams(sp, todayDhaka()) : null;
+  const extra = history ? historyQuery(history) : [];
+  const href = (t: ApprovalTab, k: ApprovalKind | "flagged" | null, id?: string | null) => inboxHref(t, k, id, t === tab ? extra : []);
+  const historyKind = history && kind && kind !== "flagged" ? kind : null;
+
+  const [items, stats, staffNames, report] = await Promise.all([
+    loadApprovals(
+      tab === "mine" ? { tab, userId: staff.id } : tab === "done" ? { tab, history: history ?? undefined, kind: historyKind } : { tab },
+    ),
+    loadApprovalStats(),
+    history ? loadStaffNames() : Promise.resolve([]),
+    history && canDecide ? loadApprovalReport(history) : Promise.resolve(null),
+  ]);
   const shown = items.filter((i) => (kind === "flagged" ? i.flags.length > 0 : kind ? i.kind === kind : true));
 
   // Always open one, so deciding it keeps it on screen with its outcome.
-  if (!wanted && shown.length > 0) redirect(inboxHref(tab, kind, shown[0].id));
+  if (!wanted && shown.length > 0) redirect(href(tab, kind, shown[0].id));
 
   let open: ApprovalItem | undefined = shown.find((i) => i.id === wanted);
   if (!open && wanted) open = (await loadApprovals({ tab: "one", id: wanted }))[0];
@@ -60,8 +76,8 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/approv
     shown.map((i) => i.id),
     open?.id ?? null,
   );
-  const prevHref = near.prev ? inboxHref(tab, kind, near.prev) : null;
-  const nextHref = near.next && near.next !== open?.id ? inboxHref(tab, kind, near.next) : null;
+  const prevHref = near.prev ? href(tab, kind, near.prev) : null;
+  const nextHref = near.next && near.next !== open?.id ? href(tab, kind, near.next) : null;
 
   const counts = new Map<string, number>();
   for (const i of items) counts.set(i.kind, (counts.get(i.kind) ?? 0) + 1);
@@ -79,7 +95,7 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/approv
             {(Object.keys(APPROVAL_TABS) as ApprovalTab[]).map((t) => (
               <Link
                 key={t}
-                href={inboxHref(t, null)}
+                href={href(t, null)}
                 aria-current={t === tab ? "page" : undefined}
                 className="rounded-lg px-3.5 py-1.5 text-sm hover:bg-page aria-[current=page]:bg-nav aria-[current=page]:text-white"
               >
@@ -122,17 +138,19 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/approv
         </Card>
       </section>
 
+      {history ? <HistoryPanel h={history} kind={historyKind} staff={staffNames} report={report} /> : null}
+
       <nav aria-label="ধরন" className="flex flex-wrap items-center gap-1.5">
-        <Link href={inboxHref(tab, null)} aria-current={kind === null ? "page" : undefined} className={chip}>
-          সব {bnNumber(items.length)}
+        <Link href={href(tab, null)} aria-current={kind === null ? "page" : undefined} className={chip}>
+          সব {history && historyKind ? "" : bnNumber(items.length)}
         </Link>
-        {KIND_FILTERS.filter((k) => counts.has(k) || kind === k).map((k) => (
-          <Link key={k} href={inboxHref(tab, k)} aria-current={kind === k ? "page" : undefined} className={chip}>
-            {APPROVAL_KIND_NAMES[k]} {bnNumber(counts.get(k) ?? 0)}
+        {KIND_FILTERS.filter((k) => history || counts.has(k) || kind === k).map((k) => (
+          <Link key={k} href={href(tab, k)} aria-current={kind === k ? "page" : undefined} className={chip}>
+            {APPROVAL_KIND_NAMES[k]} {history ? "" : bnNumber(counts.get(k) ?? 0)}
           </Link>
         ))}
         {flagged > 0 || kind === "flagged" ? (
-          <Link href={inboxHref(tab, "flagged")} aria-current={kind === "flagged" ? "page" : undefined} className={chip}>
+          <Link href={href(tab, "flagged")} aria-current={kind === "flagged" ? "page" : undefined} className={chip}>
             ⚑ সতর্কতা আছে {bnNumber(flagged)}
           </Link>
         ) : null}
@@ -158,7 +176,7 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/approv
                 <InboxList
                   items={shown}
                   openId={open?.id ?? null}
-                  href={(id) => inboxHref(tab, kind, id)}
+                  href={(id) => href(tab, kind, id)}
                   userId={staff.id}
                   canDecide={canDecide}
                 />
