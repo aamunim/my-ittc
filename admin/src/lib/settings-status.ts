@@ -5,6 +5,8 @@ export const SETTING_SECTIONS = {
   institution: "প্রতিষ্ঠান",
   receipt: "রসিদ",
   gateway: "অনলাইন পেমেন্ট",
+  sms: "SMS",
+  email: "ইমেইল (SMTP)",
   security: "নিরাপত্তা",
 } as const;
 export type SettingSection = keyof typeof SETTING_SECTIONS;
@@ -13,6 +15,9 @@ export const isSettingSection = (v: unknown): v is SettingSection => typeof v ==
 export type SetupInput = {
   institution: Pick<Institution, "logo" | "address" | "phone">;
   gateway: { enabled: boolean; store_id_hint: string | null; has_password: boolean };
+  sms: { enabled: boolean };
+  // When a super admin said the institute's own email server is set in Supabase; null: not yet.
+  smtpConfirmedAt: string | null;
   hasDefaultTemplate: boolean;
   courses: number;
   activePlans: number;
@@ -31,6 +36,8 @@ export function sectionReady(input: SetupInput): Record<SettingSection, boolean>
     institution: Boolean(input.institution.logo && input.institution.address && input.institution.phone),
     receipt: input.hasDefaultTemplate,
     gateway: g.enabled && Boolean(g.store_id_hint) && g.has_password,
+    sms: input.sms.enabled,
+    email: Boolean(input.smtpConfirmedAt),
     security: input.hasKey && mfa !== null && mfa.withMfa >= mfa.active,
   };
 }
@@ -51,6 +58,8 @@ export function setupChecklist(input: SetupInput): SetupItem[] {
     { key: "plan", label: "চালু ফি প্ল্যান", done: input.activePlans > 0, href: "/fees" },
     { key: "idcard", label: "আইডি কার্ডের নকশা", done: input.idCardDesigned, href: "/id-cards" },
     { key: "gateway", label: "অনলাইন পেমেন্ট গেটওয়ে", done: ready.gateway, href: "/settings?section=gateway" },
+    { key: "sms", label: "বকেয়ার SMS", done: ready.sms, href: "/settings?section=sms" },
+    { key: "email", label: "নিজস্ব ইমেইল (SMTP)", done: ready.email, href: "/settings?section=email" },
     { key: "key", label: "সার্ভারের গোপন key", done: input.hasKey, href: "/settings?section=security" },
     { key: "mfa", label: "সব স্টাফের 2FA চালু", done: mfa !== null && mfa.withMfa >= mfa.active, href: "/staff" },
   ];

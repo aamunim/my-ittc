@@ -64,6 +64,17 @@ export type Database = {
           late_fee_tier2_days: number | null;
           cash_book_from: string | null;
           cash_book_opening: number;
+          sms_enabled: boolean;
+          sms_url_template: string | null;
+          sms_method: string;
+          sms_sender_id: string | null;
+          sms_success_match: string | null;
+          sms_country_code: boolean;
+          sms_template: string;
+          sms_updated_at: string | null;
+          sms_updated_by: string | null;
+          smtp_confirmed_at: string | null;
+          smtp_confirmed_by: string | null;
           partial_payment_enabled: boolean;
           receipt_footer: string | null;
           receipt_prefix: string;
@@ -435,6 +446,41 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "bank_accounts";
             referencedColumns: ["id"];
+          },
+        ];
+      };
+      sms_messages: {
+        Row: {
+          batch_id: string;
+          body: string;
+          claimed_at: string | null;
+          created_at: string;
+          created_by: string;
+          id: string;
+          kind: string;
+          parts: number;
+          phone: string;
+          provider_response: string | null;
+          sent_at: string | null;
+          status: string;
+          student_id: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "sms_messages_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "students";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "sms_messages_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "staff";
+            referencedColumns: ["user_id"];
           },
         ];
       };
@@ -1978,6 +2024,26 @@ export type Database = {
       cancel_bank_deposit: { Args: { p_id: string; p_reason: string }; Returns: undefined };
       set_cash_book_start: { Args: { p_from: string | null; p_opening: number }; Returns: undefined };
       cash_book: { Args: { p_from: string; p_to: string }; Returns: Json };
+      save_sms_settings: {
+        Args: {
+          p_enabled: boolean;
+          p_url_template: string | null;
+          p_method: string;
+          p_sender_id: string | null;
+          p_success_match: string | null;
+          p_country_code: boolean;
+          p_template: string;
+          p_api_key?: string;
+        };
+        Returns: undefined;
+      };
+      sms_settings_status: { Args: Record<PropertyKey, never>; Returns: Json };
+      queue_due_reminders: { Args: { p_student_ids: string[]; p_template?: string; p_client_request_id?: string }; Returns: Json };
+      queue_test_sms: { Args: { p_phone: string; p_body: string }; Returns: string };
+      sms_batch_allowed: { Args: { p_batch_id: string }; Returns: boolean };
+      sms_batch_left: { Args: { p_batch_id: string }; Returns: Json };
+      sms_retry: { Args: { p_batch_id: string }; Returns: number };
+      set_smtp_confirmed: { Args: { p_done: boolean }; Returns: undefined };
       current_staff_role: {
         Args: Record<PropertyKey, never>;
         Returns: Database["public"]["Enums"]["staff_role"];

@@ -244,6 +244,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     more.push({ href: `/students/${s.id}/plan`, label: "প্ল্যান দিন" }, { href: `/students/${s.id}/charge`, label: "চার্জ যোগ" });
   }
   more.push({ href: `/students/${s.id}/statement`, label: "হিসাব বিবরণী প্রিন্ট" });
+  if (can(staff.role, "approve") && live) more.push({ href: `/sms?student=${s.id}`, label: "বকেয়ার SMS পাঠান" });
   if (canPay) more.push({ href: `${tabHref(s.id, "receipts")}#online`, label: "পেমেন্ট লিংক" });
   if (can(staff.role, "idCards") && live) more.push({ href: `/id-cards?student=${s.id}`, label: "আইডি কার্ড প্রিন্ট" });
   if (can(staff.role, "editStudents")) more.push({ href: `/students/${s.id}/edit`, label: "তথ্য বদলান" });

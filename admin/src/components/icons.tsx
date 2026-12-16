@@ -19,6 +19,7 @@ const PATHS = {
   more: "M5 12h.01M12 12h.01M19 12h.01",
   collapse: "M15 6l-6 6 6 6",
   expand: "M9 6l6 6-6 6",
+  message: "M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1zM8 10h8M8 13h5",
   money: "M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6",
   undo: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
   x: "M6 6l12 12M18 6L6 18",

@@ -4,6 +4,8 @@ import { isSettingSection, sectionReady, setupChecklist, type SetupInput } from 
 const base: SetupInput = {
   institution: { logo: "data:image/png;base64,x", address: "ঠিকানা", phone: "01700000000" },
   gateway: { enabled: true, store_id_hint: "te…st", has_password: true },
+  sms: { enabled: true },
+  smtpConfirmedAt: "2026-12-17T10:00:00Z",
   hasDefaultTemplate: true,
   courses: 2,
   activePlans: 1,
@@ -30,6 +32,13 @@ describe("settings status", () => {
     expect(sectionReady({ ...base, staff2fa: { active: 3, withMfa: 2 } }).security).toBe(false);
     const mfa = setupChecklist({ ...base, staff2fa: null }).find((i) => i.key === "mfa");
     expect(mfa?.done).toBe(false);
+  });
+
+  it("asks for SMS and the email server until they are set", () => {
+    const s = sectionReady({ ...base, sms: { enabled: false }, smtpConfirmedAt: null });
+    expect([s.sms, s.email]).toEqual([false, false]);
+    const list = setupChecklist({ ...base, smtpConfirmedAt: null });
+    expect(list.find((i) => i.key === "email")).toMatchObject({ done: false, href: "/settings?section=email" });
   });
 
   it("knows its sections", () => {

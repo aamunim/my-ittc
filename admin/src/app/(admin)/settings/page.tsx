@@ -3,7 +3,7 @@ import Link from "next/link";
 import { loadStaff } from "@/app/(admin)/staff/load";
 import { Badge, Card, PageHeader, btn } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
-import { bnNumber, todayDhaka } from "@/lib/format";
+import { bnDateTime, bnNumber, todayDhaka } from "@/lib/format";
 import { getInstitution } from "@/lib/institution-load";
 import { CAN } from "@/lib/roles";
 import { SETTING_SECTIONS, type SettingSection, isSettingSection, sectionReady, setupChecklist } from "@/lib/settings-status";
@@ -11,6 +11,9 @@ import { createClient } from "@/lib/supabase/server";
 import { type GatewayStatus, GatewayForm } from "./gateway-form";
 import { GeneralForm } from "./general-form";
 import { InstitutionForm } from "./institution-form";
+import { markSmtp } from "./email-actions";
+import { SmsSettingsForm } from "./sms-form";
+import { SubmitButton } from "@/components/submit-button";
 
 export const metadata: Metadata = { title: "সেটিং" };
 
@@ -18,6 +21,8 @@ const ICONS: Record<SettingSection, string> = {
   institution: "M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6",
   receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
   gateway: "M3 6h18v12H3zM3 10h18M7 15h3",
+  sms: "M4 5h16v11H8l-4 4zM8 9h8M8 12h5",
+  email: "M3 6h18v12H3zM3 7l9 6 9-6",
   security: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
 };
 
@@ -41,7 +46,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
   const sp = await searchParams;
   const section: SettingSection = isSettingSection(sp.section) ? sp.section : "institution";
   const supabase = await createClient();
-  const [institution, gateway, general, templates, courses, plans, card, staff] = await Promise.all([
+  const [institution, gateway, general, templates, courses, plans, card, staff, sms, smsStatus] = await Promise.all([
     getInstitution(),
     supabase.rpc("gateway_settings_status"),
     supabase
@@ -53,8 +58,16 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
     supabase.from("fee_plans").select("id", { count: "exact", head: true }).eq("active", true),
     supabase.from("id_card_design").select("updated_by").maybeSingle(),
     loadStaff(),
+    supabase
+      .from("app_settings")
+      .select(
+        "sms_enabled, sms_url_template, sms_method, sms_sender_id, sms_success_match, sms_country_code, sms_template, sms_updated_at, smtp_confirmed_at, smtp_confirmed_by",
+      )
+      .single(),
+    supabase.rpc("sms_settings_status"),
   ]);
-  for (const r of [gateway, general, templates, courses, plans, card]) if (r.error) throw new Error(r.error.message);
+  for (const r of [gateway, general, templates, courses, plans, card, sms, smsStatus]) if (r.error) throw new Error(r.error.message);
+  const m = sms.data!;
   const status = gateway.data as GatewayStatus;
   const g = general.data!;
 
@@ -62,6 +75,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
   const input = {
     institution,
     gateway: status,
+    sms: { enabled: m.sms_enabled },
+    smtpConfirmedAt: m.smtp_confirmed_at,
     hasDefaultTemplate: (templates.count ?? 0) > 0,
     courses: courses.count ?? 0,
     activePlans: plans.count ?? 0,
@@ -200,6 +215,83 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
               </p>
               <Card className="p-5">
                 <GatewayForm status={status} charge={{ payer: g.gateway_charge_payer, percent: Number(g.gateway_charge_percent) }} />
+              </Card>
+            </>
+          ) : null}
+
+          {section === "sms" ? (
+            <>
+              <p className="text-sm text-muted">
+                বকেয়ার কথা অভিভাবককে SMS-এ জানাতে যেকোনো বাংলাদেশি SMS প্রোভাইডারের API কাজ করবে। প্রোভাইডারের সাথে চুক্তি করে তাদের প্যানেল থেকে API key আর
+                (থাকলে) Sender ID নিন। পাঠানো হয় “বকেয়া SMS” পাতা থেকে।
+              </p>
+              <Card className="p-5">
+                <SmsSettingsForm
+                  s={{
+                    enabled: m.sms_enabled,
+                    url: m.sms_url_template,
+                    method: m.sms_method,
+                    senderId: m.sms_sender_id,
+                    success: m.sms_success_match,
+                    countryCode: m.sms_country_code,
+                    template: m.sms_template,
+                    hasKey: Boolean((smsStatus.data as { has_api_key?: boolean } | null)?.has_api_key),
+                    updatedAt: m.sms_updated_at,
+                  }}
+                />
+              </Card>
+            </>
+          ) : null}
+
+          {section === "email" ? (
+            <>
+              <p className="text-sm text-muted">
+                স্টাফকে আমন্ত্রণ আর পাসওয়ার্ড রিসেটের ইমেইল এখন Supabase-এর নিজের সার্ভিস থেকে যায়, যা ঘণ্টায় মাত্র ২–৩টা ইমেইল পাঠায় আর অনেক সময় স্প্যামে
+                পড়ে। প্রতিষ্ঠানের নিজের ইমেইল সার্ভার (SMTP) বসালে এই সীমা থাকে না। এটা Supabase-এর ড্যাশবোর্ডে বসাতে হয়; প্যানেল থেকে করা যায় না।
+              </p>
+              <Card className="flex flex-col gap-4 p-5 text-[15px]">
+                <ol className="flex list-decimal flex-col gap-3 pl-5">
+                  <li>
+                    <b>একটা ইমেইল সার্ভিস বেছে নিন</b> এবং সেখান থেকে SMTP-র তথ্য নিন: host, port, username, password। যেমন:
+                    <ul className="mt-1 list-disc pl-5 text-sm text-muted">
+                      <li>Brevo (আগের Sendinblue): বিনামূল্যে দিনে ৩০০ ইমেইল। host smtp-relay.brevo.com, port 587।</li>
+                      <li>Google Workspace বা Gmail: host smtp.gmail.com, port 465; পাসওয়ার্ডের জায়গায় “App password” লাগে।</li>
+                      <li>Zoho Mail, Resend বা আপনার হোস্টিংয়ের ইমেইলও চলবে।</li>
+                    </ul>
+                  </li>
+                  <li>
+                    <b>প্রতিষ্ঠানের ডোমেইনে ইমেইল যাচাই করুন</b> (সার্ভিসটি যেভাবে বলে: SPF আর DKIM রেকর্ড)। এতে ইমেইল স্প্যামে যায় না।
+                  </li>
+                  <li>
+                    <b>Supabase ড্যাশবোর্ডে বসান:</b> প্রজেক্ট “myittc production” → Authentication → Emails → SMTP Settings → Enable custom SMTP। পাঠানোর
+                    ইমেইল (যেমন no-reply@আপনার-ডোমেইন), পাঠানোর নাম (যেমন MY ITTC), host, port, username আর password দিয়ে সেভ করুন। (মেনুর নাম সামান্য আলাদা হতে
+                    পারে।)
+                  </li>
+                  <li>
+                    <b>সীমা বাড়ান:</b> Authentication → Rate Limits-এ “emails sent per hour” প্রয়োজনমতো বাড়ান (যেমন ৩০)।
+                  </li>
+                  <li>
+                    <b>পরীক্ষা করুন:</b> অন্য একটা ব্রাউজারে প্যানেলের লগইন পাতায় “পাসওয়ার্ড ভুলে গেছেন?” থেকে নিজের ইমেইলে লিংক চান। ইমেইল এলে (স্প্যাম
+                    ফোল্ডারও দেখুন) কাজ হয়ে গেছে। লিংকটা ব্যবহার না করলেও চলবে।
+                  </li>
+                </ol>
+                <p className="text-sm text-muted">ইমেইলের নকশা (Email Templates) যেমন আছে তেমনই থাকবে; শুধু পাঠানোর পথ বদলাবে।</p>
+                <form action={markSmtp} className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+                  {m.smtp_confirmed_at ? (
+                    <>
+                      <span className="text-sm">
+                        <Badge tone="ok">✓ হয়ে গেছে</Badge> {bnDateTime(m.smtp_confirmed_at)}-এ চিহ্ন দেওয়া হয়েছে।
+                      </span>
+                      <input type="hidden" name="done" value="0" />
+                      <SubmitButton className={btn.secondary}>চিহ্ন তুলে নিন</SubmitButton>
+                    </>
+                  ) : (
+                    <>
+                      <input type="hidden" name="done" value="1" />
+                      <SubmitButton className={btn.primary}>ওপরের সব করেছি, পরীক্ষার ইমেইলও এসেছে</SubmitButton>
+                    </>
+                  )}
+                </form>
               </Card>
             </>
           ) : null}
