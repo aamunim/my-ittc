@@ -82,6 +82,7 @@ const FIELD_NAMES: Record<string, string> = {
   name_en: "নাম (ইংরেজি)",
   code: "কোড",
   active: "চালু",
+  activated_at: "প্রথম চালু",
   sort_order: "ক্রম",
   starts_on: "শুরু",
   ends_on: "শেষ",

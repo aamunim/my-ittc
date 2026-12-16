@@ -36,7 +36,7 @@ export async function loadPlan(supabase: Client, id: string, heads: HeadRow[]) {
   const { data: plan, error } = await supabase
     .from("fee_plans")
     .select(
-      "id, name, course_id, active, courses(name), fee_plan_installments(seq, label, due_offset_days, due_on, fee_plan_items(fee_head_id, amount))",
+      "id, name, course_id, active, activated_at, courses(name), fee_plan_installments(seq, label, due_offset_days, due_on, fee_plan_items(fee_head_id, amount))",
     )
     .eq("id", id)
     .maybeSingle();

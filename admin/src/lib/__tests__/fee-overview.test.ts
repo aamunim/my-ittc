@@ -5,6 +5,7 @@ import {
   coursesWithoutPlan,
   feeTab,
   groupGaps,
+  planState,
   planStatus,
   planTimeline,
   staleFixedPlans,
@@ -19,6 +20,10 @@ describe("feeTab", () => {
     expect(feeTab("constructor", "")).toBe("overview");
     expect(planStatus("off")).toBe("off");
     expect(planStatus("toString")).toBe("active");
+    expect(feeTab("", "draft")).toBe("plans");
+    expect(planState({ active: true, activated_at: null })).toBe("active");
+    expect(planState({ active: false, activated_at: null })).toBe("draft");
+    expect(planState({ active: false, activated_at: "2026-12-01T00:00:00Z" })).toBe("off");
   });
 });
 

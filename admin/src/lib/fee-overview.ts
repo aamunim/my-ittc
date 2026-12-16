@@ -8,12 +8,17 @@ export type FeeTab = keyof typeof FEE_TABS;
 export function feeTab(tab: string, done: string): FeeTab {
   if (Object.hasOwn(FEE_TABS, tab)) return tab as FeeTab;
   if (done === "head") return "heads";
-  if (done === "plan") return "plans";
+  if (done === "plan" || done === "draft") return "plans";
   return "overview";
 }
 
-export const PLAN_STATUSES = { active: "চালু", off: "বন্ধ", all: "সব" } as const;
+export const PLAN_STATUSES = { active: "চালু", draft: "খসড়া", off: "বন্ধ", all: "সব" } as const;
 export type PlanStatus = keyof typeof PLAN_STATUSES;
+
+// A plan never switched on is a draft; one switched on once and then off is "off".
+export function planState(p: { active: boolean; activated_at: string | null }): "active" | "draft" | "off" {
+  return p.active ? "active" : p.activated_at ? "off" : "draft";
+}
 
 export function planStatus(v: string): PlanStatus {
   return Object.hasOwn(PLAN_STATUSES, v) ? (v as PlanStatus) : "active";
