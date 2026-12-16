@@ -56,5 +56,6 @@ export async function takePayment(studentId: string, _prev: PaymentState, formDa
   const receiptId = (data as { receipt_id?: string } | null)?.receipt_id;
   if (!receiptId) return { message: "রসিদ পাওয়া যায়নি। স্টুডেন্টের পাতায় দেখুন।", values };
   revalidatePath("/", "layout");
-  redirect(`/receipts/${receiptId}?new=1`);
+  // With "print by itself" on, the receipt page prints and then comes back here.
+  redirect(`/receipts/${receiptId}?new=1${get("auto_next") === "1" ? "&next=1" : ""}`);
 }
