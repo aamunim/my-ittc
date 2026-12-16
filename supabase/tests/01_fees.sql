@@ -668,8 +668,8 @@ select tests.eq((
   where p.pronamespace = 'public'::regnamespace
     and has_function_privilege('authenticated', p.oid, 'execute')
 ), array[
-  'add_batch_charge', 'add_charge', 'assign_fee_plan', 'assign_fee_plan_batch', 'current_staff_role', 'decide_approval', 'default_campus_id',
-  'gateway_settings_status', 'give_discount', 'has_staff_role', 'import_students', 'institution_profile', 'is_staff', 'my_student_ids', 'normalize_bd_phone',
+  'add_batch_charge', 'add_charge', 'assign_fee_plan', 'assign_fee_plan_batch', 'close_cash', 'current_staff_role', 'decide_approval', 'default_campus_id',
+  'gateway_settings_status', 'give_discount', 'has_staff_role', 'import_students', 'institution_profile', 'is_staff', 'my_cash_today', 'my_student_ids', 'normalize_bd_phone',
   'pay_link_info', 'pay_link_result', 'record_payment', 'report_collection', 'report_dues',
   'request_receipt_cancel', 'request_refund', 'reverse_entry', 'save_fee_plan', 'save_gateway_settings', 'save_receipt_template', 'staff_batch_dues', 'staff_daily_collections', 'staff_dashboard', 'staff_pay_link', 'today_dhaka',
   'verify_receipt', 'withdraw_approval'

@@ -116,6 +116,9 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
                   <span>{bnNumber(tally.count)}টি</span>
                 </li>
               </ul>
+              <Link href="/counter/close" className="mt-2 flex items-center justify-center gap-1.5 rounded-xl bg-white/10 py-1.5 text-[13px] font-semibold hover:bg-white/20">
+                <Icon name="cash" className="size-4" /> দিন শেষে ক্যাশ মেলান →
+              </Link>
             </div>
 
             {again.length > 0 ? (
