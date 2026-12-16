@@ -68,7 +68,16 @@ export function readStartRequest(body: unknown): StartRequest | null {
   return { token, amount, installmentId: inst as string | null };
 }
 
-export type Attempt = { tran_id: string; amount: number | string; full_name: string; phone: string | null; student_code: string };
+// amount goes on the receipt; total (amount + the gateway charge, when the student pays it) is
+// what SSLCommerz takes. Older answers had no total.
+export type Attempt = {
+  tran_id: string;
+  amount: number | string;
+  total?: number | string;
+  full_name: string;
+  phone: string | null;
+  student_code: string;
+};
 
 // The form for SSLCommerz's session API (gwprocess/v4/api.php).
 export function sessionForm(c: Config, a: Attempt, token: string): URLSearchParams {
@@ -77,7 +86,7 @@ export function sessionForm(c: Config, a: Attempt, token: string): URLSearchPara
   return new URLSearchParams({
     store_id: c.storeId,
     store_passwd: c.storePassword,
-    total_amount: Number(a.amount).toFixed(2),
+    total_amount: Number(a.total ?? a.amount).toFixed(2),
     currency: "BDT",
     tran_id: a.tran_id,
     success_url: ret,

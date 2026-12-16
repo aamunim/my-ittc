@@ -7,9 +7,11 @@ export type PayInfo = {
   payable: number;
   partial_allowed: boolean;
   enabled: boolean;
+  /** SSLCommerz's share the student pays on top, in percent; 0 when the institute bears it. */
+  charge_percent: number;
   installments: PayInstallment[];
 };
-export type PayResult = { status: "started" | "paid" | "failed" | "cancelled"; amount: number; receipt_no: string | null; verify_token: string | null };
+export type PayResult = { status: "started" | "paid" | "failed" | "cancelled"; amount: number; charge: number; receipt_no: string | null; verify_token: string | null };
 
 export const PAY_TOKEN = /^[0-9a-f]{32}$/;
 export const PAY_TRAN = /^ITTC[0-9A-F]{20}$/;
@@ -28,6 +30,7 @@ export function toPayInfo(raw: unknown): PayInfo | null {
     payable,
     partial_allowed: r.partial_allowed === true,
     enabled: r.enabled === true,
+    charge_percent: Number.isFinite(num(r.charge_percent)) && num(r.charge_percent) > 0 ? num(r.charge_percent) : 0,
     installments: list
       .map((x) => x as Record<string, unknown>)
       .map((x) => ({ id: String(x.id), label: String(x.label ?? ""), due_on: String(x.due_on ?? ""), due: num(x.due) }))
@@ -42,9 +45,19 @@ export function toPayResult(raw: unknown): PayResult | null {
   return {
     status: r.status as PayResult["status"],
     amount: num(r.amount),
+    charge: Number.isFinite(num(r.charge)) ? num(r.charge) : 0,
     receipt_no: typeof r.receipt_no === "string" ? r.receipt_no : null,
     verify_token: typeof r.verify_token === "string" ? r.verify_token : null,
   };
+}
+
+/**
+ * The extra the student pays so that, after SSLCommerz keeps its percent of the total, the
+ * institute still gets the whole amount; rounded up to whole taka. Same as _gateway_charge().
+ */
+export function gatewayCharge(amount: number, percent: number): number {
+  if (!(percent > 0) || !(amount > 0)) return 0;
+  return Math.ceil(Number(((amount * percent) / (100 - percent)).toFixed(6)));
 }
 
 // The form's choice: "all", "inst:<id>" or "other" with an amount typed in.

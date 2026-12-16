@@ -19,7 +19,7 @@ export default async function SettingsPage() {
     supabase.rpc("gateway_settings_status"),
     supabase
       .from("app_settings")
-      .select("discount_approval_threshold, partial_payment_enabled, receipt_prefix, late_fee_enabled, late_fee_amount, late_fee_grace_days, late_fee_since")
+      .select("discount_approval_threshold, partial_payment_enabled, receipt_prefix, late_fee_enabled, late_fee_amount, late_fee_grace_days, late_fee_since, gateway_charge_payer, gateway_charge_percent")
       .single(),
   ]);
   if (gateway.error) throw new Error(gateway.error.message);
@@ -59,7 +59,7 @@ export default async function SettingsPage() {
           SSLCommerz থেকে পাওয়া store ID আর password এখানে দিন। পরীক্ষার জন্য developer.sslcommerz.com-এ sandbox store খুলুন।
         </p>
         <Card className="p-5">
-          <GatewayForm status={status} />
+          <GatewayForm status={status} charge={{ payer: general.data.gateway_charge_payer, percent: Number(general.data.gateway_charge_percent) }} />
         </Card>
       </section>
     </>
