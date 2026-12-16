@@ -5,6 +5,7 @@ import { giveStudentDiscount } from "@/app/(admin)/fees/money-actions";
 import { DiscountForm } from "@/components/fee-forms";
 import { Card, Notice, PageHeader, btn } from "@/components/ui";
 import { countsAsDirectReduction } from "@/lib/approvals";
+import { headDues, ruleKind } from "@/lib/discount-rules";
 import { requireRole } from "@/lib/auth";
 import { todayDhaka } from "@/lib/format";
 import { addDays } from "@/lib/money";
@@ -40,7 +41,7 @@ export default async function StudentDiscountPage({ params }: PageProps<"/studen
 
   // The same 30-day window as give_discount (today_dhaka() - 30, exclusive).
   const since = addDays(todayDhaka(), -29);
-  const [balance, installments, heads, settings, recent] = await Promise.all([
+  const [balance, installments, heads, settings, recent, rules, lines] = await Promise.all([
     supabase.from("student_balances").select("balance").eq("student_id", s.id).maybeSingle(),
     supabase.from("installment_balances").select("installment_id, label, due_on, balance, seq").eq("student_id", s.id).order("seq"),
     supabase.from("fee_heads").select("id, name_bn").order("sort_order").order("name_bn"),
@@ -51,8 +52,16 @@ export default async function StudentDiscountPage({ params }: PageProps<"/studen
       .eq("student_id", s.id)
       .gte("entry_date", since)
       .in("kind", ["discount", "charge"]),
+    supabase
+      .from("discount_rules")
+      .select("id, name, kind, value, fee_head_id, always_approve")
+      .eq("active", true)
+      .order("sort_order")
+      .order("name"),
+    // Every row on the student's account, to work out what is due on each head for the rules.
+    supabase.from("ledger_entries").select("fee_head_id, signed_amount").eq("student_id", s.id).limit(1000),
   ]);
-  for (const r of [balance, installments, heads, settings, recent]) if (r.error) throw new Error(r.error.message);
+  for (const r of [balance, installments, heads, settings, recent, rules, lines]) if (r.error) throw new Error(r.error.message);
   const owed = Number(balance.data?.balance ?? 0);
   const recentDirect = (recent.data ?? []).filter(countsAsDirectReduction).reduce((sum, e) => sum + Number(e.amount), 0);
 
@@ -76,6 +85,8 @@ export default async function StudentDiscountPage({ params }: PageProps<"/studen
                 : [],
             )}
             heads={(heads.data ?? []).map((h) => ({ id: h.id, name: h.name_bn }))}
+            rules={(rules.data ?? []).map((r) => ({ ...r, kind: ruleKind(r.kind), value: Number(r.value) }))}
+            dues={headDues(lines.data ?? [], owed)}
             balance={owed}
             threshold={Number(settings.data?.discount_approval_threshold ?? 2000)}
             recentDirect={recentDirect}

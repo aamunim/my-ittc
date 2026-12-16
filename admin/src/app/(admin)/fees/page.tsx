@@ -8,6 +8,7 @@ import { AssignTab } from "./assign-tab";
 import { HeadsTab } from "./heads-tab";
 import { OverviewTab } from "./overview-tab";
 import { PlansTab } from "./plans-tab";
+import { RulesTab } from "./rules-tab";
 
 export const metadata: Metadata = { title: "ফি সেটআপ" };
 
@@ -17,6 +18,7 @@ const DONE: Record<string, string> = {
   head: "ফি হেড সেভ হয়েছে।",
   order: "ফি হেডের নতুন ক্রম সেভ হয়েছে। রসিদে এই ক্রমে দেখাবে।",
   plan: "প্ল্যান সেভ হয়েছে।",
+  rule: "ছাড়ের নিয়ম সেভ হয়েছে।",
   draft: 'খসড়া সেভ হয়েছে। তৈরি হলে কার্ড থেকে "চালু করুন" চাপুন; তার আগে কাউকে দেওয়া যাবে না।',
 };
 
@@ -70,6 +72,7 @@ export default async function FeesPage({ searchParams }: PageProps<"/fees">) {
         />
       ) : null}
       {tab === "heads" ? <HeadsTab editable={editable} /> : null}
+      {tab === "rules" ? <RulesTab editable={editable} /> : null}
       {tab === "assign" ? (
         <AssignTab
           editable={editable}
