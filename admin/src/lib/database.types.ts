@@ -16,6 +16,7 @@ export type Database = {
           created_at: string;
           ends_on: string | null;
           id: string;
+          is_current: boolean;
           name: string;
           starts_on: string | null;
         };
@@ -24,6 +25,7 @@ export type Database = {
           created_at?: string;
           ends_on?: string | null;
           id?: string;
+          is_current?: boolean;
           name: string;
           starts_on?: string | null;
         };
@@ -31,6 +33,7 @@ export type Database = {
           created_at?: string;
           ends_on?: string | null;
           id?: string;
+          is_current?: boolean;
           name?: string;
           starts_on?: string | null;
         };
@@ -323,23 +326,28 @@ export type Database = {
       };
       campuses: {
         Row: {
+          active: boolean;
+          address: string | null;
           code: string;
           created_at: string;
           id: string;
           name: string;
+          phone: string | null;
         };
         ComputedFields: never;
         Insert: {
+          address?: string | null;
           code: string;
           created_at?: string;
           id?: string;
           name: string;
+          phone?: string | null;
         };
         Update: {
-          code?: string;
-          created_at?: string;
-          id?: string;
+          active?: boolean;
+          address?: string | null;
           name?: string;
+          phone?: string | null;
         };
         Relationships: [];
       };

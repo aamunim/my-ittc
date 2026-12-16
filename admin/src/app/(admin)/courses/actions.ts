@@ -16,6 +16,7 @@ function name(formData: FormData, key = "name"): string {
 function saveError(error: { code?: string }): string {
   if (error.code === "23505") return "এই নামে আগে থেকেই আছে।";
   if (error.code === "42501") return "এটা বদলানোর অনুমতি আপনার নেই।";
+  if (error.code === "P0001") return "বন্ধ ক্যাম্পাসে কোর্স যোগ করা যায় না।";
   return "সেভ করা যায়নি। আবার চেষ্টা করুন।";
 }
 
@@ -23,8 +24,9 @@ export async function addCourse(_prev: CourseState, formData: FormData): Promise
   await requireRole(CAN.editCourses);
   const n = name(formData);
   if (!n || n.length > 120) return { error: "কোর্সের নাম লিখুন (১২০ অক্ষরের মধ্যে)।", value: n };
+  const campusId = String(formData.get("campus_id") ?? "");
   const supabase = await createClient();
-  const { error } = await supabase.from("courses").insert({ name: n });
+  const { error } = await supabase.from("courses").insert({ name: n, ...(UUID.test(campusId) ? { campus_id: campusId } : {}) });
   if (error) return { error: saveError(error), value: n };
   revalidatePath("/courses");
   return { ok: `“${n}” যোগ হয়েছে।` };

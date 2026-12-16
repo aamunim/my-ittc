@@ -73,12 +73,14 @@ export default async function CoursesPage() {
   const editable = can(staff.role, "editCourses");
   const fees = can(staff.role, "editFees");
   const supabase = await createClient();
-  const [courses, batches, plans, overview] = await Promise.all([
+  const [courses, batches, plans, overview, campuses] = await Promise.all([
     supabase.from("courses").select("id, name, active").order("active", { ascending: false }).order("name"),
     supabase.from("batches").select("id, name, course_id, active").order("active", { ascending: false }).order("name"),
     supabase.from("fee_plans").select("course_id").eq("active", true),
     supabase.rpc("course_overview"),
+    supabase.from("campuses").select("id, name, active").order("created_at"),
   ]);
+  if (campuses.error) throw new Error(campuses.error.message);
   if (courses.error) throw new Error(courses.error.message);
   if (batches.error) throw new Error(batches.error.message);
   if (plans.error) throw new Error(plans.error.message);
@@ -92,7 +94,15 @@ export default async function CoursesPage() {
 
   return (
     <>
-      <PageHeader title="কোর্স ও ব্যাচ" subtitle="বন্ধ করা কোর্স বা ব্যাচ নতুন স্টুডেন্টের জন্য আর দেখাবে না; পুরোনো হিসাব থাকে।" />
+      <PageHeader
+        title="কোর্স ও ব্যাচ"
+        subtitle="বন্ধ করা কোর্স বা ব্যাচ নতুন স্টুডেন্টের জন্য আর দেখাবে না; পুরোনো হিসাব থাকে।"
+        actions={
+          <Link href="/courses/setup" className={btn.secondary}>
+            সেশন, ক্যাম্পাস ও নাম বদল
+          </Link>
+        }
+      />
 
       {courseList.length > 0 ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -121,7 +131,7 @@ export default async function CoursesPage() {
 
       {editable ? (
         <Card className="p-4">
-          <AddCourseForm />
+          <AddCourseForm campuses={(campuses.data ?? []).filter((c) => c.active)} />
         </Card>
       ) : null}
 
