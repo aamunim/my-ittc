@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { signOut } from "@/app/login/actions";
 import { CommandPalette } from "@/components/command-palette";
 import { Icon } from "@/components/icons";
+import { ScanListener } from "@/components/scan/scan-listener";
 import { type NavGroup, isActive } from "@/lib/nav-items";
 
 export type Till = { today: number; ratio: number | null };
@@ -97,6 +98,7 @@ export function AdminShell({
 
   return (
     <div className="flex min-h-screen">
+      <ScanListener />
       <aside
         aria-label="অ্যাডমিন মেনু"
         className={`ribbon sticky top-0 hidden h-screen shrink-0 flex-col py-4 pl-3.5 text-nav-ink transition-[width] duration-200 md:flex print:hidden ${mini ? "w-21" : "w-62"}`}

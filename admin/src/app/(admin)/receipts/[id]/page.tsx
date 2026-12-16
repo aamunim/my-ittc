@@ -19,6 +19,7 @@ import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { AutoPrint } from "./auto-print";
 import { PrintButton } from "./print-button";
+import { PrintOnOpen } from "./print-on-open";
 import { ReceiptRequests } from "./receipt-requests";
 
 export const metadata: Metadata = { title: "রসিদ" };
@@ -41,6 +42,8 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
   const { id } = await params;
   const sp = await searchParams;
   const isNew = sp.new === "1";
+  const printNow = sp.print === "1";
+  const ask = sp.ask === "cancel" || sp.ask === "refund" ? sp.ask : null;
   const done = typeof sp.done === "string" && Object.hasOwn(DONE, sp.done) ? DONE[sp.done] : null;
   if (!UUID.test(id)) notFound();
   const supabase = await createClient();
@@ -100,6 +103,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
   return (
     <>
       <div className="flex flex-wrap items-center gap-3 print:hidden">
+        {printNow && !isNew && !r.cancelled_at ? <PrintOnOpen /> : null}
         {isNew && sp.next === "1" && !r.cancelled_at && can(staff.role, "takePayment") ? <AutoPrint receiptId={r.id} /> : null}
         {isNew && !r.cancelled_at ? (
           <Notice tone="ok">
@@ -135,6 +139,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
           }
           refundable={refundable}
           defaultMethod={isRefundMethod(r.method) ? r.method : "cash"}
+          initial={ask === "refund" && r.kind === "payment" && refundable > 0 ? "refund" : ask === "cancel" && !cancelPending ? "cancel" : null}
         />
       ) : null}
       {pending.length > 0 ? (

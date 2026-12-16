@@ -22,6 +22,7 @@ export function ReceiptRequests({
   cancelBlocked,
   refundable,
   defaultMethod,
+  initial = null,
 }: {
   cancelAction: Action;
   refundAction: Action | null;
@@ -29,8 +30,10 @@ export function ReceiptRequests({
   cancelBlocked: string | null;
   refundable: number;
   defaultMethod: string;
+  /** A form to open at once (from the scan popup). */
+  initial?: "cancel" | "refund" | null;
 }) {
-  const [open, setOpen] = useState<"cancel" | "refund" | null>(null);
+  const [open, setOpen] = useState<"cancel" | "refund" | null>(initial);
   return (
     <div className="flex flex-col gap-3 print:hidden">
       <div className="flex flex-wrap gap-2">

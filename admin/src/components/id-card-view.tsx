@@ -11,6 +11,10 @@ export type CardStudent = {
   blood: string | null;
   guardian_phone: string | null;
   photo: string | null;
+  /** The card's QR (an SVG), when the design shows it. */
+  qr?: string | null;
+  /** The card's serial number, printed small under the QR. */
+  serial?: number | null;
 };
 
 // Drawn in millimetres so the screen preview and the printed card are the same thing.
@@ -35,6 +39,28 @@ function Barcode({ text, width, height }: { text: string; width: number; height:
         <rect key={x} x={x + quiet} width={w} height={10} fill="#000" />
       ))}
     </svg>
+  );
+}
+
+// The card's own QR: opens /c/<token>, which says whether the card is still valid.
+function Qr({ svg, size, serial }: { svg: string | null | undefined; size: number; serial?: number | null }) {
+  return (
+    <div className="flex shrink-0 flex-col items-center">
+      {svg ? (
+        <div
+          style={{ width: `${size}mm`, height: `${size}mm` }}
+          className="bg-white [&>svg]:block [&>svg]:size-full"
+          role="img"
+          aria-label="কার্ড যাচাইয়ের QR"
+          dangerouslySetInnerHTML={{ __html: svg }}
+        />
+      ) : (
+        <div style={{ width: `${size}mm`, height: `${size}mm` }} className="grid place-items-center border border-dashed border-neutral-400 text-[5pt] text-neutral-500">
+          QR
+        </div>
+      )}
+      {serial ? <div className="mt-[0.3mm] text-[4.5pt] leading-none text-neutral-500">কার্ড নং {serial.toLocaleString("bn-BD")}</div> : null}
+    </div>
   );
 }
 
@@ -95,7 +121,12 @@ export function IdCardFront({ design: d, student: s, institution: inst }: { desi
       <div className={`${frame} flex flex-col`} style={style}>
         <Header d={d} inst={inst} compact />
         <div className="flex flex-1 gap-[3mm] p-[2.5mm]">
-          {d.show.photo ? <Photo src={s.photo} w={20} h={24} /> : null}
+          {d.show.photo || d.show.qr ? (
+            <div className="flex shrink-0 flex-col items-center gap-[1.5mm]">
+              {d.show.photo ? <Photo src={s.photo} w={20} h={24} /> : null}
+              {d.show.qr ? <Qr svg={s.qr} size={d.show.photo ? 11 : 16} serial={s.serial} /> : null}
+            </div>
+          ) : null}
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="truncate text-[8.5pt] font-bold">{s.name}</div>
             <div className="mb-[1mm] font-mono text-[7pt] font-semibold text-(--cc)">{s.code}</div>
@@ -121,9 +152,10 @@ export function IdCardFront({ design: d, student: s, institution: inst }: { desi
           <Rows d={d} s={s} />
         </div>
       </div>
-      {d.show.barcode ? (
-        <div className="mt-auto flex justify-center pb-[2.5mm]">
-          <Barcode text={s.code} width={42} height={7} />
+      {d.show.barcode || d.show.qr ? (
+        <div className="mt-auto flex items-end justify-center gap-[2mm] px-[3mm] pb-[2.2mm]">
+          {d.show.barcode ? <Barcode text={s.code} width={d.show.qr ? 30 : 42} height={7} /> : null}
+          {d.show.qr ? <Qr svg={s.qr} size={11} serial={s.serial} /> : null}
         </div>
       ) : null}
     </div>

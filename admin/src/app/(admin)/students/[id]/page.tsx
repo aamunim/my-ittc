@@ -9,7 +9,10 @@ import { bnDate, bnDateTime, taka } from "@/lib/format";
 import { photoLinks } from "@/lib/photo";
 import { ENTRY_KIND_NAMES, INSTALLMENT_STATUS, METHOD_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { can } from "@/lib/roles";
+import { isRevokeReason } from "@/lib/scan-types";
 import { createClient } from "@/lib/supabase/server";
+import { revokeCard } from "./card-actions";
+import { type CardRow, CardPanel } from "./card-panel";
 import { PayLink } from "./pay-link";
 import { StudentPhoto } from "./student-photo";
 
@@ -56,7 +59,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   if (error) throw new Error(error.message);
   if (!s) notFound();
 
-  const [pending, balance, installments, receipts, entries, heads, online, settings, lateFees] = await Promise.all([
+  const [pending, balance, installments, receipts, entries, heads, online, settings, lateFees, cardRows] = await Promise.all([
     loadApprovals({ tab: "student", studentId: id }),
     supabase.from("student_balances").select("charged, discounted, paid, refunded, balance").eq("student_id", id).maybeSingle(),
     supabase.from("installment_balances").select("installment_id, seq, label, due_on, charged, discounted, paid, refunded, balance, status").eq("student_id", id).order("seq"),
@@ -66,17 +69,31 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     supabase.from("online_payments").select("id, created_at, amount, status, card_type, note, risk_level, receipt_id, receipts(receipt_no)").eq("student_id", id).order("created_at", { ascending: false }).limit(10),
     supabase.from("app_settings").select("online_payment_enabled").maybeSingle(),
     supabase.from("late_fee_charges").select("installment_id, amount").eq("student_id", id),
+    supabase
+      .from("student_cards")
+      .select("serial, issued_at, revoked_at, revoke_reason, revoke_note, issuer:staff!student_cards_issued_by_fkey(full_name), revoker:staff!student_cards_revoked_by_fkey(full_name)")
+      .eq("student_id", id)
+      .order("serial", { ascending: false }),
   ]);
   const photoUrl = s.photo_path ? ((await photoLinks(supabase, [s.photo_path])).get(s.photo_path) ?? null) : null;
   // Both steps of a late fee on one installment add up.
   const lateFee = new Map<string, number>();
   for (const x of lateFees.data ?? []) lateFee.set(x.installment_id, (lateFee.get(x.installment_id) ?? 0) + Number(x.amount));
-  for (const r of [balance, installments, receipts, entries, heads, online]) {
+  for (const r of [balance, installments, receipts, entries, heads, online, cardRows]) {
     if (r.error) throw new Error(r.error.message);
   }
   const headName = new Map((heads.data ?? []).map((h) => [h.id, h.name_bn]));
   const installmentLabel = new Map((installments.data ?? []).map((i) => [i.installment_id, i.label]));
   const b = balance.data;
+  const cards: CardRow[] = (cardRows.data ?? []).map((c) => ({
+    serial: c.serial,
+    issuedAt: c.issued_at,
+    issuedBy: c.issuer?.full_name ?? null,
+    revokedAt: c.revoked_at,
+    revokedBy: c.revoker?.full_name ?? null,
+    reason: isRevokeReason(c.revoke_reason) ? c.revoke_reason : null,
+    note: c.revoke_note,
+  }));
 
   return (
     <>
@@ -243,6 +260,11 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
         ) : (
           <Card className="p-4 text-muted">এখনো কোনো রিসিট নেই।</Card>
         )}
+      </section>
+
+      <section className="flex flex-col gap-2.5">
+        <h2 className="text-lg font-semibold">আইডি কার্ড</h2>
+        <CardPanel studentId={s.id} cards={cards} action={can(staff.role, "idCards") ? revokeCard.bind(null, s.id) : null} />
       </section>
 
       {(can(staff.role, "takePayment") && s.status !== "archived") || (online.data ?? []).length > 0 ? (

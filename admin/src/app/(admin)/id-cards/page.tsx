@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
+import QRCode from "qrcode";
 import { type CardStudent, IdCardBack, IdCardFront } from "@/components/id-card-view";
 import { Card, Notice, PageHeader, btn, inputClass } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
 import { loadCourseOptions } from "@/lib/courses";
+import { publicSiteUrl } from "@/lib/env";
 import { bnNumber } from "@/lib/format";
 import { type IdCardDesign, cardSize, paginate, sheetGrid, toDesign } from "@/lib/id-card";
 import type { Institution } from "@/lib/institution";
 import { getInstitution } from "@/lib/institution-load";
 import { photoLinks } from "@/lib/photo";
 import { CAN } from "@/lib/roles";
+import { cardPath } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
 import { PrintButton } from "./print-button";
 
@@ -97,6 +101,22 @@ export default async function IdCardsPage({ searchParams }: PageProps<"/id-cards
     tooMany = rows.length > MAX_CARDS;
     const shown = rows.slice(0, MAX_CARDS);
     const links = await photoLinks(supabase, shown.map((s) => s.photo_path));
+    // Each student's live card (made now where there is none): its QR and serial.
+    const live = new Map<string, { token: string; serial: number }>();
+    if (design.show.qr && shown.length) {
+      const { data: issued, error: issueError } = await supabase.rpc("ensure_student_cards", { p_ids: shown.map((s) => s.id) });
+      if (issueError) throw new Error(issueError.message);
+      for (const c of issued ?? []) live.set(c.student_id, { token: c.token, serial: c.serial });
+    }
+    const h = await headers();
+    const site = publicSiteUrl(h.get("x-forwarded-host") ?? h.get("host"));
+    const qrs = new Map(
+      await Promise.all(
+        [...live].map(
+          async ([id, c]) => [id, await QRCode.toString(`${site}${cardPath(c.token)}`, { type: "svg", margin: 0, errorCorrectionLevel: "M" })] as const,
+        ),
+      ),
+    );
     cards = shown.map((s) => ({
       code: s.student_code,
       name: s.full_name,
@@ -106,6 +126,8 @@ export default async function IdCardsPage({ searchParams }: PageProps<"/id-cards
       blood: s.blood_group,
       guardian_phone: s.guardian_phone,
       photo: s.photo_path ? (links.get(s.photo_path) ?? null) : null,
+      qr: qrs.get(s.id) ?? null,
+      serial: live.get(s.id)?.serial ?? null,
     }));
   }
   const noPhoto = design.show.photo ? cards.filter((c) => !c.photo).length : 0;
@@ -171,6 +193,12 @@ export default async function IdCardsPage({ searchParams }: PageProps<"/id-cards
                     ছবি আপলোড
                   </Link>
                 </Notice>
+              ) : null}
+              {design.show.qr ? (
+                <p className="text-[13px] text-muted">
+                  প্রতিটা কার্ডে নিজস্ব QR আছে। একই কার্ড আবার প্রিন্ট করলে QR একই থাকে; কার্ড হারালে স্টুডেন্টের পাতা থেকে বাতিল করে নতুন কার্ড প্রিন্ট করুন,
+                  তখন পুরনোটা স্ক্যান করলে &ldquo;বাতিল কার্ড&rdquo; দেখাবে।
+                </p>
               ) : null}
               {sides === "both" ? (
                 <p className="text-[13px] text-muted">
