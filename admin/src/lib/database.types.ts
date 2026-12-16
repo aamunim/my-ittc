@@ -1568,6 +1568,10 @@ export type Database = {
         Args: { p_enabled: boolean; p_live: boolean; p_site_url: string; p_store_id?: string; p_store_password?: string };
         Returns: Json;
       };
+      save_receipt_template: {
+        Args: { p_template_id: string | null; p_name: string; p_course_id: string | null; p_is_default: boolean; p_config: Json };
+        Returns: Json;
+      };
       save_fee_plan: {
         Args: {
           p_course_id: string;

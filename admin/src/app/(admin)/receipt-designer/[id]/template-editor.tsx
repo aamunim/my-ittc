@@ -1,0 +1,147 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { type ReceiptData, ReceiptView } from "@/components/receipt-view";
+import { SubmitButton } from "@/components/submit-button";
+import { Field, Notice, btn, inputClass } from "@/components/ui";
+import type { Institution } from "@/lib/institution";
+import { LIMITS, PAGE_MARGIN, PAGE_SIZE, PAPERS, type Paper, type ReceiptTemplate, SHOW, SIZES, type ShowKey, type Size } from "@/lib/receipt-template";
+import { type TemplateState, saveTemplate } from "../actions";
+
+const SAMPLE: ReceiptData = {
+  kind: "payment",
+  receipt_no: "ITTC-2026-000143",
+  received_at: "2026-12-16T10:30:00+06:00",
+  student_name: "ছাত্রের নাম",
+  student_code: "ST-0001",
+  course: "কোর্সের নাম",
+  batch: "ব্যাচ",
+  rows: [
+    { text: "কিস্তি ২ · টিউশন ফি", amount: 2500 },
+    { text: "কিস্তি ২ · পরীক্ষার ফি", amount: 500 },
+  ],
+  amount: 3000,
+  method: "নগদ",
+  reference: null,
+  note: null,
+  balance: 2000,
+  receiver: "গ্রহণকারীর নাম",
+  external_receipt_no: null,
+  cancelled: false,
+  cancel_reason: null,
+};
+
+export function TemplateEditor({
+  templateId,
+  initial,
+  courses,
+  institution,
+  sampleQr,
+}: {
+  templateId: string | null;
+  initial: { name: string; course_id: string; is_default: boolean; config: ReceiptTemplate };
+  courses: { id: string; name: string }[];
+  institution: Institution;
+  sampleQr: string;
+}) {
+  const [state, formAction] = useActionState<TemplateState, FormData>(saveTemplate.bind(null, templateId), undefined);
+  const [t, setT] = useState<ReceiptTemplate>(initial.config);
+  const [course, setCourse] = useState(initial.course_id);
+  const [refund, setRefund] = useState(false);
+  const e = state?.errors ?? {};
+  const set = <K extends keyof ReceiptTemplate>(k: K, v: ReceiptTemplate[K]) => setT({ ...t, [k]: v });
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+      <style>{`@media print { @page { size: ${PAGE_SIZE[t.paper]}; margin: ${PAGE_MARGIN[t.paper]}; } }`}</style>
+      <form action={formAction} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 print:hidden">
+        <Field label="নকশার নাম" error={e.name}>
+          <input name="name" defaultValue={initial.name} maxLength={80} placeholder="যেমন: সাধারণ রসিদ" className={inputClass} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="কাগজ" error={e.paper}>
+            <select name="paper" value={t.paper} onChange={(ev) => set("paper", ev.target.value as Paper)} className={inputClass}>
+              {Object.entries(PAPERS).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="লেখার আকার" error={e.size}>
+            <select name="size" value={t.size} onChange={(ev) => set("size", ev.target.value as Size)} className={inputClass} disabled={t.paper === "thermal80"}>
+              {Object.entries(SIZES).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            {t.paper === "thermal80" ? <input type="hidden" name="size" value={t.size} /> : null}
+          </Field>
+        </div>
+        <Field label="শিরোনাম (জমা)" error={e.title}>
+          <input name="title" value={t.title} maxLength={LIMITS.title} onChange={(ev) => set("title", ev.target.value)} className={inputClass} />
+        </Field>
+        <Field label="শিরোনাম (ফেরত)" error={e.refund_title}>
+          <input name="refund_title" value={t.refund_title} maxLength={LIMITS.title} onChange={(ev) => set("refund_title", ev.target.value)} className={inputClass} />
+        </Field>
+        <Field label="রং" error={e.color}>
+          <input type="color" name="color" value={t.color} onChange={(ev) => set("color", ev.target.value)} className="h-9 w-16 rounded border border-field" />
+        </Field>
+        <fieldset className="flex flex-col gap-1 border-t border-line pt-3 text-sm">
+          <legend className="mb-1 font-medium">কী কী থাকবে</legend>
+          {(Object.keys(SHOW) as ShowKey[]).map((k) => (
+            <label key={k} className="flex items-center gap-2">
+              <input type="checkbox" name="show" value={k} checked={t.show[k]} onChange={(ev) => set("show", { ...t.show, [k]: ev.target.checked })} />
+              {SHOW[k]}
+            </label>
+          ))}
+          {t.show.signature ? (
+            <Field label="স্বাক্ষরের নিচের লেখা" error={e.signature_label}>
+              <input name="signature_label" value={t.signature_label} maxLength={LIMITS.signature_label} onChange={(ev) => set("signature_label", ev.target.value)} className={inputClass} />
+            </Field>
+          ) : (
+            <input type="hidden" name="signature_label" value={t.signature_label} />
+          )}
+        </fieldset>
+        <div className="flex flex-col gap-2 border-t border-line pt-3">
+          <Field label="কোন কোর্সের জন্য">
+            <select name="course_id" value={course} onChange={(ev) => setCourse(ev.target.value)} className={inputClass}>
+              <option value="">সব কোর্স</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {course === "" ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="is_default" defaultChecked={initial.is_default} />
+              ডিফল্ট নকশা (যে কোর্সের নিজস্ব নকশা নেই, তাদের রসিদ এতে কাটা হবে)
+            </label>
+          ) : (
+            <p className="text-[13px] text-muted">এই কোর্সের ছাত্রদের রসিদ এই নকশায় কাটা হবে।</p>
+          )}
+        </div>
+        {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
+        <div className="flex flex-wrap gap-2">
+          <SubmitButton>{templateId ? "নতুন সংস্করণ হিসেবে সেভ" : "সেভ করুন"}</SubmitButton>
+          <button type="button" className={btn.secondary} onClick={() => window.print()}>
+            পরীক্ষার প্রিন্ট
+          </button>
+        </div>
+      </form>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-3 text-sm print:hidden">
+          <span className="font-medium">নমুনা</span>
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={refund} onChange={(ev) => setRefund(ev.target.checked)} />
+            ফেরতের রসিদ দেখুন
+          </label>
+        </div>
+        <ReceiptView template={t} institution={institution} qr={sampleQr} data={{ ...SAMPLE, kind: refund ? "refund" : "payment" }} />
+      </div>
+    </div>
+  );
+}
