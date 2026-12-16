@@ -3,17 +3,24 @@ import { Card, PageHeader } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
 import { getInstitution } from "@/lib/institution-load";
 import { CAN } from "@/lib/roles";
-import { type GatewayStatus, GatewayForm } from "./gateway-form";
-import { InstitutionForm } from "./institution-form";
+import { todayDhaka } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { type GatewayStatus, GatewayForm } from "./gateway-form";
+import { GeneralForm } from "./general-form";
+import { InstitutionForm } from "./institution-form";
 
 export const metadata: Metadata = { title: "সেটিং" };
 
 export default async function SettingsPage() {
   await requireRole(CAN.manageSettings);
   const supabase = await createClient();
-  const [institution, gateway] = await Promise.all([getInstitution(), supabase.rpc("gateway_settings_status")]);
+  const [institution, gateway, general] = await Promise.all([
+    getInstitution(),
+    supabase.rpc("gateway_settings_status"),
+    supabase.from("app_settings").select("discount_approval_threshold, partial_payment_enabled, receipt_prefix").single(),
+  ]);
   if (gateway.error) throw new Error(gateway.error.message);
+  if (general.error) throw new Error(general.error.message);
   const status = gateway.data as GatewayStatus;
   return (
     <>
@@ -23,6 +30,15 @@ export default async function SettingsPage() {
         <p className="text-sm text-muted">এই নাম, ঠিকানা আর লোগো প্রতিটি রসিদের মাথায় আর রসিদ যাচাইয়ের পাতায় দেখাবে, পুরোনো রসিদেও।</p>
         <Card className="p-5">
           <InstitutionForm initial={institution} />
+        </Card>
+      </section>
+      <section className="flex flex-col gap-2.5">
+        <h2 className="text-lg font-semibold">সাধারণ</h2>
+        <Card className="p-5">
+          <GeneralForm
+            initial={{ ...general.data, discount_approval_threshold: Number(general.data.discount_approval_threshold) }}
+            year={Number(todayDhaka().slice(0, 4))}
+          />
         </Card>
       </section>
       <section className="flex flex-col gap-2.5">
