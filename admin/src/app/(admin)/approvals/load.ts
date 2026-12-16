@@ -1,5 +1,6 @@
 import "server-only";
 import { type ApprovalStats, approvalFlags, approvalStats, balanceAfter, type Flag, monthStartDhaka } from "@/lib/approval-inbox";
+import { approvalReport, type HistoryParams, historyRange, type ReportRow } from "@/lib/approval-history";
 import { countsAsDirectReduction, discountTarget } from "@/lib/approvals";
 import { todayDhaka } from "@/lib/format";
 import { ENTRY_KIND_NAMES } from "@/lib/labels";
@@ -52,7 +53,7 @@ const SELECT =
 export type ApprovalFilter =
   | { tab: "pending" }
   | { tab: "mine"; userId: string }
-  | { tab: "done" }
+  | { tab: "done"; history?: HistoryParams; kind?: Enums["approval_kind"] | null }
   | { tab: "student"; studentId: string }
   | { tab: "receipt"; receiptId: string }
   | { tab: "one"; id: string };
@@ -64,7 +65,18 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
   let q = supabase.from("approvals").select(SELECT);
   if (filter.tab === "pending") q = q.eq("status", "pending").order("requested_at");
   else if (filter.tab === "mine") q = q.eq("requested_by", filter.userId).order("requested_at", { ascending: false });
-  else if (filter.tab === "done") q = q.neq("status", "pending").order("decided_at", { ascending: false });
+  else if (filter.tab === "done") {
+    q = q.neq("status", "pending").order("decided_at", { ascending: false });
+    if (filter.history) {
+      const h = filter.history;
+      const { start, end } = historyRange(h);
+      q = q.gte("decided_at", start).lt("decided_at", end);
+      if (h.status) q = q.eq("status", h.status);
+      if (h.requester) q = q.eq("requested_by", h.requester);
+      if (h.decider) q = q.eq("decided_by", h.decider);
+    }
+    if (filter.kind) q = q.eq("kind", filter.kind);
+  }
   else if (filter.tab === "student") q = q.eq("student_id", filter.studentId).eq("status", "pending").order("requested_at");
   else if (filter.tab === "receipt") q = q.eq("receipt_id", filter.receiptId).eq("status", "pending").order("requested_at");
   else q = q.eq("id", filter.id);
@@ -369,4 +381,41 @@ export async function loadApprovalStats(): Promise<ApprovalStats> {
       decidedAt: d.decided_at,
     })),
   );
+}
+
+// Everyone's name, for the history's pickers and the report.
+export async function loadStaffNames(): Promise<{ id: string; name: string }[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("staff").select("user_id, full_name").order("full_name");
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((s) => ({ id: s.user_id, name: s.full_name }));
+}
+
+// Per staff member, over the requests decided in the range (all kinds and outcomes).
+export async function loadApprovalReport(h: HistoryParams): Promise<{ rows: ReportRow[]; capped: boolean }> {
+  const supabase = await createClient();
+  const { start, end } = historyRange(h);
+  const MAX = 5000;
+  const { data, error } = await supabase
+    .from("approvals")
+    .select("requested_by, decided_by, kind, status, amount, approved_amount")
+    .neq("status", "pending")
+    .gte("decided_at", start)
+    .lt("decided_at", end)
+    .limit(MAX);
+  if (error) throw new Error(error.message);
+  const rows = data ?? [];
+  return {
+    rows: approvalReport(
+      rows.map((a) => ({
+        requestedBy: a.requested_by,
+        decidedBy: a.decided_by,
+        kind: a.kind,
+        status: a.status,
+        amount: a.amount,
+        approvedAmount: a.approved_amount,
+      })),
+    ),
+    capped: rows.length >= MAX,
+  };
 }
