@@ -1,0 +1,248 @@
+// The audit log page: turns audit_log rows (whole old and new rows as JSON) into short Bangla
+// lines with only the fields that changed.
+import { APPROVAL_STATUS } from "@/lib/approvals";
+import { APPROVAL_KIND_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
+import { ROLE_NAMES, type StaffRole } from "@/lib/roles";
+
+export const AUDIT_PAGE_SIZE = 50;
+
+// Filter "কী": groups of tables.
+export const AUDIT_GROUPS = {
+  students: { label: "ছাত্র", tables: ["students"] },
+  installments: { label: "কিস্তি", tables: ["student_installments"] },
+  receipts: { label: "রসিদ (বাতিল)", tables: ["receipts"] },
+  approvals: { label: "অনুমোদন", tables: ["approvals"] },
+  courses: { label: "কোর্স, ব্যাচ, সেশন", tables: ["courses", "batches", "academic_sessions"] },
+  fees: { label: "ফি প্ল্যান, ফি-র খাত", tables: ["fee_plans", "fee_plan_installments", "fee_plan_items", "fee_heads"] },
+  staff: { label: "স্টাফ", tables: ["staff"] },
+  settings: { label: "সেটিং", tables: ["app_settings", "campuses", "receipt_templates"] },
+  import: { label: "ইমপোর্ট", tables: ["import_batches"] },
+} as const;
+export type AuditGroup = keyof typeof AUDIT_GROUPS;
+export const isAuditGroup = (v: unknown): v is AuditGroup => typeof v === "string" && Object.hasOwn(AUDIT_GROUPS, v);
+
+export const AUDIT_ACTIONS = { INSERT: "নতুন", UPDATE: "বদল", DELETE: "মুছে ফেলা" } as const;
+export type AuditAction = keyof typeof AUDIT_ACTIONS;
+export const isAuditAction = (v: unknown): v is AuditAction => typeof v === "string" && Object.hasOwn(AUDIT_ACTIONS, v);
+
+const TABLE_NAMES: Record<string, string> = {
+  students: "ছাত্র",
+  student_installments: "কিস্তি",
+  receipts: "রসিদ",
+  approvals: "অনুমোদন",
+  courses: "কোর্স",
+  batches: "ব্যাচ",
+  academic_sessions: "সেশন",
+  fee_plans: "ফি প্ল্যান",
+  fee_plan_installments: "ফি প্ল্যানের কিস্তি",
+  fee_plan_items: "ফি প্ল্যানের খাত",
+  fee_heads: "ফি-র খাত",
+  staff: "স্টাফ",
+  app_settings: "সেটিং",
+  campuses: "ক্যাম্পাস",
+  receipt_templates: "রসিদের নকশা",
+  import_batches: "ইমপোর্ট",
+};
+
+const FIELD_NAMES: Record<string, string> = {
+  student_code: "আইডি",
+  full_name: "নাম",
+  phone: "ফোন",
+  guardian_name: "অভিভাবক",
+  guardian_phone: "অভিভাবকের ফোন",
+  course_id: "কোর্স",
+  batch_id: "ব্যাচ",
+  academic_session_id: "সেশন",
+  admitted_on: "ভর্তির তারিখ",
+  status: "অবস্থা",
+  photo_path: "ছবি",
+  seq: "ক্রম",
+  label: "নাম",
+  due_on: "শেষ তারিখ",
+  due_offset_days: "ভর্তির কত দিন পরে",
+  fee_plan_id: "ফি প্ল্যান",
+  fee_head_id: "ফি-র খাত",
+  amount: "টাকা",
+  name: "নাম",
+  name_bn: "নাম (বাংলা)",
+  name_en: "নাম (ইংরেজি)",
+  code: "কোড",
+  active: "চালু",
+  sort_order: "ক্রম",
+  starts_on: "শুরু",
+  ends_on: "শেষ",
+  role: "ভূমিকা",
+  cancelled_at: "বাতিলের সময়",
+  cancelled_by: "বাতিল করেছেন",
+  cancel_reason: "বাতিলের কারণ",
+  kind: "ধরন",
+  reason: "কারণ",
+  decided_by: "সিদ্ধান্ত দিয়েছেন",
+  decided_at: "সিদ্ধান্তের সময়",
+  decision_note: "সিদ্ধান্তের নোট",
+  file_name: "ফাইল",
+  undone_at: "ফেরানোর সময়",
+  partial_payment_enabled: "অনলাইনে আংশিক পেমেন্ট",
+  discount_approval_threshold: "অনুমোদনের সীমা",
+  receipt_prefix: "রসিদ নম্বরের শুরু",
+  require_staff_mfa: "স্টাফের 2FA বাধ্যতামূলক",
+  gateway_charge_payer: "গেটওয়ে চার্জ কে দেবে",
+  late_fee_enabled: "বিলম্ব ফি",
+  late_fee_amount: "বিলম্ব ফি-র পরিমাণ",
+  late_fee_grace_days: "বিলম্ব ফি-র ছাড়ের দিন",
+  institution_name_bn: "প্রতিষ্ঠানের নাম (বাংলা)",
+  institution_name_en: "প্রতিষ্ঠানের নাম (ইংরেজি)",
+  institution_address: "ঠিকানা",
+  institution_phone: "প্রতিষ্ঠানের ফোন",
+  institution_web: "ওয়েবসাইট",
+  institution_logo: "লোগো",
+  receipt_footer: "রসিদের নিচের লেখা",
+  online_payment_enabled: "অনলাইন পেমেন্ট",
+  sslcommerz_live: "SSLCommerz live",
+  public_site_url: "প্যানেলের ঠিকানা",
+  paper: "কাগজ",
+  is_default: "ডিফল্ট",
+};
+
+// Bookkeeping fields nobody needs to read.
+const HIDDEN = new Set([
+  "id", "created_at", "created_by", "updated_at", "updated_by", "campus_id", "verify_token", "pdf_path",
+  "template_version_id", "import_batch_id", "gateway_updated_at", "gateway_updated_by", "requested_by",
+  "requested_at", "student_id", "receipt_id", "entry_id", "payload", "counts", "undone_by", "user_id",
+  "plan_installment_id", "source",
+]);
+// Shown only as "changed".
+const BULKY = new Set(["institution_logo", "photo_path"]);
+const STAFF_FIELDS = new Set(["cancelled_by", "decided_by"]);
+const MONEY = new Set(["amount", "discount_approval_threshold", "late_fee_amount"]);
+
+export type Names = { staff: Map<string, string>; courses: Map<string, string>; batches: Map<string, string> };
+export type AuditRow = {
+  id: number;
+  at: string;
+  actor: string | null;
+  action: string;
+  table_name: string | null;
+  row_id: string | null;
+  old_data: unknown;
+  new_data: unknown;
+  // The view leaves the logo out and says only whether it changed.
+  logo_changed?: boolean;
+};
+export type Change = { field: string; label: string; old: string | null; new: string | null; bulky?: boolean };
+export type AuditLine = { title: string; link: string | null; changes: Change[] };
+
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const bnDigits = (s: string) => s.replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+
+export function formatValue(field: string, value: unknown, names: Names): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "boolean") return value ? "হ্যাঁ" : "না";
+  const s = typeof value === "string" ? value : typeof value === "number" ? String(value) : JSON.stringify(value);
+  if (MONEY.has(field)) {
+    const n = Number(s);
+    if (Number.isFinite(n)) return `৳${bnDigits(n.toLocaleString("en-IN", { maximumFractionDigits: 2 }))}`;
+  }
+  if (field === "status") return STUDENT_STATUS_NAMES[s as keyof typeof STUDENT_STATUS_NAMES] ?? APPROVAL_STATUS[s]?.label ?? s;
+  if (field === "role") return ROLE_NAMES[s as StaffRole] ?? s;
+  if (field === "kind") return APPROVAL_KIND_NAMES[s as keyof typeof APPROVAL_KIND_NAMES] ?? s;
+  if (field === "course_id") return names.courses.get(s) ?? "অন্য কোর্স";
+  if (field === "batch_id") return names.batches.get(s) ?? "অন্য ব্যাচ";
+  if (STAFF_FIELDS.has(field)) return names.staff.get(s) ?? "অন্য কেউ";
+  if (/_id$/.test(field)) return "বদলেছে";
+  return s.length > 200 ? `${s.slice(0, 200)}…` : s;
+}
+
+// The fields that differ, in a stable order. For a new or deleted row: its filled fields.
+export function changes(oldData: unknown, newData: unknown, names: Names): Change[] {
+  const o = obj(oldData);
+  const n = obj(newData);
+  const keys = [...new Set([...Object.keys(o), ...Object.keys(n)])].filter((k) => !HIDDEN.has(k));
+  const out: Change[] = [];
+  for (const k of keys) {
+    if (JSON.stringify(o[k] ?? null) === JSON.stringify(n[k] ?? null)) continue;
+    const label = FIELD_NAMES[k] ?? k;
+    if (BULKY.has(k)) {
+      out.push({ field: k, label, old: null, new: n[k] ? "বদলেছে" : "সরানো হয়েছে", bulky: true });
+      continue;
+    }
+    const before = formatValue(k, o[k], names);
+    const after = formatValue(k, n[k], names);
+    if (before === after) continue;
+    out.push({ field: k, label, old: before, new: after });
+  }
+  return out;
+}
+
+// A short heading for the row and where to open it.
+export function describe(row: AuditRow, names: Names): AuditLine {
+  const d = { ...obj(row.old_data), ...obj(row.new_data) };
+  const str = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : "");
+  const table = row.table_name ?? "";
+  const what = TABLE_NAMES[table] ?? table;
+  let title = what;
+  let link: string | null = null;
+  switch (table) {
+    case "students":
+      title = `${what} ${str("student_code")} (${str("full_name")})`;
+      link = row.action === "DELETE" ? null : `/students/${row.row_id}`;
+      break;
+    case "student_installments":
+      title = `${what}: ${str("label")}`;
+      link = str("student_id") ? `/students/${str("student_id")}` : null;
+      break;
+    case "receipts":
+      title = `${what} ${str("receipt_no")}${row.action === "UPDATE" && d.cancelled_at ? " বাতিল হয়েছে" : ""}`;
+      link = `/receipts/${row.row_id}`;
+      break;
+    case "approvals": {
+      const amount = formatValue("amount", d.amount, names);
+      title = `${what}: ${formatValue("kind", d.kind, names) ?? ""}${amount ? ` ${amount}` : ""}`;
+      link = str("student_id") ? `/students/${str("student_id")}` : null;
+      break;
+    }
+    case "staff":
+      title = `${what}: ${str("full_name")}`;
+      break;
+    case "app_settings":
+      title = what;
+      break;
+    case "import_batches":
+      title = `${what}: ${str("file_name")}`;
+      break;
+    default:
+      title = str("name") || str("name_bn") || str("label") ? `${what}: ${str("name") || str("name_bn") || str("label")}` : what;
+  }
+  const list = changes(row.action === "INSERT" ? null : row.old_data, row.action === "DELETE" ? null : row.new_data, names);
+  if (row.logo_changed && table === "app_settings") list.push({ field: "institution_logo", label: "লোগো", old: null, new: "বদলেছে", bulky: true });
+  return { title, link, changes: list };
+}
+
+// The page's filters from the address bar, cleaned.
+export type AuditFilters = { from: string; to: string; actor: string; group: AuditGroup | ""; action: AuditAction | ""; student: string; page: number };
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function readAuditFilters(sp: Record<string, string | string[] | undefined>, today: string): AuditFilters {
+  const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
+  const from = DATE.test(one("from")) ? one("from") : "";
+  const to = DATE.test(one("to")) ? one("to") : "";
+  const actor = one("actor") === "system" || UUID.test(one("actor")) ? one("actor") : "";
+  const page = Math.min(Math.max(Number.parseInt(one("page"), 10) || 1, 1), 1000);
+  return {
+    from: from && from <= today ? from : "",
+    to,
+    actor,
+    group: isAuditGroup(one("group")) ? (one("group") as AuditGroup) : "",
+    action: isAuditAction(one("action")) ? (one("action") as AuditAction) : "",
+    student: UUID.test(one("student")) ? one("student") : "",
+    page,
+  };
+}
+
+// The day after a YYYY-MM-DD date: "to" includes the whole day.
+export function nextDay(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}

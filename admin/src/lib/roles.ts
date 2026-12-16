@@ -21,6 +21,7 @@ export const CAN = {
   manageStaff: ["super_admin"],
   importStudents: ["super_admin", "accounts"],
   manageSettings: ["super_admin"],
+  viewAudit: ["super_admin", "accounts"],
 } as const satisfies Record<string, readonly StaffRole[]>;
 
 export function can(role: StaffRole, what: keyof typeof CAN): boolean {

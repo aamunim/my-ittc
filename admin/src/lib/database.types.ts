@@ -1180,6 +1180,20 @@ export type Database = {
       };
     };
     Views: {
+      audit_entries: {
+        Row: {
+          action: string;
+          actor: string | null;
+          at: string;
+          id: number;
+          logo_changed: boolean;
+          new_data: Json | null;
+          old_data: Json | null;
+          row_id: string | null;
+          table_name: string | null;
+        };
+        Relationships: [];
+      };
       fee_plan_summary: {
         Row: {
           fee_plan_id: string;
