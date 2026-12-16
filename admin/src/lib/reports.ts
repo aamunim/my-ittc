@@ -4,10 +4,11 @@ import { addDays, parseDate } from "@/lib/money";
 
 export const MAX_RANGE_DAYS = 400;
 
-export type Preset = "today" | "yesterday" | "month" | "last_month";
+export type Preset = "today" | "yesterday" | "week" | "month" | "last_month";
 export const PRESETS: Record<Preset, string> = {
   today: "আজ",
   yesterday: "গতকাল",
+  week: "গত ৭ দিন",
   month: "এই মাস",
   last_month: "গত মাস",
 };
@@ -22,6 +23,8 @@ export function presetRange(p: Preset, today: string): { from: string; to: strin
       const d = addDays(today, -1);
       return { from: d, to: d };
     }
+    case "week":
+      return { from: addDays(today, -6), to: today };
     case "month":
       return { from: first(y, m), to: today };
     case "last_month": {

@@ -202,14 +202,14 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
-          <Kpi icon="chart" label="এই মাসে" value={taka(d.collected_month.amount)} note={`অনলাইন ${bnNumber(monthOnlineShare)}%${d.refunded_month.amount > 0 ? ` · ফেরত ${taka(d.refunded_month.amount)}` : ""}`} href="/reports" />
-          <Kpi icon="clock" label="মোট বাকি" value={taka(d.due.amount)} note={`${bnNumber(d.due.students)} জন স্টুডেন্ট`} href="/reports" />
+          <Kpi icon="chart" label="এই মাসে" value={taka(d.collected_month.amount)} note={`অনলাইন ${bnNumber(monthOnlineShare)}%${d.refunded_month.amount > 0 ? ` · ফেরত ${taka(d.refunded_month.amount)}` : ""}`} href={`/reports?from=${todayDhaka().slice(0, 8)}01&to=${todayDhaka()}`} />
+          <Kpi icon="clock" label="মোট বাকি" value={taka(d.due.amount)} note={`${bnNumber(d.due.students)} জন স্টুডেন্ট`} href="/reports?tab=dues" />
           <Kpi
             icon="alert"
             label="মেয়াদ পার"
             value={taka(d.overdue.amount)}
             note={`${bnNumber(d.overdue.students)} জন${d.overdue.amount > 0 ? " · দেখুন →" : ""}`}
-            href="/reports"
+            href="/reports?tab=dues&overdue=1"
             tone={d.overdue.amount > 0 ? "warn" : "plain"}
           />
           <Kpi icon="check" label="অনুমোদনের অপেক্ষায়" value={`${bnNumber(d.pending_approvals)}টি`} note={d.pending_approvals > 0 ? "দেখুন →" : "কিছু অপেক্ষায় নেই"} href="/approvals" />
@@ -225,7 +225,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
         <div className={card}>
           <div className="flex items-baseline justify-between gap-2">
             <h2 className="text-[16.5px] font-semibold">ব্যাচ অনুযায়ী বাকি</h2>
-            <Link href="/reports" className={`${btn.link} text-[13px]`}>
+            <Link href="/reports?tab=dues" className={`${btn.link} text-[13px]`}>
               সব দেখুন
             </Link>
           </div>
