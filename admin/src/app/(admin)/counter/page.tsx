@@ -1,25 +1,31 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Badge, Card, Notice, PageHeader, Table, btn, inputClass } from "@/components/ui";
+import { Icon } from "@/components/icons";
+import { Notice, btn } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
-import { bnDate, bnDateTime, bnNumber, taka } from "@/lib/format";
-import { INSTALLMENT_STATUS, METHOD_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
-import { CAN } from "@/lib/roles";
+import { tallyByMethod } from "@/lib/counter";
+import { bnDate, bnNumber, bnTime, taka, todayDhaka } from "@/lib/format";
+import { METHOD_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
+import { photoLinks } from "@/lib/photo";
+import { CAN, can } from "@/lib/roles";
 import { studentSearchFilter } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
 import { takePayment } from "./actions";
-import { PaymentForm } from "./payment-form";
+import { CounterDesk } from "./counter-desk";
+import { CounterKeys } from "./counter-keys";
 
 export const metadata: Metadata = { title: "কাউন্টার মোড" };
 
-// Installments listed at the counter; the rest are on the student page.
+// Installments shown as tiles; the rest are on the student page.
 const SHOWN = 8;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const card = "rounded-[20px] border border-line bg-card";
+
 export default async function CounterPage({ searchParams }: PageProps<"/counter">) {
-  await requireRole(CAN.takePayment);
+  const staff = await requireRole(CAN.takePayment);
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 60) : "";
   const id = typeof sp.id === "string" && UUID.test(sp.id) ? sp.id : null;
@@ -43,70 +49,161 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
     }
   }
 
+  // What this cashier took today, for the till card and the "again" list.
+  const { data: mine, error: mineError } = await supabase
+    .from("receipts")
+    .select("id, amount, method, received_at, students(id, full_name)")
+    .eq("kind", "payment")
+    .eq("received_by", staff.id)
+    .is("cancelled_at", null)
+    .gte("received_at", `${todayDhaka()}T00:00:00+06:00`)
+    .order("received_at", { ascending: false })
+    .limit(500);
+  if (mineError) throw new Error(mineError.message);
+  const tally = tallyByMethod((mine ?? []).map((r) => ({ amount: Number(r.amount), method: r.method })));
+  // Each student once, with their latest payment (the rows are newest first).
+  const seen = new Set<string>();
+  const again = (mine ?? []).filter((r) => r.students && !seen.has(r.students.id) && seen.add(r.students.id)).slice(0, 6);
+
   return (
     <>
-      <PageHeader title="কাউন্টার মোড" subtitle="স্টুডেন্ট খুঁজে বাকি দেখুন, টাকা নিন, রসিদ দিন।" />
-      <form action="/counter" className="flex flex-wrap gap-3" role="search">
-        <input
-          name="q"
-          defaultValue={id ? "" : q}
-          autoFocus
-          placeholder="নাম, স্টুডেন্ট কোড বা ফোন নম্বর; বারকোডও স্ক্যান করা যায়"
-          aria-label="স্টুডেন্ট খুঁজুন"
-          className={`${inputClass} min-w-0 flex-1`}
-        />
-        <button type="submit" className={btn.primary}>
-          খুঁজুন
-        </button>
-      </form>
-      {id ? (
-        <StudentPanel id={id} />
-      ) : q ? (
-        matches.length === 0 ? (
-          <Notice tone="warn">“{q}” দিয়ে কাউকে পাওয়া যায়নি।</Notice>
-        ) : (
-          <Card className="p-2">
-            <Table>
-              <thead>
-                <tr>
-                  <th>কোড</th>
-                  <th>নাম</th>
-                  <th>ফোন</th>
-                  <th>অবস্থা</th>
-                </tr>
-              </thead>
-              <tbody>
-                {matches.map((m) => (
-                  <tr key={m.id}>
-                    <td className="font-mono">
-                      <Link href={`/counter?id=${m.id}`} className={btn.link}>
-                        {m.student_code}
-                      </Link>
-                    </td>
-                    <td>{m.full_name}</td>
-                    <td>{m.phone ?? "—"}</td>
-                    <td>{STUDENT_STATUS_NAMES[m.status as keyof typeof STUDENT_STATUS_NAMES] ?? m.status}</td>
-                  </tr>
+      <CounterKeys />
+      <header className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="text-[24px] font-bold">কাউন্টার মোড</h1>
+          <p className="text-muted">স্টুডেন্ট খুঁজুন বা আইডি কার্ড স্ক্যান করুন, টাকা নিন, রসিদ দিন।</p>
+        </div>
+        <p className="hidden flex-wrap gap-x-3 text-[12.5px] text-muted lg:flex" aria-label="কীবোর্ড শর্টকাট">
+          <Kbd k="/">খুঁজুন</Kbd>
+          <Kbd k="F1–F4">মাধ্যম</Kbd>
+          <Kbd k="১–৯">কিস্তি</Kbd>
+          <Kbd k="Ctrl ↵">টাকা নিন</Kbd>
+          <Kbd k="Esc">পরের জন</Kbd>
+        </p>
+      </header>
+
+      <div className="grid items-start gap-4 xl:grid-cols-[250px_minmax(0,1fr)_350px] xl:[grid-template-areas:'left_head_pay''left_inst_pay''left_rest_pay']">
+        {/* Below xl the till and the "again" list go to the end, under the student. */}
+        <div className="contents xl:flex xl:flex-col xl:gap-3.5 xl:[grid-area:left] xl:row-span-3">
+          <form action="/counter" role="search" className="order-first flex xl:order-none items-center gap-2 rounded-2xl border-2 border-accent bg-card px-3 shadow-[0_6px_18px_#0b6e9922]">
+            <Icon name="search" className="size-5 shrink-0 text-accent" />
+            <input
+              id="counter-search"
+              name="q"
+              defaultValue={id ? "" : q}
+              autoFocus={!id}
+              placeholder="নাম, কোড, ফোন বা বারকোড"
+              aria-label="স্টুডেন্ট খুঁজুন"
+              autoComplete="off"
+              className="h-12 min-w-0 flex-1 bg-transparent text-[15px]"
+              style={{ outline: "none" }}
+            />
+          </form>
+
+          <div className="order-last grid gap-3.5 sm:grid-cols-2 xl:order-none xl:grid-cols-1">
+            <div className="rounded-[20px] bg-linear-160 from-nav to-[#123645] px-4 py-3.5 text-white">
+              <div className="text-[13px] text-nav-muted">আজ আমার কাউন্টারে</div>
+              <div className="text-[26px] leading-tight font-bold">{taka(tally.total)}</div>
+              <ul className="mt-1.5 text-[12.5px] text-nav-ink">
+                {tally.byMethod.map((m) => (
+                  <li key={m.method} className="flex justify-between border-t border-dashed border-white/15 py-1">
+                    <span>{m.method === "cash" ? "নগদ (ড্রয়ারে থাকার কথা)" : METHOD_NAMES[m.method as keyof typeof METHOD_NAMES]}</span>
+                    <span>{taka(m.amount)}</span>
+                  </li>
                 ))}
-              </tbody>
-            </Table>
-            {matches.length === 20 ? <p className="p-3 text-sm text-muted">প্রথম ২০ জন দেখানো হলো; আরও নির্দিষ্ট করে খুঁজুন।</p> : null}
-          </Card>
-        )
-      ) : null}
+                <li className="flex justify-between border-t border-dashed border-white/15 py-1">
+                  <span>রসিদ</span>
+                  <span>{bnNumber(tally.count)}টি</span>
+                </li>
+              </ul>
+            </div>
+
+            {again.length > 0 ? (
+              <div className={`${card} px-3 py-3`}>
+                <h2 className="px-1 text-[14.5px] font-semibold">আজ যাদের টাকা নিয়েছি</h2>
+                <ul className="mt-1">
+                  {again.map((r) => (
+                    <li key={r.id}>
+                      <Link href={`/counter?id=${r.students!.id}`} className="flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 hover:bg-page">
+                        <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-accent-soft font-bold text-accent">{[...r.students!.full_name.trim()][0]}</span>
+                        <span className="min-w-0 leading-tight">
+                          <span className="block truncate text-sm">{r.students!.full_name}</span>
+                          <span className="text-[12px] text-muted">
+                            {taka(r.amount)} · {METHOD_NAMES[r.method]} · {bnTime(r.received_at)}
+                          </span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {id ? (
+          <StudentDesk id={id} canDiscount={can(staff.role, "approve")} />
+        ) : (
+          <div className="xl:col-span-2 xl:[grid-area:head]">
+            {q ? (
+              matches.length === 0 ? (
+                <Notice tone="warn">“{q}” দিয়ে কাউকে পাওয়া যায়নি।</Notice>
+              ) : (
+                <div className={`${card} p-2`}>
+                  <ul>
+                    {matches.map((m) => (
+                      <li key={m.id}>
+                        <Link href={`/counter?id=${m.id}`} className="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-page">
+                          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent-soft font-bold text-accent">{[...m.full_name.trim()][0]}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate">{m.full_name}</span>
+                            <span className="text-[13px] text-muted">
+                              <span className="font-mono">{m.student_code}</span>
+                              {m.phone ? ` · ${m.phone}` : ""}
+                            </span>
+                          </span>
+                          <span className="text-[13px] text-muted">{STUDENT_STATUS_NAMES[m.status as keyof typeof STUDENT_STATUS_NAMES] ?? m.status}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                  {matches.length === 20 ? <p className="p-3 text-sm text-muted">প্রথম ২০ জন দেখানো হলো; আরও নির্দিষ্ট করে খুঁজুন।</p> : null}
+                </div>
+              )
+            ) : (
+              <div className={`${card} grid place-items-center px-6 py-16 text-center`}>
+                <span className="grid size-16 place-items-center rounded-2xl bg-accent-soft text-accent">
+                  <Icon name="card" className="size-8" />
+                </span>
+                <p className="mt-3 text-lg font-semibold">স্টুডেন্টের আইডি কার্ড স্ক্যান করুন</p>
+                <p className="text-sm text-muted">অথবা উপরের ঘরে নাম, কোড বা ফোন নম্বর লিখে Enter চাপুন।</p>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </>
   );
 }
 
-async function StudentPanel({ id }: { id: string }) {
+function Kbd({ k, children }: { k: string; children: React.ReactNode }) {
+  return (
+    <span>
+      <kbd className="mr-1 rounded-md border border-b-2 border-line bg-card px-1.5 font-sans">{k}</kbd>
+      {children}
+    </span>
+  );
+}
+
+async function StudentDesk({ id, canDiscount }: { id: string; canDiscount: boolean }) {
   const supabase = await createClient();
-  const [student, balance, installments, receipts] = await Promise.all([
+  const [student, balance, installments, receipts, settings] = await Promise.all([
     supabase
       .from("students")
-      .select("id, student_code, full_name, phone, status, courses(name), batches(name)")
+      .select("id, student_code, full_name, phone, status, photo_path, courses(name), batches(name)")
       .eq("id", id)
       .maybeSingle(),
-    supabase.from("student_balances").select("balance, paid").eq("student_id", id).maybeSingle(),
+    supabase.from("student_balances").select("charged, discounted, paid, refunded, balance").eq("student_id", id).maybeSingle(),
     supabase
       .from("installment_balances")
       .select("installment_id, seq, label, due_on, balance, status")
@@ -119,131 +216,117 @@ async function StudentPanel({ id }: { id: string }) {
       .select("id, receipt_no, kind, amount, method, received_at, cancelled_at")
       .eq("student_id", id)
       .order("received_at", { ascending: false })
-      .limit(5),
+      .limit(3),
+    supabase.from("app_settings").select("online_payment_enabled").maybeSingle(),
   ]);
-  for (const r of [student, balance, installments, receipts]) if (r.error) throw new Error(r.error.message);
+  for (const r of [student, balance, installments, receipts, settings]) if (r.error) throw new Error(r.error.message);
   const s = student.data;
-  if (!s) return <Notice tone="warn">স্টুডেন্টকে পাওয়া যায়নি।</Notice>;
+  if (!s)
+    return (
+      <div className="xl:col-span-2">
+        <Notice tone="warn">স্টুডেন্টকে পাওয়া যায়নি।</Notice>
+      </div>
+    );
 
+  const b = balance.data;
   const due = (installments.data ?? []).filter((i) => i.status !== "cancelled");
-  const total = Number(balance.data?.balance ?? 0);
+  const total = Number(b?.balance ?? 0);
   const overdue = due.filter((i) => i.status === "overdue").reduce((t, i) => t + Number(i.balance), 0);
   const last = (receipts.data ?? []).find((r) => r.kind === "payment" && !r.cancelled_at);
+  const photo = s.photo_path ? ((await photoLinks(supabase, [s.photo_path])).get(s.photo_path) ?? null) : null;
+  const archived = s.status === "archived";
 
   return (
     <>
-      <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
-        <div>
-          <div className="text-lg font-semibold">
-            <Link href={`/students/${s.id}`} className={btn.link}>
-              {s.full_name}
-            </Link>{" "}
-            <span className="font-mono text-base text-muted">{s.student_code}</span>
-          </div>
-          <div className="text-sm text-muted">
-            {s.courses?.name ?? "কোর্স নেই"}
-            {s.batches?.name ? ` › ${s.batches.name}` : ""}
-            {s.phone ? ` · ${s.phone}` : ""}
+      <section aria-label="স্টুডেন্ট" className={`${card} p-4.5 xl:[grid-area:head]`}>
+        <div className="flex items-center gap-4">
+          {photo ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link
+            <img src={photo} alt="" className="h-25 w-21 shrink-0 rounded-2xl object-cover" />
+          ) : (
+            <span className="grid h-25 w-21 shrink-0 place-items-center rounded-2xl bg-linear-160 from-[#cfe3ec] to-[#9cc3d4] text-[32px] font-bold text-white">
+              {[...s.full_name.trim()][0]}
+            </span>
+          )}
+          <div className="min-w-0">
+            <h2 className="text-[21px] leading-tight font-bold">
+              <Link href={`/students/${s.id}`} className="hover:text-accent">
+                {s.full_name}
+              </Link>{" "}
+              <span className="font-mono text-[15px] font-normal whitespace-nowrap text-muted">{s.student_code}</span>
+            </h2>
+            <p className="text-muted">
+              {s.courses?.name ?? "কোর্স নেই"}
+              {s.batches?.name ? ` › ${s.batches.name}` : ""}
+              {s.phone ? ` · ${s.phone}` : ""}
+            </p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5 text-[12px]">
+              {archived ? <span className="rounded-full border border-bad/30 bg-bad-soft px-2.5 text-bad">আর্কাইভ</span> : null}
+              {overdue > 0 ? <span className="rounded-full border border-warn-line bg-warn-soft px-2.5 text-warn">⚠ মেয়াদ পার {taka(overdue)}</span> : null}
+              {Number(b?.discounted ?? 0) > 0 ? <span className="rounded-full border border-line bg-page px-2.5">ডিসকাউন্ট {taka(b?.discounted)}</span> : null}
+              {last ? (
+                <span className="rounded-full border border-ok-line bg-ok-soft px-2.5 text-ok">শেষ জমা {bnDate(last.received_at)}</span>
+              ) : (
+                <span className="rounded-full border border-line bg-page px-2.5">এখনো কোনো জমা নেই</span>
+              )}
+            </div>
           </div>
         </div>
-        {s.status === "archived" ? (
-          <Badge tone="bad">আর্কাইভ</Badge>
-        ) : overdue > 0 ? (
-          <Badge tone="warn">মেয়াদ পার {taka(overdue)}</Badge>
-        ) : null}
-      </Card>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Card className="p-4">
-          <div className="text-[13px] text-muted">মোট বাকি</div>
-          <div className="text-2xl font-bold">{taka(total)}</div>
-        </Card>
-        <Card className="p-4">
-          <div className="text-[13px] text-muted">মেয়াদ পার</div>
-          <div className={`text-2xl font-bold ${overdue > 0 ? "text-warn" : ""}`}>{taka(overdue)}</div>
-        </Card>
-        <Card className="p-4">
-          <div className="text-[13px] text-muted">শেষ জমা</div>
-          <div className="text-2xl font-bold">{last ? taka(last.amount) : "—"}</div>
-          {last ? <div className="text-[13px] text-muted">{bnDate(last.received_at)}</div> : null}
-        </Card>
-      </div>
-
-      {s.status === "archived" ? (
-        <Notice tone="warn">আর্কাইভ করা স্টুডেন্টের টাকা নেওয়া যায় না।</Notice>
-      ) : total <= 0 ? (
-        <Notice tone="ok">কোনো বাকি নেই।</Notice>
-      ) : (
-        <Card className="p-5">
-          <PaymentForm
-            action={takePayment.bind(null, s.id)}
-            due={total}
-            installments={due.map((i) => ({ id: i.installment_id!, label: `${i.label} · বাকি ${taka(i.balance)}` }))}
-            requestId={crypto.randomUUID()}
-          />
-        </Card>
-      )}
-
-      {due.length > 0 ? (
-        <Card className="p-2">
-          <Table>
-            <thead>
-              <tr>
-                <th>কিস্তি</th>
-                <th>শেষ তারিখ</th>
-                <th className="text-right">বাকি</th>
-                <th>অবস্থা</th>
-              </tr>
-            </thead>
-            <tbody>
-              {due.slice(0, SHOWN).map((i) => (
-                <tr key={i.installment_id}>
-                  <td>{i.label}</td>
-                  <td className="whitespace-nowrap">{bnDate(i.due_on)}</td>
-                  <td className="text-right">{taka(i.balance)}</td>
-                  <td>
-                    <Badge tone={INSTALLMENT_STATUS[i.status ?? ""]?.tone ?? "neutral"}>
-                      {INSTALLMENT_STATUS[i.status ?? ""]?.label ?? i.status}
-                    </Badge>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-          {due.length > SHOWN ? (
-            <p className="px-3 py-2 text-sm text-muted">
-              আরও {bnNumber(due.length - SHOWN)}টি কিস্তিতে বাকি আছে;{" "}
-              <Link href={`/students/${s.id}`} className={btn.link}>
-                সব দেখুন
+        <div className="mt-3.5 grid grid-cols-3 gap-2.5">
+          <div className="rounded-xl bg-page px-3 py-2">
+            <div className="text-[12.5px] text-muted">মোট ফি</div>
+            <div className="text-lg font-bold">{taka(Number(b?.charged ?? 0) - Number(b?.discounted ?? 0))}</div>
+          </div>
+          <div className="rounded-xl bg-page px-3 py-2">
+            <div className="text-[12.5px] text-muted">জমা</div>
+            <div className="text-lg font-bold">{taka(Number(b?.paid ?? 0) - Number(b?.refunded ?? 0))}</div>
+          </div>
+          <div className={`rounded-xl px-3 py-2 ${total > 0 ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok"}`}>
+            <div className="text-[12.5px]">বাকি</div>
+            <div className="text-lg font-bold">{taka(total)}</div>
+          </div>
+        </div>
+        {(receipts.data ?? []).length > 0 ? (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[12.5px]">
+            <span className="text-muted">শেষ রসিদ:</span>
+            {(receipts.data ?? []).map((r) => (
+              <Link key={r.id} href={`/receipts/${r.id}`} className={`rounded-lg bg-page px-2 py-0.5 hover:text-accent ${r.cancelled_at ? "line-through opacity-60" : ""}`}>
+                {r.receipt_no} · {taka(r.amount)} · {r.kind === "refund" ? "রিফান্ড" : METHOD_NAMES[r.method]}
               </Link>
-              ।
-            </p>
-          ) : null}
-        </Card>
-      ) : null}
+            ))}
+          </div>
+        ) : null}
+      </section>
 
-      {(receipts.data ?? []).length > 0 ? (
-        <Card className="p-2">
-          <h2 className="px-3 pt-2 font-semibold">সাম্প্রতিক রসিদ</h2>
-          <Table>
-            <tbody>
-              {(receipts.data ?? []).map((r) => (
-                <tr key={r.id}>
-                  <td className="font-mono">
-                    <Link href={`/receipts/${r.id}`} className={btn.link}>
-                      {r.receipt_no}
-                    </Link>
-                  </td>
-                  <td>{bnDateTime(r.received_at)}</td>
-                  <td>{METHOD_NAMES[r.method]}</td>
-                  <td className="text-right">{taka(r.amount)}</td>
-                  <td>{r.cancelled_at ? <Badge tone="bad">বাতিল</Badge> : r.kind === "refund" ? <Badge>রিফান্ড</Badge> : null}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </Card>
-      ) : null}
+      {archived ? (
+        <div className="xl:[grid-area:inst]">
+          <Notice tone="warn">আর্কাইভ করা স্টুডেন্টের টাকা নেওয়া যায় না।</Notice>
+        </div>
+      ) : total <= 0 ? (
+        <div className="xl:[grid-area:inst]">
+          <Notice tone="ok">কোনো বাকি নেই। </Notice>
+          <Link href="/counter" className={`${btn.secondary} mt-3`}>
+            পরের স্টুডেন্ট
+          </Link>
+        </div>
+      ) : (
+        <CounterDesk
+          action={takePayment.bind(null, s.id)}
+          studentId={s.id}
+          due={total}
+          installments={due.slice(0, SHOWN).map((i) => ({
+            id: i.installment_id!,
+            label: i.label ?? `কিস্তি ${bnNumber(i.seq)}`,
+            dueOn: bnDate(i.due_on),
+            balance: Number(i.balance),
+            overdue: i.status === "overdue",
+          }))}
+          moreInstallments={Math.max(due.length - SHOWN, 0)}
+          requestId={crypto.randomUUID()}
+          canDiscount={canDiscount}
+          onlineEnabled={settings.data?.online_payment_enabled ?? false}
+        />
+      )}
     </>
   );
 }

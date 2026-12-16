@@ -17,6 +17,7 @@ import { METHOD_NAMES } from "@/lib/labels";
 import { PAGE_MARGIN, PAGE_SIZE, toTemplate } from "@/lib/receipt-template";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { AutoPrint } from "./auto-print";
 import { PrintButton } from "./print-button";
 import { ReceiptRequests } from "./receipt-requests";
 
@@ -99,6 +100,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
   return (
     <>
       <div className="flex flex-wrap items-center gap-3 print:hidden">
+        {isNew && sp.next === "1" && !r.cancelled_at && can(staff.role, "takePayment") ? <AutoPrint receiptId={r.id} /> : null}
         {isNew && !r.cancelled_at ? (
           <Notice tone="ok">
             {taka(r.amount)} নেওয়া হয়েছে, রসিদ {r.receipt_no}।
