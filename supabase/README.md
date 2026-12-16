@@ -38,6 +38,7 @@ migrations and the tests that check them.
 | `20261228090000_fee_heads_assign` | `fee_heads.default_amount` (filled in on the charge forms), `reorder_fee_heads()` (the heads' order as one list; OPENING stays first) and the `student_fee_plans` view (which plans each student has, for the fee set-up's assign tab, which gives plans through `bulk_assign_fee_plan`) |
 | `20261229090000_discount_rules` | `discount_rules` (named discounts: a percent or fixed amount, on one head or all, optionally always sent for approval), `discount_rule_uses`, the `discount_rule_stats` view and `give_rule_discount()` (a discount under a rule, through `give_discount` or straight to approval) |
 | `20261230090000_late_fee_module` | Late fees in the fee set-up: an optional second step (`late_fee_tier2_amount`, `late_fee_tier2_days`; `late_fee_charges.tier`), `late_fee_exemptions` (a student, plan, course or discount rule), `late_fee_preview()` (tonight's run, same rules as `apply_late_fees()` through `_late_fee_candidates`), the `late_fee_recent` view, and `bulk_give_rule_discount()` (a discount rule for the students just given a plan) |
+| `20261231090000_plan_update` | Bringing students already on a plan up to its latest version: `plan_updates`, `student_plan_versions`, `ledger_entries.plan_update_id` (not counted as a direct reduction), `plan_update_preview()` and `apply_plan_update()` (by installment position; only future installments, untouched ones unless mode `partial`; dates only where the plan's date changed) |
 
 ## Rules the schema keeps
 

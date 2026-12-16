@@ -161,6 +161,11 @@ export async function PlansTab({ editable, course, status, q }: { editable: bool
                       <Link href={`/fees/plans/new?from=${p.id}`} className={btn.link}>
                         কপি
                       </Link>
+                      {p.active && s && s.students > 0 ? (
+                        <Link href={`/fees/plans/${p.id}/update`} className={btn.link}>
+                          পুরনোদের হালনাগাদ
+                        </Link>
+                      ) : null}
                       <form action={setPlanActive} className="ml-auto">
                         <input type="hidden" name="id" value={p.id} />
                         <input type="hidden" name="active" value={String(!p.active)} />

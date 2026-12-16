@@ -40,9 +40,16 @@ export default async function PlanPage({ params }: PageProps<"/fees/plans/[id]">
         </>
       }
       actions={
-        <Link href="/fees?tab=plans" className={btn.secondary}>
-          ← ফি সেটআপ
-        </Link>
+        <>
+          {can(staff.role, "editFees") && plan.active && students > 0 ? (
+            <Link href={`/fees/plans/${plan.id}/update`} className={btn.secondary}>
+              পুরনো ছাত্রদের হালনাগাদ
+            </Link>
+          ) : null}
+          <Link href="/fees?tab=plans" className={btn.secondary}>
+            ← ফি সেটআপ
+          </Link>
+        </>
       }
     />
   );

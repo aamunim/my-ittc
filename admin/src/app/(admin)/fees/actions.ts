@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { checkRule, type RuleErrors, type RuleValues } from "@/lib/discount-rules";
 import { checkLateFee, exemptKind, type LateFeeErrors } from "@/lib/late-fee";
+import { updateDoneText, updateMode } from "@/lib/plan-update";
 import { checkPlan, planSaveError, readDraft, type PlanDraft, type PlanErrors } from "@/lib/fee-plan";
 import { feeActionError } from "@/lib/fee-errors";
 import { bnNumber } from "@/lib/format";
@@ -310,7 +311,42 @@ export async function savePlan(id: string | null, _prev: PlanState, formData: Fo
     if (on) return { errors: { form: "প্ল্যান সেভ হয়েছে, কিন্তু চালু করা যায়নি। তালিকা থেকে চালু করুন।" }, draft };
   }
   revalidatePath("/fees");
+  // A plan some students already have: offer to bring them up to the new version.
+  if (id && as !== "draft") {
+    const { count } = await supabase.from("student_fee_plans").select("student_id", { count: "exact", head: true }).eq("fee_plan_id", id);
+    const { data: live } = await supabase.from("fee_plans").select("active").eq("id", id).maybeSingle();
+    if (count && live?.active) redirect(`/fees/plans/${id}/update?saved=1`);
+  }
   redirect(as === "draft" ? "/fees?done=draft" : "/fees?done=plan");
+}
+
+export type PlanUpdateState = { message?: string; done?: string; values?: Record<string, string> } | undefined;
+
+// Bring the ticked students up to the plan's latest version.
+export async function applyPlanUpdate(planId: string, _prev: PlanUpdateState, formData: FormData): Promise<PlanUpdateState> {
+  await requireRole(CAN.editFees);
+  if (!UUID.test(planId)) return { message: "প্ল্যানটি পাওয়া যায়নি।" };
+  const ids = [
+    ...new Set(
+      String(formData.get("ids") ?? "")
+        .split(",")
+        .filter((x) => UUID.test(x)),
+    ),
+  ];
+  if (ids.length === 0) return { message: "কাউকে বাছাই করা হয়নি।" };
+  const requestId = String(formData.get("request_id") ?? "");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("apply_plan_update", {
+    p_fee_plan_id: planId,
+    p_ids: ids,
+    p_mode: updateMode(String(formData.get("mode") ?? "")),
+    p_dates: formData.get("dates") === "1",
+    ...(UUID.test(requestId) ? { p_client_request_id: requestId } : {}),
+  });
+  if (error) return { message: feeActionError(error) };
+  revalidatePath("/fees");
+  revalidatePath("/students");
+  return { done: updateDoneText((data ?? {}) as { students?: number; installments?: number; amount_change?: number }) };
 }
 
 export async function setPlanActive(formData: FormData): Promise<void> {

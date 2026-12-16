@@ -804,6 +804,7 @@ export type Database = {
           is_reversal: boolean;
           kind: Database["public"]["Enums"]["entry_kind"];
           note: string | null;
+          plan_update_id: string | null;
           receipt_id: string | null;
           reverses_id: string | null;
           seq: number;
@@ -998,6 +999,24 @@ export type Database = {
           student_id: string;
           token: string;
         };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      plan_updates: {
+        Row: {
+          amount_change: number;
+          created_at: string;
+          created_by: string | null;
+          dates: boolean;
+          fee_plan_id: string;
+          id: string;
+          installments: number;
+          mode: string;
+          students: number;
+          version: number;
+        };
+        ComputedFields: never;
         Insert: never;
         Update: never;
         Relationships: [];
@@ -1344,6 +1363,18 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      student_plan_versions: {
+        Row: {
+          fee_plan_id: string;
+          student_id: string;
+          updated_at: string;
+          version: number;
+        };
+        ComputedFields: never;
+        Insert: never;
+        Update: never;
+        Relationships: [];
       };
       students: {
         Row: {
@@ -1761,6 +1792,10 @@ export type Database = {
         };
         Returns: string;
       };
+      apply_plan_update: {
+        Args: { p_client_request_id?: string; p_dates?: boolean; p_fee_plan_id: string; p_ids: string[]; p_mode?: string };
+        Returns: Json;
+      };
       assign_fee_plan: {
         Args: {
           p_fee_plan_id: string;
@@ -1862,6 +1897,18 @@ export type Database = {
       normalize_bd_phone: { Args: { p: string }; Returns: string };
       pay_link_info: { Args: { p_token: string }; Returns: Json };
       pay_link_result: { Args: { p_token: string; p_tran_id: string }; Returns: Json };
+      plan_update_preview: {
+        Args: { p_dates?: boolean; p_fee_plan_id: string; p_mode?: string };
+        Returns: {
+          amount_change: number;
+          changes: number;
+          full_name: string;
+          reason: string | null;
+          skipped: number;
+          student_code: string;
+          student_id: string;
+        }[];
+      };
       record_payment: {
         Args: {
           p_amount: number;

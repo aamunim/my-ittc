@@ -130,7 +130,7 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
     studentIds.length
       ? supabase
           .from("ledger_entries")
-          .select("student_id, kind, is_reversal, approval_id, amount")
+          .select("student_id, kind, is_reversal, approval_id, plan_update_id, amount")
           .in("student_id", studentIds)
           .gte("entry_date", since)
           .in("kind", ["discount", "charge"])
@@ -140,6 +140,7 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
             kind: string;
             is_reversal: boolean;
             approval_id: string | null;
+            plan_update_id: string | null;
             amount: number;
           }[],
           error: null,
