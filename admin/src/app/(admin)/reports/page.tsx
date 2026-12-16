@@ -1,34 +1,43 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { PageHeader } from "@/components/ui";
+import { Notice, PageHeader } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
+import { bnDate, todayDhaka } from "@/lib/format";
+import { matchPreset, readRange } from "@/lib/reports";
 import { CollectionReport } from "./collection";
 import { DuesReport } from "./dues";
+import { MoneyReport } from "./money";
+import { type ReportTab, ReportTabs, isReportTab } from "./report-parts";
+import { StaffReport } from "./staff";
 
 export const metadata: Metadata = { title: "রিপোর্ট" };
-
-const TABS = { collection: "জমা", dues: "বকেয়া" } as const;
 
 export default async function ReportsPage({ searchParams }: PageProps<"/reports">) {
   await requireStaff();
   const sp = await searchParams;
-  const tab = sp.tab === "dues" ? "dues" : "collection";
+  const tab: ReportTab = isReportTab(sp.tab) ? sp.tab : "collection";
+  const today = todayDhaka();
+  const range = readRange(sp.from, sp.to, today);
+  const preset = matchPreset(range, today);
+  const when = range.from === range.to ? bnDate(range.from) : `${bnDate(range.from)} – ${bnDate(range.to)}`;
+
   return (
     <>
-      <PageHeader title="রিপোর্ট" subtitle="ড্যাশবোর্ডের একই হিসাব, বিস্তারিত। বাতিল রসিদ আর ইমপোর্ট করা পুরনো হিসাব জমায় ধরা হয় না।" />
-      <nav aria-label="রিপোর্টের ভাগ" className="flex gap-1.5 print:hidden">
-        {(Object.keys(TABS) as (keyof typeof TABS)[]).map((t) => (
-          <Link
-            key={t}
-            href={t === "collection" ? "/reports" : "/reports?tab=dues"}
-            aria-current={t === tab ? "page" : undefined}
-            className="rounded-lg border border-line bg-card px-4 py-2 text-sm hover:bg-page aria-[current=page]:border-accent aria-[current=page]:bg-accent aria-[current=page]:text-white"
-          >
-            {TABS[t]}
-          </Link>
-        ))}
-      </nav>
-      {tab === "collection" ? <CollectionReport sp={sp} /> : <DuesReport sp={sp} />}
+      <PageHeader
+        title="রিপোর্ট"
+        subtitle={
+          tab === "dues"
+            ? `${bnDate(today)} পর্যন্ত কার কত বাকি। আর্কাইভ করা স্টুডেন্ট বাদ।`
+            : `${when} · আগের সমান সময়ের সাথে তুলনা। বাতিল রসিদ আর ইমপোর্ট করা পুরনো হিসাব জমায় ধরা হয় না।`
+        }
+      />
+      <ReportTabs current={tab} range={range} today={today} />
+      {range.cut && tab !== "dues" ? (
+        <Notice tone="warn">একবারে সর্বোচ্চ ৪০০ দিন দেখা যায়; শুরুর তারিখ সেই মতো এগিয়ে আনা হয়েছে।</Notice>
+      ) : null}
+      {tab === "collection" ? <CollectionReport range={range} preset={preset} today={today} /> : null}
+      {tab === "dues" ? <DuesReport sp={sp} today={today} /> : null}
+      {tab === "money" ? <MoneyReport range={range} preset={preset} today={today} /> : null}
+      {tab === "staff" ? <StaffReport range={range} preset={preset} today={today} /> : null}
     </>
   );
 }

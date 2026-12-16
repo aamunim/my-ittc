@@ -2000,6 +2000,10 @@ export type Database = {
         Args: { p_from: string; p_to: string };
         Returns: Json;
       };
+      report_insights: {
+        Args: { p_from: string; p_to: string };
+        Returns: Json;
+      };
       report_dues: {
         Args: {
           p_batch_id?: string;

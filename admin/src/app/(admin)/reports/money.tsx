@@ -1,0 +1,104 @@
+import Link from "next/link";
+import { btn } from "@/components/ui";
+import { bnNumber, taka } from "@/lib/format";
+import type { Preset } from "@/lib/reports";
+import { loadInsights } from "./insights";
+import { Bars, Kpi, Panel, RangeBar } from "./report-parts";
+import { CsvButton, PrintReportButton } from "./report-tools";
+
+const n = (x: number | string) => Number(x);
+
+/** Money that did not come in: discounts given, refunds paid and receipts cancelled. */
+export async function MoneyReport({ range, preset, today }: { range: { from: string; to: string }; preset: Preset | null; today: string }) {
+  const ins = await loadInsights(range.from, range.to);
+  const d = ins.discounts;
+  const m = ins.money_back;
+  const byRule = d.by_rule.reduce((t, r) => t + n(r.amount), 0);
+  const byHand = Math.max(0, n(d.given) - byRule);
+  const rows = [
+    ...d.by_rule.map((r) => ({ label: r.name, value: n(r.amount), note: `${bnNumber(r.uses)} বার` })),
+    ...(byHand > 0 ? [{ label: "নিয়ম ছাড়া", value: byHand, note: "হাতে দেওয়া" }] : []),
+  ];
+
+  return (
+    <section className="flex flex-col gap-4">
+      <RangeBar
+        tab="money"
+        range={range}
+        preset={preset}
+        today={today}
+        tools={
+          <>
+            <CsvButton
+              fileName={`chhar-ferot-${range.from}-${range.to}.csv`}
+              rows={[
+                ["বিষয়", "সংখ্যা", "টাকা"],
+                ["ডিসকাউন্ট দেওয়া", n(d.given_count), n(d.given)],
+                ["ডিসকাউন্ট বাতিল", "", n(d.reversed)],
+                ...d.by_rule.map((r) => [`নিয়ম: ${r.name}`, n(r.uses), n(r.amount)]),
+                ["নিয়ম ছাড়া ডিসকাউন্ট", "", byHand],
+                ["রিফান্ড", n(m.refund_count), n(m.refunded)],
+                ["বাতিল রিসিট", n(m.cancelled_count), n(m.cancelled)],
+              ]}
+            />
+            <PrintReportButton />
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi
+          dark
+          label={`ডিসকাউন্ট · ${bnNumber(d.given_count)}টি এন্ট্রি`}
+          value={taka(d.given)}
+          sub={
+            <span className="text-[12.5px] text-white/75">
+              {n(d.reversed) > 0 ? `${taka(d.reversed)} পরে বাতিল হয়েছে` : "কোনোটা বাতিল হয়নি"}
+            </span>
+          }
+        />
+        <Kpi
+          label="নিয়ম মেনে দেওয়া"
+          value={taka(byRule)}
+          sub={<span className="text-[12.5px] text-muted">হাতে দেওয়া {taka(byHand)}</span>}
+        />
+        <Kpi
+          label={`রিফান্ড · ${bnNumber(m.refund_count)}টি`}
+          value={n(m.refunded) ? `− ${taka(m.refunded)}` : taka(0)}
+          tone={n(m.refunded) ? "bad" : undefined}
+          sub={<span className="text-[12.5px] text-muted">টাকা ফেরত দেওয়া হয়েছে</span>}
+        />
+        <Kpi
+          label="বাতিল রিসিট"
+          value={bnNumber(m.cancelled_count)}
+          sub={<span className="text-[12.5px] text-muted">মোট {taka(m.cancelled)}, এই সময়ে বাতিল</span>}
+        />
+      </div>
+
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <Panel title="কোন নিয়মে কত ছাড়">
+          {rows.length > 0 ? <Bars rows={rows} format={taka} /> : <p className="text-muted">এই সময়ে কোনো ডিসকাউন্ট দেওয়া হয়নি।</p>}
+          <p className="mt-3 text-[12.5px] text-muted">
+            নিয়মের হিসাব অনুমোদিত টাকায়। অনুমোদনের অপেক্ষায় থাকা বা নাকচ হওয়া ছাড় ধরা হয়নি।
+          </p>
+        </Panel>
+        <Panel title="আরও দেখুন">
+          <ul className="grid gap-2 text-[14.5px]">
+            <li>
+              <Link href="/approvals?tab=done" className={btn.link}>
+                অনুমোদনের ইতিহাস →
+              </Link>
+              <div className="text-[12.5px] text-muted">কে কোন ছাড়, ফেরত বা বাতিল চেয়েছেন আর কে দিয়েছেন</div>
+            </li>
+            <li>
+              <Link href={`/reports?from=${range.from}&to=${range.to}`} className={btn.link}>
+                এই সময়ের সব রিসিট →
+              </Link>
+              <div className="text-[12.5px] text-muted">আদায়ের ট্যাবে, ফেরতসহ</div>
+            </li>
+          </ul>
+        </Panel>
+      </div>
+    </section>
+  );
+}
