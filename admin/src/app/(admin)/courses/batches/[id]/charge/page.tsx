@@ -18,7 +18,7 @@ export default async function BatchChargePage({ params }: PageProps<"/courses/ba
   const back = `/students?batch=${b.id}&status=all`;
 
   const [heads, active, all] = await Promise.all([
-    supabase.from("fee_heads").select("id, code, name_bn").eq("active", true).order("sort_order").order("name_bn"),
+    supabase.from("fee_heads").select("id, code, name_bn, default_amount").eq("active", true).order("sort_order").order("name_bn"),
     supabase.from("students").select("id", { count: "exact", head: true }).eq("batch_id", b.id).eq("status", "active"),
     supabase.from("students").select("id", { count: "exact", head: true }).eq("batch_id", b.id),
   ]);
@@ -42,7 +42,7 @@ export default async function BatchChargePage({ params }: PageProps<"/courses/ba
         <Card className="p-5">
           <BatchChargeForm
             action={addBatchCharge.bind(null, b.id)}
-            heads={(heads.data ?? []).filter((h) => h.code !== "OPENING").map((h) => ({ id: h.id, name: h.name_bn }))}
+            heads={(heads.data ?? []).filter((h) => h.code !== "OPENING").map((h) => ({ id: h.id, name: h.name_bn, amount: h.default_amount }))}
             activeCount={activeCount}
             otherCount={(all.count ?? 0) - activeCount}
             requestId={crypto.randomUUID()}

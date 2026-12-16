@@ -427,6 +427,7 @@ export type Database = {
           active: boolean;
           code: string;
           created_at: string;
+          default_amount: number | null;
           id: string;
           name_bn: string;
           name_en: string;
@@ -437,6 +438,7 @@ export type Database = {
           active?: boolean;
           code: string;
           created_at?: string;
+          default_amount?: number | null;
           id?: string;
           name_bn: string;
           name_en: string;
@@ -446,6 +448,7 @@ export type Database = {
           active?: boolean;
           code?: string;
           created_at?: string;
+          default_amount?: number | null;
           id?: string;
           name_bn?: string;
           name_en?: string;
@@ -1459,6 +1462,13 @@ export type Database = {
         ComputedFields: never;
         Relationships: [];
       };
+      student_fee_plans: {
+        Row: {
+          fee_plan_id: string;
+          student_id: string;
+        };
+        Relationships: [];
+      };
       student_list: {
         Row: {
           admitted_on: string | null;
@@ -1778,6 +1788,12 @@ export type Database = {
       save_receipt_template: {
         Args: { p_template_id: string | null; p_name: string; p_course_id: string | null; p_is_default: boolean; p_config: Json };
         Returns: Json;
+      };
+      reorder_fee_heads: {
+        Args: {
+          p_ids: string[];
+        };
+        Returns: undefined;
       };
       save_fee_plan: {
         Args: {

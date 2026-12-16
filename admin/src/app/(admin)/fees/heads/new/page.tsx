@@ -13,7 +13,11 @@ export default async function NewHeadPage() {
     <>
       <PageHeader title="নতুন ফি হেড" subtitle="প্ল্যান আর আলাদা চার্জে এই হেড বাছা যাবে।" />
       <Card className="p-5">
-        <HeadForm action={saveHead.bind(null, null)} initial={{ name_bn: "", name_en: "", code: "", sort_order: "100" }} isNew />
+        <HeadForm
+          action={saveHead.bind(null, null)}
+          initial={{ name_bn: "", name_en: "", code: "", sort_order: "100", default_amount: "" }}
+          isNew
+        />
       </Card>
     </>
   );

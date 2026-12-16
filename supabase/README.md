@@ -35,6 +35,7 @@ migrations and the tests that check them.
 | `20261225090000_approval_followups` | Approvals: approve a discount or refund for less (`approved_amount`), questions to the requester and their answers (`approval_messages`, `ask_approval`, `answer_approval`, `question_open`); `decide_approval` gains `p_amount` |
 | `20261226090000_fee_overview` | Read-only views for the fee set-up overview: `fee_plan_stats` (per plan: students, billed, paid, balance, overdue), `fee_head_usage` (per head: switched-on plans using it, total charged) and `fee_plan_gaps` (active students with no plan, or a plan of another course) |
 | `20261227090000_fee_plan_drafts_versions` | Fee plan drafts and versions: `fee_plans.activated_at` (null = a draft never switched on; switched-off plans cannot be assigned), table `fee_plan_versions` (a copy of the plan at every save, never changed), and `save_fee_plan(..., p_draft)` wrapping the old save (renamed `_save_fee_plan`, not callable) to save new plans as drafts and record versions; existing plans become version 1 |
+| `20261228090000_fee_heads_assign` | `fee_heads.default_amount` (filled in on the charge forms), `reorder_fee_heads()` (the heads' order as one list; OPENING stays first) and the `student_fee_plans` view (which plans each student has, for the fee set-up's assign tab, which gives plans through `bulk_assign_fee_plan`) |
 
 ## Rules the schema keeps
 

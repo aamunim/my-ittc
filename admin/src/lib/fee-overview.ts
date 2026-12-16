@@ -1,13 +1,14 @@
 // The fee set-up page: its tabs, and the figures and warnings its overview shows. Pure
 // functions over rows the page has loaded, so they can be tested without a database.
 
-export const FEE_TABS = { overview: "সারসংক্ষেপ", plans: "প্ল্যান", heads: "ফি হেড" } as const;
+export const FEE_TABS = { overview: "সারসংক্ষেপ", plans: "প্ল্যান", heads: "ফি হেড", assign: "প্ল্যান প্রয়োগ" } as const;
 export type FeeTab = keyof typeof FEE_TABS;
 
 // The tab to show: the one asked for, or after a save the tab of what was saved.
 export function feeTab(tab: string, done: string): FeeTab {
   if (Object.hasOwn(FEE_TABS, tab)) return tab as FeeTab;
-  if (done === "head") return "heads";
+  if (done === "head" || done === "order") return "heads";
+  if (done === "assign") return "assign";
   if (done === "plan" || done === "draft") return "plans";
   return "overview";
 }

@@ -24,7 +24,8 @@ export type PlanOption = {
   total: number;
   rows: { label: string; due_offset_days: number | null; due_on: string | null; total: number }[];
 };
-export type HeadOption = { id: string; name: string };
+// amount: the head's usual amount, filled in when it is picked (charge forms only).
+export type HeadOption = { id: string; name: string; amount?: number | null };
 
 function dueOf(row: PlanOption["rows"][number], start: string): string {
   return row.due_on ?? addDays(start, row.due_offset_days ?? 0);
@@ -278,6 +279,15 @@ function ChargeFields({
   const [amount, setAmount] = useState(v.amount ?? "");
   const [rid, setRid] = useState(v.request_id ?? requestId);
   const parts = children(parseAmount(amount));
+  // Picking a head with a usual amount fills it in, unless an amount of one's own was typed.
+  const [filled, setFilled] = useState("");
+  const pickHead = (id: string) => {
+    const usual = heads.find((h) => h.id === id)?.amount;
+    if (usual && (amount.trim() === "" || amount === filled)) {
+      setAmount(String(usual));
+      setFilled(String(usual));
+    }
+  };
   return (
     <form
       action={formAction}
@@ -293,7 +303,7 @@ function ChargeFields({
         </div>
       ) : null}
       <Field label="ফি হেড" error={e.fee_head_id}>
-        <select name="fee_head_id" defaultValue={v.fee_head_id ?? ""} className={inputClass}>
+        <select name="fee_head_id" defaultValue={v.fee_head_id ?? ""} onChange={(ev) => pickHead(ev.target.value)} className={inputClass}>
           <option value="">— বাছুন —</option>
           {heads.map((h) => (
             <option key={h.id} value={h.id}>

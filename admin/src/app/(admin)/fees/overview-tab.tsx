@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card } from "@/components/ui";
+import { Card, btn } from "@/components/ui";
 import { collectedPercent, courseCollection, coursesWithoutPlan, groupGaps, staleFixedPlans } from "@/lib/fee-overview";
 import { bnDate, bnNumber, taka, todayDhaka } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -95,6 +95,9 @@ export async function OverviewTab() {
                       <b>{g.course}</b>: {bnNumber(g.students.length)} জন চালু স্টুডেন্টকে কোনো প্ল্যান দেওয়া হয়নি
                     </summary>
                     <StudentLinks students={g.students} plan />
+                    <Link href={`/fees?tab=assign&course=${g.courseId}`} className={`${btn.link} mt-2 inline-block text-sm`}>
+                      একসাথে প্ল্যান দিন →
+                    </Link>
                   </details>
                 </Issue>
               ))}
@@ -202,11 +205,7 @@ function StudentLinks({
       {students.length > shown.length ? (
         <span className="px-1 py-0.5 text-[13px] text-muted">আরো {bnNumber(students.length - shown.length)} জন</span>
       ) : null}
-      {plan ? (
-        <p className="w-full text-xs text-muted">
-          নামে ক্লিক করলে সেই স্টুডেন্টকে প্ল্যান দেওয়ার পাতা খুলবে। পুরো ব্যাচকে একসাথে দিতে কোর্স → ব্যাচ পাতায় যান।
-        </p>
-      ) : null}
+      {plan ? <p className="w-full text-xs text-muted">নামে ক্লিক করলে সেই স্টুডেন্টকে প্ল্যান দেওয়ার পাতা খুলবে।</p> : null}
     </div>
   );
 }
