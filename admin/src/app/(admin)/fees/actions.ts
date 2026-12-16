@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { checkRule, type RuleErrors, type RuleValues } from "@/lib/discount-rules";
+import { checkLateFee, exemptKind, type LateFeeErrors } from "@/lib/late-fee";
 import { checkPlan, planSaveError, readDraft, type PlanDraft, type PlanErrors } from "@/lib/fee-plan";
+import { feeActionError } from "@/lib/fee-errors";
+import { bnNumber } from "@/lib/format";
 import { parseAmount, toAsciiDigits } from "@/lib/money";
 import { CAN } from "@/lib/roles";
 import { bulkPlan, type BulkState } from "../students/bulk-actions";
@@ -96,10 +99,46 @@ export async function reorderHeads(formData: FormData): Promise<void> {
 
 // A plan for the students ticked on the "assign" tab: the students page's bulk assignment,
 // then this page shown afresh.
+// With a discount rule picked, the students who got the plan now (not those who had it) also
+// get the rule's discount on what they owe.
 export async function assignChosen(prev: BulkState, formData: FormData): Promise<BulkState> {
+  const ruleId = String(formData.get("rule_id") ?? "");
+  const planId = String(formData.get("fee_plan_id") ?? "");
+  const ids = String(formData.get("ids") ?? "")
+    .split(",")
+    .filter((x) => UUID.test(x));
+  const withRule = UUID.test(ruleId) && UUID.test(planId) && ids.length > 0;
+  const supabase = await createClient();
+  const had = async () => {
+    const { data, error } = await supabase.from("student_fee_plans").select("student_id").eq("fee_plan_id", planId).in("student_id", ids);
+    if (error) throw new Error(error.message);
+    return new Set((data ?? []).map((r) => r.student_id));
+  };
+  const before = withRule ? await had() : new Set<string>();
+
   const result = await bulkPlan(prev, formData);
-  if (result?.done) revalidatePath("/fees");
-  return result;
+  if (!result?.done) return result;
+  revalidatePath("/fees");
+  if (!withRule) return result;
+
+  const now = await had();
+  const fresh = ids.filter((id) => now.has(id) && !before.has(id));
+  if (fresh.length === 0) return result;
+  const requestId = String(formData.get("rule_request_id") ?? "");
+  const { data, error } = await supabase.rpc("bulk_give_rule_discount", {
+    p_ids: fresh,
+    p_rule_id: ruleId,
+    ...(UUID.test(requestId) ? { p_client_request_id: requestId } : {}),
+  });
+  if (error) return { ...result, done: `${result.done} কিন্তু ছাড় দেওয়া যায়নি: ${feeActionError(error, "discount")}` };
+  const r = (data ?? {}) as { applied?: number; pending?: number; skipped?: unknown[] };
+  const parts = [
+    r.applied ? `${bnNumber(r.applied)} জনকে ছাড় দেওয়া হয়েছে` : "",
+    r.pending ? `${bnNumber(r.pending)} জনের ছাড় অনুমোদনের অপেক্ষায়` : "",
+    r.skipped?.length ? `${bnNumber(r.skipped.length)} জনের বাকি না থাকায় ছাড় বসেনি` : "",
+  ].filter(Boolean);
+  revalidatePath("/approvals");
+  return { ...result, done: `${result.done} ${parts.join(", ")}।` };
 }
 
 // ---------------------------------------------------------------------------
@@ -149,6 +188,91 @@ export async function setRuleActive(formData: FormData): Promise<void> {
     .update({ active: formData.get("active") === "true" })
     .eq("id", id);
   if (error) throw new Error("নিয়মটি বদলানো যায়নি।");
+  revalidatePath("/fees");
+}
+
+// ---------------------------------------------------------------------------
+// Late fees
+// ---------------------------------------------------------------------------
+
+export type LateFeeState = { errors?: LateFeeErrors; message?: string; saved?: boolean } | undefined;
+
+// The late fee settings live in app_settings, which only a super admin changes.
+export async function saveLateFee(_prev: LateFeeState, formData: FormData): Promise<LateFeeState> {
+  await requireRole(CAN.manageSettings);
+  const checked = checkLateFee({
+    on: formData.get("on") === "on",
+    amount: String(formData.get("amount") ?? ""),
+    days: String(formData.get("days") ?? ""),
+    tier2: formData.get("tier2") === "on",
+    tier2Amount: String(formData.get("tier2_amount") ?? ""),
+    tier2Days: String(formData.get("tier2_days") ?? ""),
+  });
+  if (!checked.ok) return { errors: checked.errors };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("app_settings").update(checked.value).eq("id", true).select("id");
+  // RLS lets only a super admin change the row; anyone else updates nothing.
+  if (error || !data?.length) return { message: "সেভ করা যায়নি। আবার চেষ্টা করুন।" };
+  revalidatePath("/fees");
+  return { saved: true };
+}
+
+export type ExemptState = { message?: string; done?: boolean } | undefined;
+
+// Someone or something that never gets a late fee: a student (by id or by student code), a
+// plan, a course or a discount rule.
+export async function addExemption(_prev: ExemptState, formData: FormData): Promise<ExemptState> {
+  await requireRole(CAN.editFees);
+  const kind = exemptKind(String(formData.get("kind") ?? ""));
+  let target = String(formData.get("target") ?? "").trim();
+  const reason = text(formData, "reason").slice(0, 200) || null;
+  if (!kind) return { message: "কী বাদ দেবেন, বাছুন।" };
+  const supabase = await createClient();
+  if (kind === "student" && !UUID.test(target)) {
+    const code = target.toUpperCase();
+    if (!code) return { message: "স্টুডেন্টের আইডি লিখুন।" };
+    const { data, error } = await supabase.from("students").select("id").eq("student_code", code).maybeSingle();
+    if (error) return { message: "খোঁজা যায়নি। আবার চেষ্টা করুন।" };
+    if (!data) return { message: `${code} আইডির কোনো স্টুডেন্ট পাওয়া যায়নি।` };
+    target = data.id;
+  }
+  if (!UUID.test(target)) return { message: "কাকে বাদ দেবেন, বাছুন।" };
+  const row = {
+    student_id: kind === "student" ? target : null,
+    fee_plan_id: kind === "plan" ? target : null,
+    course_id: kind === "course" ? target : null,
+    discount_rule_id: kind === "rule" ? target : null,
+    reason,
+  };
+  const { error } = await supabase.from("late_fee_exemptions").insert(row);
+  if (error) {
+    if (error.code === "23505") return { message: "এটি আগেই বাদের তালিকায় আছে।" };
+    if (error.code === "42501") return { message: "বাদ দেওয়ার অনুমতি আপনার নেই।" };
+    if (error.code === "23503") return { message: "যাকে বাছলেন তাকে পাওয়া যায়নি।" };
+    return { message: "সেভ করা যায়নি। আবার চেষ্টা করুন।" };
+  }
+  revalidatePath("/fees");
+  return { done: true };
+}
+
+export async function removeExemption(formData: FormData): Promise<void> {
+  await requireRole(CAN.editFees);
+  const id = String(formData.get("id") ?? "");
+  if (!UUID.test(id)) return;
+  const supabase = await createClient();
+  const { error } = await supabase.from("late_fee_exemptions").delete().eq("id", id);
+  if (error) throw new Error("বাদের তালিকা থেকে সরানো যায়নি।");
+  revalidatePath("/fees");
+}
+
+// "Leave out" next to a student in tonight's list.
+export async function exemptStudent(formData: FormData): Promise<void> {
+  await requireRole(CAN.editFees);
+  const id = String(formData.get("student_id") ?? "");
+  if (!UUID.test(id)) return;
+  const supabase = await createClient();
+  const { error } = await supabase.from("late_fee_exemptions").insert({ student_id: id, reason: "আজ রাতের তালিকা থেকে বাদ" });
+  if (error && error.code !== "23505") throw new Error("বাদ দেওয়া যায়নি।");
   revalidatePath("/fees");
 }
 

@@ -25,11 +25,13 @@ export type AssignStudent = {
 export function AssignList({
   students,
   plans,
+  rules,
   drafts,
   editable,
 }: {
   students: AssignStudent[];
   plans: { id: string; name: string }[];
+  rules: { id: string; name: string }[];
   drafts: number;
   editable: boolean;
 }) {
@@ -39,6 +41,8 @@ export function AssignList({
   const [planId, setPlanId] = useState(plans.length === 1 ? plans[0].id : "");
   const [mode, setMode] = useState<"own" | "one">("own");
   const [rid, setRid] = useState(newRequestId);
+  const [ruleRid, setRuleRid] = useState(newRequestId);
+  const [ruleId, setRuleId] = useState("");
   // After a plan is given, start again with nobody ticked (the list below comes back fresh).
   const [seen, setSeen] = useState(state);
   if (state !== seen) {
@@ -152,11 +156,15 @@ export function AssignList({
         ) : (
           <form
             action={action}
-            onChange={() => setRid(newRequestId())}
+            onChange={() => {
+              setRid(newRequestId());
+              setRuleRid(newRequestId());
+            }}
             onSubmit={(e) => {
+              const rule = rules.find((r) => r.id === ruleId);
               if (
                 !window.confirm(
-                  `${bnNumber(picked.size)} জনকে "${planName}" প্ল্যান দেওয়া হবে। যাঁদের আগে থেকেই আছে, তাঁরা বাদ যাবেন। চালিয়ে যাবেন?`,
+                  `${bnNumber(picked.size)} জনকে "${planName}" প্ল্যান দেওয়া হবে${rule ? `, সাথে "${rule.name}" ছাড়` : ""}। যাঁদের আগে থেকেই আছে, তাঁরা বাদ যাবেন। চালিয়ে যাবেন?`,
                 )
               )
                 e.preventDefault();
@@ -165,6 +173,7 @@ export function AssignList({
           >
             <input type="hidden" name="ids" value={[...picked].join(",")} />
             <input type="hidden" name="request_id" value={rid} />
+            <input type="hidden" name="rule_request_id" value={ruleRid} />
             <b className="text-sm">{bnNumber(picked.size)} জন বাছা</b>
             <select
               name="fee_plan_id"
@@ -191,6 +200,22 @@ export function AssignList({
             </select>
             {mode === "one" ? (
               <input type="date" name="start_on" required aria-label="শুরুর তারিখ" className={`${inputClass} h-10 w-auto!`} />
+            ) : null}
+            {rules.length > 0 ? (
+              <select
+                name="rule_id"
+                value={ruleId}
+                onChange={(e) => setRuleId(e.target.value)}
+                aria-label="ছাড়"
+                className={`${inputClass} h-10 w-auto!`}
+              >
+                <option value="">ছাড়: নেই</option>
+                {rules.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    ছাড়: {r.name}
+                  </option>
+                ))}
+              </select>
             ) : null}
             <span className="flex-1" />
             <SubmitButton disabled={picked.size === 0 || !planId}>{bnNumber(picked.size)} জনকে দিন</SubmitButton>

@@ -6,6 +6,7 @@ export const FEE_TABS = {
   plans: "প্ল্যান",
   heads: "ফি হেড",
   rules: "ছাড়ের নিয়ম",
+  late: "বিলম্ব ফি",
   assign: "প্ল্যান প্রয়োগ",
 } as const;
 export type FeeTab = keyof typeof FEE_TABS;

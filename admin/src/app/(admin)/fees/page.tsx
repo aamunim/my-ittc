@@ -6,6 +6,7 @@ import { FEE_TABS, feeTab, planStatus, type FeeTab } from "@/lib/fee-overview";
 import { can } from "@/lib/roles";
 import { AssignTab } from "./assign-tab";
 import { HeadsTab } from "./heads-tab";
+import { LateTab } from "./late-tab";
 import { OverviewTab } from "./overview-tab";
 import { PlansTab } from "./plans-tab";
 import { RulesTab } from "./rules-tab";
@@ -39,7 +40,7 @@ export default async function FeesPage({ searchParams }: PageProps<"/fees">) {
     <>
       <PageHeader
         title="ফি সেটআপ"
-        subtitle="প্ল্যান, ফি হেড আর কার ফি-তে কী দেখা দরকার, এক জায়গায়। শুধু সুপার অ্যাডমিন ও হিসাব বদলাতে পারেন।"
+        subtitle="প্ল্যান, ফি হেড, ছাড়ের নিয়ম, বিলম্ব ফি আর কার ফি-তে কী দেখা দরকার, এক জায়গায়। শুধু সুপার অ্যাডমিন ও হিসাব বদলাতে পারেন।"
         actions={
           editable ? (
             <Link href="/fees/plans/new" className={btn.primary}>
@@ -73,6 +74,7 @@ export default async function FeesPage({ searchParams }: PageProps<"/fees">) {
       ) : null}
       {tab === "heads" ? <HeadsTab editable={editable} /> : null}
       {tab === "rules" ? <RulesTab editable={editable} /> : null}
+      {tab === "late" ? <LateTab editable={editable} settingsEditable={can(staff.role, "manageSettings")} /> : null}
       {tab === "assign" ? (
         <AssignTab
           editable={editable}

@@ -57,6 +57,8 @@ export type Database = {
           late_fee_enabled: boolean;
           late_fee_grace_days: number;
           late_fee_since: string | null;
+          late_fee_tier2_amount: number | null;
+          late_fee_tier2_days: number | null;
           partial_payment_enabled: boolean;
           receipt_footer: string | null;
           receipt_prefix: string;
@@ -85,6 +87,8 @@ export type Database = {
           late_fee_enabled?: boolean;
           late_fee_grace_days?: number;
           late_fee_since?: string | null;
+          late_fee_tier2_amount?: number | null;
+          late_fee_tier2_days?: number | null;
           partial_payment_enabled?: boolean;
           receipt_footer?: string | null;
           receipt_prefix?: string;
@@ -112,6 +116,8 @@ export type Database = {
           late_fee_enabled?: boolean;
           late_fee_grace_days?: number;
           late_fee_since?: string | null;
+          late_fee_tier2_amount?: number | null;
+          late_fee_tier2_days?: number | null;
           partial_payment_enabled?: boolean;
           receipt_footer?: string | null;
           receipt_prefix?: string;
@@ -918,6 +924,7 @@ export type Database = {
           entry_id: string;
           installment_id: string;
           student_id: string;
+          tier: number;
         };
         Insert: never;
         Update: never;
@@ -930,6 +937,28 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      late_fee_exemptions: {
+        Row: {
+          course_id: string | null;
+          created_at: string;
+          created_by: string | null;
+          discount_rule_id: string | null;
+          fee_plan_id: string | null;
+          id: string;
+          reason: string | null;
+          student_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          course_id?: string | null;
+          discount_rule_id?: string | null;
+          fee_plan_id?: string | null;
+          reason?: string | null;
+          student_id?: string | null;
+        };
+        Update: never;
+        Relationships: [];
       };
       online_payments: {
         Row: {
@@ -1520,6 +1549,14 @@ export type Database = {
           },
         ];
       };
+      late_fee_recent: {
+        Row: {
+          charged: number;
+          charged_count: number;
+          waived: number;
+        };
+        Relationships: [];
+      };
       student_balances: {
         Row: {
           balance: number | null;
@@ -1746,6 +1783,10 @@ export type Database = {
         Returns: Json;
       };
       bulk_assign_fee_plan: { Args: { p_ids: string[]; p_fee_plan_id: string; p_start_on?: string; p_client_request_id?: string }; Returns: Json };
+      bulk_give_rule_discount: {
+        Args: { p_client_request_id?: string; p_ids: string[]; p_rule_id: string };
+        Returns: Json;
+      };
       bulk_set_batch: { Args: { p_ids: string[]; p_batch_id: string; p_client_request_id?: string }; Returns: Json };
       bulk_set_status: {
         Args: { p_ids: string[]; p_status: Database["public"]["Enums"]["student_status"]; p_client_request_id?: string };
@@ -1800,6 +1841,20 @@ export type Database = {
       };
       institution_profile: { Args: Record<PropertyKey, never>; Returns: Json };
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
+      late_fee_preview: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          amount: number;
+          due_on: string;
+          exempt: string | null;
+          full_name: string;
+          installment_id: string;
+          label: string;
+          student_code: string;
+          student_id: string;
+          tier: number;
+        }[];
+      };
       log_staff_security: { Args: { p_user: string; p_event: string }; Returns: undefined };
       my_cash_today: { Args: Record<PropertyKey, never>; Returns: Json };
       my_student_ids: { Args: Record<PropertyKey, never>; Returns: string[] };

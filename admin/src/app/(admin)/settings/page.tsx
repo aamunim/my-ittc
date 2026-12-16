@@ -19,7 +19,7 @@ export default async function SettingsPage() {
     supabase.rpc("gateway_settings_status"),
     supabase
       .from("app_settings")
-      .select("discount_approval_threshold, partial_payment_enabled, receipt_prefix, late_fee_enabled, late_fee_amount, late_fee_grace_days, late_fee_since, gateway_charge_payer, gateway_charge_percent")
+      .select("discount_approval_threshold, partial_payment_enabled, receipt_prefix, gateway_charge_payer, gateway_charge_percent")
       .single(),
   ]);
   if (gateway.error) throw new Error(gateway.error.message);
@@ -43,13 +43,8 @@ export default async function SettingsPage() {
               discount_approval_threshold: Number(general.data.discount_approval_threshold),
               partial_payment_enabled: general.data.partial_payment_enabled,
               receipt_prefix: general.data.receipt_prefix,
-              late_fee_enabled: general.data.late_fee_enabled,
-              late_fee_amount: Number(general.data.late_fee_amount),
-              late_fee_grace_days: general.data.late_fee_grace_days,
             }}
             year={Number(todayDhaka().slice(0, 4))}
-            today={todayDhaka()}
-            lateSince={general.data.late_fee_since}
           />
         </Card>
       </section>
