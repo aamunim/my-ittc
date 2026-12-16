@@ -1,3 +1,5 @@
 # False positives found by the Secrets scan (gitleaks). One fingerprint per line: commit:file:rule:line.
 # A dummy 32-character test token in an old version of the SSLCommerz unit test.
 3ea6cb2a8418c2059af6227d562ddf0cfcb15f78:supabase/functions/_shared/sslcommerz_test.ts:generic-api-key:13
+# The alphabet for generated temporary passwords (letters and digits), not a secret; since split into parts.
+14f42b68584db86c736b75ae90002d56dafda9db:admin/src/lib/staff.ts:generic-api-key:30

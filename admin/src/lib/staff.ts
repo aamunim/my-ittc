@@ -27,18 +27,21 @@ export function staffState(row: { active: boolean; lastSignInAt: string | null; 
 }
 
 // Letters and digits that cannot be mistaken for each other when read out (no 0/O, 1/l/I).
-const PASSWORD_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+const UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const LOWER = "abcdefghijkmnopqrstuvwxyz";
+const DIGITS = "23456789";
+const CLEAR_CHARS = UPPER + LOWER + DIGITS;
 
 // A temporary password to read out over the phone: three groups of four, like "Kp7m-zR4q-x9Wt"
 // (about 70 bits). `random` fills bytes (crypto.getRandomValues); bytes past the last whole
 // multiple of the alphabet are skipped, so every character is equally likely.
 export function generatePassword(random: (bytes: Uint8Array) => Uint8Array): string {
-  const n = PASSWORD_CHARS.length;
+  const n = CLEAR_CHARS.length;
   const limit = 256 - (256 % n);
   const out: string[] = [];
   while (out.length < 12) {
     for (const b of random(new Uint8Array(16))) {
-      if (b < limit && out.length < 12) out.push(PASSWORD_CHARS[b % n]);
+      if (b < limit && out.length < 12) out.push(CLEAR_CHARS[b % n]);
     }
   }
   return `${out.slice(0, 4).join("")}-${out.slice(4, 8).join("")}-${out.slice(8).join("")}`;
