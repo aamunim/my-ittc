@@ -98,7 +98,7 @@ export async function saveCashBookStart(_prev: BankFormState, formData: FormData
   const errors: Record<string, string> = {};
   if (rawDate && !from) errors.from = "তারিখটা ঠিক নেই।";
   else if (from && from > todayDhaka()) errors.from = "আগামী দিনের তারিখ হবে না।";
-  if (!Number.isFinite(opening) || opening < 0 || Math.round(opening * 100) !== opening * 100) errors.opening = "টাকার অঙ্ক লিখুন (০ বা বেশি)।";
+  if (!Number.isFinite(opening) || opening < 0 || Math.abs(Math.round(opening * 100) - opening * 100) > 1e-6) errors.opening = "টাকার অঙ্ক লিখুন (০ বা বেশি)।";
   if (Object.keys(errors).length) return { errors, values };
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_cash_book_start", { p_from: from, p_opening: from ? opening : 0 });

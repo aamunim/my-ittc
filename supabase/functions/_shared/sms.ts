@@ -61,7 +61,10 @@ export function smsAccepted(status: number, text: string, successMatch: string):
 /** The provider's answer, short and without the API key, for the message log. */
 export function logAnswer(status: number, text: string, apiKey: string): string {
   let t = `${status} ${text.replace(/\s+/g, " ").trim()}`;
-  if (apiKey) t = t.replaceAll(apiKey, "***");
+  if (apiKey) {
+    // The key may appear as sent in a URL (encoded) or as typed.
+    for (const k of [encodeURIComponent(apiKey), apiKey]) t = t.replaceAll(k, "***");
+  }
   return t.slice(0, 300);
 }
 

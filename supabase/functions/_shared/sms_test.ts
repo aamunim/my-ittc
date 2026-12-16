@@ -44,6 +44,7 @@ Deno.test("success and the log line", () => {
   assertEquals(smsAccepted(500, "ok", ""), false);
   assertEquals(smsAccepted(201, "", ""), true);
   assertEquals(logAnswer(200, " bad key k&y \n", "k&y"), "200 bad key ***");
+  assertEquals(logAnswer(0, "fetch failed: https://sms.example/?k=k%26y", "k&y"), "0 fetch failed: https://sms.example/?k=***");
   assertEquals(logAnswer(200, "x".repeat(400), "").length, 300);
 });
 
