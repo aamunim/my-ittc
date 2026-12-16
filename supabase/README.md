@@ -31,6 +31,7 @@ migrations and the tests that check them.
 | `20261221090000_cash_closings` | Day-end cash count: `cash_closings` (one per person per Dhaka day, replaced if closed again; audited), `my_cash_today()` and `close_cash(opening, notes, note)`. Accounts and super admin see everyone's |
 | `20261222090000_student_list` | `student_list` view: each student with balance, fee, paid and an overdue flag, so the students page can filter and sort on money across pages |
 | `20261223090000_bulk_students` | Bulk edits for students picked on the students page (up to 500, all or nothing, request id, skipped students listed): `bulk_set_batch`, `bulk_set_status`, `bulk_add_charge`, `bulk_assign_fee_plan` |
+| `20261224090000_staff_security_log` | `log_staff_security`: an audit line (action `SECURITY` on the staff row) when a super admin sets a staff member's password, sends a reset link or email, or resets their 2FA from the staff page |
 
 ## Rules the schema keeps
 

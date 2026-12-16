@@ -20,7 +20,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "অডিট লগ" };
 
-const TONE = { INSERT: "ok", UPDATE: "accent", DELETE: "bad" } as const;
+const TONE = { INSERT: "ok", UPDATE: "accent", DELETE: "bad", SECURITY: "warn" } as const;
 
 function href(f: AuditFilters, page: number): string {
   const q = new URLSearchParams();

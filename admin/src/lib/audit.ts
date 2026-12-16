@@ -22,7 +22,15 @@ export const AUDIT_GROUPS = {
 export type AuditGroup = keyof typeof AUDIT_GROUPS;
 export const isAuditGroup = (v: unknown): v is AuditGroup => typeof v === "string" && Object.hasOwn(AUDIT_GROUPS, v);
 
-export const AUDIT_ACTIONS = { INSERT: "নতুন", UPDATE: "বদল", DELETE: "মুছে ফেলা" } as const;
+export const AUDIT_ACTIONS = { INSERT: "নতুন", UPDATE: "বদল", DELETE: "মুছে ফেলা", SECURITY: "নিরাপত্তা" } as const;
+
+// Account security work from the staff page (log_staff_security), by event.
+export const SECURITY_EVENTS: Record<string, string> = {
+  password_set: "নতুন পাসওয়ার্ড বসানো হয়েছে",
+  password_link: "পাসওয়ার্ড রিসেট লিংক তৈরি হয়েছে",
+  password_email: "পাসওয়ার্ড রিসেট ইমেইল পাঠানো হয়েছে",
+  mfa_reset: "2FA রিসেট হয়েছে",
+};
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
 export const isAuditAction = (v: unknown): v is AuditAction => typeof v === "string" && Object.hasOwn(AUDIT_ACTIONS, v);
 
@@ -218,6 +226,9 @@ export function describe(row: AuditRow, names: Names): AuditLine {
       break;
     }
     case "staff":
+      if (row.action === "SECURITY") {
+        return { title: `${what}: ${str("full_name")} · ${SECURITY_EVENTS[str("event")] ?? str("event")}`, link: null, changes: [] };
+      }
       title = `${what}: ${str("full_name")}`;
       break;
     case "app_settings":
