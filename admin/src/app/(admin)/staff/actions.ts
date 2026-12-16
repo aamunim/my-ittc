@@ -26,7 +26,7 @@ function tableError(error: { code?: string; message?: string }): string {
 // The link from Auth's invite email, built on the panel's own address so it can
 // be sent by hand when the email does not arrive. It lands on /auth/confirm, then 2FA, then
 // choosing a password, the same as the email's link.
-async function confirmLink(tokenHash: string, type: "invite"): Promise<string> {
+async function confirmLink(tokenHash: string, type: "invite" | "recovery"): Promise<string> {
   const h = await headers();
   const site = publicSiteUrl(h.get("x-forwarded-host") ?? h.get("host"));
   return `${site}/auth/confirm?token_hash=${encodeURIComponent(tokenHash)}&type=${type}`;
@@ -159,6 +159,99 @@ export async function resetMfa(userId: string): Promise<RowState> {
     const { error: e } = await admin.auth.admin.mfa.deleteFactor({ id: f.id, userId });
     if (e) return { message: FAILED };
   }
+  await logSecurity(userId, "mfa_reset");
   revalidatePath("/staff");
   return { done: data.factors.length ? "2FA রিসেট হয়েছে। পরের লগইনে নতুন করে চালু করবেন।" : "এঁর কোনো 2FA চালু ছিল না।" };
+}
+
+// An audit line for work done in Auth, which no table trigger sees. A missing line must not
+// undo the change, so a failure is only reported.
+async function logSecurity(userId: string, event: "password_set" | "password_link" | "password_email" | "mfa_reset"): Promise<boolean> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("log_staff_security", { p_user: userId, p_event: event });
+  return !error;
+}
+
+const NOT_LOGGED = " (অডিট লগে লেখা যায়নি।)";
+
+// A staff member who has already signed in, so has a password to change: not oneself (that is
+// the account page), not someone still on an invite, and never an account that is not staff.
+async function passwordTarget(userId: string, meId: string): Promise<{ email: string } | { message: string }> {
+  if (!UUID.test(userId)) return { message: FAILED };
+  if (userId === meId) return { message: "নিজের পাসওয়ার্ড বদলাবেন নিজের অ্যাকাউন্ট পাতা থেকে।" };
+  const admin = createAdminClient();
+  if (!admin) return { message: NO_KEY };
+  const supabase = await createClient();
+  const { data: row } = await supabase.from("staff").select("active").eq("user_id", userId).maybeSingle();
+  if (!row) return { message: "স্টাফকে পাওয়া যায়নি।" };
+  if (!row.active) return { message: "বন্ধ করা স্টাফের পাসওয়ার্ড বদলানো যায় না। আগে আবার চালু করুন।" };
+  const { data: u } = await admin.auth.admin.getUserById(userId);
+  if (!u.user?.email) return { message: "এই অ্যাকাউন্টে কোনো ইমেইল নেই।" };
+  if (!u.user.last_sign_in_at) return { message: "ইনি এখনো আমন্ত্রণ গ্রহণ করেননি। আমন্ত্রণের লিংক পাঠান।" };
+  return { email: u.user.email };
+}
+
+export type PasswordState = { message?: string; done?: string; values?: { must: boolean } } | undefined;
+
+// A super admin sets someone's password (another super admin's too). Auth signs them out
+// everywhere when the password changes. With "must", they choose their own at the next sign-in.
+export async function setStaffPassword(userId: string, _prev: PasswordState, formData: FormData): Promise<PasswordState> {
+  const me = await requireRole(CAN.manageStaff);
+  const password = String(formData.get("password") ?? "");
+  const must = formData.get("must") === "on";
+  const values = { must };
+  if (password.length < 10) return { message: "পাসওয়ার্ড অন্তত ১০ অক্ষরের হতে হবে।", values };
+  if (password.length > 72) return { message: "পাসওয়ার্ড ৭২ অক্ষরের মধ্যে রাখুন।", values };
+  if (password.trim() !== password) return { message: "পাসওয়ার্ডের শুরু বা শেষে ফাঁকা জায়গা রাখবেন না।", values };
+  const who = await passwordTarget(userId, me.id);
+  if ("message" in who) return { ...who, values };
+  const admin = createAdminClient();
+  if (!admin) return { message: NO_KEY, values };
+  const { error } = await admin.auth.admin.updateUserById(userId, {
+    password,
+    app_metadata: { must_change_password: must ? true : null },
+  });
+  if (error) {
+    if (error.code === "weak_password") return { message: "পাসওয়ার্ডটি সহজ। আরো লম্বা বা মিশ্র অক্ষরের পাসওয়ার্ড দিন।", values };
+    return { message: FAILED, values };
+  }
+  const logged = await logSecurity(userId, "password_set");
+  revalidatePath("/staff");
+  return {
+    done:
+      (must
+        ? "পাসওয়ার্ড বসানো হয়েছে। সব ডিভাইস থেকে লগআউট হয়ে গেছেন; পরের লগইনে নিজের পাসওয়ার্ড বসাবেন।"
+        : "পাসওয়ার্ড বসানো হয়েছে। সব ডিভাইস থেকে লগআউট হয়ে গেছেন।") + (logged ? "" : NOT_LOGGED),
+  };
+}
+
+// Send the "reset password" email, the same one the login page's "forgot password" sends.
+export async function emailPasswordReset(userId: string): Promise<RowState> {
+  const me = await requireRole(CAN.manageStaff);
+  const who = await passwordTarget(userId, me.id);
+  if ("message" in who) return who;
+  // No redirectTo: the link comes from the project's "Reset password" template.
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(who.email);
+  if (error?.status === 429) return { message: "এখন অনেক ইমেইল গেছে। কিছুক্ষণ পর আবার চেষ্টা করুন, বা লিংক কপি করে পাঠান।" };
+  if (error) return { message: FAILED };
+  const logged = await logSecurity(userId, "password_email");
+  return { done: `${who.email}-এ লিংক পাঠানো হয়েছে।${logged ? "" : NOT_LOGGED}` };
+}
+
+// The same reset link, to send by hand (WhatsApp) when the email does not arrive. It leads to
+// 2FA and then to choosing a password; the super admin never learns the password.
+export async function passwordResetLink(userId: string): Promise<RowState> {
+  const me = await requireRole(CAN.manageStaff);
+  const who = await passwordTarget(userId, me.id);
+  if ("message" in who) return who;
+  const admin = createAdminClient();
+  if (!admin) return { message: NO_KEY };
+  const { data, error } = await admin.auth.admin.generateLink({ type: "recovery", email: who.email });
+  if (error || !data.properties?.hashed_token) return { message: FAILED };
+  const logged = await logSecurity(userId, "password_link");
+  return {
+    link: await confirmLink(data.properties.hashed_token, "recovery"),
+    done: `লিংক তৈরি হয়েছে। শুধু ওঁকেই পাঠান, লিংকটা দিয়ে পাসওয়ার্ড বদলানো যায়।${logged ? "" : NOT_LOGGED}`,
+  };
 }

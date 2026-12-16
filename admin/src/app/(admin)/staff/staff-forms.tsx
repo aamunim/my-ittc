@@ -4,9 +4,22 @@ import { useActionState, useState, useTransition } from "react";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Notice, btn, inputClass } from "@/components/ui";
 import { ROLE_NAMES, type StaffRole } from "@/lib/roles";
-import { ROLE_HINTS } from "@/lib/staff";
+import { ROLE_HINTS, generatePassword } from "@/lib/staff";
 import { useResponseKey } from "@/lib/use-response-key";
-import { type InviteState, type RowState, changeRole, copyLink, inviteStaff, resendInvite, resetMfa, setActive } from "./actions";
+import {
+  type InviteState,
+  type PasswordState,
+  type RowState,
+  changeRole,
+  copyLink,
+  emailPasswordReset,
+  inviteStaff,
+  passwordResetLink,
+  resendInvite,
+  resetMfa,
+  setActive,
+  setStaffPassword,
+} from "./actions";
 
 const ROLES = Object.keys(ROLE_NAMES) as StaffRole[];
 const small = "inline-flex h-9 items-center rounded-lg border border-field bg-card px-3 text-sm hover:bg-page disabled:opacity-60";
@@ -16,7 +29,7 @@ function CopyBox({ link }: { link: string }) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex gap-2">
-        <input readOnly value={link} aria-label="আমন্ত্রণ লিংক" onFocus={(e) => e.currentTarget.select()} className={`${inputClass} h-9 font-mono text-xs`} />
+        <input readOnly value={link} aria-label="লিংক" onFocus={(e) => e.currentTarget.select()} className={`${inputClass} h-9 font-mono text-xs`} />
         <button
           type="button"
           className={small}
@@ -107,6 +120,7 @@ export function StaffRowActions({
 }) {
   const [state, setState] = useState<RowState>(undefined);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [pending, start] = useTransition();
   const run = (fn: () => Promise<RowState>) =>
     start(async () => {
@@ -158,6 +172,21 @@ export function StaffRowActions({
           <button
             type="button"
             disabled={pending}
+            aria-expanded={passwordOpen}
+            className={small}
+            onClick={() => {
+              setConfirm(null);
+              setState(undefined);
+              setPasswordOpen((o) => !o);
+            }}
+          >
+            পাসওয়ার্ড
+          </button>
+        ) : null}
+        {active && !invited && hasKey ? (
+          <button
+            type="button"
+            disabled={pending}
             className={small}
             onClick={() =>
               setConfirm({
@@ -194,6 +223,15 @@ export function StaffRowActions({
           </button>
         )}
       </div>
+      {passwordOpen && !confirm ? (
+        <PasswordPanel
+          userId={userId}
+          name={name}
+          pending={pending}
+          onLink={(fn) => run(fn)}
+          onClose={() => setPasswordOpen(false)}
+        />
+      ) : null}
       {confirm ? (
         <div role="alertdialog" aria-label={confirm.title} className="flex max-w-md flex-col gap-2 rounded-xl border border-line bg-page p-3 text-sm">
           <b>{confirm.title}</b>
@@ -222,6 +260,130 @@ export function StaffRowActions({
         <span role="status" className="text-[13px] text-ok">
           {state.done}
         </span>
+      ) : null}
+    </div>
+  );
+}
+
+// Two ways to give someone a new password: set one now (and tell them), or send the reset link
+// so only they ever know it. Either way 2FA still guards the account.
+function PasswordPanel({
+  userId,
+  name,
+  pending,
+  onLink,
+  onClose,
+}: {
+  userId: string;
+  name: string;
+  pending: boolean;
+  onLink: (fn: () => Promise<RowState>) => void;
+  onClose: () => void;
+}) {
+  const [mode, setMode] = useState<"set" | "link">("set");
+  const [state, action, saving] = useActionState<PasswordState, FormData>(setStaffPassword.bind(null, userId), undefined);
+  const key = useResponseKey(state);
+  const [password, setPassword] = useState("");
+  const [copied, setCopied] = useState(false);
+  const busy = pending || saving;
+  const choice = "flex cursor-pointer gap-2 rounded-lg border border-line p-2.5 has-[:checked]:border-accent has-[:checked]:bg-accent-soft";
+
+  return (
+    <div role="group" aria-label={`${name}-এর পাসওয়ার্ড`} className="flex max-w-md flex-col gap-2.5 rounded-xl border border-line bg-page p-3 text-sm">
+      <div className="flex items-start justify-between gap-2">
+        <b>{name}-এর পাসওয়ার্ড</b>
+        <button type="button" onClick={onClose} aria-label="পাসওয়ার্ডের অংশ বন্ধ করুন" className="px-1 text-muted hover:text-ink">
+          ✕
+        </button>
+      </div>
+      <label className={choice}>
+        <input type="radio" name={`pw-mode-${userId}`} checked={mode === "set"} onChange={() => setMode("set")} />
+        <span>
+          <b className="block">নতুন পাসওয়ার্ড বসান</b>
+          <span className="text-[13px] text-muted">অস্থায়ী একটা পাসওয়ার্ড দিন, মুখে বা ফোনে জানিয়ে দিন।</span>
+        </span>
+      </label>
+      {mode === "set" ? (
+        state?.done ? (
+          <p role="status" className="text-ok">
+            {state.done}
+          </p>
+        ) : (
+          <form key={key} action={action} className="flex flex-col gap-2">
+            <label className="text-[13px]" htmlFor={`pw-${userId}`}>
+              নতুন পাসওয়ার্ড (অন্তত ১০ অক্ষর)
+            </label>
+            <div className="flex gap-1.5">
+              <input
+                id={`pw-${userId}`}
+                name="password"
+                type="text"
+                autoComplete="off"
+                spellCheck={false}
+                required
+                minLength={10}
+                maxLength={72}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setCopied(false);
+                }}
+                className={`${inputClass} h-9 font-mono`}
+              />
+              <button
+                type="button"
+                className={small}
+                onClick={() => {
+                  setPassword(generatePassword((b) => crypto.getRandomValues(b)));
+                  setCopied(false);
+                }}
+              >
+                বানান
+              </button>
+              <button
+                type="button"
+                className={small}
+                disabled={!password}
+                onClick={() => navigator.clipboard.writeText(password).then(() => setCopied(true), () => setCopied(false))}
+              >
+                {copied ? "কপি হয়েছে" : "কপি"}
+              </button>
+            </div>
+            <label className="flex items-start gap-2 text-[13px]">
+              <input type="checkbox" name="must" defaultChecked={state?.values?.must ?? true} className="mt-1" />
+              <span>পরের লগইনে নিজের পাসওয়ার্ড বসাতে বাধ্য করুন (সুপারিশকৃত)</span>
+            </label>
+            <p className="rounded-lg bg-warn-soft px-2.5 py-2 text-[13px] text-warn">
+              বসানোর সাথে সাথে উনি সব ডিভাইস থেকে লগআউট হবেন (খোলা পাতা বড়জোর এক ঘণ্টা চলতে পারে)। 2FA আগের মতোই থাকবে। অডিট লগে
+              লেখা থাকবে।
+            </p>
+            {state?.message ? (
+              <p role="alert" className="text-[13px] text-bad">
+                {state.message}
+              </p>
+            ) : null}
+            <SubmitButton className={`${btn.primary} h-9! self-start px-3!`} pendingText="বসানো হচ্ছে…">
+              পাসওয়ার্ড বসান
+            </SubmitButton>
+          </form>
+        )
+      ) : null}
+      <label className={choice}>
+        <input type="radio" name={`pw-mode-${userId}`} checked={mode === "link"} onChange={() => setMode("link")} />
+        <span>
+          <b className="block">রিসেট লিংক পাঠান</b>
+          <span className="text-[13px] text-muted">লিংক খুলে উনি নিজেই নতুন পাসওয়ার্ড বসাবেন। পাসওয়ার্ড আপনি জানবেন না।</span>
+        </span>
+      </label>
+      {mode === "link" ? (
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" disabled={busy} className={small} onClick={() => onLink(() => emailPasswordReset(userId))}>
+            ইমেইলে পাঠান
+          </button>
+          <button type="button" disabled={busy} className={small} onClick={() => onLink(() => passwordResetLink(userId))}>
+            লিংক তৈরি করুন (WhatsApp-এ দিতে)
+          </button>
+        </div>
       ) : null}
     </div>
   );

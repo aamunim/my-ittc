@@ -8,6 +8,8 @@ export type SignedInUser = {
   id: string;
   email: string | null;
   aal: string;
+  // Set by a super admin with a new password: choose one's own before anything else.
+  mustChangePassword: boolean;
 };
 
 export type Staff = SignedInUser & {
@@ -21,7 +23,13 @@ export const getUser = cache(async (): Promise<SignedInUser | null> => {
   const { data, error } = await supabase.auth.getClaims();
   if (error || !data?.claims?.sub) return null;
   const { claims } = data;
-  return { id: claims.sub, email: claims.email ?? null, aal: claims.aal ?? "aal1" };
+  const meta = (claims.app_metadata ?? {}) as Record<string, unknown>;
+  return {
+    id: claims.sub,
+    email: claims.email ?? null,
+    aal: claims.aal ?? "aal1",
+    mustChangePassword: meta.must_change_password === true,
+  };
 });
 
 // The signed-in staff member, or a redirect: to the login page when signed out, to the 2FA
@@ -31,6 +39,7 @@ export const requireStaff = cache(async (): Promise<Staff> => {
   const user = await getUser();
   if (!user) redirect("/login");
   if (user.aal !== "aal2") redirect("/login/mfa");
+  if (user.mustChangePassword) redirect("/account/password");
 
   const supabase = await createClient();
   const { data: role, error } = await supabase.rpc("current_staff_role");

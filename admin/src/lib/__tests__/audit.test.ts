@@ -48,6 +48,11 @@ group("describe", () => {
       link: "/students/s",
     });
   });
+
+  it("names account security work on a staff member", () => {
+    const l = describe(row({ table_name: "staff", action: "SECURITY", new_data: { full_name: "স্টাফ ক", event: "password_set" } }), names);
+    expect(l).toEqual({ title: "স্টাফ: স্টাফ ক · নতুন পাসওয়ার্ড বসানো হয়েছে", link: null, changes: [] });
+  });
 });
 
 group("logo", () => {

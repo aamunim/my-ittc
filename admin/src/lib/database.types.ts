@@ -1595,6 +1595,7 @@ export type Database = {
       };
       institution_profile: { Args: Record<PropertyKey, never>; Returns: Json };
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
+      log_staff_security: { Args: { p_user: string; p_event: string }; Returns: undefined };
       my_cash_today: { Args: Record<PropertyKey, never>; Returns: Json };
       my_student_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       next_receipt_no: { Args: Record<PropertyKey, never>; Returns: string };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isStaffRole, normalizeEmail, staffState } from "@/lib/staff";
+import { generatePassword, isStaffRole, normalizeEmail, staffState } from "@/lib/staff";
 
 describe("staff helpers", () => {
   it("accepts only known roles", () => {
@@ -20,5 +20,20 @@ describe("staff helpers", () => {
     expect(staffState({ active: true, lastSignInAt: "2026-12-01T00:00:00Z", email: "a@example.com" })).toBe("active");
     // Without the server key there is no Auth data.
     expect(staffState({ active: true, lastSignInAt: null, email: null })).toBe("active");
+  });
+});
+
+describe("generatePassword", () => {
+  it("makes three groups of four from the clear alphabet", () => {
+    const p = generatePassword((b) => crypto.getRandomValues(b));
+    expect(p).toMatch(/^[A-HJ-NP-Za-km-z2-9]{4}-[A-HJ-NP-Za-km-z2-9]{4}-[A-HJ-NP-Za-km-z2-9]{4}$/);
+    expect(p.length).toBe(14);
+  });
+
+  it("skips bytes that would bias the choice", () => {
+    let call = 0;
+    // First fill: only bytes above the cut-off; then zeros.
+    const p = generatePassword((b) => b.fill(call++ === 0 ? 255 : 0));
+    expect(p).toBe("AAAA-AAAA-AAAA");
   });
 });
