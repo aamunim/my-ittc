@@ -6,10 +6,12 @@ import { loadApprovals } from "@/app/(admin)/approvals/load";
 import { Badge, Card, Notice, PageHeader, Table, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { bnDate, bnDateTime, taka } from "@/lib/format";
+import { photoLinks } from "@/lib/photo";
 import { ENTRY_KIND_NAMES, INSTALLMENT_STATUS, METHOD_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { PayLink } from "./pay-link";
+import { StudentPhoto } from "./student-photo";
 
 export const metadata: Metadata = { title: "স্টুডেন্ট" };
 
@@ -47,7 +49,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const { data: s, error } = await supabase
     .from("students")
     .select(
-      "id, student_code, full_name, phone, guardian_name, guardian_phone, admitted_on, status, courses(name), batches(name)",
+      "id, student_code, full_name, phone, guardian_name, guardian_phone, admitted_on, status, photo_path, courses(name), batches(name)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -65,6 +67,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     supabase.from("app_settings").select("online_payment_enabled").maybeSingle(),
     supabase.from("late_fee_charges").select("installment_id, amount").eq("student_id", id),
   ]);
+  const photoUrl = s.photo_path ? ((await photoLinks(supabase, [s.photo_path])).get(s.photo_path) ?? null) : null;
   const lateFee = new Map((lateFees.data ?? []).map((x) => [x.installment_id, Number(x.amount)]));
   for (const r of [balance, installments, receipts, entries, heads, online]) {
     if (r.error) throw new Error(r.error.message);
@@ -117,7 +120,8 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
       {done ? <Notice tone="ok">{done}</Notice> : null}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_2fr]">
-        <Card className="p-5">
+        <Card className="grid gap-4 p-5">
+          <StudentPhoto studentId={s.id} url={photoUrl} canEdit={can(staff.role, "editStudents") && s.status !== "archived"} />
           <dl className="grid gap-3">
             <Info label="মোবাইল">{s.phone ?? "—"}</Info>
             <Info label="অভিভাবক">
