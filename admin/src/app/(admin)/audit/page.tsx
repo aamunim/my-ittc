@@ -34,7 +34,7 @@ export default async function AuditPage({ searchParams }: PageProps<"/audit">) {
   const f = readAuditFilters(await searchParams, todayDhaka());
   const supabase = await createClient();
 
-  let q = supabase.from("audit_entries").select("id, at, actor, action, table_name, row_id, old_data, new_data, logo_changed");
+  let q = supabase.from("audit_entries").select("id, at, actor, action, table_name, row_id, old_data, new_data, logo_changed, signature_changed");
   if (f.from) q = q.gte("at", `${f.from}T00:00:00+06:00`);
   if (f.to) q = q.lt("at", `${nextDay(f.to)}T00:00:00+06:00`);
   if (f.actor === "system") q = q.is("actor", null);

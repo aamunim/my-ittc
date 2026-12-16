@@ -1,0 +1,195 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { type CardStudent, IdCardBack, IdCardFront } from "@/components/id-card-view";
+import { Card, Notice, PageHeader, btn, inputClass } from "@/components/ui";
+import { requireRole } from "@/lib/auth";
+import { loadCourseOptions } from "@/lib/courses";
+import { bnNumber } from "@/lib/format";
+import { type IdCardDesign, cardSize, paginate, sheetGrid, toDesign } from "@/lib/id-card";
+import type { Institution } from "@/lib/institution";
+import { getInstitution } from "@/lib/institution-load";
+import { photoLinks } from "@/lib/photo";
+import { CAN } from "@/lib/roles";
+import { createClient } from "@/lib/supabase/server";
+import { PrintButton } from "./print-button";
+
+export const metadata: Metadata = { title: "আইডি কার্ড" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** At most this many cards in one print (about 30 pages). */
+const MAX_CARDS = 270;
+
+function one(v: string | string[] | undefined): string {
+  return (Array.isArray(v) ? v[0] : v) ?? "";
+}
+
+function Sheet({ cards, design, back, institution, signature, first }: {
+  first: boolean;
+  cards: (CardStudent | null)[];
+  design: IdCardDesign;
+  back: boolean;
+  institution: Institution;
+  signature: string | null;
+}) {
+  const { w, h } = cardSize(design.orientation);
+  const { cols } = sheetGrid(design.orientation);
+  return (
+    <div
+      className={`mx-auto grid w-fit content-start justify-center gap-[3mm] bg-white p-[4mm] shadow-sm print:p-0 ${first ? "" : "break-before-page"} print:shadow-none`}
+      style={{ gridTemplateColumns: `repeat(${cols}, ${w}mm)`, gridAutoRows: `${h}mm` }}
+    >
+      {cards.map((s, i) =>
+        s ? (
+          // The dashed outline is the cutting line.
+          <div key={i} className="outline outline-dashed outline-neutral-400">
+            {back ? (
+              <IdCardBack design={design} student={s} institution={institution} signature={signature} />
+            ) : (
+              <IdCardFront design={design} student={s} institution={institution} />
+            )}
+          </div>
+        ) : (
+          <div key={i} />
+        ),
+      )}
+    </div>
+  );
+}
+
+export default async function IdCardsPage({ searchParams }: PageProps<"/id-cards">) {
+  await requireRole(CAN.idCards);
+  const params = await searchParams;
+  const course = UUID.test(one(params.course)) ? one(params.course) : "";
+  const batch = UUID.test(one(params.batch)) ? one(params.batch) : "";
+  const student = UUID.test(one(params.student)) ? one(params.student) : "";
+
+  const supabase = await createClient();
+  const [{ allCourses, allBatches }, institution, designRow] = await Promise.all([
+    loadCourseOptions(),
+    getInstitution(),
+    supabase.from("id_card_design").select("config, signature").maybeSingle(),
+  ]);
+  if (designRow.error) throw new Error(designRow.error.message);
+  const design = toDesign(designRow.data?.config);
+  const signature = designRow.data?.signature ?? null;
+  const sides = one(params.sides) === "front" ? "front" : one(params.sides) === "both" ? "both" : design.show.back ? "both" : "front";
+
+  let cards: CardStudent[] = [];
+  let tooMany = false;
+  if (course || batch || student) {
+    let q = supabase
+      .from("students")
+      .select("id, student_code, full_name, phone, guardian_phone, photo_path, courses(name), batches(name)")
+      .order("student_code")
+      .limit(MAX_CARDS + 1);
+    if (student) q = q.eq("id", student);
+    else {
+      q = q.eq("status", "active");
+      if (course) q = q.eq("course_id", course);
+      if (batch) q = q.eq("batch_id", batch);
+    }
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    const rows = data ?? [];
+    tooMany = rows.length > MAX_CARDS;
+    const shown = rows.slice(0, MAX_CARDS);
+    const links = await photoLinks(supabase, shown.map((s) => s.photo_path));
+    cards = shown.map((s) => ({
+      code: s.student_code,
+      name: s.full_name,
+      course: s.courses?.name ?? null,
+      batch: s.batches?.name ?? null,
+      phone: s.phone,
+      guardian_phone: s.guardian_phone,
+      photo: s.photo_path ? (links.get(s.photo_path) ?? null) : null,
+    }));
+  }
+  const noPhoto = design.show.photo ? cards.filter((c) => !c.photo).length : 0;
+  const { fronts, backs } = paginate(cards, design.orientation);
+  const courseName = new Map(allCourses.map((c) => [c.id, c.name]));
+
+  return (
+    <>
+      <style>{"@media print { @page { size: A4; margin: 10mm; } }"}</style>
+      <div className="flex flex-col gap-4 print:hidden">
+        <PageHeader
+          title="আইডি কার্ড"
+          subtitle="কোর্স বা ব্যাচ বেছে নিন, তারপর প্রিন্ট করুন। A4 পাতায় কাটার দাগসহ আসবে।"
+          actions={
+            <Link href="/id-cards/design" className={btn.secondary}>
+              নকশা বদলান
+            </Link>
+          }
+        />
+        <form className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+          <select name="course" defaultValue={course} aria-label="কোর্স" className={inputClass}>
+            <option value="">কোর্স বেছে নিন</option>
+            {allCourses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <select name="batch" defaultValue={batch} aria-label="ব্যাচ" className={inputClass}>
+            <option value="">সব ব্যাচ</option>
+            {allBatches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {courseName.get(b.course_id)} · {b.name}
+              </option>
+            ))}
+          </select>
+          <select name="sides" defaultValue={sides} aria-label="কোন দিক" className={inputClass}>
+            <option value="both">সামনে ও পেছনে</option>
+            <option value="front">শুধু সামনে</option>
+          </select>
+          <button type="submit" className={btn.secondary}>
+            দেখুন
+          </button>
+        </form>
+
+        {course || batch || student ? (
+          cards.length === 0 ? (
+            <Card className="p-4 text-muted">এখানে কোনো চালু স্টুডেন্ট নেই।</Card>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <PrintButton label={`${bnNumber(cards.length)}টা কার্ড প্রিন্ট করুন`} />
+                <span className="text-[14px] text-muted">
+                  {bnNumber(fronts.length)} পাতা{sides === "both" ? ` সামনে + ${bnNumber(backs.length)} পাতা পেছনে` : ""}
+                </span>
+              </div>
+              {tooMany ? <Notice tone="warn">একবারে {bnNumber(MAX_CARDS)}টা পর্যন্ত। ব্যাচ ধরে ভাগ করে প্রিন্ট করুন।</Notice> : null}
+              {noPhoto ? (
+                <Notice tone="warn">
+                  {bnNumber(noPhoto)} জনের ছবি নেই। তাদের কার্ডে ছবির জায়গা ফাঁকা থাকবে।{" "}
+                  <Link href="/students/photos" className={btn.link}>
+                    ছবি আপলোড
+                  </Link>
+                </Notice>
+              ) : null}
+              {sides === "both" ? (
+                <p className="text-[13px] text-muted">
+                  দুই পাশে প্রিন্ট: প্রিন্টারে &ldquo;দুই পাশে, লম্বা দিকে উল্টানো&rdquo; বেছে নিন। পেছনের পাতায় কার্ডগুলো উল্টো ক্রমে থাকে, যাতে প্রতিটা
+                  পেছন তার সামনের ঠিক পেছনে পড়ে। প্রিন্টারের মাপ &ldquo;১০০%&rdquo; (Actual size) রাখুন।
+                </p>
+              ) : (
+                <p className="text-[13px] text-muted">প্রিন্টারের মাপ &ldquo;১০০%&rdquo; (Actual size) রাখুন, নইলে কার্ড ছোট-বড় হবে।</p>
+              )}
+            </>
+          )
+        ) : null}
+      </div>
+
+      {cards.length > 0 ? (
+        <div className="mt-4 flex flex-col gap-4 print:mt-0 print:block">
+          {fronts.map((page, i) => (
+            <div key={i} className="contents">
+              <Sheet first={i === 0} cards={page} design={design} back={false} institution={institution} signature={signature} />
+              {sides === "both" ? <Sheet first={false} cards={backs[i]} design={design} back institution={institution} signature={signature} /> : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </>
+  );
+}

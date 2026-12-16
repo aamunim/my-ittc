@@ -334,6 +334,30 @@ export type Database = {
           },
         ];
       };
+      id_card_design: {
+        Row: {
+          config: Json;
+          id: boolean;
+          signature: string | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          config?: Json;
+          id?: boolean;
+          signature?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          config?: Json;
+          id?: boolean;
+          signature?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
       fee_heads: {
         Row: {
           active: boolean;
@@ -1214,6 +1238,7 @@ export type Database = {
           new_data: Json | null;
           old_data: Json | null;
           row_id: string | null;
+          signature_changed: boolean;
           table_name: string | null;
         };
         Relationships: [];

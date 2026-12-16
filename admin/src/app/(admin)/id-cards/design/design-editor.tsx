@@ -1,0 +1,143 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { type CardStudent, IdCardBack, IdCardFront } from "@/components/id-card-view";
+import { SubmitButton } from "@/components/submit-button";
+import { Field, Notice, btn, inputClass } from "@/components/ui";
+import { CARD_LIMITS, CARD_SHOW, type CardShowKey, type IdCardDesign, ORIENTATIONS, type Orientation, SIGNATURE_MAX_CHARS } from "@/lib/id-card";
+import type { Institution } from "@/lib/institution";
+import { loadImage, releaseImage } from "@/lib/photo-canvas";
+import { type DesignState, saveDesign } from "./actions";
+
+const SAMPLE: CardStudent = {
+  code: "ITTC-27-0001",
+  name: "ছাত্রের নাম",
+  course: "কোর্সের নাম",
+  batch: "সকাল-১",
+  phone: "01XXXXXXXXX",
+  guardian_phone: "01XXXXXXXXX",
+  photo: null,
+};
+
+/** Shrink a signature picture to at most 600 x 200 and keep it as PNG (transparent stays transparent). */
+async function signatureDataUrl(file: File): Promise<string> {
+  const img = await loadImage(file);
+  try {
+    const scale = Math.min(1, 600 / img.naturalWidth, 200 / img.naturalHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const png = canvas.toDataURL("image/png");
+    if (png.length <= SIGNATURE_MAX_CHARS) return png;
+    const jpeg = canvas.toDataURL("image/jpeg", 0.85);
+    if (jpeg.length <= SIGNATURE_MAX_CHARS) return jpeg;
+    throw new Error("too big");
+  } finally {
+    releaseImage(img);
+  }
+}
+
+export function DesignEditor({ initial, signature: initialSignature, institution }: { initial: IdCardDesign; signature: string | null; institution: Institution }) {
+  const [state, formAction] = useActionState<DesignState, FormData>(saveDesign, undefined);
+  const [d, setD] = useState<IdCardDesign>(initial);
+  const [signature, setSignature] = useState<string | null>(initialSignature);
+  const [sigError, setSigError] = useState<string | null>(null);
+  const e = state?.errors ?? {};
+  const set = <K extends keyof IdCardDesign>(k: K, v: IdCardDesign[K]) => setD({ ...d, [k]: v });
+
+  async function pickSignature(ev: React.ChangeEvent<HTMLInputElement>) {
+    const file = ev.target.files?.[0];
+    ev.target.value = "";
+    if (!file) return;
+    try {
+      setSignature(await signatureDataUrl(file));
+      setSigError(null);
+    } catch {
+      setSigError("ছবিটা নেওয়া গেল না। PNG বা JPG দিন।");
+    }
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+      <style>{"@media print { @page { size: A4; margin: 10mm; } }"}</style>
+      <form action={formAction} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 print:hidden">
+        <div className="grid grid-cols-[1fr_auto] gap-3">
+          <Field label="দিক" error={e.orientation}>
+            <select name="orientation" value={d.orientation} onChange={(ev) => set("orientation", ev.target.value as Orientation)} className={inputClass}>
+              {Object.entries(ORIENTATIONS).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="রং" error={e.color}>
+            <input type="color" name="color" value={d.color} onChange={(ev) => set("color", ev.target.value)} className="h-11 w-16 rounded border border-field" />
+          </Field>
+        </div>
+        <Field label="শিরোনাম" error={e.title}>
+          <input name="title" value={d.title} maxLength={CARD_LIMITS.title} onChange={(ev) => set("title", ev.target.value)} className={inputClass} />
+        </Field>
+        <Field label="মেয়াদ (ফাঁকা রাখলে দেখাবে না)" hint="যেমন: ৩১ ডিসেম্বর ২০২৭" error={e.valid_until}>
+          <input name="valid_until" value={d.valid_until} maxLength={CARD_LIMITS.valid_until} onChange={(ev) => set("valid_until", ev.target.value)} className={inputClass} />
+        </Field>
+        <fieldset className="flex flex-col gap-1 border-t border-line pt-3 text-sm">
+          <legend className="mb-1 font-medium">কী কী থাকবে</legend>
+          {(Object.keys(CARD_SHOW) as CardShowKey[]).map((k) => (
+            <label key={k} className={`flex items-center gap-2 ${!d.show.back && ["rules", "guardian", "address", "signature"].includes(k) ? "opacity-50" : ""}`}>
+              <input type="checkbox" name="show" value={k} checked={d.show[k]} onChange={(ev) => set("show", { ...d.show, [k]: ev.target.checked })} />
+              {CARD_SHOW[k]}
+            </label>
+          ))}
+        </fieldset>
+        <Field label="নিয়মাবলি (প্রতি লাইনে একটা)" error={e.rules}>
+          <textarea name="rules" value={d.rules} maxLength={CARD_LIMITS.rules} rows={4} onChange={(ev) => set("rules", ev.target.value)} className={`${inputClass} h-auto py-2`} />
+        </Field>
+        <Field label="সইয়ের নিচের লেখা" error={e.signature_label}>
+          <input name="signature_label" value={d.signature_label} maxLength={CARD_LIMITS.signature_label} onChange={(ev) => set("signature_label", ev.target.value)} className={inputClass} />
+        </Field>
+        <Field label="সইয়ের ছবি" hint="সাদা কাগজে সই করে ছবি তুলুন বা স্ক্যান করুন" error={e.signature ?? sigError ?? undefined}>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className={`${btn.secondary} cursor-pointer`}>
+              {signature ? "বদলান" : "ছবি দিন"}
+              <input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={pickSignature} />
+            </label>
+            {signature ? (
+              <button type="button" className={`${btn.secondary} text-bad`} onClick={() => setSignature(null)}>
+                সরান
+              </button>
+            ) : null}
+          </div>
+        </Field>
+        <input type="hidden" name="signature" value={signature ?? ""} />
+        {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
+        <div className="flex flex-wrap gap-2">
+          <SubmitButton>সেভ করুন</SubmitButton>
+          <button type="button" className={btn.secondary} onClick={() => window.print()}>
+            পরীক্ষার প্রিন্ট
+          </button>
+        </div>
+      </form>
+      <div className="flex flex-col gap-3">
+        <span className="text-sm font-medium print:hidden">নমুনা (আসল মাপে)</span>
+        <div className="flex flex-wrap items-start gap-6">
+          <div className="grid justify-items-center gap-1">
+            <div className="shadow-md print:shadow-none print:outline print:outline-dashed print:outline-neutral-400">
+              <IdCardFront design={d} student={SAMPLE} institution={institution} />
+            </div>
+            <span className="text-[13px] text-muted print:hidden">সামনে</span>
+          </div>
+          {d.show.back ? (
+            <div className="grid justify-items-center gap-1">
+              <div className="shadow-md print:shadow-none print:outline print:outline-dashed print:outline-neutral-400">
+                <IdCardBack design={d} student={SAMPLE} institution={institution} signature={signature} />
+              </div>
+              <span className="text-[13px] text-muted print:hidden">পেছনে</span>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
