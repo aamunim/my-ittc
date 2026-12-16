@@ -669,9 +669,9 @@ select tests.eq((
     and has_function_privilege('authenticated', p.oid, 'execute')
 ), array[
   'add_batch_charge', 'add_charge', 'assign_fee_plan', 'assign_fee_plan_batch', 'current_staff_role', 'decide_approval', 'default_campus_id',
-  'give_discount', 'has_staff_role', 'import_students', 'institution_profile', 'is_staff', 'my_student_ids', 'normalize_bd_phone',
+  'gateway_settings_status', 'give_discount', 'has_staff_role', 'import_students', 'institution_profile', 'is_staff', 'my_student_ids', 'normalize_bd_phone',
   'pay_link_info', 'pay_link_result', 'record_payment', 'report_collection', 'report_dues',
-  'request_receipt_cancel', 'request_refund', 'reverse_entry', 'save_fee_plan', 'staff_batch_dues', 'staff_dashboard', 'staff_pay_link', 'today_dhaka',
+  'request_receipt_cancel', 'request_refund', 'reverse_entry', 'save_fee_plan', 'save_gateway_settings', 'staff_batch_dues', 'staff_dashboard', 'staff_pay_link', 'today_dhaka',
   'verify_receipt', 'withdraw_approval'
 ], 'callable functions for signed-in users');
 select tests.eq((

@@ -199,7 +199,7 @@ DB টেস্ট চলে `supabase/tests`-এ (pgTAP), CI-র "Database test
 
 ### পরে
 - অনলাইনে পেমেন্ট (SSLCommerz):
-  - store ID আর password থাকবে শুধু Supabase secret-এ।
+  - store ID আর password সুপার অ্যাডমিন প্যানেলের সেটিং পাতায় দেন (ব্যবহারকারীর সিদ্ধান্ত)। এগুলো এনক্রিপ্ট হয়ে Supabase Vault-এ থাকে। প্যানেল বা অ্যাপ কখনো এগুলো আবার পড়তে পারে না, শুধু edge function পারে।
   - টাকা জমা হবে IPN আর validation edge function দিয়ে।
 - push notification
 - staging environment

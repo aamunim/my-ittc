@@ -1,0 +1,73 @@
+import { assertEquals } from "jsr:@std/assert@1";
+import { postedStatus, readBase, readStartRequest, sessionForm, sessionResult, toConfig, validationToFinish } from "./sslcommerz.ts";
+
+const base = readBase((k) => ({ SUPABASE_URL: "https://abc.supabase.co/", SUPABASE_SERVICE_ROLE_KEY: "x" })[k])!;
+const db = { store_id: "teststore", store_password: "testpass", live: false, site_url: "https://panel.example.com/", enabled: true };
+const config = toConfig(base, db)!;
+const TRAN = "ITTC0123456789ABCDEF0123";
+const TOKEN = "0123456789abcdef0123456789abcdef";
+
+Deno.test("config from the database needs every value and an https site", () => {
+  assertEquals(config.live, false);
+  assertEquals(config.siteUrl, "https://panel.example.com");
+  assertEquals(config.supabaseUrl, "https://abc.supabase.co");
+  assertEquals(toConfig(base, { ...db, store_password: "" }), null);
+  assertEquals(toConfig(base, { ...db, site_url: "http://x" }), null);
+  assertEquals(toConfig(base, null), null);
+  assertEquals(toConfig(base, { ...db, live: true })?.live, true);
+  assertEquals(toConfig(base, { ...db, enabled: false })?.enabled, false);
+  assertEquals(readBase(() => undefined), null);
+});
+
+Deno.test("start request is checked", () => {
+  assertEquals(readStartRequest({ token: TOKEN, amount: 3000 }), { token: TOKEN, amount: 3000, installmentId: null });
+  assertEquals(readStartRequest({ token: TOKEN, amount: 10.5, installment_id: "0b0e4a52-6f1d-4a7e-9a59-2b8d1c3e4f50" })?.amount, 10.5);
+  assertEquals(readStartRequest({ token: TOKEN, amount: 10.555 }), null);
+  assertEquals(readStartRequest({ token: TOKEN, amount: -1 }), null);
+  assertEquals(readStartRequest({ token: "nope", amount: 1 }), null);
+  assertEquals(readStartRequest({ token: TOKEN, amount: 1, installment_id: "x" }), null);
+  assertEquals(readStartRequest(null), null);
+});
+
+Deno.test("session form", () => {
+  const f = sessionForm(config, { tran_id: TRAN, amount: "3000", full_name: "Test Student", phone: null, student_code: "T-1" }, TOKEN);
+  assertEquals(f.get("total_amount"), "3000.00");
+  assertEquals(f.get("currency"), "BDT");
+  assertEquals(f.get("success_url"), `https://abc.supabase.co/functions/v1/sslcommerz-callback?r=1&t=${TOKEN}`);
+  assertEquals(f.get("ipn_url"), "https://abc.supabase.co/functions/v1/sslcommerz-callback");
+  assertEquals(f.get("cus_email"), "noreply@panel.example.com");
+  assertEquals(f.get("cus_phone"), "N/A");
+});
+
+Deno.test("session result only trusts an sslcommerz page", () => {
+  assertEquals(sessionResult({ status: "SUCCESS", GatewayPageURL: "https://sandbox.sslcommerz.com/EasyCheckOut/abc" }), {
+    url: "https://sandbox.sslcommerz.com/EasyCheckOut/abc",
+  });
+  assertEquals(sessionResult({ status: "SUCCESS", GatewayPageURL: "https://evil.example.com/sslcommerz.com/" }), { error: "no gateway page" });
+  assertEquals(sessionResult({ status: "FAILED", failedreason: "Store Credential Error" }), { error: "Store Credential Error" });
+  assertEquals(sessionResult(null), { error: "no gateway page" });
+});
+
+Deno.test("validation answer", () => {
+  const paid = validationToFinish(TRAN, {
+    status: "VALID", tran_id: TRAN, val_id: "v1", amount: "3000.00", currency: "BDT",
+    currency_type: "BDT", currency_amount: "3000.00", card_type: "BKASH-BKash", bank_tran_id: "B1", risk_level: "0",
+  });
+  assertEquals(paid.p_status, "paid");
+  assertEquals(paid.p_amount, 3000);
+  assertEquals(paid.p_currency, "BDT");
+  assertEquals(paid.p_risk_level, 0);
+  assertEquals(paid.p_note, undefined);
+  assertEquals(validationToFinish(TRAN, { status: "VALIDATED", tran_id: TRAN, val_id: "v", amount: "1", currency: "BDT", risk_level: "1" }).p_note !== undefined, true);
+  // Someone else's val_id, or an invalid one, never pays this attempt.
+  assertEquals(validationToFinish(TRAN, { status: "VALID", tran_id: "ITTCOTHER", amount: "3000" }).p_status, "failed");
+  assertEquals(validationToFinish(TRAN, { status: "INVALID_TRANSACTION" }).p_status, "failed");
+  assertEquals(validationToFinish(TRAN, null).p_status, "failed");
+});
+
+Deno.test("posted statuses without a val_id", () => {
+  assertEquals(postedStatus("CANCELLED"), "cancelled");
+  assertEquals(postedStatus("FAILED"), "failed");
+  assertEquals(postedStatus("VALID"), null);
+  assertEquals(postedStatus(""), null);
+});
