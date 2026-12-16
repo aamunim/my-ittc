@@ -23,6 +23,7 @@ export const CAN = {
   manageSettings: ["super_admin"],
   viewAudit: ["super_admin", "accounts"],
   designReceipts: ["super_admin", "accounts"],
+  idCards: ["super_admin", "accounts"],
 } as const satisfies Record<string, readonly StaffRole[]>;
 
 export function can(role: StaffRole, what: keyof typeof CAN): boolean {

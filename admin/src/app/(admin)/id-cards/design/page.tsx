@@ -1,0 +1,37 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Notice, PageHeader, btn } from "@/components/ui";
+import { requireRole } from "@/lib/auth";
+import { toDesign } from "@/lib/id-card";
+import { getInstitution } from "@/lib/institution-load";
+import { CAN } from "@/lib/roles";
+import { createClient } from "@/lib/supabase/server";
+import { DesignEditor } from "./design-editor";
+
+export const metadata: Metadata = { title: "আইডি কার্ডের নকশা" };
+
+export default async function IdCardDesignPage({ searchParams }: PageProps<"/id-cards/design">) {
+  await requireRole(CAN.idCards);
+  const saved = (await searchParams).saved === "1";
+  const supabase = await createClient();
+  const [{ data, error }, institution] = await Promise.all([
+    supabase.from("id_card_design").select("config, signature").maybeSingle(),
+    getInstitution(),
+  ]);
+  if (error) throw new Error(error.message);
+  return (
+    <>
+      <PageHeader
+        title="আইডি কার্ডের নকশা"
+        subtitle="এখানে যা বদলাবেন, এর পর থেকে প্রিন্ট করা সব কার্ডে তা-ই আসবে"
+        actions={
+          <Link href="/id-cards" className={btn.secondary}>
+            কার্ড প্রিন্ট
+          </Link>
+        }
+      />
+      {saved ? <Notice tone="ok">নকশা সেভ হয়েছে।</Notice> : null}
+      <DesignEditor initial={toDesign(data?.config)} signature={data?.signature ?? null} institution={institution} />
+    </>
+  );
+}

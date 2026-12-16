@@ -15,7 +15,7 @@ export const AUDIT_GROUPS = {
   courses: { label: "কোর্স, ব্যাচ, সেশন", tables: ["courses", "batches", "academic_sessions"] },
   fees: { label: "ফি প্ল্যান, ফি-র খাত", tables: ["fee_plans", "fee_plan_installments", "fee_plan_items", "fee_heads"] },
   staff: { label: "স্টাফ", tables: ["staff"] },
-  settings: { label: "সেটিং", tables: ["app_settings", "campuses", "receipt_templates"] },
+  settings: { label: "সেটিং", tables: ["app_settings", "campuses", "receipt_templates", "id_card_design"] },
   import: { label: "ইমপোর্ট", tables: ["import_batches"] },
 } as const;
 export type AuditGroup = keyof typeof AUDIT_GROUPS;
@@ -41,6 +41,7 @@ const TABLE_NAMES: Record<string, string> = {
   app_settings: "সেটিং",
   campuses: "ক্যাম্পাস",
   receipt_templates: "রসিদের নকশা",
+  id_card_design: "আইডি কার্ডের নকশা",
   import_batches: "ইমপোর্ট",
 };
 
@@ -56,6 +57,7 @@ const FIELD_NAMES: Record<string, string> = {
   admitted_on: "ভর্তির তারিখ",
   status: "অবস্থা",
   photo_path: "ছবি",
+  config: "নকশা",
   seq: "ক্রম",
   label: "নাম",
   due_on: "শেষ তারিখ",
@@ -112,7 +114,7 @@ const HIDDEN = new Set([
   "plan_installment_id", "source",
 ]);
 // Shown only as "changed".
-const BULKY = new Set(["institution_logo", "photo_path"]);
+const BULKY = new Set(["institution_logo", "photo_path", "config"]);
 const STAFF_FIELDS = new Set(["cancelled_by", "decided_by"]);
 const MONEY = new Set(["amount", "discount_approval_threshold", "late_fee_amount"]);
 
@@ -128,6 +130,7 @@ export type AuditRow = {
   new_data: unknown;
   // The view leaves the logo out and says only whether it changed.
   logo_changed?: boolean;
+  signature_changed?: boolean;
 };
 export type Change = { field: string; label: string; old: string | null; new: string | null; bulky?: boolean };
 export type AuditLine = { title: string; link: string | null; changes: Change[] };
@@ -205,6 +208,7 @@ export function describe(row: AuditRow, names: Names): AuditLine {
       title = `${what}: ${str("full_name")}`;
       break;
     case "app_settings":
+    case "id_card_design":
       title = what;
       break;
     case "import_batches":
@@ -215,6 +219,7 @@ export function describe(row: AuditRow, names: Names): AuditLine {
   }
   const list = changes(row.action === "INSERT" ? null : row.old_data, row.action === "DELETE" ? null : row.new_data, names);
   if (row.logo_changed && table === "app_settings") list.push({ field: "institution_logo", label: "লোগো", old: null, new: "বদলেছে", bulky: true });
+  if (row.signature_changed && table === "id_card_design") list.push({ field: "signature", label: "সই", old: null, new: "বদলেছে", bulky: true });
   return { title, link, changes: list };
 }
 

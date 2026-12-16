@@ -15,6 +15,7 @@ const ITEMS: Item[] = [
   { href: "/approvals", label: "অনুমোদন" },
   { href: "/reports", label: "রিপোর্ট" },
   { href: "/receipt-designer", label: "রিসিট ডিজাইনার", roles: ["super_admin", "accounts"] },
+  { href: "/id-cards", label: "আইডি কার্ড", roles: ["super_admin", "accounts"] },
   { href: "/import", label: "ছাত্র ইমপোর্ট", roles: ["super_admin", "accounts"] },
   { href: "/audit", label: "অডিট লগ", roles: ["super_admin", "accounts"] },
   { href: "/staff", label: "স্টাফ", roles: ["super_admin"] },

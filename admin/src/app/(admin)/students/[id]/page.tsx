@@ -109,6 +109,11 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                 </Link>
               </>
             ) : null}
+            {can(staff.role, "idCards") && s.status !== "archived" ? (
+              <Link href={`/id-cards?student=${s.id}`} className={btn.secondary}>
+                আইডি কার্ড
+              </Link>
+            ) : null}
             {can(staff.role, "editStudents") ? (
               <Link href={`/students/${s.id}/edit`} className={btn.secondary}>
                 তথ্য বদলান
