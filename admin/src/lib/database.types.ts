@@ -1625,6 +1625,10 @@ export type Database = {
           students_due: number;
         }[];
       };
+      staff_daily_collections: {
+        Args: { p_days?: number };
+        Returns: { day: string; amount: number; online: number; receipts: number }[];
+      };
       staff_dashboard: { Args: Record<PropertyKey, never>; Returns: Json };
       staff_pay_link: { Args: { p_student_id: string; p_renew?: boolean }; Returns: string };
       today_dhaka: { Args: Record<PropertyKey, never>; Returns: string };

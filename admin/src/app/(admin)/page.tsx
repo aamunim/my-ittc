@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Badge, Card, Notice, PageHeader, Table, btn, inputClass } from "@/components/ui";
+import { Icon, type IconName } from "@/components/icons";
+import { Notice, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
+import { dhakaHour, greeting, shortTaka, tillSummary } from "@/lib/dashboard";
+import { loadDailyCollections } from "@/lib/dashboard-load";
 import { bnDate, bnNumber, bnTime, taka, todayDhaka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES, METHOD_NAMES } from "@/lib/labels";
+import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { CollectionChart } from "./collection-chart";
 
 export const metadata: Metadata = { title: "ড্যাশবোর্ড" };
 
@@ -19,23 +24,53 @@ type Dashboard = {
   pending_approvals: number;
 };
 
-function Stat({ label, value, note, tone = "plain" }: { label: string; value: string; note: string; tone?: "plain" | "warn" }) {
-  const box = tone === "warn" ? "border-warn-line bg-warn-soft text-warn" : "border-line bg-card";
-  return (
-    <div className={`rounded-2xl border px-4.5 py-4 ${box}`}>
-      <div className={`text-[13px] ${tone === "warn" ? "" : "text-muted"}`}>{label}</div>
-      <div className="text-[26px] font-bold">{value}</div>
-      <div className={`text-[13px] ${tone === "warn" ? "" : "text-muted"}`}>{note}</div>
-    </div>
+function Kpi({ icon, label, value, note, href, tone = "plain" }: { icon: IconName; label: string; value: string; note: string; href?: string; tone?: "plain" | "warn" }) {
+  const warn = tone === "warn";
+  const body = (
+    <>
+      <span className={`absolute top-3.5 right-3.5 hidden sm:grid size-8 place-items-center rounded-[10px] ${warn ? "bg-[#ffe3c7] text-warn" : "bg-accent-soft text-accent"}`}>
+        <Icon name={icon} className="size-4.5" />
+      </span>
+      <div className={`text-[13px] ${warn ? "text-warn" : "text-muted"}`}>{label}</div>
+      <div className="mt-0.5 text-lg font-bold sm:pr-9 sm:text-2xl">{value}</div>
+      <div className={`text-[12.5px] ${warn ? "text-warn" : "text-muted"}`}>{note}</div>
+    </>
+  );
+  const box = `relative block rounded-[18px] border px-3.5 py-3 sm:px-4 sm:py-3.5 ${warn ? "border-warn-line bg-warn-soft" : "border-line bg-card"}`;
+  return href ? (
+    <Link href={href} className={`${box} transition hover:-translate-y-0.5 hover:shadow-md`}>
+      {body}
+    </Link>
+  ) : (
+    <div className={box}>{body}</div>
   );
 }
 
+function Sparkline({ values }: { values: number[] }) {
+  const max = Math.max(...values, 1);
+  const w = 170;
+  const h = 44;
+  const pts = values.map((v, i) => [4 + (i * (w - 8)) / Math.max(values.length - 1, 1), 4 + (h - 8) * (1 - v / max)] as const);
+  const last = pts.at(-1);
+  return (
+    <svg viewBox={`0 0 ${w} ${h + 12}`} className="absolute top-5.5 right-5.5 hidden h-14 w-[170px] sm:block" role="img" aria-label="গত ৭ দিনের আদায়ের রেখা">
+      <polyline fill="none" stroke="#ffffffcc" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" points={pts.map((p) => p.join(",")).join(" ")} />
+      {last ? <circle cx={last[0]} cy={last[1]} r="4" fill="#f2a600" stroke="#0a4f6e" strokeWidth="2" /> : null}
+      <text x="4" y={h + 10} fill="#ffffffaa" fontSize="10">
+        গত ৭ দিন
+      </text>
+    </svg>
+  );
+}
+
+const card = "rounded-[20px] border border-line bg-card px-5 py-4.5";
+
 export default async function DashboardPage({ searchParams }: PageProps<"/">) {
-  await requireStaff();
+  const staff = await requireStaff();
   const denied = (await searchParams).denied === "1";
   const supabase = await createClient();
 
-  const [dash, dues, recent, approvals, lateFees] = await Promise.all([
+  const [dash, dues, recent, approvals, lateFees, days] = await Promise.all([
     supabase.rpc("staff_dashboard"),
     supabase.rpc("staff_batch_dues"),
     supabase
@@ -44,7 +79,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       .eq("kind", "payment")
       .is("import_batch_id", null)
       .order("received_at", { ascending: false })
-      .limit(8),
+      .limit(6),
     supabase
       .from("approvals")
       .select("id, kind, amount, reason, requested_by, requested_at, students(id, full_name, student_code)")
@@ -57,6 +92,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       .select("installment_id, amount, students(id, full_name, student_code)")
       .eq("charged_on", todayDhaka())
       .limit(200),
+    loadDailyCollections(),
   ]);
   for (const r of [dash, dues, recent, approvals, lateFees]) {
     if (r.error) throw new Error(r.error.message);
@@ -64,35 +100,60 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const d = dash.data as unknown as Dashboard;
   const monthOnlineShare = d.collected_month.amount > 0 ? Math.round((d.collected_month.online / d.collected_month.amount) * 100) : 0;
 
+  // Today's split: cash, online (through the gateway), and the rest (bank, mobile, cheque by hand).
+  const todayRow = days?.at(-1);
+  const online = Math.min(todayRow?.online ?? 0, d.collected_today.amount);
+  const cash = d.collected_today.cash;
+  const other = Math.max(d.collected_today.amount - cash - online, 0);
+  const split = [
+    { label: "নগদ", value: cash, color: "#ffffff" },
+    { label: "অনলাইন", value: online, color: "#f2a600" },
+    { label: "অন্যান্য", value: other, color: "#7fd3ee" },
+  ].filter((s) => s.value > 0);
+  const summary = days ? tillSummary(days) : null;
+  const diff = summary ? d.collected_today.amount - summary.yesterday : null;
+
   const requesterIds = [...new Set((approvals.data ?? []).map((a) => a.requested_by))];
   const { data: requesters } = requesterIds.length
     ? await supabase.from("staff").select("user_id, full_name").in("user_id", requesterIds)
     : { data: [] };
   const staffName = new Map((requesters ?? []).map((s) => [s.user_id, s.full_name]));
 
+  const topDues = [...(dues.data ?? [])].sort((a, b) => Number(b.due_amount) - Number(a.due_amount)).slice(0, 5);
+  const maxDue = Math.max(...topDues.map((b) => Number(b.due_amount)), 1);
+  const late = lateFees.data ?? [];
+
   return (
     <>
-      <PageHeader
-        title="ড্যাশবোর্ড"
-        subtitle={bnDate(d.today)}
-        actions={
-          <form action="/students" role="search" className="w-full sm:w-72">
-            <label className="sr-only" htmlFor="q">
-              স্টুডেন্ট খুঁজুন
-            </label>
-            <input id="q" name="q" placeholder="স্টুডেন্ট খুঁজুন: ID, নাম বা ফোন" className={inputClass} />
-          </form>
-        }
-      />
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[26px] font-bold">
+            {greeting(dhakaHour())}, {staff.fullName}
+          </h1>
+          <p className="text-muted">{new Intl.DateTimeFormat("bn-BD", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${d.today}T00:00:00Z`))}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {can(staff.role, "editStudents") ? (
+            <Link href="/students/new" className={`${btn.secondary} rounded-xl`}>
+              <Icon name="plus" className="size-4" /> নতুন স্টুডেন্ট
+            </Link>
+          ) : null}
+          {can(staff.role, "takePayment") ? (
+            <Link href="/counter" className={`${btn.primary} rounded-xl shadow-[0_6px_14px_#0b6e9933]`}>
+              <Icon name="money" className="size-4" /> টাকা নিন
+            </Link>
+          ) : null}
+        </div>
+      </header>
+
       {denied ? <Notice tone="warn">ওই পাতাটি আপনার রোলের জন্য নয়।</Notice> : null}
-      {(lateFees.data ?? []).length > 0 ? (
+      {late.length > 0 ? (
         <details className="rounded-xl border border-line bg-card px-4 py-3 text-[15px]">
           <summary className="cursor-pointer">
-            আজ রাতে বিলম্ব ফি যোগ হয়েছে: <b>{bnNumber((lateFees.data ?? []).length)}টা কিস্তিতে</b>, মোট{" "}
-            <b>{taka((lateFees.data ?? []).reduce((sum, x) => sum + Number(x.amount), 0))}</b> · তালিকা
+            আজ রাতে বিলম্ব ফি যোগ হয়েছে: <b>{bnNumber(late.length)}টা কিস্তিতে</b>, মোট <b>{taka(late.reduce((sum, x) => sum + Number(x.amount), 0))}</b> · তালিকা
           </summary>
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {(lateFees.data ?? []).map((x) =>
+            {late.map((x) =>
               x.students ? (
                 <li key={x.installment_id}>
                   <Link href={`/students/${x.students.id}`} className={btn.link}>
@@ -106,149 +167,161 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
         </details>
       ) : null}
 
-      <section aria-label="সারাংশ" className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
-        <Stat
-          label="আজ আদায়"
-          value={taka(d.collected_today.amount)}
-          note={
-            `${bnNumber(d.collected_today.count)}টি লেনদেন · নগদ ${taka(d.collected_today.cash)}` +
-            (d.refunded_today.amount > 0 ? ` · ফেরত ${taka(d.refunded_today.amount)}` : "")
-          }
-        />
-        <Stat
-          label="এই মাসে"
-          value={taka(d.collected_month.amount)}
-          note={
-            `অনলাইন ${bnNumber(monthOnlineShare)}%` +
-            (d.refunded_month.amount > 0 ? ` · ফেরত ${taka(d.refunded_month.amount)}` : "")
-          }
-        />
-        <Stat label="মোট বাকি" value={taka(d.due.amount)} note={`${bnNumber(d.due.students)} জন স্টুডেন্ট`} />
-        <Stat
-          label="মেয়াদ পার"
-          value={taka(d.overdue.amount)}
-          note={`${bnNumber(d.overdue.students)} জন`}
-          tone={d.overdue.amount > 0 ? "warn" : "plain"}
-        />
+      <section aria-label="সারাংশ" className="grid gap-4.5 lg:grid-cols-[1.35fr_1fr]">
+        <div className="relative overflow-hidden rounded-[22px] bg-linear-135 from-accent via-[#0a4f6e] to-[#123645] px-6 py-5.5 text-white">
+          <span aria-hidden className="pointer-events-none absolute -right-2 -bottom-16 text-[240px] leading-none font-bold text-white/6">
+            ৳
+          </span>
+          {days ? <Sparkline values={days.slice(-7).map((x) => x.amount)} /> : null}
+          <div className="text-sm opacity-80">আজ আদায়</div>
+          <div className="my-1 text-[44px] leading-tight font-bold">{taka(d.collected_today.amount)}</div>
+          <div className="text-sm opacity-85">
+            {bnNumber(d.collected_today.count)}টি লেনদেন
+            {diff !== null && diff !== 0 ? ` · গতকালের চেয়ে ${taka(Math.abs(diff))} ${diff > 0 ? "বেশি" : "কম"}` : ""}
+            {d.refunded_today.amount > 0 ? ` · ফেরত ${taka(d.refunded_today.amount)}` : ""}
+          </div>
+          {split.length > 0 ? (
+            <>
+              <div className="mt-4 flex h-2.5 max-w-md gap-0.5 overflow-hidden rounded-md" aria-hidden>
+                {split.map((s) => (
+                  <i key={s.label} className="block" style={{ width: `${(s.value / d.collected_today.amount) * 100}%`, background: s.color }} />
+                ))}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+                {split.map((s) => (
+                  <span key={s.label} className="inline-flex items-center gap-1.5">
+                    <i className="inline-block size-2.5 rounded-[3px]" style={{ background: s.color }} />
+                    {s.label} {taka(s.value)}
+                  </span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="mt-4 text-sm opacity-80">আজ এখনো কোনো টাকা আসেনি।</div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
+          <Kpi icon="chart" label="এই মাসে" value={taka(d.collected_month.amount)} note={`অনলাইন ${bnNumber(monthOnlineShare)}%${d.refunded_month.amount > 0 ? ` · ফেরত ${taka(d.refunded_month.amount)}` : ""}`} href="/reports" />
+          <Kpi icon="clock" label="মোট বাকি" value={taka(d.due.amount)} note={`${bnNumber(d.due.students)} জন স্টুডেন্ট`} href="/reports" />
+          <Kpi
+            icon="alert"
+            label="মেয়াদ পার"
+            value={taka(d.overdue.amount)}
+            note={`${bnNumber(d.overdue.students)} জন${d.overdue.amount > 0 ? " · দেখুন →" : ""}`}
+            href="/reports"
+            tone={d.overdue.amount > 0 ? "warn" : "plain"}
+          />
+          <Kpi icon="check" label="অনুমোদনের অপেক্ষায়" value={`${bnNumber(d.pending_approvals)}টি`} note={d.pending_approvals > 0 ? "দেখুন →" : "কিছু অপেক্ষায় নেই"} href="/approvals" />
+        </div>
       </section>
 
-      <div className="flex flex-wrap gap-6">
-        <section className="flex min-w-0 flex-[2_1_480px] flex-col gap-2.5">
-          <h2 className="text-lg font-semibold">শেষ লেনদেন</h2>
-          {recent.data && recent.data.length > 0 ? (
-            <Table>
-              <thead>
-                <tr>
-                  <th scope="col">সময়</th>
-                  <th scope="col">স্টুডেন্ট</th>
-                  <th scope="col">পদ্ধতি</th>
-                  <th scope="col" className="text-right!">
-                    টাকা
-                  </th>
-                  <th scope="col">রিসিট</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recent.data.map((r) => (
-                  <tr key={r.id}>
-                    <td className="whitespace-nowrap">
-                      {bnDate(r.received_at) === bnDate(new Date()) ? bnTime(r.received_at) : bnDate(r.received_at)}
-                    </td>
-                    <td>
-                      {r.students ? (
-                        <Link href={`/students/${r.students.id}`} className={btn.link}>
-                          {r.students.full_name}
-                        </Link>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td>
-                      {METHOD_NAMES[r.method]}
-                      {r.received_by ? "" : " (অনলাইন)"}
-                    </td>
-                    <td className="text-right whitespace-nowrap">{taka(r.amount)}</td>
-                    <td className="whitespace-nowrap">
-                      {r.receipt_no} {r.cancelled_at ? <Badge tone="bad">বাতিল</Badge> : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          ) : (
-            <Card className="p-4 text-muted">এখনো কোনো লেনদেন নেই।</Card>
-          )}
-        </section>
-
-        <section className="flex min-w-0 flex-[1_1_300px] flex-col gap-2.5">
-          <h2 className="text-lg font-semibold">
-            অনুমোদনের অপেক্ষায় {d.pending_approvals > 0 ? <Badge tone="warn">{bnNumber(d.pending_approvals)}</Badge> : null}
-          </h2>
-          {approvals.data && approvals.data.length > 0 ? (
-            approvals.data.map((a) => (
-              <Card key={a.id} className="flex flex-col gap-1.5 px-4 py-3.5">
-                <div className="text-sm">
-                  <b>
-                    {APPROVAL_KIND_NAMES[a.kind]} {a.amount ? taka(a.amount) : ""}
-                  </b>{" "}
-                  · {a.students?.full_name ?? "—"}
-                </div>
-                <div className="text-[13px] text-muted">
-                  কারণ: {a.reason} · দিয়েছেন {staffName.get(a.requested_by) ?? "—"}
-                </div>
-              </Card>
-            ))
-          ) : (
-            <Card className="p-4 text-muted">কিছু অপেক্ষায় নেই।</Card>
-          )}
-          {d.pending_approvals > 0 ? (
-            <p className="text-[13px] text-muted">অনুমোদন দেওয়ার পাতা পরের ধাপে আসছে।</p>
-          ) : null}
-        </section>
-      </div>
-
-      <section className="flex flex-col gap-2.5">
-        <h2 className="text-lg font-semibold">ব্যাচ অনুযায়ী বাকি</h2>
-        {dues.data && dues.data.length > 0 ? (
-          <Table>
-            <thead>
-              <tr>
-                <th scope="col">ব্যাচ</th>
-                <th scope="col" className="text-right!">
-                  স্টুডেন্ট
-                </th>
-                <th scope="col" className="text-right!">
-                  বাকি
-                </th>
-                <th scope="col" className="text-right!">
-                  মেয়াদ পার
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {dues.data.map((b) => (
-                <tr key={`${b.course_id}-${b.batch_id}`}>
-                  <th scope="row" className="font-medium">
+      <section className="grid gap-4.5 lg:grid-cols-[1.6fr_1fr]">
+        <div className={card}>
+          <h2 className="text-[16.5px] font-semibold">গত ১৪ দিনের আদায়</h2>
+          <p className="mb-3 text-[13px] text-muted">কমলা বারটা আজ · বারের উপর মাউস রাখলে টাকার অঙ্ক দেখাবে</p>
+          {days ? <CollectionChart days={days.slice(-14)} /> : <p className="text-sm text-muted">চার্টটা এখন দেখানো যাচ্ছে না।</p>}
+        </div>
+        <div className={card}>
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-[16.5px] font-semibold">ব্যাচ অনুযায়ী বাকি</h2>
+            <Link href="/reports" className={`${btn.link} text-[13px]`}>
+              সব দেখুন
+            </Link>
+          </div>
+          <p className="mb-2 text-[13px] text-muted">সবচেয়ে বেশি বাকি থাকা {bnNumber(topDues.length || 5)}টা</p>
+          {topDues.length > 0 ? (
+            <ul>
+              {topDues.map((b) => {
+                const name = b.batch_id ? `${b.course_name} · ${b.batch_name}` : b.course_name ? `${b.course_name} · ব্যাচ ছাড়া` : "কোর্স ছাড়া";
+                const row = (
+                  <>
+                    <span className="truncate">{name}</span>
+                    <span className="h-2.5 overflow-hidden rounded-md bg-page">
+                      <i className="block h-full rounded-r-[4px] bg-accent" style={{ width: `${(Number(b.due_amount) / maxDue) * 100}%` }} />
+                    </span>
+                    <b className="text-right font-semibold whitespace-nowrap">{shortTaka(Number(b.due_amount))}</b>
+                  </>
+                );
+                return (
+                  <li key={`${b.course_id}-${b.batch_id}`}>
                     {b.batch_id ? (
-                      <Link href={`/students?batch=${b.batch_id}`} className={btn.link}>
-                        {b.course_name} · {b.batch_name}
+                      <Link href={`/students?batch=${b.batch_id}`} className="my-1 grid grid-cols-[minmax(0,7.5rem)_1fr_4.5rem] items-center gap-2.5 rounded-lg py-1 text-[13.5px] hover:bg-page" title={`${bnNumber(b.students_due)} জন · মেয়াদ পার ${taka(b.overdue_amount)}`}>
+                        {row}
                       </Link>
                     ) : (
-                      <>{b.course_name ? `${b.course_name} · ব্যাচ ছাড়া` : "কোর্স ছাড়া"}</>
+                      <div className="my-1 grid grid-cols-[minmax(0,7.5rem)_1fr_4.5rem] items-center gap-2.5 py-1 text-[13.5px]">{row}</div>
                     )}
-                  </th>
-                  <td className="text-right">{bnNumber(b.students_due)}</td>
-                  <td className="text-right whitespace-nowrap">{taka(b.due_amount)}</td>
-                  <td className={`text-right whitespace-nowrap ${b.overdue_amount > 0 ? "text-warn" : ""}`}>
-                    {taka(b.overdue_amount)}
-                  </td>
-                </tr>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">কারো কিছু বাকি নেই।</p>
+          )}
+        </div>
+      </section>
+
+      <section className="grid gap-4.5 lg:grid-cols-[1.6fr_1fr]">
+        <div className={card}>
+          <h2 className="text-[16.5px] font-semibold">শেষ লেনদেন</h2>
+          <p className="mb-3 text-[13px] text-muted">নতুনটা উপরে</p>
+          {recent.data && recent.data.length > 0 ? (
+            <div className="receipt-tape relative rounded-[4px] border border-[#efe7d6] bg-[#fffdf8] px-4 pt-1.5 pb-3.5">
+              {recent.data.map((r) => (
+                <Link
+                  key={r.id}
+                  href={`/receipts/${r.id}`}
+                  className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-dashed border-[#e8dfcb] py-2.5 text-sm last:border-b-0 hover:bg-[#fbf6ea]"
+                >
+                  <time className="text-[12.5px] text-muted">{bnDate(r.received_at) === bnDate(new Date()) ? bnTime(r.received_at) : bnDate(r.received_at)}</time>
+                  <span className="min-w-0">
+                    <span className="block truncate">{r.students?.full_name ?? "—"}</span>
+                    <span className="block truncate text-xs text-muted">
+                      {r.students?.student_code} · রসিদ {r.receipt_no}
+                    </span>
+                  </span>
+                  <span className="text-right whitespace-nowrap">
+                    <b className={`tabular-nums ${r.cancelled_at ? "text-muted line-through" : ""}`}>{taka(r.amount)}</b>
+                    <span className={`ml-1.5 rounded-full px-1.75 py-px text-[11px] ${r.received_by ? "bg-accent-soft text-accent" : "bg-[#fff0e6] text-[#a44514]"}`}>
+                      {r.cancelled_at ? "বাতিল" : r.received_by ? METHOD_NAMES[r.method] : "অনলাইন"}
+                    </span>
+                  </span>
+                </Link>
               ))}
-            </tbody>
-          </Table>
-        ) : (
-          <Card className="p-4 text-muted">কারো কিছু বাকি নেই।</Card>
-        )}
+            </div>
+          ) : (
+            <p className="text-sm text-muted">এখনো কোনো লেনদেন নেই।</p>
+          )}
+        </div>
+        <div className={card}>
+          <h2 className="text-[16.5px] font-semibold">অনুমোদনের অপেক্ষায়</h2>
+          <p className="mb-3 text-[13px] text-muted">{can(staff.role, "approve") ? "আপনি অনুমোদন দিতে পারেন" : "অনুমোদন দেন হিসাব বা সুপার অ্যাডমিন"}</p>
+          {approvals.data && approvals.data.length > 0 ? (
+            <ul className="flex flex-col gap-2.5">
+              {approvals.data.map((a) => (
+                <li key={a.id}>
+                  <Link href="/approvals" className="flex items-start gap-2.5 rounded-2xl border border-line px-3.25 py-2.75 hover:border-accent">
+                    <span className="grid size-7.5 shrink-0 place-items-center rounded-[9px] bg-warn-soft text-warn">
+                      <Icon name={a.kind === "discount" ? "money" : a.kind === "refund" ? "undo" : "x"} className="size-4" />
+                    </span>
+                    <span className="min-w-0 text-sm">
+                      <b>
+                        {APPROVAL_KIND_NAMES[a.kind]} {a.amount ? taka(a.amount) : ""}
+                      </b>{" "}
+                      · {a.students?.full_name ?? "—"}
+                      <span className="block text-[12.5px] text-muted">
+                        কারণ: {a.reason} · দিয়েছেন {staffName.get(a.requested_by) ?? "—"}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">কিছু অপেক্ষায় নেই।</p>
+          )}
+        </div>
       </section>
     </>
   );
