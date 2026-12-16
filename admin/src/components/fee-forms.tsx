@@ -12,6 +12,7 @@ import { STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { addDays, parseAmount, parseDate } from "@/lib/money";
 import { useResponseKey } from "@/lib/use-response-key";
 import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
+import { SuccessNotice } from "@/components/toast";
 
 type Action = (prev: MoneyFormState, formData: FormData) => Promise<MoneyFormState>;
 
@@ -411,13 +412,13 @@ function BatchPlanFields({
       <input type="hidden" name="request_id" value={rid} />
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
       {done ? (
-        <Notice tone="ok">
+        <SuccessNotice>
           {bnNumber(done.assigned ?? 0)} জনকে প্ল্যান দেওয়া হয়েছে
           {done.skipped ? `; ${bnNumber(done.skipped)} জন আগে থেকেই পেয়েছিলেন, বাদ গেছেন` : ""}।{" "}
           <Link href={cancelHref} className={btn.link}>
             স্টুডেন্টদের দেখুন
           </Link>
-        </Notice>
+        </SuccessNotice>
       ) : null}
       <Field label="প্ল্যান" error={e.plan_id}>
         <select name="plan_id" value={planId} onChange={(ev) => setPlanId(ev.target.value)} className={inputClass}>
@@ -516,12 +517,12 @@ export function BatchChargeForm({
   return (
     <div className="flex flex-col gap-4">
       {done ? (
-        <Notice tone="ok">
+        <SuccessNotice>
           {bnNumber(done.charged ?? 0)} জনের উপর চার্জ যোগ হয়েছে।{" "}
           <Link href={cancelHref} className={btn.link}>
             স্টুডেন্টদের দেখুন
           </Link>
-        </Notice>
+        </SuccessNotice>
       ) : null}
       <ChargeFields
         key={key}

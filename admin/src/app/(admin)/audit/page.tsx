@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Badge, Card, PageHeader, btn, inputClass } from "@/components/ui";
+import { Badge, Card, EmptyState, PageHeader, btn, inputClass } from "@/components/ui";
 import {
   AUDIT_ACTIONS,
   AUDIT_GROUPS,
@@ -205,15 +205,15 @@ export default async function AuditPage({ searchParams }: PageProps<"/audit">) {
       </form>
 
       {shown.length === 0 ? (
-        <Card className="flex flex-col items-center gap-2 p-8 text-center">
-          <span aria-hidden className="text-4xl">
-            🔍
-          </span>
-          <p className="font-semibold">এই ফিল্টারে কিছু পাওয়া যায়নি</p>
-          <Link href="/audit" className={btn.secondary}>
-            সব ফিল্টার মুছুন
-          </Link>
-        </Card>
+        <EmptyState
+          art="search"
+          title="এই ফিল্টারে কিছু পাওয়া যায়নি"
+          action={
+            <Link href="/audit" className={btn.secondary}>
+              সব ফিল্টার মুছুন
+            </Link>
+          }
+        />
       ) : (
         <div className="flex flex-col gap-5">
           {groupAuditDays(shown).map((g) => (

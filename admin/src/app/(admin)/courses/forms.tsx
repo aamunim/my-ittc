@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { SubmitButton } from "@/components/submit-button";
 import { Notice, btn, inputClass } from "@/components/ui";
 import { addBatch, addCourse } from "./actions";
+import { SuccessNotice } from "@/components/toast";
 
 // After an error React resets the form; the name comes back as its default so it is not lost.
 export function AddCourseForm() {
@@ -18,7 +19,7 @@ export function AddCourseForm() {
         <SubmitButton className={btn.primary}>কোর্স যোগ করুন</SubmitButton>
       </div>
       {state?.error ? <Notice tone="bad">{state.error}</Notice> : null}
-      {state?.ok ? <Notice tone="ok">{state.ok}</Notice> : null}
+      {state?.ok ? <SuccessNotice>{state.ok}</SuccessNotice> : null}
     </form>
   );
 }

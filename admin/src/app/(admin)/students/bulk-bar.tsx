@@ -8,6 +8,7 @@ import { bnNumber } from "@/lib/format";
 import { STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
 import { type BulkState, bulkBatch, bulkCharge, bulkPayLinks, bulkPlan, bulkStatus } from "./bulk-actions";
+import { SuccessNotice } from "@/components/toast";
 
 export type BulkOptions = {
   batches: { id: string; label: string }[];
@@ -154,7 +155,7 @@ function BulkDialog({ kind, ids, options, onClose, onDone }: { kind: Kind; ids: 
 
         {finished ? (
           <div className="mt-3 flex flex-col gap-3">
-            {state?.done ? <Notice tone="ok">{state.done}</Notice> : null}
+            {state?.done ? <SuccessNotice>{state.done}</SuccessNotice> : null}
             {state?.links ? (
               <>
                 <textarea readOnly value={linkText} rows={Math.min(8, Math.max(3, state.links.length))} onFocus={(e) => e.currentTarget.select()} className={`${inputClass} h-auto py-2 font-mono text-xs`} />

@@ -7,7 +7,7 @@ import { ApprovalCard } from "@/app/(admin)/approvals/approval-card";
 import { loadApprovals } from "@/app/(admin)/approvals/load";
 import { requestReceiptCancel, requestRefund } from "@/app/(admin)/fees/money-actions";
 import { ReceiptView } from "@/components/receipt-view";
-import { Badge, Notice, btn } from "@/components/ui";
+import { Badge, btn } from "@/components/ui";
 import { isRefundMethod } from "@/lib/approvals";
 import { requireStaff } from "@/lib/auth";
 import { publicSiteUrl } from "@/lib/env";
@@ -21,6 +21,7 @@ import { AutoPrint } from "./auto-print";
 import { PrintButton } from "./print-button";
 import { PrintOnOpen } from "./print-on-open";
 import { ReceiptRequests } from "./receipt-requests";
+import { SuccessNotice } from "@/components/toast";
 
 export const metadata: Metadata = { title: "রসিদ" };
 
@@ -131,14 +132,14 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
       </div>
       {isNew && !r.cancelled_at ? (
         <div className="print:hidden">
-          <Notice tone="ok">
+          <SuccessNotice>
             {taka(r.amount)} নেওয়া হয়েছে, রসিদ {r.receipt_no}।
-          </Notice>
+          </SuccessNotice>
         </div>
       ) : null}
       {done ? (
         <div className="print:hidden">
-          <Notice tone="ok">{done}</Notice>
+          <SuccessNotice>{done}</SuccessNotice>
         </div>
       ) : null}
 

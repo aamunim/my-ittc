@@ -6,6 +6,7 @@ import { Field, Notice, inputClass } from "@/components/ui";
 import { EXEMPT_KINDS, type ExemptKind } from "@/lib/late-fee";
 import { useResponseKey } from "@/lib/use-response-key";
 import { addExemption, type ExemptState } from "./actions";
+import { SuccessNotice } from "@/components/toast";
 
 type Option = { id: string; name: string };
 
@@ -48,7 +49,7 @@ export function ExemptForm({ plans, courses, rules }: { plans: Option[]; courses
         </Field>
       </div>
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
-      {state?.done ? <Notice tone="ok">বাদের তালিকায় যোগ হয়েছে।</Notice> : null}
+      {state?.done ? <SuccessNotice>বাদের তালিকায় যোগ হয়েছে।</SuccessNotice> : null}
       <div>
         <SubmitButton>যোগ করুন</SubmitButton>
       </div>

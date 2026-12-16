@@ -10,6 +10,7 @@ import { DEFAULT_TEMPLATE, receiptPreset, toTemplate } from "@/lib/receipt-templ
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { TemplateEditor } from "./template-editor";
+import { SuccessNotice } from "@/components/toast";
 
 export const metadata: Metadata = { title: "রসিদের নকশা" };
 
@@ -63,7 +64,7 @@ export default async function TemplatePage({ params, searchParams }: PageProps<"
       </div>
       {saved ? (
         <div className="print:hidden">
-          <Notice tone="ok">সংস্করণ {saved} সেভ হয়েছে। এখন থেকে নতুন রসিদ এই নকশায় কাটা হবে। আগের রসিদ আগের মতোই থাকবে।</Notice>
+          <SuccessNotice>সংস্করণ {saved} সেভ হয়েছে। এখন থেকে নতুন রসিদ এই নকশায় কাটা হবে। আগের রসিদ আগের মতোই থাকবে।</SuccessNotice>
         </div>
       ) : null}
       {wanted && base && base.version === wanted && versions[0] && base.version !== versions[0].version ? (

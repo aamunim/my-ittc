@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Progress } from "@/app/(admin)/reports/report-parts";
-import { Badge, Card, PageHeader, btn } from "@/components/ui";
+import { Badge, Card, EmptyState, PageHeader, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { batchTone, indexOverview, paidPct, ZERO, type OverviewRow, type Totals } from "@/lib/course-overview";
 import { shortTaka } from "@/lib/dashboard";
@@ -126,15 +126,9 @@ export default async function CoursesPage() {
       ) : null}
 
       {courseList.length === 0 ? (
-        <Card className="flex flex-col items-center gap-2 p-8 text-center">
-          <span aria-hidden className="text-4xl">
-            📚
-          </span>
-          <p className="font-semibold">এখনো কোনো কোর্স নেই</p>
-          <p className="text-sm text-muted">
-            {editable ? "ওপরের ঘরে কোর্সের নাম লিখে প্রথম কোর্সটি যোগ করুন।" : "কোর্স যোগ হলে এখানে দেখাবে।"}
-          </p>
-        </Card>
+        <EmptyState title="এখনো কোনো কোর্স নেই">
+          {editable ? "ওপরের ঘরে কোর্সের নাম লিখে প্রথম কোর্সটি যোগ করুন।" : "কোর্স যোগ হলে এখানে দেখাবে।"}
+        </EmptyState>
       ) : null}
 
       <div className="grid gap-4 xl:grid-cols-2">

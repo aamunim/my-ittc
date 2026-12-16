@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Progress } from "@/app/(admin)/reports/report-parts";
-import { Badge, Card, PageHeader, Table, btn } from "@/components/ui";
+import { Badge, Card, EmptyState, PageHeader, Table, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { addUp, batchTone, chunks, paidPct, type OverviewRow } from "@/lib/course-overview";
 import { bnDateTime, bnNumber, taka } from "@/lib/format";
@@ -137,15 +137,17 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
       <section className="flex flex-col gap-2">
         <h2 className="font-semibold">স্টুডেন্ট ({bnNumber(rows.length)})</h2>
         {rows.length === 0 ? (
-          <Card className="flex flex-col items-center gap-2 p-8 text-center">
-            <span aria-hidden className="text-4xl">
-              🎓
-            </span>
-            <p className="font-semibold">এই ব্যাচে এখনো কেউ নেই</p>
-            <Link href="/students/new" className={btn.primary}>
-              নতুন স্টুডেন্ট ভর্তি করুন
-            </Link>
-          </Card>
+          <EmptyState
+            art="people"
+            title="এই ব্যাচে এখনো কেউ নেই"
+            action={
+              can(staff.role, "editStudents") ? (
+                <Link href="/students/new" className={btn.primary}>
+                  নতুন স্টুডেন্ট ভর্তি করুন
+                </Link>
+              ) : null
+            }
+          />
         ) : (
           <Table>
             <thead>

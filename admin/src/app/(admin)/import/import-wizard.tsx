@@ -25,6 +25,7 @@ import {
 } from "@/lib/import";
 import { newRequestId } from "@/lib/use-safe-action";
 import { type ImportResult, commitImport } from "./actions";
+import { SuccessNotice } from "@/components/toast";
 
 type Sheet = { fileName: string; headers: string[]; rows: Cell[][]; firstRowNo: number };
 type Filter = "problem" | "new" | "update" | "same" | "all";
@@ -220,13 +221,13 @@ export function ImportWizard({
     return (
       <Card className="flex flex-col gap-3 p-5">
         <h2 className="text-lg font-semibold">ইমপোর্ট শেষ</h2>
-        <Notice tone="ok">
+        <SuccessNotice>
           নতুন {bnNumber(result.created)} জন, বদলানো {bnNumber(result.updated)} জন, একই {bnNumber(result.unchanged)} জন।
           {result.openingCount
             ? ` ${bnNumber(result.openingCount)} জনের মোট ${taka(result.openingTotal)} বাকি "পূর্বের হিসাব" কিস্তিতে বসেছে (শেষ তারিখ আজ)।`
             : ""}
           {result.skipped ? ` সমস্যার ${bnNumber(result.skipped)}টি সারি বাদ গেছে।` : ""}
-        </Notice>
+        </SuccessNotice>
         <div className="flex flex-wrap gap-2">
           {problems.length ? (
             <button type="button" onClick={downloadProblems} className={btn.secondary}>

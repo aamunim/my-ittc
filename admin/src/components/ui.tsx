@@ -105,3 +105,40 @@ export function Table({ children }: { children: ReactNode }) {
     </div>
   );
 }
+
+// A friendly empty list: a small picture, what is missing and the next step.
+const EMPTY_ART = {
+  list: "M14 18h36v34H14zM20 27h24M20 34h24M20 41h14",
+  people: "M32 31a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM18 50a14 14 0 0 1 28 0",
+  search: "M28 40a12 12 0 1 0 0-24 12 12 0 0 0 0 24zM37 37l11 11",
+  money: "M12 22h40v24H12zM32 40a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM18 28v0M46 40v0",
+  done: "M32 52a20 20 0 1 0 0-40 20 20 0 0 0 0 40zM23 32l6 6 12-12",
+  calendar: "M16 18h32v32H16zM16 27h32M24 13v8M40 13v8M24 36h6",
+} as const;
+
+export function EmptyState({
+  art = "list",
+  title,
+  children,
+  action,
+}: {
+  art?: keyof typeof EMPTY_ART;
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-[18px] border border-line bg-card px-6 py-10 text-center">
+      <span aria-hidden className="relative mb-1 grid size-20 place-items-center rounded-full bg-accent-soft text-accent">
+        <svg viewBox="0 0 64 64" className="size-12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d={EMPTY_ART[art]} />
+        </svg>
+        <span className="absolute -top-1 -right-1 size-4 rounded-full bg-[#f2a600]/70" />
+        <span className="absolute bottom-1 -left-2 size-2.5 rounded-full bg-accent/40" />
+      </span>
+      <p className="font-semibold">{title}</p>
+      {children ? <p className="max-w-md text-sm text-muted">{children}</p> : null}
+      {action ? <div className="mt-2 flex flex-wrap justify-center gap-2">{action}</div> : null}
+    </div>
+  );
+}

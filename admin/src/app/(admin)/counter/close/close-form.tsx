@@ -6,6 +6,7 @@ import { Notice, inputClass } from "@/components/ui";
 import { DENOMINATIONS, notesTotal, parseCount, parseLoose, verdict } from "@/lib/cash-close";
 import { bnNumber, taka } from "@/lib/format";
 import { type CloseState, closeCash } from "./actions";
+import { SuccessNotice } from "@/components/toast";
 
 type Today = { cashIn: number; cashOut: number; receipts: number };
 
@@ -110,7 +111,7 @@ export function CloseForm({ today, start }: { today: Today; start: Record<string
           <input name="note" value={vals.note ?? ""} onChange={(ev) => set("note", ev.target.value)} maxLength={300} className={inputClass} />
         </label>
         {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
-        {state?.saved ? <Notice tone="ok">জমা হয়েছে। আজ আবার জমা দিলে আগেরটার জায়গায় নতুনটা বসবে।</Notice> : null}
+        {state?.saved ? <SuccessNotice>জমা হয়েছে। আজ আবার জমা দিলে আগেরটার জায়গায় নতুনটা বসবে।</SuccessNotice> : null}
         <SubmitButton className="mt-3 flex h-12 w-full items-center justify-center rounded-2xl bg-accent text-[16px] font-bold text-white hover:bg-accent-dark disabled:opacity-60">
           ক্যাশ মেলানো জমা দিন
         </SubmitButton>

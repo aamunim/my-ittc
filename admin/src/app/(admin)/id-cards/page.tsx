@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { type CardStudent, IdCardBack, IdCardFront } from "@/components/id-card-view";
-import { Card, Notice, PageHeader, btn, inputClass } from "@/components/ui";
+import { EmptyState, Notice, PageHeader, btn, inputClass } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
 import { loadCourseOptions } from "@/lib/courses";
 import { publicSiteUrl } from "@/lib/env";
@@ -176,7 +176,9 @@ export default async function IdCardsPage({ searchParams }: PageProps<"/id-cards
 
         {course || batch || student || ids.length ? (
           cards.length === 0 ? (
-            <Card className="p-4 text-muted">এখানে কোনো চালু স্টুডেন্ট নেই।</Card>
+            <EmptyState art="people" title="এখানে কোনো চালু স্টুডেন্ট নেই">
+              অন্য কোর্স বা ব্যাচ বাছুন।
+            </EmptyState>
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-3">

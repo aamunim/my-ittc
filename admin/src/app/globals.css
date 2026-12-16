@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* dark: follows the panel's own switch, not the computer's setting. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 /* Colours from the approved admin mockup. */
 @theme {
   --color-page: #f5f7f9;
@@ -28,6 +31,7 @@
 
 html {
   color-scheme: light;
+  --tape: #fffdf8;
 }
 
 body {
@@ -88,8 +92,8 @@ body {
   bottom: -8px;
   height: 9px;
   background:
-    linear-gradient(-45deg, transparent 6px, #fffdf8 0) 0 0 / 12px 9px repeat-x,
-    linear-gradient(45deg, transparent 6px, #fffdf8 0) 0 0 / 12px 9px repeat-x;
+    linear-gradient(-45deg, transparent 6px, var(--tape) 0) 0 0 / 12px 9px repeat-x,
+    linear-gradient(45deg, transparent 6px, var(--tape) 0) 0 0 / 12px 9px repeat-x;
   pointer-events: none;
 }
 
@@ -101,5 +105,49 @@ body {
   }
   body {
     background: #fff;
+  }
+}
+
+/* A toast slides in from the right. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+.toast-in {
+  animation: toast-in 0.2s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-in {
+    animation: none;
+  }
+}
+
+/* Dark mode, chosen per browser (the moon button in the menu). Screen only: printing stays on
+   white paper. Receipts and ID cards keep their own white paper look. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-page: #0e171d;
+    --color-card: #16222b;
+    --color-ink: #e4ecf1;
+    --color-muted: #9aabb7;
+    --color-line: #26363f;
+    --color-field: #3b505e;
+    --color-accent: #2b8fbd;
+    --color-accent-dark: #4fb0dc;
+    --color-accent-soft: #12303f;
+    --color-nav: #0a1319;
+    --color-nav-active: #16303c;
+    --color-warn: #f2b27a;
+    --color-warn-soft: #36240f;
+    --color-warn-line: #6b4520;
+    --color-ok: #5cc995;
+    --color-ok-soft: #10301f;
+    --color-ok-line: #24563b;
+    --color-bad: #f38b90;
+    --color-bad-soft: #3a191c;
+    --tape: var(--color-card);
   }
 }

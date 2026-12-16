@@ -6,6 +6,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { Field, Notice, btn, inputClass } from "@/components/ui";
 import { INSTITUTION_LIMITS, type Institution, LOGO_MAX_BYTES, LOGO_TYPES, isLogoDataUrl } from "@/lib/institution";
 import { type InstitutionState, saveInstitution } from "./actions";
+import { SuccessNotice } from "@/components/toast";
 
 type Text = Omit<Institution, "logo">;
 const blank = (v: string | null) => v ?? "";
@@ -90,7 +91,7 @@ export function InstitutionForm({ initial }: { initial: Institution }) {
         <input type="hidden" name="logo" value={logo} />
         {input("receipt_footer", "রসিদের নিচের লেখা", "যেমন: টাকা ফেরতযোগ্য নয়। না দিলেও চলে।")}
         {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
-        {state?.saved ? <Notice tone="ok">সেভ হয়েছে। নতুন-পুরোনো সব রসিদে এখন এটাই দেখাবে।</Notice> : null}
+        {state?.saved ? <SuccessNotice>সেভ হয়েছে। নতুন-পুরোনো সব রসিদে এখন এটাই দেখাবে।</SuccessNotice> : null}
         <div>
           <SubmitButton>সেভ করুন</SubmitButton>
         </div>
