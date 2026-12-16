@@ -29,6 +29,7 @@ migrations and the tests that check them.
 | `20261219160000_blood_group` | `students.blood_group` (optional; one of the eight groups). Shown on the student page and, if the design says so, on ID cards |
 | `20261220090000_daily_collections` | `staff_daily_collections(days)`: money in per Dhaka day for the last N days (online part too), for the dashboard chart and the sidebar till |
 | `20261221090000_cash_closings` | Day-end cash count: `cash_closings` (one per person per Dhaka day, replaced if closed again; audited), `my_cash_today()` and `close_cash(opening, notes, note)`. Accounts and super admin see everyone's |
+| `20261222090000_student_list` | `student_list` view: each student with balance, fee, paid and an overdue flag, so the students page can filter and sort on money across pages |
 
 ## Rules the schema keeps
 
