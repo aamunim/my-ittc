@@ -13,6 +13,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/", label: "ড্যাশবোর্ড", icon: "home" },
       { href: "/counter", label: "কাউন্টার মোড", icon: "cash", roles: ["super_admin", "accounts", "cashier"] },
       { href: "/students", label: "স্টুডেন্ট", icon: "users" },
+      { href: "/receipts", label: "রসিদ", icon: "receipt" },
       { href: "/approvals", label: "অনুমোদন", icon: "check" },
       { href: "/scan", label: "স্ক্যানার", icon: "scan" },
     ],
