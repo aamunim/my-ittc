@@ -108,6 +108,7 @@ function Desk({
   };
 
   const n = parseAmount(amount);
+  const givenAmount = parseAmount(given);
   const tooMuch = n !== null && n > due;
   const coverInOrder = coverage(balances, n);
   const cover = installments.map((_, i) => coverInOrder[order.indexOf(i)]);
@@ -247,9 +248,9 @@ function Desk({
           <input type="hidden" name="auto_next" value={autoNext ? "1" : ""} />
           <div className="bg-linear-135 from-accent via-[#0a4f6e] to-[#123645] px-4.5 pt-4 pb-4.5 text-white">
             <label htmlFor="counter-amount" className="text-[13px] opacity-85">
-              নেওয়া হবে
+              নেওয়া হবে (যত টাকা নেবেন, এখানে লিখুন)
             </label>
-            <div className="flex items-center gap-1 text-[38px] leading-tight font-bold">
+            <div className="mt-1 flex items-center gap-1 rounded-xl border-2 border-white/40 bg-white/10 px-3 text-[34px] leading-tight font-bold focus-within:border-white focus-within:bg-white/15">
               <span aria-hidden>৳</span>
               <input
                 id="counter-amount"
@@ -258,8 +259,8 @@ function Desk({
                 onChange={(ev) => setAmount(ev.target.value)}
                 inputMode="decimal"
                 autoComplete="off"
-                placeholder="০"
-                className="w-full min-w-0 bg-transparent placeholder:text-white/40"
+                placeholder="অঙ্ক লিখুন"
+                className="w-full min-w-0 bg-transparent py-1 placeholder:text-[22px] placeholder:font-normal placeholder:text-white/55"
                 style={{ outline: "none" }}
               />
             </div>
@@ -339,6 +340,18 @@ function Desk({
                     <b className="text-lg">{change !== null ? taka(change) : "—"}</b>
                   </div>
                 </div>
+                {n === null && givenAmount !== null ? (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-2 text-[13px] text-warn">
+                    <span className="flex-1">এই ঘর শুধু ভাংতি হিসাবের জন্য। কত টাকা নেবেন, তা উপরের &ldquo;নেওয়া হবে&rdquo; ঘরে লিখুন।</span>
+                    <button
+                      type="button"
+                      onClick={() => setAmount(money(Math.min(givenAmount, due)))}
+                      className="rounded-md bg-warn px-2.5 py-1 font-semibold text-white"
+                    >
+                      {taka(Math.min(givenAmount, due))} নেওয়া হবে-তে বসান
+                    </button>
+                  </div>
+                ) : null}
                 {n !== null ? (
                   <div className="mt-1.5 flex gap-1.5">
                     {[...new Set([n, nextRound(n, 500), nextRound(n, 1000)])].map((x) => (
