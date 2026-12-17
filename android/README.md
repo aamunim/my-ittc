@@ -26,6 +26,8 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 | `.../session/` | The session: encrypted with a key in the Android Keystore; refreshed before it runs out |
 | `.../sms/` | Fills in the code from the SMS with the student's consent (no SMS permission) |
 | `.../AppViewModel.kt` | The flow: start, sign in, (a new password), (pick a student), dashboard, fees, pay, receipts |
+| `.../brand/` | The institute's name, logo and address (from `/v1/institution`), kept on the phone |
+| `.../receipt/` | Receipts as PDF (A5, with a QR code to the receipt check page) and saving them to Downloads |
 | `.../PayOptions.kt` | The pay screen's choices, a typed amount, and the gateway charge as the server works it out |
 | `.../ui/` | The screens: `SignIn.kt`, `Home.kt` (dashboard and fees), `Pay.kt` (pay, result, receipts), `Kit.kt` (shared pieces), `Theme.kt` |
 | `.../util/Format.kt` | Taka, dates; reading roll numbers, phone numbers and codes (Bangla digits too); password rules |

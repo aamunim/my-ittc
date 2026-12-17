@@ -6,7 +6,10 @@ import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.ApiException
 import bd.edu.ittc.my.api.NO_NETWORK
 import bd.edu.ittc.my.api.Fees
+import bd.edu.ittc.my.api.Institution
 import bd.edu.ittc.my.api.Login
+import bd.edu.ittc.my.brand.Brand
+import bd.edu.ittc.my.brand.BrandStore
 import bd.edu.ittc.my.api.Payment
 import bd.edu.ittc.my.api.Receipt
 import bd.edu.ittc.my.api.Student
@@ -131,9 +134,15 @@ class AppViewModel(
     private val api: ApiClient,
     private val auth: Auth,
     private val versionCode: Int,
+    private val brandStore: BrandStore = BrandStore(null),
 ) : ViewModel() {
     private val _screen = MutableStateFlow<Screen>(Screen.Starting)
     val screen: StateFlow<Screen> = _screen.asStateFlow()
+
+    private val _brand = MutableStateFlow(brandStore.load() ?: Brand())
+
+    /** The institute's name and logo: kept on the phone, refreshed when the office changes them. */
+    val brand: StateFlow<Brand> = _brand.asStateFlow()
 
     private var students: List<Student> = emptyList()
     private var login: Login = Login()
@@ -165,6 +174,7 @@ class AppViewModel(
                 return@launch
             }
             login = config.login
+            refreshBrand(config.institution)
             if (!auth.signedIn) {
                 _screen.value = signInScreen()
                 return@launch
@@ -182,6 +192,33 @@ class AppViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * The names come with the config; the logo and the rest only when the logo's hash changed (or
+     * nothing is kept yet). A failure keeps what the phone has.
+     */
+    private fun refreshBrand(i: Institution) {
+        val kept = _brand.value
+        val named = kept.copy(profile = kept.profile.copy(nameBn = i.nameBn ?: kept.profile.nameBn, nameEn = i.nameEn))
+        if (named != kept) {
+            _brand.value = named
+            brandStore.save(named)
+        }
+        if (kept.complete && kept.profileHash == i.profileHash) return
+        viewModelScope.launch {
+            val profile = runCatching { api.institution() }.getOrNull() ?: return@launch
+            val fresh = Brand(profile, i.profileHash, complete = true)
+            _brand.value = fresh
+            brandStore.save(fresh)
+        }
+    }
+
+    /** The receipt of a finished online payment, to save it (from the result screen). */
+    suspend fun receiptOf(studentId: String, receiptNo: String): Receipt? = try {
+        auth.call { api.receipts(it, studentId) }.receipts.firstOrNull { it.receiptNo == receiptNo }
+    } catch (_: Exception) {
+        null
     }
 
     /** The first sign-in screen: the password one when that way in is open. */

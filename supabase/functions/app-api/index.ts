@@ -338,6 +338,12 @@ Deno.serve(async (req) => {
       const c = await rpc<Record<string, unknown>>(e, "app_config", {});
       return c.data ? ok({ api_version: API_VERSION, ...c.data }) : fail("unavailable");
     }
+    if (route === "/v1/institution") {
+      if (method !== "GET") return fail("method_not_allowed");
+      // Public, as on the receipt check page: the name, address and logo for the app.
+      const p = await rpc<Record<string, unknown>>(e, "institution_profile", {});
+      return p.data && typeof p.data === "object" ? ok({ institution: p.data }) : fail("unavailable");
+    }
     if (route === "/v1/me") {
       if (method !== "GET") return fail("method_not_allowed");
       const token = bearer(req.headers.get("Authorization"));

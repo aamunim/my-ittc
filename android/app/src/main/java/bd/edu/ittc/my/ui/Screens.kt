@@ -20,7 +20,20 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import bd.edu.ittc.my.brand.Brand
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,7 +49,18 @@ import bd.edu.ittc.my.util.initials
 
 @Composable
 fun App(vm: AppViewModel, screen: Screen, onUpdate: () -> Unit) {
+    val brand by vm.brand.collectAsStateWithLifecycle()
     MyIttcTheme {
+        CompositionLocalProvider(LocalBrand provides brand) { Screens(vm, screen, onUpdate) }
+    }
+}
+
+/** The institute's name and logo, for every screen. */
+val LocalBrand = staticCompositionLocalOf { Brand() }
+
+@Composable
+private fun Screens(vm: AppViewModel, screen: Screen, onUpdate: () -> Unit) {
+    run {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when (screen) {
                 Screen.Starting -> Splash()
@@ -70,17 +94,59 @@ fun App(vm: AppViewModel, screen: Screen, onUpdate: () -> Unit) {
     }
 }
 
-/** The app's mark: "ITTC" on a frosted square. */
+/** The institute's logo on a white tile; without one (or an SVG one), the ITTC mark. */
 @Composable
 fun Logo(size: Int = 56) {
+    val bytes = LocalBrand.current.logoBytes
+    val image = remember(bytes) {
+        bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
+    }
+    val shape = RoundedCornerShape((size * 0.29).dp)
     Box(
         Modifier
             .size(size.dp)
-            .clip(RoundedCornerShape((size * 0.3).dp))
-            .background(Color.White.copy(alpha = 0.16f))
-            .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape((size * 0.3).dp)),
+            .shadow(14.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(shape)
+            .background(Color.White),
         contentAlignment = Alignment.Center,
-    ) { Text("ITTC", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = (size * 0.28).sp) }
+    ) {
+        if (image != null) {
+            Image(
+                image,
+                contentDescription = LocalBrand.current.name ?: "Logo",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding((size * 0.12).dp),
+            )
+        } else {
+            Text("ITTC", color = Indigo, fontWeight = FontWeight.Black, fontSize = (size * 0.27).sp)
+        }
+    }
+}
+
+/** "MY ITTC": MY small in a thin frame, ITTC big and bold with a soft white-to-lavender fill. */
+@Composable
+fun Wordmark(big: Int = 34) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Text(
+            "MY",
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = (big * 0.4).sp,
+            letterSpacing = (big * 0.11).sp,
+            modifier = Modifier
+                .border(1.5.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                .padding(start = 9.dp, end = 5.dp, top = 2.dp, bottom = 2.dp),
+        )
+        Text(
+            "ITTC",
+            style = TextStyle(
+                brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFC7D2FE))),
+                fontWeight = FontWeight.Black,
+                fontSize = big.sp,
+                letterSpacing = (big * 0.06).sp,
+            ),
+        )
+    }
 }
 
 @Composable
@@ -91,8 +157,11 @@ private fun Splash() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Logo(72)
-            Text("MY ITTC", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp)
+            Logo(80)
+            LocalBrand.current.name?.let {
+                Text(it, color = Color.White.copy(alpha = 0.92f), fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
+            }
+            Wordmark()
             Spacer(Modifier.height(8.dp))
             CircularProgressIndicator(Modifier.size(26.dp), color = Color.White, strokeWidth = 2.5.dp)
         }

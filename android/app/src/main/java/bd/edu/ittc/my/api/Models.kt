@@ -23,7 +23,27 @@ data class Student(
 )
 
 @Serializable
-data class Institution(@SerialName("name_bn") val nameBn: String? = null, @SerialName("name_en") val nameEn: String? = null)
+data class Institution(
+    @SerialName("name_bn") val nameBn: String? = null,
+    @SerialName("name_en") val nameEn: String? = null,
+    /** md5 of the whole profile: fetch /v1/institution again when it changes. */
+    @SerialName("profile_hash") val profileHash: String? = null,
+)
+
+/** The institute's profile, as on printed receipts. [logo] is a data: URL, or null. */
+@Serializable
+data class InstitutionProfile(
+    @SerialName("name_bn") val nameBn: String? = null,
+    @SerialName("name_en") val nameEn: String? = null,
+    val address: String? = null,
+    val phone: String? = null,
+    val web: String? = null,
+    @SerialName("receipt_footer") val receiptFooter: String? = null,
+    val logo: String? = null,
+)
+
+@Serializable
+data class InstitutionAnswer(val institution: InstitutionProfile)
 
 @Serializable
 data class Modules(val fees: Boolean = true, val academic: Boolean = false)

@@ -28,7 +28,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +60,7 @@ import bd.edu.ittc.my.api.Payment
 import bd.edu.ittc.my.api.Receipt
 import bd.edu.ittc.my.gatewayCharge
 import bd.edu.ittc.my.payOptions
+import bd.edu.ittc.my.receipt.methodName
 import bd.edu.ittc.my.util.dateTime
 import bd.edu.ittc.my.util.shortDate
 import bd.edu.ittc.my.util.taka
@@ -160,62 +169,88 @@ fun PayResultScreen(s: Screen.PayResult, vm: AppViewModel) {
     BackHandler(onBack = vm::closeResult)
     val c = MaterialTheme.colorScheme
     val p = s.payment
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 22.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Spacer(Modifier.height(36.dp))
-        when (s.phase) {
-            Phase.Waiting, Phase.Checking -> {
-                Box(Modifier.size(96.dp).clip(CircleShape).background(c.primaryContainer), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(48.dp), strokeWidth = 4.dp)
-                }
-                Title(if (s.phase == Phase.Waiting) "Finish paying in your browser" else "Checking your payment…")
-                Sub(
+    val snack = remember { SnackbarHostState() }
+    val saver = rememberReceiptSaver(snack)
+    val scope = rememberCoroutineScope()
+    var finding by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 22.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Spacer(Modifier.height(36.dp))
+            when (s.phase) {
+                Phase.Waiting, Phase.Checking -> {
+                    Box(Modifier.size(96.dp).clip(CircleShape).background(c.primaryContainer), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(48.dp), strokeWidth = 4.dp)
+                    }
+                    Title(if (s.phase == Phase.Waiting) "Finish paying in your browser" else "Checking your payment…")
+                    Sub(
+                        if (s.phase == Phase.Waiting) {
+                            "When you are done, come back here: we will check it for you."
+                        } else {
+                            "This takes a few seconds. Please don't pay again."
+                        },
+                    )
                     if (s.phase == Phase.Waiting) {
-                        "When you are done, come back here: we will check it for you."
-                    } else {
-                        "This takes a few seconds. Please don't pay again."
-                    },
-                )
-                if (s.phase == Phase.Waiting) {
-                    Spacer(Modifier.height(10.dp))
-                    GradientButton("I've finished: check now", vm::checkPayment)
+                        Spacer(Modifier.height(10.dp))
+                        GradientButton("I've finished: check now", vm::checkPayment)
+                    }
                 }
-            }
-            Phase.Paid -> {
-                Halo("✓", Good)
-                Title("Payment successful")
-                Sub("Your receipt is ready.")
-                Ticket(p)
-                Spacer(Modifier.height(6.dp))
-                GradientButton("View receipts", vm::openReceipts)
-                QuietButton("Back to dashboard", vm::closeResult, soft = true)
-            }
-            Phase.Failed -> {
-                Halo("✕", Bad)
-                Title(if (p?.status == "cancelled") "Payment cancelled" else "Payment failed")
-                Sub("No money was taken. You can try again.")
-                Spacer(Modifier.height(6.dp))
-                GradientButton("Try again", vm::payAgain)
-                QuietButton("Back to dashboard", vm::closeResult, soft = true)
-            }
-            Phase.Pending -> {
-                Halo("⏳", Warn)
-                Title("Still waiting for confirmation")
-                Sub("If money was taken, it may take a few minutes to show. Check your receipts later. Please don't pay again for now.")
-                if (s.error != null) ErrorText(s.error)
-                Spacer(Modifier.height(6.dp))
-                GradientButton("Check again", vm::checkPayment)
-                QuietButton("Back to dashboard", vm::closeResult, soft = true)
+                Phase.Paid -> {
+                    Halo("✓", Good)
+                    Title("Payment successful")
+                    Sub("Your receipt is ready.")
+                    Ticket(p)
+                    Spacer(Modifier.height(6.dp))
+                    val no = p?.receiptNo
+                    if (no != null) {
+                        GradientButton(
+                            if (finding || saver.saving != null) "Saving the receipt…" else "⤓ Download receipt",
+                            {
+                                if (!finding) {
+                                    finding = true
+                                    scope.launch {
+                                        val r = vm.receiptOf(s.home.student.id, no)
+                                        finding = false
+                                        if (r != null) saver.save(r, s.home.student) else snack.showSnackbar("The receipt is not ready yet. Try again from Receipts.")
+                                    }
+                                }
+                            },
+                            busy = finding || saver.saving != null,
+                        )
+                        QuietButton("View receipts", vm::openReceipts)
+                    } else {
+                        GradientButton("View receipts", vm::openReceipts)
+                    }
+                    QuietButton("Back to dashboard", vm::closeResult, soft = true)
+                }
+                Phase.Failed -> {
+                    Halo("✕", Bad)
+                    Title(if (p?.status == "cancelled") "Payment cancelled" else "Payment failed")
+                    Sub("No money was taken. You can try again.")
+                    Spacer(Modifier.height(6.dp))
+                    GradientButton("Try again", vm::payAgain)
+                    QuietButton("Back to dashboard", vm::closeResult, soft = true)
+                }
+                Phase.Pending -> {
+                    Halo("⏳", Warn)
+                    Title("Still waiting for confirmation")
+                    Sub("If money was taken, it may take a few minutes to show. Check your receipts later. Please don't pay again for now.")
+                    if (s.error != null) ErrorText(s.error)
+                    Spacer(Modifier.height(6.dp))
+                    GradientButton("Check again", vm::checkPayment)
+                    QuietButton("Back to dashboard", vm::closeResult, soft = true)
+                }
             }
         }
+        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp))
     }
 }
 
@@ -259,57 +294,62 @@ private fun Ticket(p: Payment?) {
 fun ReceiptsScreen(s: Screen.ReceiptList, vm: AppViewModel) {
     BackHandler(onBack = vm::closeReceipts)
     val c = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize()) {
-        PageBar("Receipts", onBack = vm::closeReceipts)
-        PullToRefreshBox(isRefreshing = s.loading && s.receipts != null, onRefresh = vm::loadReceipts, modifier = Modifier.fillMaxSize()) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                val list = s.receipts
-                when {
-                    list == null && s.loading -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                    list == null -> {
-                        ErrorText(s.error)
-                        QuietButton("Try again", vm::loadReceipts)
-                    }
-                    else -> {
-                        if (s.error != null) ErrorText(s.error)
-                        for (p in s.pending) PendingRow(p)
-                        if (list.isEmpty()) {
-                            Column(
-                                Modifier.fillMaxWidth().padding(vertical = 40.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Badge("🧾", c.primary, size = 56)
-                                Text("No receipts yet", fontWeight = FontWeight.Bold)
-                                Text("Receipts for your payments will show here.", color = c.onSurfaceVariant, fontSize = 13.sp)
-                            }
+    val snack = remember { SnackbarHostState() }
+    val saver = rememberReceiptSaver(snack)
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            PageBar("Receipts", onBack = vm::closeReceipts)
+            PullToRefreshBox(isRefreshing = s.loading && s.receipts != null, onRefresh = vm::loadReceipts, modifier = Modifier.fillMaxSize()) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val list = s.receipts
+                    when {
+                        list == null && s.loading -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
                         }
-                        var month = ""
-                        for (r in list) {
-                            val m = monthOf(r.receivedAt)
-                            if (m != month) {
-                                month = m
-                                Text(
-                                    m.uppercase(),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.8.sp,
-                                    color = c.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 6.dp),
-                                )
-                            }
-                            ReceiptRow(r, vm)
+                        list == null -> {
+                            ErrorText(s.error)
+                            QuietButton("Try again", vm::loadReceipts)
                         }
-                        Spacer(Modifier.height(20.dp))
+                        else -> {
+                            if (s.error != null) ErrorText(s.error)
+                            for (p in s.pending) PendingRow(p)
+                            if (list.isEmpty()) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Badge("🧾", c.primary, size = 56)
+                                    Text("No receipts yet", fontWeight = FontWeight.Bold)
+                                    Text("Receipts for your payments will show here.", color = c.onSurfaceVariant, fontSize = 13.sp)
+                                }
+                            }
+                            var month = ""
+                            for (r in list) {
+                                val m = monthOf(r.receivedAt)
+                                if (m != month) {
+                                    month = m
+                                    Text(
+                                        m.uppercase(),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.8.sp,
+                                        color = c.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 6.dp),
+                                    )
+                                }
+                                ReceiptRow(r, vm, saving = saver.saving == r.id) { saver.save(r, s.home.student) }
+                            }
+                            Spacer(Modifier.height(80.dp))
+                        }
                     }
                 }
             }
         }
+        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp))
     }
 }
 
@@ -322,6 +362,21 @@ private fun monthOf(iso: String?): String = runCatching {
     val t = OffsetDateTime.parse(iso).atZoneSameInstant(ZoneId.of("Asia/Dhaka"))
     "${MONTH_NAMES[t.monthValue - 1]} ${t.year}"
 }.getOrDefault("")
+
+@Composable
+private fun SmallAction(text: String, color: Color, background: Color, enabled: Boolean = true, onClick: () -> Unit) {
+    Text(
+        text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = color,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(background)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+    )
+}
 
 @Composable
 private fun PendingRow(p: Payment) {
@@ -343,18 +398,8 @@ private fun PendingRow(p: Payment) {
     }
 }
 
-private fun methodName(m: String?): String = when (m) {
-    null, "" -> ""
-    "online" -> "Online"
-    "cash" -> "Cash"
-    "bkash" -> "bKash"
-    "nagad" -> "Nagad"
-    "bank" -> "Bank"
-    else -> m.replace('_', ' ').replaceFirstChar { it.uppercase() }
-}
-
 @Composable
-private fun ReceiptRow(r: Receipt, vm: AppViewModel) {
+private fun ReceiptRow(r: Receipt, vm: AppViewModel, saving: Boolean, onDownload: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val refund = r.kind == "refund"
     val strike = if (r.cancelled) TextDecoration.LineThrough else null
@@ -393,14 +438,11 @@ private fun ReceiptRow(r: Receipt, vm: AppViewModel) {
                         fontSize = 11.5.sp,
                         color = c.onSurfaceVariant,
                     )
-                    if (r.verifyUrl != null) {
-                        Text(
-                            "Verify ↗",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = c.primary,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { vm.openLink(r.verifyUrl) }.padding(4.dp),
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (r.verifyUrl != null) {
+                            SmallAction("Verify", c.primary, c.primaryContainer) { vm.openLink(r.verifyUrl) }
+                        }
+                        SmallAction(if (saving) "Saving…" else "⤓ Download", Color.White, Indigo, enabled = !saving, onClick = onDownload)
                     }
                 }
             }
