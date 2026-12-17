@@ -44,6 +44,32 @@ class ApiTest {
         assertTrue(sent.body!!.utf8().contains("\"code\":\"123456\""))
     }
 
+    @Test fun passwordLoginAndConfig() = runTest {
+        answer(200, """{"session":{"access_token":"a1","refresh_token":"r1","expires_in":3600,"expires_at":99},
+            "must_change_password":true,"students":[]}""")
+        val signed = api.passwordLogin("ITTC-1", "Abcd-2345")
+        assertTrue(signed.mustChangePassword)
+        val sent = server.takeRequest()
+        assertEquals("/functions/v1/app-api/v1/auth/password/login", sent.url.encodedPath)
+        assertTrue(sent.body!!.utf8().contains("\"roll\":\"ITTC-1\""))
+
+        answer(200, """{"session":{"access_token":"a2","refresh_token":"r2","expires_in":3600,"expires_at":99},"students":[]}""")
+        assertEquals("a2", api.changePassword("a1", "Abcd-2345", "my-own-pass").session.accessToken)
+        val change = server.takeRequest()
+        assertEquals("/functions/v1/app-api/v1/auth/password/change", change.url.encodedPath)
+        assertEquals("Bearer a1", change.headers["Authorization"])
+        assertTrue(change.body!!.utf8().contains("\"new_password\":\"my-own-pass\""))
+
+        answer(200, """{"login":{"password":true,"otp":false}}""")
+        val config = api.config()
+        assertTrue(config.login.password)
+        assertEquals(false, config.login.otp)
+        answer(200, """{}""")
+        val old = api.config()
+        assertEquals(false, old.login.password)
+        assertTrue(old.login.otp)
+    }
+
     @Test fun errorsCarryTheApisBanglaMessage() = runTest {
         answer(429, """{"error":{"code":"too_many_requests","message":"অনেকবার চেষ্টা হয়েছে।","retry_after":60}}""")
         try {

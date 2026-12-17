@@ -28,11 +28,16 @@ data class Institution(@SerialName("name_bn") val nameBn: String? = null, @Seria
 @Serializable
 data class Modules(val fees: Boolean = true, val academic: Boolean = false)
 
+/** Which ways in are open, as the office set them on the panel. */
+@Serializable
+data class Login(val password: Boolean = false, val otp: Boolean = true)
+
 @Serializable
 data class AppConfig(
     @SerialName("min_version") val minVersion: Int = 1,
     val institution: Institution = Institution(),
     val modules: Modules = Modules(),
+    val login: Login = Login(),
 )
 
 @Serializable
@@ -40,6 +45,14 @@ data class OtpSent(@SerialName("retry_after") val retryAfter: Int = 60)
 
 @Serializable
 data class SignedIn(val session: Session, val students: List<Student>)
+
+/** Roll number and password. With the office's password, students is empty until it is changed. */
+@Serializable
+data class PasswordSignedIn(
+    val session: Session,
+    @SerialName("must_change_password") val mustChangePassword: Boolean = false,
+    val students: List<Student> = emptyList(),
+)
 
 @Serializable
 data class Refreshed(val session: Session)

@@ -5,11 +5,14 @@ import androidx.lifecycle.viewModelScope
 import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.ApiException
 import bd.edu.ittc.my.api.Fees
+import bd.edu.ittc.my.api.Login
 import bd.edu.ittc.my.api.Student
 import bd.edu.ittc.my.session.Auth
 import bd.edu.ittc.my.session.SignedOut
+import bd.edu.ittc.my.util.newPasswordProblem
 import bd.edu.ittc.my.util.normalizePhone
 import bd.edu.ittc.my.util.readCode
+import bd.edu.ittc.my.util.readRoll
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +26,33 @@ sealed interface Screen {
     data object Starting : Screen
     data class Problem(val message: String) : Screen
     data object UpdateNeeded : Screen
-    data class Phone(val phone: String = "", val busy: Boolean = false, val error: String? = null) : Screen
+    /** The SMS code. [passwordToo]: the roll number and password are a way in as well. */
+    data class Phone(
+        val phone: String = "",
+        val busy: Boolean = false,
+        val error: String? = null,
+        val passwordToo: Boolean = false,
+    ) : Screen
+    /** Roll number and password. [otpToo]: the SMS code is a way in as well ("forgot password"). */
+    data class Password(
+        val roll: String = "",
+        val password: String = "",
+        val busy: Boolean = false,
+        val error: String? = null,
+        val otpToo: Boolean = false,
+    ) : Screen
+    /**
+     * First sign-in with the office's password: choose one's own. [current] is the password just
+     * used, kept in memory only for this screen.
+     */
+    data class NewPassword(
+        val roll: String?,
+        val current: String,
+        val new: String = "",
+        val again: String = "",
+        val busy: Boolean = false,
+        val error: String? = null,
+    ) : Screen
     data class Code(
         val phone: String,
         val code: String = "",
@@ -42,8 +71,9 @@ sealed interface Screen {
 }
 
 /**
- * The app's whole flow: start -> phone -> code -> (pick a student if the number has several) ->
- * fees. After signing in the app opens straight on the fees.
+ * The app's whole flow: start -> sign in (roll number and password, or phone and SMS code, as the
+ * office set on the panel) -> (a new password on the first password sign-in) -> (pick a student
+ * if the number has several) -> fees. After signing in the app opens straight on the fees.
  */
 class AppViewModel(
     private val api: ApiClient,
@@ -54,6 +84,7 @@ class AppViewModel(
     val screen: StateFlow<Screen> = _screen.asStateFlow()
 
     private var students: List<Student> = emptyList()
+    private var login: Login = Login()
     private var countdown: Job? = null
 
     init {
@@ -73,16 +104,105 @@ class AppViewModel(
                 _screen.value = Screen.UpdateNeeded
                 return@launch
             }
+            login = config.login
             if (!auth.signedIn) {
-                _screen.value = Screen.Phone()
+                _screen.value = signInScreen()
                 return@launch
             }
             try {
                 showStudents(auth.call { api.me(it) }.students)
             } catch (_: SignedOut) {
-                _screen.value = Screen.Phone()
+                _screen.value = signInScreen()
             } catch (e: ApiException) {
-                if (e.code == "not_registered") signOut() else _screen.value = Screen.Problem(e.message)
+                when (e.code) {
+                    // Signed in with the office's password, closed before choosing one's own: the
+                    // old password is not kept, so sign in again.
+                    "password_change_required", "not_registered" -> signOut()
+                    else -> _screen.value = Screen.Problem(e.message)
+                }
+            }
+        }
+    }
+
+    /** The first sign-in screen: the password one when that way in is open. */
+    private fun signInScreen(): Screen =
+        if (login.password) Screen.Password(otpToo = login.otp) else Screen.Phone()
+
+    /** The office closed this way in while the screen was open: read the ways in again. */
+    private fun wayClosed(e: ApiException): Boolean {
+        if (e.code != "otp_login_off" && e.code != "password_login_off") return false
+        countdown?.cancel()
+        viewModelScope.launch {
+            login = runCatching { api.config().login }.getOrDefault(login)
+            _screen.value = when (val next = signInScreen()) {
+                is Screen.Password -> next.copy(error = e.message)
+                is Screen.Phone -> next.copy(error = e.message)
+                else -> next
+            }
+        }
+        return true
+    }
+
+    fun usePassword() {
+        countdown?.cancel()
+        if (login.password) _screen.value = Screen.Password(otpToo = login.otp)
+    }
+
+    fun useCode() {
+        if (login.otp) _screen.value = Screen.Phone(passwordToo = login.password)
+    }
+
+    fun onRollChange(value: String) = _screen.update { if (it is Screen.Password) it.copy(roll = value.take(40), error = null) else it }
+
+    fun onPasswordChange(value: String) = _screen.update { if (it is Screen.Password) it.copy(password = value.take(100), error = null) else it }
+
+    fun passwordLogin() {
+        val s = _screen.value as? Screen.Password ?: return
+        if (s.busy) return
+        val roll = readRoll(s.roll)
+        if (roll == null || s.password.isEmpty()) {
+            _screen.value = s.copy(error = "রোল নম্বর আর পাসওয়ার্ড দুটোই দিন।")
+            return
+        }
+        _screen.value = s.copy(busy = true, error = null)
+        viewModelScope.launch {
+            try {
+                val signed = api.passwordLogin(roll, s.password)
+                auth.start(signed.session)
+                if (signed.mustChangePassword) {
+                    _screen.value = Screen.NewPassword(roll = roll, current = s.password)
+                } else {
+                    showStudents(signed.students)
+                }
+            } catch (e: ApiException) {
+                if (wayClosed(e)) return@launch
+                _screen.update { if (it is Screen.Password) it.copy(busy = false, error = e.message, password = "") else it }
+            }
+        }
+    }
+
+    fun onNewPasswordChange(value: String) = _screen.update { if (it is Screen.NewPassword) it.copy(new = value.take(100), error = null) else it }
+
+    fun onAgainChange(value: String) = _screen.update { if (it is Screen.NewPassword) it.copy(again = value.take(100), error = null) else it }
+
+    fun changePassword() {
+        val s = _screen.value as? Screen.NewPassword ?: return
+        if (s.busy) return
+        val problem = newPasswordProblem(s.new, s.again, s.roll, s.current)
+        if (problem != null) {
+            _screen.value = s.copy(error = problem)
+            return
+        }
+        _screen.value = s.copy(busy = true, error = null)
+        viewModelScope.launch {
+            try {
+                val done = auth.call { api.changePassword(it, s.current, s.new) }
+                auth.start(done.session)
+                showStudents(done.students)
+            } catch (_: SignedOut) {
+                _screen.value = signInScreen()
+            } catch (e: ApiException) {
+                _screen.update { if (it is Screen.NewPassword) it.copy(busy = false, error = e.message) else it }
             }
         }
     }
@@ -103,6 +223,7 @@ class AppViewModel(
                 _screen.value = Screen.Code(phone = phone, resendIn = sent.retryAfter)
                 tick()
             } catch (e: ApiException) {
+                if (wayClosed(e)) return@launch
                 _screen.value = s.copy(busy = false, error = e.message)
             }
         }
@@ -132,6 +253,7 @@ class AppViewModel(
                 countdown?.cancel()
                 showStudents(signed.students)
             } catch (e: ApiException) {
+                if (wayClosed(e)) return@launch
                 _screen.update { if (it is Screen.Code) it.copy(busy = false, error = e.message) else it }
             }
         }
@@ -158,7 +280,7 @@ class AppViewModel(
     fun changeNumber() {
         countdown?.cancel()
         val s = _screen.value as? Screen.Code
-        _screen.value = Screen.Phone(phone = s?.phone ?: "")
+        _screen.value = Screen.Phone(phone = s?.phone ?: "", passwordToo = login.password)
     }
 
     private fun tick() {
@@ -199,7 +321,7 @@ class AppViewModel(
                 val fees = auth.call { api.fees(it, s.student.id) }
                 _screen.update { if (it is Screen.FeesScreen && it.student.id == s.student.id) it.copy(fees = fees, loading = false) else it }
             } catch (_: SignedOut) {
-                _screen.value = Screen.Phone()
+                _screen.value = signInScreen()
             } catch (e: ApiException) {
                 if (e.code == "not_found") {
                     // No longer theirs (e.g. archived): start again.
@@ -221,7 +343,7 @@ class AppViewModel(
         students = emptyList()
         viewModelScope.launch {
             auth.signOut()
-            _screen.value = Screen.Phone()
+            _screen.value = signInScreen()
         }
     }
 }

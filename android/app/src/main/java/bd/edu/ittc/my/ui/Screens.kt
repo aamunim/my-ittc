@@ -43,7 +43,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,6 +76,8 @@ fun App(vm: AppViewModel, screen: Screen, onUpdate: () -> Unit) {
                     Button(onClick = onUpdate) { Text("হালনাগাদ করুন") }
                 }
                 is Screen.Phone -> PhoneScreen(screen, vm)
+                is Screen.Password -> PasswordScreen(screen, vm)
+                is Screen.NewPassword -> NewPasswordScreen(screen, vm)
                 is Screen.Code -> CodeScreen(screen, vm)
                 is Screen.Pick -> PickScreen(screen.students, vm)
                 is Screen.FeesScreen -> FeesScreen(screen, vm)
@@ -135,6 +140,102 @@ private fun PhoneScreen(s: Screen.Phone, vm: AppViewModel) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (s.passwordToo) {
+                TextButton(onClick = vm::usePassword, enabled = !s.busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("রোল নম্বর আর পাসওয়ার্ড দিয়ে ঢুকুন")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SecretField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    enabled: Boolean,
+    isError: Boolean,
+    imeAction: ImeAction,
+    onDone: () -> Unit = {},
+) {
+    var shown by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        singleLine = true,
+        enabled = enabled,
+        isError = isError,
+        visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
+        trailingIcon = { TextButton(onClick = { shown = !shown }) { Text(if (shown) "লুকান" else "দেখান") } },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun PasswordScreen(s: Screen.Password, vm: AppViewModel) {
+    Scaffold(topBar = { Bar("লগইন") }) { pad ->
+        Column(Modifier.padding(pad).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("MY ITTC", fontWeight = FontWeight.Bold, fontSize = 24.sp, color = MaterialTheme.colorScheme.primary)
+            OutlinedTextField(
+                value = s.roll,
+                onValueChange = vm::onRollChange,
+                label = { Text("রোল নম্বর") },
+                placeholder = { Text("যেমন ITTC-25-0042") },
+                singleLine = true,
+                enabled = !s.busy,
+                isError = s.error != null,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Ascii,
+                    capitalization = KeyboardCapitalization.Characters,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Next,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            SecretField(s.password, vm::onPasswordChange, "পাসওয়ার্ড", !s.busy, s.error != null, ImeAction.Done, vm::passwordLogin)
+            ErrorText(s.error)
+            Button(onClick = vm::passwordLogin, enabled = !s.busy, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                Text(if (s.busy) "দেখা হচ্ছে…" else "লগইন")
+            }
+            Text(
+                "রোল নম্বর আর প্রথম পাসওয়ার্ড অফিস থেকে পাবেন। ৫ বার ভুল পাসওয়ার্ড দিলে ১৫ মিনিট লগইন বন্ধ থাকবে।",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (s.otpToo) {
+                TextButton(onClick = vm::useCode, enabled = !s.busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("পাসওয়ার্ড ভুলে গেছেন? SMS কোডে ঢুকুন")
+                }
+            } else {
+                Text(
+                    "পাসওয়ার্ড ভুলে গেলে অফিসে যোগাযোগ করুন, নতুন পাসওয়ার্ড দেবে।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewPasswordScreen(s: Screen.NewPassword, vm: AppViewModel) {
+    Scaffold(topBar = { Bar("নতুন পাসওয়ার্ড") }) { pad ->
+        Column(Modifier.padding(pad).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(
+                "অফিসের দেওয়া পাসওয়ার্ড বদলে নিজের একটা পাসওয়ার্ড দিন। কমপক্ষে ৮ অক্ষর। এরপর থেকে এটা দিয়েই লগইন করবেন।",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SecretField(s.new, vm::onNewPasswordChange, "নতুন পাসওয়ার্ড", !s.busy, s.error != null, ImeAction.Next)
+            SecretField(s.again, vm::onAgainChange, "আবার লিখুন", !s.busy, s.error != null, ImeAction.Done, vm::changePassword)
+            ErrorText(s.error)
+            Button(onClick = vm::changePassword, enabled = !s.busy, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                Text(if (s.busy) "সংরক্ষণ হচ্ছে…" else "সংরক্ষণ করুন")
+            }
+            TextButton(onClick = vm::signOut, enabled = !s.busy) { Text("বাতিল করে লগআউট") }
         }
     }
 }

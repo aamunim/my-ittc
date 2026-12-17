@@ -128,11 +128,22 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks" app/google-services.json
 
+      - name: Show the sizes
+        run: ls -la app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab
+
+      # The APK alone, to install on a phone: the small download (about 1.5 MB).
       - uses: actions/upload-artifact@v7
         with:
-          name: my-ittc-release-${{ inputs.version_name }}
+          name: MY-ITTC-${{ inputs.version_name }}-apk
+          path: android/app/build/outputs/apk/release/*.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      # For Play only: the bundle and the mapping file for crash reports (the mapping is large).
+      - uses: actions/upload-artifact@v7
+        with:
+          name: my-ittc-play-${{ inputs.version_name }}
           path: |
-            android/app/build/outputs/apk/release/*.apk
             android/app/build/outputs/bundle/release/*.aab
             android/app/build/outputs/mapping/release/mapping.txt
           retention-days: 30
