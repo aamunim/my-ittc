@@ -31,6 +31,7 @@ export const SAMPLE_RECEIPT: ReceiptData = {
 const DRAW: Record<Paper, { width: number; scale: number }> = {
   a5: { width: 560, scale: 0.36 },
   a4: { width: 720, scale: 0.28 },
+  a4l: { width: 1060, scale: 0.19 },
   thermal80: { width: 280, scale: 0.6 },
 };
 

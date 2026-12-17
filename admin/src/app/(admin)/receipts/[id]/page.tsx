@@ -17,13 +17,14 @@ import { isRefundMethod } from "@/lib/approvals";
 import { requireStaff } from "@/lib/auth";
 import { publicSiteUrl } from "@/lib/env";
 import { getInstitution } from "@/lib/institution-load";
-import { bnDateTime, taka } from "@/lib/format";
+import { bnDateTime, bnNumber, taka } from "@/lib/format";
 import { METHOD_NAMES } from "@/lib/labels";
 import { PAGE_MARGIN, PAGE_SIZE, toTemplate } from "@/lib/receipt-template";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { AutoPrint } from "./auto-print";
 import { PrintButton } from "./print-button";
+import { PrintLog } from "./print-log";
 import { PrintOnOpen } from "./print-on-open";
 import { ReceiptRequests } from "./receipt-requests";
 import { ReissueForm } from "./reissue-form";
@@ -88,6 +89,7 @@ export default async function ReceiptPage({
     paper,
     replaced,
     replacedBy,
+    prints,
   ] = await Promise.all([
     supabase
       .from("ledger_entries")
@@ -133,11 +135,17 @@ export default async function ReceiptPage({
       ? supabase.from("receipts").select("id, receipt_no").eq("id", r.replaces_id).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     supabase.from("receipts").select("id, receipt_no").eq("replaces_id", r.id).maybeSingle(),
+    supabase
+      .from("receipt_prints")
+      .select("printed_at, printed_by")
+      .eq("receipt_id", r.id)
+      .order("printed_at", { ascending: false })
+      .limit(5),
   ]);
   const template = toTemplate(design.data?.config);
   const templateName = design.data?.receipt_templates?.name ?? null;
   const templateVersion = design.data?.version ?? null;
-  for (const x of [lines, balance, people, refunds, original, paper, replaced, replacedBy])
+  for (const x of [lines, balance, people, refunds, original, paper, replaced, replacedBy, prints])
     if (x.error) throw new Error(x.error.message);
   const who = new Map((people.data ?? []).map((p) => [p.user_id, p.full_name]));
   const receiverName = r.received_by ? (who.get(r.received_by) ?? null) : null;
@@ -164,6 +172,12 @@ export default async function ReceiptPage({
           : null
       : null;
   const reissued = sp.done === "reissued";
+  const { count: printCount, error: printError } = await supabase
+    .from("receipt_prints")
+    .select("id", { count: "exact", head: true })
+    .eq("receipt_id", r.id);
+  if (printError) throw new Error(printError.message);
+  const printed = printCount ?? 0;
 
   const rows = (lines.data ?? [])
     .map((l) => ({
@@ -207,6 +221,7 @@ export default async function ReceiptPage({
 
   return (
     <>
+      <PrintLog receiptId={r.id} />
       {printNow && !isNew && !r.cancelled_at ? <PrintOnOpen /> : null}
       {isNew &&
       sp.next === "1" &&
@@ -271,6 +286,7 @@ export default async function ReceiptPage({
                   cancel_reason: r.cancel_reason,
                   replaces_no: replaced.data?.receipt_no ?? null,
                   replaced_by_no: replacedBy.data?.receipt_no ?? null,
+                  print_no: printed + 1,
                 }}
               />
             </div>
@@ -322,6 +338,16 @@ export default async function ReceiptPage({
               {r.external_receipt_no ? (
                 <Row label="আগের নম্বর">{r.external_receipt_no}</Row>
               ) : null}
+              <Row label="প্রিন্ট">
+                {printed === 0 ? (
+                  "এখনো হয়নি (পরেরটা মূল কপি)"
+                ) : (
+                  <span title={(prints.data ?? []).map((p) => `${bnDateTime(p.printed_at)} · ${who.get(p.printed_by) ?? "—"}`).join("\n")}>
+                    {bnNumber(printed)}বার · শেষ {bnDateTime(prints.data?.[0]?.printed_at ?? r.received_at)}
+                    {prints.data?.[0] && who.get(prints.data[0].printed_by) ? ` · ${who.get(prints.data[0].printed_by)}` : ""}
+                  </span>
+                )}
+              </Row>
             </dl>
             {r.cancelled_at ? (
               <div className="mt-3 rounded-xl bg-white/70 p-3 text-[13.5px] text-bad">

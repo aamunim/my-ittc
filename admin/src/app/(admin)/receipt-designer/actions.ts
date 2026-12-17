@@ -29,6 +29,14 @@ export async function saveTemplate(templateId: string | null, _prev: TemplateSta
     size: String(formData.get("size") ?? ""),
     show: formData.getAll("show").map(String),
     signature_label: String(formData.get("signature_label") ?? ""),
+    where: Object.fromEntries(
+      [...formData.entries()]
+        .filter(([k, v]) => k.startsWith("where_") && typeof v === "string")
+        .map(([k, v]) => [k.slice("where_".length), String(v)]),
+    ),
+    swap: formData.get("swap") === "on",
+    copies: String(formData.get("copies") ?? "1"),
+    thermal_cut: String(formData.get("thermal_cut") ?? "page"),
   });
   if (!checked.ok) return { errors: checked.errors };
   const course = String(formData.get("course_id") ?? "");

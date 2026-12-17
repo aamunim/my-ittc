@@ -1247,6 +1247,13 @@ export type Database = {
           },
         ];
       };
+      receipt_prints: {
+        Row: { id: number; printed_at: string; printed_by: string; receipt_id: string };
+        ComputedFields: never;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       receipt_series: {
         Row: {
           closed_at: string | null;
@@ -2137,6 +2144,7 @@ export type Database = {
         Returns: Json;
       };
       check_integrity_now: { Args: Record<PropertyKey, never>; Returns: Json };
+      log_receipt_print: { Args: { p_receipt_id: string }; Returns: number };
       start_receipt_series: { Args: { p_prefix: string; p_start: number; p_yearly: boolean; p_note: string }; Returns: Json };
       receipt_series_overview: {
         Args: Record<PropertyKey, never>;
