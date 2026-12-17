@@ -21,6 +21,10 @@ export type ReceiptData = {
   external_receipt_no: string | null;
   cancelled: boolean;
   cancel_reason: string | null;
+  /** The cancelled receipt this one corrects. */
+  replaces_no?: string | null;
+  /** The receipt that corrects this (cancelled) one. */
+  replaced_by_no?: string | null;
 };
 
 const SIZE = {
@@ -99,6 +103,8 @@ function Copy({ t, d, inst, qr, label }: { t: ReceiptTemplate; d: ReceiptData; i
       {t.show.words ? <p className={`mt-1 ${sz.small}`}>কথায়: {takaInWords(d.amount)}</p> : null}
       {d.note ? <p className={`mt-2 ${sz.small}`}>নোট: {d.note}</p> : null}
       {d.cancelled && d.cancel_reason ? <p className={`mt-2 ${sz.small} text-bad`}>বাতিলের কারণ: {d.cancel_reason}</p> : null}
+      {d.replaced_by_no ? <p className={`mt-1 ${sz.small} text-bad`}>সংশোধিত: <span className="font-mono">{d.replaced_by_no}</span></p> : null}
+      {d.replaces_no ? <p className={`mt-1 ${sz.small}`}>রসিদ নং <span className="font-mono">{d.replaces_no}</span>-এর বদলে</p> : null}
       <footer className={`mt-4 flex items-end justify-between gap-4 ${thermal ? "flex-col items-center text-center" : ""}`}>
         <div className={sz.small}>
           {t.show.balance ? (

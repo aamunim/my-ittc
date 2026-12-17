@@ -106,6 +106,14 @@ export function receiptRange(p: ReceiptParams): { start: string | null; end: str
  * A search that is a whole receipt number (as printed, in either digits) names one receipt; the
  * page then opens it at once instead of showing a list of one.
  */
+/** Only digits (in either script): a receipt of a series without prefix, or a student ID or phone. */
+export function isBareNumber(raw: string): boolean {
+  return /^\d+$/.test(receiptNoSearch(raw));
+}
+
 export function looksLikeWholeReceiptNo(raw: string): boolean {
-  return /^[A-Z0-9]+-\d{4}-\d{6,}$/.test(receiptNoSearch(raw));
+  // PREFIX-2026-000123, 2026-000123, PREFIX-50001, or a bare number of five digits or more
+  // (shorter ones are more likely part of a phone or an ID; those still search as usual).
+  const no = receiptNoSearch(raw);
+  return /^([A-Z0-9]+-)?\d{4}-\d{6,}$/.test(no) || /^[A-Z][A-Z0-9]*-\d+$/.test(no) || /^\d{5,9}$/.test(no);
 }

@@ -7,6 +7,7 @@ import { ApprovalCard } from "@/app/(admin)/approvals/approval-card";
 import { loadApprovals } from "@/app/(admin)/approvals/load";
 import {
   cancelReceiptNow,
+  reissueReceipt,
   requestReceiptCancel,
   requestRefund,
 } from "@/app/(admin)/fees/money-actions";
@@ -25,6 +26,7 @@ import { AutoPrint } from "./auto-print";
 import { PrintButton } from "./print-button";
 import { PrintOnOpen } from "./print-on-open";
 import { ReceiptRequests } from "./receipt-requests";
+import { ReissueForm } from "./reissue-form";
 import { SuccessNotice } from "@/components/toast";
 
 export const metadata: Metadata = { title: "রসিদ" };
@@ -35,6 +37,8 @@ const DONE: Record<string, string> = {
   cancelled: "রসিদটি বাতিল হয়েছে। এর টাকা আবার বাকিতে যোগ হয়েছে।",
   refund:
     "ফেরতের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে ফেরতের রসিদ তৈরি হবে।",
+  reissued:
+    "সঠিক রসিদ দেওয়া হয়েছে। ভুল রসিদটি বাতিল হয়ে নম্বরসহ রেজিস্টারে আছে, দুটো রসিদ একে অপরের সাথে জোড়া।",
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,7 +69,7 @@ export default async function ReceiptPage({
   const { data: r, error } = await supabase
     .from("receipts")
     .select(
-      "id, receipt_no, kind, amount, method, refund_of, reference, note, received_at, received_by, verify_token, cancelled_at, cancelled_by, cancel_reason, external_receipt_no, import_batch_id, student_id, template_version_id, students(student_code, full_name, courses(name), batches(name))",
+      "id, receipt_no, kind, amount, method, refund_of, reference, note, received_at, received_by, verify_token, cancelled_at, cancelled_by, cancel_reason, external_receipt_no, import_batch_id, student_id, template_version_id, replaces_id, reissued_by, students(student_code, full_name, courses(name), batches(name))",
     )
     .eq("id", id)
     .maybeSingle();
@@ -82,6 +86,8 @@ export default async function ReceiptPage({
     institution,
     design,
     paper,
+    replaced,
+    replacedBy,
   ] = await Promise.all([
     supabase
       .from("ledger_entries")
@@ -123,11 +129,15 @@ export default async function ReceiptPage({
       .select("checked_at, checked_by, how")
       .eq("receipt_id", r.id)
       .maybeSingle(),
+    r.replaces_id
+      ? supabase.from("receipts").select("id, receipt_no").eq("id", r.replaces_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    supabase.from("receipts").select("id, receipt_no").eq("replaces_id", r.id).maybeSingle(),
   ]);
   const template = toTemplate(design.data?.config);
   const templateName = design.data?.receipt_templates?.name ?? null;
   const templateVersion = design.data?.version ?? null;
-  for (const x of [lines, balance, people, refunds, original, paper])
+  for (const x of [lines, balance, people, refunds, original, paper, replaced, replacedBy])
     if (x.error) throw new Error(x.error.message);
   const who = new Map((people.data ?? []).map((p) => [p.user_id, p.full_name]));
   const receiverName = r.received_by ? (who.get(r.received_by) ?? null) : null;
@@ -141,6 +151,19 @@ export default async function ReceiptPage({
   const cancelPending = pending.some((p) => p.kind === "cancel_receipt");
   // A super admin cancels at once, except a receipt they took themselves (that one still asks).
   const cancelNow = can(staff.role, "cancelReceiptNow") && r.received_by !== staff.id;
+  // Correct a wrong payment receipt: a super admin cancels and reissues in one step; once it is
+  // cancelled (e.g. after approval), anyone who takes payments issues the right one.
+  const reissue =
+    r.kind === "payment" && !replacedBy.data && activeRefunds.length === 0
+      ? r.cancelled_at
+        ? can(staff.role, "takePayment")
+          ? "after"
+          : null
+        : cancelNow && r.reissued_by !== staff.id
+          ? "now"
+          : null
+      : null;
+  const reissued = sp.done === "reissued";
 
   const rows = (lines.data ?? [])
     .map((l) => ({
@@ -206,7 +229,7 @@ export default async function ReceiptPage({
           </Link>
         ) : null}
       </div>
-      {isNew && !r.cancelled_at ? (
+      {isNew && !reissued && !r.cancelled_at ? (
         <div className="print:hidden">
           <SuccessNotice>
             {taka(r.amount)} নেওয়া হয়েছে, রসিদ {r.receipt_no}।
@@ -246,6 +269,8 @@ export default async function ReceiptPage({
                   external_receipt_no: r.external_receipt_no,
                   cancelled: Boolean(r.cancelled_at),
                   cancel_reason: r.cancel_reason,
+                  replaces_no: replaced.data?.receipt_no ?? null,
+                  replaced_by_no: replacedBy.data?.receipt_no ?? null,
                 }}
               />
             </div>
@@ -311,6 +336,28 @@ export default async function ReceiptPage({
                   এই রসিদের টাকা কোনো হিসাবে ধরা হয় না।
                 </div>
               </div>
+            ) : null}
+            {replacedBy.data ? (
+              <p className="mt-2 text-[13.5px]">
+                সংশোধিত:{" "}
+                <Link href={`/receipts/${replacedBy.data.id}`} className={`${btn.link} font-mono`}>
+                  {replacedBy.data.receipt_no}
+                </Link>{" "}
+                (সঠিক রসিদ)
+              </p>
+            ) : null}
+            {replaced.data ? (
+              <p className="mt-2 text-[13.5px]">
+                <Link href={`/receipts/${replaced.data.id}`} className={`${btn.link} font-mono`}>
+                  {replaced.data.receipt_no}
+                </Link>
+                -এর বদলে দেওয়া (সেটি বাতিল)
+                {r.reissued_by ? (
+                  <span className="block text-[12.5px] text-muted">
+                    সংশোধন করেছেন {who.get(r.reissued_by) ?? "—"}। টাকা নেওয়ার সময় আর গ্রহণকারী আগের রসিদের মতোই।
+                  </span>
+                ) : null}
+              </p>
             ) : null}
           </section>
 
@@ -426,6 +473,25 @@ export default async function ReceiptPage({
                 · নিচে দেখুন →
               </span>
             </a>
+          ) : null}
+
+          {reissue ? (
+            <section className="rounded-[20px] border border-line bg-card p-4">
+              <h2 className="mb-2 text-[15px] font-bold">ভুল রসিদ সংশোধন</h2>
+              <div {...(reissue === "now" ? { "data-step-up": true } : {})} className="contents">
+                <ReissueForm
+                  action={reissueReceipt.bind(null, r.id, reissue === "now")}
+                  needsCancel={reissue === "now"}
+                  receiptNo={r.receipt_no}
+                  initial={{
+                    studentCode: s?.student_code ?? "",
+                    amount: String(Number(r.amount)),
+                    method: r.method,
+                    reference: r.reference ?? "",
+                  }}
+                />
+              </div>
+            </section>
           ) : null}
 
           {canAsk ? (

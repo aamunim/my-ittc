@@ -19,7 +19,7 @@ export const AUDIT_GROUPS = {
     tables: ["fee_plans", "fee_plan_installments", "fee_plan_items", "fee_heads", "discount_rules", "late_fee_exemptions", "plan_updates"],
   },
   staff: { label: "স্টাফ", tables: ["staff"] },
-  settings: { label: "সেটিং", tables: ["app_settings", "campuses", "receipt_templates", "id_card_design"] },
+  settings: { label: "সেটিং", tables: ["app_settings", "campuses", "receipt_templates", "receipt_series", "id_card_design"] },
   import: { label: "ইমপোর্ট", tables: ["import_batches"] },
   cash: { label: "ক্যাশ মেলানো", tables: ["cash_closings"] },
 } as const;
@@ -58,6 +58,7 @@ const TABLE_NAMES: Record<string, string> = {
   app_settings: "সেটিং",
   campuses: "ক্যাম্পাস",
   receipt_templates: "রসিদের নকশা",
+  receipt_series: "রসিদ নম্বরের সিরিজ",
   id_card_design: "আইডি কার্ডের নকশা",
   import_batches: "ইমপোর্ট",
   cash_closings: "ক্যাশ মেলানো",

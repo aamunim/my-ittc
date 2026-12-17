@@ -1247,23 +1247,22 @@ export type Database = {
           },
         ];
       };
-      receipt_counters: {
+      receipt_series: {
         Row: {
-          last_no: number;
+          closed_at: string | null;
+          closed_by: string | null;
+          id: string;
+          note: string | null;
           prefix: string;
-          year: number;
+          start_no: number;
+          start_year: number;
+          started_at: string;
+          started_by: string | null;
+          yearly_reset: boolean;
         };
         ComputedFields: never;
-        Insert: {
-          last_no: number;
-          prefix: string;
-          year: number;
-        };
-        Update: {
-          last_no?: number;
-          prefix?: string;
-          year?: number;
-        };
+        Insert: never;
+        Update: never;
         Relationships: [];
       };
       receipt_template_versions: {
@@ -1374,6 +1373,11 @@ export type Database = {
           received_by: string | null;
           reference: string | null;
           refund_of: string | null;
+          reissued_by: string | null;
+          replaces_id: string | null;
+          serial_no: number | null;
+          serial_year: number | null;
+          series_id: string | null;
           student_id: string;
           template_version_id: string | null;
           verify_token: string;
@@ -1426,6 +1430,13 @@ export type Database = {
           verify_token?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "receipts_replaces_id_fkey";
+            columns: ["replaces_id"];
+            isOneToOne: true;
+            referencedRelation: "receipts";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "receipts_import_batch_id_fkey";
             columns: ["import_batch_id"];
@@ -2126,6 +2137,47 @@ export type Database = {
         Returns: Json;
       };
       check_integrity_now: { Args: Record<PropertyKey, never>; Returns: Json };
+      start_receipt_series: { Args: { p_prefix: string; p_start: number; p_yearly: boolean; p_note: string }; Returns: Json };
+      receipt_series_overview: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          series_id: string;
+          prefix: string;
+          yearly_reset: boolean;
+          start_no: number;
+          note: string | null;
+          started_at: string;
+          started_by: string | null;
+          closed_at: string | null;
+          year: number;
+          first_no: number;
+          last_no: number;
+          first_text: string;
+          last_text: string;
+          issued: number;
+          cancelled: number;
+          live_amount: number;
+          cancelled_amount: number;
+          missing: number;
+        }[];
+      };
+      receipt_gaps: {
+        Args: { p_series_id: string; p_year: number };
+        Returns: { from_no: number; to_no: number; from_text: string; to_text: string }[];
+      };
+      reissue_receipt: {
+        Args: {
+          p_receipt_id: string;
+          p_reason: string | null;
+          p_student_id: string;
+          p_amount: number;
+          p_method: Database["public"]["Enums"]["payment_method"];
+          p_reference?: string | null;
+          p_note?: string | null;
+          p_client_request_id?: string | null;
+        };
+        Returns: Json;
+      };
       suspicious_activity: { Args: Record<PropertyKey, never>; Returns: Json };
       save_security_settings: { Args: { p_idle_cashier: number; p_idle_other: number; p_max_hours: number; p_step_up: boolean }; Returns: undefined };
       add_allowed_ip: { Args: { p_cidr: string; p_label: string }; Returns: string };
@@ -2198,7 +2250,6 @@ export type Database = {
       log_staff_security: { Args: { p_user: string; p_event: string }; Returns: undefined };
       my_cash_today: { Args: Record<PropertyKey, never>; Returns: Json };
       my_student_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
-      next_receipt_no: { Args: Record<PropertyKey, never>; Returns: string };
       normalize_bd_phone: { Args: { p: string }; Returns: string };
       pay_link_info: { Args: { p_token: string }; Returns: Json };
       pay_link_result: { Args: { p_token: string; p_tran_id: string }; Returns: Json };

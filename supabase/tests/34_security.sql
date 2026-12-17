@@ -93,7 +93,7 @@ select tests.logout();
 -- Step-up: risky changes need a code from the last five minutes.
 -- ---------------------------------------------------------------------------
 select tests.login_as('00000000-0000-0000-0000-0000000000a1', '11111111-0000-0000-0000-000000000005', interval '1 hour', interval '10 minutes');
-select tests.throws($$update public.app_settings set receipt_prefix = receipt_prefix$$, 'step_up_required', 'settings need a fresh code');
+select tests.throws($$update public.app_settings set late_fee_enabled = late_fee_enabled$$, 'step_up_required', 'settings need a fresh code');
 select tests.throws($$update public.staff set role = 'accounts' where user_id = '00000000-0000-0000-0000-0000000000a5'$$, 'step_up_required', 'changing a role needs one');
 select tests.throws($$update public.staff set active = not active where user_id = '00000000-0000-0000-0000-0000000000a5'$$, 'step_up_required', 'switching access off needs one');
 update public.staff set full_name = full_name where user_id = '00000000-0000-0000-0000-0000000000a5';

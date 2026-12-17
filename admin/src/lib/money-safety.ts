@@ -56,19 +56,20 @@ export function parseMoneyLimits(v: Record<string, string>): { limits?: MoneyLim
 // ---------------------------------------------------------------------------
 // The nightly check.
 // ---------------------------------------------------------------------------
-export type IntegrityCounts = { receipts: number; reversals: number; cash: number; guards: number };
+export type IntegrityCounts = { receipts: number; reversals: number; cash: number; guards: number; gaps: number };
 
 export const INTEGRITY_CHECKS: { key: keyof IntegrityCounts; label: string; problem: (n: number) => string }[] = [
   { key: "receipts", label: "প্রতিটি রসিদের টাকা = খাতার এন্ট্রি", problem: (n) => `${bnNumber(n)}টি রসিদ মেলেনি` },
   { key: "reversals", label: "খাতার উল্টো এন্ট্রি = আসল এন্ট্রি", problem: (n) => `${bnNumber(n)}টি মেলেনি` },
   { key: "cash", label: "দিনশেষের ক্যাশ গোনা = হিসাব (গত ৭ দিন)", problem: (n) => `${bnNumber(n)}টি পার্থক্য` },
   { key: "guards", label: "খাতা আর রসিদ বদল ঠেকানোর পাহারা চালু", problem: (n) => `${bnNumber(n)}টি বন্ধ পাওয়া গেছে` },
+  { key: "gaps", label: "রসিদ নম্বরে কোনো ফাঁক নেই", problem: (n) => `${bnNumber(n)} জায়গায় নম্বর বাদ পড়েছে` },
 ];
 
 export function integrityCounts(raw: unknown): IntegrityCounts {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const n = (k: string) => (typeof o[k] === "number" ? (o[k] as number) : 0);
-  return { receipts: n("receipts"), reversals: n("reversals"), cash: n("cash"), guards: n("guards") };
+  return { receipts: n("receipts"), reversals: n("reversals"), cash: n("cash"), guards: n("guards"), gaps: n("gaps") };
 }
 
 export type IntegrityProblem =
@@ -85,13 +86,14 @@ export type IntegrityProblem =
       cash_in_now: number;
       cash_out_now: number;
     }
-  | { check: "guards"; trigger: string };
+  | { check: "guards"; trigger: string }
+  | { check: "gaps"; series_id: string; year: number; from_no: string; to_no: string };
 
 export function integrityProblems(raw: unknown): IntegrityProblem[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter(
     (p): p is IntegrityProblem =>
-      !!p && typeof p === "object" && ["receipts", "reversals", "cash", "guards"].includes((p as { check?: string }).check ?? ""),
+      !!p && typeof p === "object" && ["receipts", "reversals", "cash", "guards", "gaps"].includes((p as { check?: string }).check ?? ""),
   );
 }
 
