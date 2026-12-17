@@ -66,15 +66,23 @@ Answers:
   "api_version": 1,
   "min_version": 1,
   "institution": { "name_bn": "...", "name_en": "..." },
-  "modules": { "fees": true, "academic": false }
+  "modules": { "fees": true, "academic": false },
+  "login": { "password": false, "otp": true }
 }
 ```
 
 If the app's own version code is below `min_version`, it asks the student to update.
 
+`login` says which ways in are open; the office sets them on the panel (Settings → App):
+- `password`: the roll number and a password. Off by default.
+- `otp`: the SMS code. Always on while `password` is off. While `password` is on, the office chooses whether the SMS code stays as a second way in ("forgot password").
+
+Turning a way off also ends what the sessions made through it can see: their `/v1/me` answers `not_registered`, and the app goes back to its sign-in screen.
+
 ### `POST /v1/auth/otp/request`
 - Body: `{ "phone": "01XXXXXXXXX" }`. Any common form works, including `+880` and Bangla digits.
 - Answer: `{ "sent": true, "retry_after": 60 }`.
+- `otp_login_off` when the SMS code is not a way in now (see `/v1/config`). Also from `verify`.
 - The app is for students. Only a student's own number on file gets an SMS; a guardian's number does not. An unknown number gets the same answer, so the app cannot be used to find out whose number is on file.
 - Limits:
   - One code a minute and five an hour per number.
@@ -95,6 +103,24 @@ If the app's own version code is below `min_version`, it asks the student to upd
 - At most eight tries per number in 15 minutes.
 - If the number has no student, the answer is `not_registered`.
 - Keep the tokens in encrypted storage (Android Keystore).
+
+### `POST /v1/auth/password/login`
+- Body: `{ "roll": "ITTC-25-0042", "password": "..." }`. The roll number is the student's code, any case.
+- Answer: `{ "session": { ... }, "must_change_password": false, "students": [ { ... } ] }`, one student.
+- The office sets the first password on the panel. With it, `must_change_password` is `true` and `students` is empty: the app asks for a new password at once (`/v1/auth/password/change`). Until then every other signed-in route answers as if there were no student, and `/v1/me` answers `password_change_required`.
+- A wrong roll number and a wrong password get the same answer, `invalid_login`.
+- Limits:
+  - Five wrong passwords in a row lock that roll number for 15 minutes: `account_locked`, with `retry_after`.
+  - Thirty failed tries an hour per IP: `too_many_requests`.
+- `password_login_off` when the office has it off.
+- The password lives only in Supabase Auth, hashed. The account behind it has a random address nobody reads (`<random>@students.invalid`; random, so nobody can ask Auth directly and skip the limits); the student never sees it.
+
+### `POST /v1/auth/password/change` (signed in)
+- Body: `{ "current_password": "...", "new_password": "..." }`.
+- Answer: `{ "session": { ... }, "students": [ { ... } ] }`. A new session: keep it, the old one is ended.
+- The new password: 8 to 72 bytes, not the roll number, not one character over and over (`weak_password`), not the current one (`same_password`).
+- A wrong current password is `wrong_password` and counts toward the lock.
+- Only for a student signed in with a password; others get `not_found`.
 
 ### `POST /v1/auth/refresh`
 - Body: `{ "refresh_token": "..." }`.
