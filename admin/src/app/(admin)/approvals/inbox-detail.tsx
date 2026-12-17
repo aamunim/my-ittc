@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, btn } from "@/components/ui";
+import { OWN_RECEIPT_NOTE, isOwnReceipt } from "@/lib/approval-inbox";
 import { APPROVAL_STATUS } from "@/lib/approvals";
 import { bnDate, bnDateTime, bnNumber, taka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES } from "@/lib/labels";
@@ -261,6 +262,8 @@ export function InboxDetail({
                 />
               </div>
             </div>
+          ) : canDecide && isOwnReceipt(item, userId) ? (
+            <p className="rounded-lg bg-bad-soft px-3 py-2 text-[13px] text-bad">{OWN_RECEIPT_NOTE}</p>
           ) : canDecide ? (
             <div className="flex flex-col gap-3">
               {item.questionOpen ? (

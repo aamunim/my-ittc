@@ -5,12 +5,14 @@ import { SubmitButton } from "@/components/submit-button";
 import { SuccessNotice } from "@/components/toast";
 import { Badge, Field, Notice, btn, inputClass } from "@/components/ui";
 import { bnNumber } from "@/lib/format";
+import { type MoneyLimits, OFFICE_TIMES, timeLabel } from "@/lib/money-safety";
 import { IDLE_CHOICES, SESSION_HOUR_CHOICES } from "@/lib/security";
 import { useResponseKey } from "@/lib/use-response-key";
 import {
   type SecurityState,
   addAllowedIp,
   removeAllowedIp,
+  saveMoneyLimits,
   saveSessionSettings,
   setIpLock,
 } from "./security-actions";
@@ -93,6 +95,80 @@ export function SessionSettingsForm({
       <p className="text-[13px] text-muted">
         ভুল পাসওয়ার্ড বা কোড পরপর ৫ বার দিলে সেই অ্যাকাউন্ট ১৫ মিনিট আটকে থাকে।
         এটা সবসময় চালু।
+      </p>
+      <div>
+        <SubmitButton pendingText="সেভ হচ্ছে…">সেভ করুন</SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+const plain = (n: number | null) => (n === null ? "" : String(n));
+
+export function MoneyLimitsForm({ s }: { s: MoneyLimits }) {
+  const [state, action] = useActionState<SecurityState, FormData>(
+    saveMoneyLimits,
+    undefined,
+  );
+  const key = useResponseKey(state);
+  const e = state?.errors ?? {};
+  const v = state?.values;
+  const times = (cur: string) => [...new Set([...OFFICE_TIMES, cur])].sort();
+  return (
+    <form key={key} action={action} className="flex flex-col gap-3">
+      <Answer state={state} />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="একজন দিনে সর্বোচ্চ ফেরত অনুমোদন (৳)" error={e.refund}>
+          <input
+            name="refund"
+            inputMode="decimal"
+            placeholder="সীমা নেই"
+            defaultValue={v?.refund ?? plain(s.refundLimit)}
+            className={inputClass}
+          />
+        </Field>
+        <Field label="একজন দিনে সর্বোচ্চ রসিদ বাতিল অনুমোদন" error={e.cancel}>
+          <input
+            name="cancel"
+            inputMode="numeric"
+            placeholder="সীমা নেই"
+            defaultValue={v?.cancel ?? plain(s.cancelLimit)}
+            className={inputClass}
+          />
+        </Field>
+        <Field label="বড় ছাড় ধরা হবে, যদি এর বেশি (৳)" error={e.discount}>
+          <input
+            name="discount"
+            inputMode="decimal"
+            placeholder="ধরা হবে না"
+            defaultValue={v?.discount ?? plain(s.largeDiscount)}
+            className={inputClass}
+          />
+        </Field>
+        <Field label="অফিস শুরু" error={e.hours}>
+          <select name="start" defaultValue={v?.start ?? s.officeStart} className={inputClass}>
+            {times(s.officeStart).map((t) => (
+              <option key={t} value={t}>
+                {timeLabel(t)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="অফিস শেষ">
+          <select name="end" defaultValue={v?.end ?? s.officeEnd} className={inputClass}>
+            {times(s.officeEnd).map((t) => (
+              <option key={t} value={t}>
+                {timeLabel(t)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <p className="text-[13px] text-muted">
+        সীমা পার হলে হিসাবরক্ষক আর অনুমোদন দিতে পারবেন না, শুধু সুপার অ্যাডমিন
+        পারবেন। খালি রাখলে সীমা নেই। নিজের কাটা রসিদের বাতিল বা ফেরত কেউ নিজে
+        অনুমোদন দিতে পারেন না, এটা সবসময় চালু। অফিস সময়ের বাইরে কাটা রসিদ আর
+        বড় ছাড় ড্যাশবোর্ডে লাল দাগে দেখাবে।
       </p>
       <div>
         <SubmitButton pendingText="সেভ হচ্ছে…">সেভ করুন</SubmitButton>

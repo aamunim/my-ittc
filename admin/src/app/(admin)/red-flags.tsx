@@ -1,0 +1,64 @@
+import Link from "next/link";
+import { btn } from "@/components/ui";
+import { bnDate, bnNumber, bnTime, taka } from "@/lib/format";
+import { type SuspiciousActivity, flagCount } from "@/lib/money-safety";
+
+function Row({ tag, tone, children, href }: { tag: string; tone: "bad" | "warn"; children: React.ReactNode; href?: string }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-bad/15 py-2 first:border-t-0">
+      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone === "bad" ? "bg-bad text-white" : "bg-warn-soft text-warn"}`}>{tag}</span>
+      <span className="min-w-0 flex-1 text-sm">{children}</span>
+      {href ? (
+        <Link href={href} className={`${btn.link} text-sm`}>
+          দেখুন →
+        </Link>
+      ) : null}
+    </li>
+  );
+}
+
+const SHOWN = 5;
+
+// What looks wrong in the last seven days: for those who approve (super admin, accounts).
+export function RedFlags({ s, canSeeChecks }: { s: SuspiciousActivity; canSeeChecks: boolean }) {
+  const n = flagCount(s);
+  if (n === 0) return null;
+  const rows = [
+    ...(s.integrity
+      ? [
+          <Row key="integrity" tag="হিসাব মেলেনি" tone="bad" href={canSeeChecks ? "/security#integrity" : undefined}>
+            {bnDate(s.integrity.run_at)} তারিখের যাচাইয়ে হিসাবে গরমিল পাওয়া গেছে।
+            {canSeeChecks ? null : " সুপার অ্যাডমিনকে জানান।"}
+          </Row>,
+        ]
+      : []),
+    ...s.many_cancels.map((c) => (
+      <Row key={`c-${c.requested_by}`} tag="অনেক বাতিল" tone="bad" href="/approvals?tab=done&kind=cancel_receipt">
+        {c.staff_name || "একজন স্টাফ"} ১ ঘণ্টায় {bnNumber(c.count)}টি রসিদ বাতিলের অনুরোধ করেছেন ({bnDate(c.first_at)})
+      </Row>
+    )),
+    ...s.off_hours.map((r) => (
+      <Row key={`r-${r.id}`} tag="অফিস সময়ের বাইরে" tone="bad" href={`/receipts/${r.id}`}>
+        রসিদ {r.receipt_no} · {taka(r.amount)} · {bnDate(r.received_at)} {bnTime(r.received_at)}
+        {r.staff_name ? ` · ${r.staff_name}` : ""}
+      </Row>
+    )),
+    ...s.big_discounts.map((d) => (
+      <Row key={`d-${d.id}`} tag="বড় ছাড়" tone="warn" href={`/students/${d.student_id}`}>
+        {d.student_name} · {taka(d.amount)} ছাড় · {bnDate(d.created_at)}
+      </Row>
+    )),
+  ];
+  return (
+    <section aria-label="খেয়াল করুন" className="rounded-[20px] border border-bad/40 bg-bad-soft px-5 py-4">
+      <h2 className="mb-1.5 font-semibold text-bad">⚠ খেয়াল করুন: গত ৭ দিনে {bnNumber(n)}টি বিষয়</h2>
+      <ul>{rows.slice(0, SHOWN)}</ul>
+      {rows.length > SHOWN ? (
+        <details>
+          <summary className="cursor-pointer py-1 text-sm text-bad">আরও {bnNumber(rows.length - SHOWN)}টি</summary>
+          <ul>{rows.slice(SHOWN)}</ul>
+        </details>
+      ) : null}
+    </section>
+  );
+}

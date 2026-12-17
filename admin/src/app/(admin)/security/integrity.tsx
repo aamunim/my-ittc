@@ -1,0 +1,97 @@
+import Link from "next/link";
+import { Badge, Card, btn } from "@/components/ui";
+import { bnDate, bnDateTime, bnNumber, taka } from "@/lib/format";
+import { INTEGRITY_CHECKS, type IntegrityProblem, integrityCounts, integrityProblems } from "@/lib/money-safety";
+import { CheckNowButton } from "./check-now-button";
+
+export type IntegrityRun = { run_at: string; run_by: string | null; ok: boolean; counts: unknown; problems: unknown };
+
+function Problem({ p, names }: { p: IntegrityProblem; names: Map<string, string> }) {
+  switch (p.check) {
+    case "receipts":
+      return (
+        <>
+          রসিদ{" "}
+          <Link href={`/receipts/${p.receipt_id}`} className={btn.link}>
+            {p.receipt_no}
+          </Link>
+          : রসিদে {taka(p.expected)}, খাতায় {taka(p.found)}।
+        </>
+      );
+    case "reversals":
+      return (
+        <>
+          খাতার একটি উল্টো এন্ট্রি আসলটির সাথে মেলে না।{" "}
+          <Link href={`/students/${p.student_id}`} className={btn.link}>
+            স্টুডেন্টের হিসাব →
+          </Link>
+        </>
+      );
+    case "cash": {
+      const who = names.get(p.staff_id) ?? "একজন স্টাফ";
+      const parts: string[] = [];
+      if (Number(p.difference) < 0) parts.push(`${taka(-Number(p.difference))} কম ছিল`);
+      if (Number(p.difference) > 0) parts.push(`${taka(p.difference)} বেশি ছিল`);
+      if (Number(p.cash_in) !== Number(p.cash_in_now) || Number(p.cash_out) !== Number(p.cash_out_now))
+        parts.push(`দিন শেষ করার পর সেদিনের নগদ হিসাব বদলেছে (তখন ${taka(Number(p.cash_in) - Number(p.cash_out))}, এখন ${taka(Number(p.cash_in_now) - Number(p.cash_out_now))})`);
+      return (
+        <>
+          {bnDate(p.day)}, {who}-এর দিনশেষে {parts.join("; ")}।
+        </>
+      );
+    }
+    case "guards":
+      return <>পাহারা “{p.trigger}” বন্ধ বা নেই। ডেভেলপারকে এখনই জানান।</>;
+  }
+}
+
+// The latest nightly check of the books, and a button to run it now.
+export function IntegrityCard({ run, names }: { run: IntegrityRun | null; names: Map<string, string> }) {
+  const counts = integrityCounts(run?.counts);
+  const problems = integrityProblems(run?.problems);
+  return (
+    <section id="integrity" className="flex flex-col gap-2">
+      <h2 className="text-base font-semibold">রাতের হিসাব যাচাই</h2>
+      <Card className="flex flex-col gap-3 p-4">
+        <p className="text-sm">
+          {run ? (
+            <>
+              শেষ যাচাই: {bnDateTime(run.run_at)}
+              {run.run_by ? ` (${names.get(run.run_by) ?? "হাতে চালানো"})` : ""} ·{" "}
+              {run.ok ? <Badge tone="ok">সব মিলেছে</Badge> : <Badge tone="bad">গরমিল আছে</Badge>}
+            </>
+          ) : (
+            "এখনো কোনো যাচাই হয়নি। প্রতি রাত ২টায় নিজে থেকে চলে।"
+          )}
+        </p>
+        {run ? (
+          <ul className="divide-y divide-line rounded-xl border border-line text-sm">
+            {INTEGRITY_CHECKS.map((c) => (
+              <li key={c.key} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                <span>{c.label}</span>
+                {counts[c.key] === 0 ? <Badge tone="ok">ঠিক</Badge> : <Badge tone={c.key === "cash" ? "warn" : "bad"}>{c.problem(counts[c.key])}</Badge>}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {problems.length ? (
+          <ul className="flex flex-col gap-1.5 rounded-xl bg-bad-soft p-3 text-sm text-ink">
+            {problems.slice(0, 30).map((p, i) => (
+              <li key={i}>
+                <Problem p={p} names={names} />
+              </li>
+            ))}
+            {problems.length > 30 ? <li className="text-muted">আরও {bnNumber(problems.length - 30)}টি…</li> : null}
+          </ul>
+        ) : null}
+        <p className="text-[13px] text-muted">
+          প্রতি রাত ২টায় নিজে থেকে চলে: প্রতিটি রসিদের টাকা খাতার এন্ট্রির সাথে, উল্টো এন্ট্রি আসলটির সাথে, গত ৭ দিনের দিনশেষের ক্যাশ গোনা
+          হিসাবের সাথে মেলানো হয়, আর খাতা বদল ঠেকানোর পাহারাগুলো চালু আছে কিনা দেখা হয়। গরমিল থাকলে ড্যাশবোর্ডে লাল দাগ ওঠে।
+        </p>
+        <div>
+          <CheckNowButton />
+        </div>
+      </Card>
+    </section>
+  );
+}

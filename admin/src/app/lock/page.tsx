@@ -19,6 +19,7 @@ export default async function LockPage({ searchParams }: PageProps<"/lock">) {
   const session = await checkSession();
   if (session.state === "ok") redirect(next);
   if (session.state === "not_staff") redirect("/no-access");
+  if (session.state === "not_approved") redirect("/no-access?reason=ip");
   if (session.state === "expired" || session.state === "signed_out") redirect(`/auth/end?reason=${session.state}`);
 
   const supabase = await createClient();

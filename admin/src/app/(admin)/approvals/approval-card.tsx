@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, Card, btn } from "@/components/ui";
+import { OWN_RECEIPT_NOTE, isOwnReceipt } from "@/lib/approval-inbox";
 import { APPROVAL_STATUS } from "@/lib/approvals";
 import { bnDateTime, taka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES } from "@/lib/labels";
@@ -96,6 +97,8 @@ export function ApprovalCard({
                 </span>
               ) : null}
             </>
+          ) : canDecide && isOwnReceipt(item, userId) ? (
+            <span className="rounded-lg bg-bad-soft px-3 py-2 text-[13px] text-bad">{OWN_RECEIPT_NOTE}</span>
           ) : canDecide ? (
             <div data-step-up className="contents">
               <DecideForm

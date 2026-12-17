@@ -7,9 +7,11 @@ import { dhakaHour, greeting, shortTaka, tillSummary } from "@/lib/dashboard";
 import { loadDailyCollections } from "@/lib/dashboard-load";
 import { bnDate, bnNumber, bnTime, taka, todayDhaka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES, METHOD_NAMES } from "@/lib/labels";
+import { suspiciousActivity } from "@/lib/money-safety";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { CollectionChart } from "./collection-chart";
+import { RedFlags } from "./red-flags";
 
 export const metadata: Metadata = { title: "ড্যাশবোর্ড" };
 
@@ -70,7 +72,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const denied = (await searchParams).denied === "1";
   const supabase = await createClient();
 
-  const [dash, dues, recent, approvals, lateFees, days] = await Promise.all([
+  const [dash, dues, recent, approvals, lateFees, days, flags] = await Promise.all([
     supabase.rpc("staff_dashboard"),
     supabase.rpc("staff_batch_dues"),
     supabase
@@ -93,6 +95,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       .eq("charged_on", todayDhaka())
       .limit(200),
     loadDailyCollections(),
+    can(staff.role, "approve") ? supabase.rpc("suspicious_activity") : null,
   ]);
   for (const r of [dash, dues, recent, approvals, lateFees]) {
     if (r.error) throw new Error(r.error.message);
@@ -122,6 +125,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const topDues = [...(dues.data ?? [])].sort((a, b) => Number(b.due_amount) - Number(a.due_amount)).slice(0, 5);
   const maxDue = Math.max(...topDues.map((b) => Number(b.due_amount)), 1);
   const late = lateFees.data ?? [];
+  // Red flags are a help, not the page: if they cannot be read, the dashboard still opens.
+  if (flags?.error) console.error("suspicious_activity:", flags.error.message);
+  const redFlags = flags && !flags.error ? suspiciousActivity(flags.data) : null;
 
   return (
     <>
@@ -147,6 +153,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       </header>
 
       {denied ? <Notice tone="warn">ওই পাতাটি আপনার রোলের জন্য নয়।</Notice> : null}
+      {redFlags ? <RedFlags s={redFlags} canSeeChecks={staff.role === "super_admin"} /> : null}
       {late.length > 0 ? (
         <details className="rounded-xl border border-line bg-card px-4 py-3 text-[15px]">
           <summary className="cursor-pointer">
