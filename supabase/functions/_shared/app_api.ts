@@ -18,6 +18,15 @@ export const ERRORS: Record<string, { status: number; message: string }> = {
   not_found: { status: 404, message: "পাওয়া যায়নি।" },
   method_not_allowed: { status: 405, message: "অনুরোধটা ঠিক নেই।" },
   unavailable: { status: 503, message: "সার্ভারে সমস্যা হচ্ছে। একটু পরে আবার চেষ্টা করুন।" },
+  otp_login_off: { status: 409, message: "SMS কোডে লগইন এখন বন্ধ। রোল নম্বর আর পাসওয়ার্ড দিয়ে লগইন করুন।" },
+  // Roll number and password.
+  password_login_off: { status: 409, message: "পাসওয়ার্ড দিয়ে লগইন এখন বন্ধ। SMS কোডে লগইন করুন।" },
+  invalid_login: { status: 400, message: "রোল নম্বর বা পাসওয়ার্ড ঠিক নেই।" },
+  account_locked: { status: 429, message: "অনেকবার ভুল পাসওয়ার্ড দেওয়া হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।" },
+  wrong_password: { status: 400, message: "এখনকার পাসওয়ার্ডটা ঠিক নেই।" },
+  weak_password: { status: 400, message: "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে, আর রোল নম্বর পাসওয়ার্ড হতে পারবে না।" },
+  same_password: { status: 400, message: "নতুন পাসওয়ার্ড আগেরটা থেকে আলাদা হতে হবে।" },
+  password_change_required: { status: 403, message: "আগে নিজের একটা নতুন পাসওয়ার্ড বানান।" },
   // Paying.
   online_disabled: { status: 409, message: "অনলাইনে টাকা দেওয়া এখন বন্ধ আছে। অফিসে টাকা দিন।" },
   invalid_amount: { status: 400, message: "টাকার অঙ্কটা ঠিক নেই।" },
@@ -72,6 +81,37 @@ export function readCode(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const c = bnDigits(raw).replace(/\s/g, "");
   return /^[0-9]{6}$/.test(c) ? c : null;
+}
+
+// A roll number as typed: the student_code, any case, Bangla digits fine. Upper-cased.
+export function readRoll(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const c = bnDigits(raw).trim().toUpperCase();
+  return /^[A-Z0-9][A-Z0-9._/-]{0,39}$/.test(c) ? c : null;
+}
+
+// Supabase Auth hashes at most 72 bytes of a password.
+const bytes = (s: string) => new TextEncoder().encode(s).length;
+
+// A password as typed, for checking. Not trimmed: spaces are part of it.
+export function readPassword(raw: unknown): string | null {
+  return typeof raw === "string" && raw.length > 0 && bytes(raw) <= 72 ? raw : null;
+}
+
+// What is wrong with a new password, as an error code, or null: 8 to 72 bytes, not the roll
+// number, not the current password.
+export function newPasswordProblem(next: unknown, roll: string, current: string | null): string | null {
+  if (typeof next !== "string" || next.length < 8 || bytes(next) > 72) return "weak_password";
+  const flat = bnDigits(next).trim().toUpperCase();
+  if (flat === roll.toUpperCase() || /^(.)\1*$/.test(next)) return "weak_password";
+  if (current !== null && next === current) return "same_password";
+  return null;
+}
+
+// retry_after=<seconds> from a database exception's detail, or the fallback.
+export function retryAfter(detail: string | undefined, fallback: number): number {
+  const m = /retry_after=(\d{1,6})/.exec(detail ?? "");
+  return m ? Math.max(1, Number(m[1])) : fallback;
 }
 
 export function readJson(text: string): Record<string, unknown> | null {

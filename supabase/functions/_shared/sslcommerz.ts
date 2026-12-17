@@ -164,12 +164,16 @@ export function postedStatus(status: string): "failed" | "cancelled" | null {
 }
 
 // Calls a database function as the service role.
-export async function rpc<T>(c: Base, fn: string, args: Record<string, unknown>): Promise<{ data?: T; error?: string }> {
+// error is the exception the function raised (or http_<status>); detail its DETAIL, if any.
+export async function rpc<T>(c: Base, fn: string, args: Record<string, unknown>): Promise<{ data?: T; error?: string; detail?: string }> {
   const headers: Record<string, string> = { apikey: c.serviceKey, "Content-Type": "application/json" };
   // Legacy keys are JWTs and go in Authorization too; the newer sb_secret_ keys go in apikey only.
   if (c.serviceKey.startsWith("eyJ")) headers.Authorization = `Bearer ${c.serviceKey}`;
   const res = await fetch(`${c.supabaseUrl}/rest/v1/rpc/${fn}`, { method: "POST", headers, body: JSON.stringify(args) });
   const body = await res.json().catch(() => null);
-  if (!res.ok) return { error: (body && typeof body.message === "string" && body.message) || `http_${res.status}` };
+  if (!res.ok) {
+    const error = (body && typeof body.message === "string" && body.message) || `http_${res.status}`;
+    return body && typeof body.details === "string" ? { error, detail: body.details } : { error };
+  }
   return { data: body as T };
 }

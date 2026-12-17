@@ -8,11 +8,15 @@ import {
   hookSigned,
   idRoute,
   ipHash,
+  newPasswordProblem,
   normalizePhone,
   readCode,
   readHook,
   readJson,
+  readPassword,
   readPay,
+  readRoll,
+  retryAfter,
   routeOf,
   toSession,
 } from "./app_api.ts";
@@ -123,6 +127,46 @@ Deno.test("dbError gives only a plain exception name", () => {
 
 Deno.test("every payment error has a Bangla message", () => {
   for (const code of ["online_disabled", "amount_exceeds_due", "partial_not_allowed", "gateway_error", "too_many_attempts"]) {
+    assert(ERRORS[code]?.message, code);
+  }
+});
+
+Deno.test("roll numbers as typed", () => {
+  assertEquals(readRoll(" ittc-25-0042 "), "ITTC-25-0042");
+  assertEquals(readRoll("ITTC-২৫-০০৪২"), "ITTC-25-0042");
+  assertEquals(readRoll("-bad"), null);
+  assertEquals(readRoll("a b"), null);
+  assertEquals(readRoll(42), null);
+  assertEquals(readRoll("X".repeat(41)), null);
+});
+
+Deno.test("passwords: kept as typed, at most 72 bytes", () => {
+  assertEquals(readPassword(" with spaces "), " with spaces ");
+  assertEquals(readPassword(""), null);
+  assertEquals(readPassword("x".repeat(72)), "x".repeat(72));
+  assertEquals(readPassword("x".repeat(73)), null);
+  assertEquals(readPassword("অ".repeat(25)), null); // 75 bytes
+  assertEquals(readPassword(null), null);
+});
+
+Deno.test("a new password: long enough, not the roll number, not the old one", () => {
+  assertEquals(newPasswordProblem("garden-lamp-7", "ITTC-25-0042", "office-pw-1"), null);
+  assertEquals(newPasswordProblem("short1", "ITTC-25-0042", null), "weak_password");
+  assertEquals(newPasswordProblem("ittc-25-0042", "ITTC-25-0042", null), "weak_password");
+  assertEquals(newPasswordProblem("aaaaaaaaaa", "ITTC-25-0042", null), "weak_password");
+  assertEquals(newPasswordProblem(12345678, "ITTC-25-0042", null), "weak_password");
+  assertEquals(newPasswordProblem("x".repeat(73), "ITTC-25-0042", null), "weak_password");
+  assertEquals(newPasswordProblem("office-pw-1", "ITTC-25-0042", "office-pw-1"), "same_password");
+});
+
+Deno.test("retry_after from a database detail", () => {
+  assertEquals(retryAfter("retry_after=840", 900), 840);
+  assertEquals(retryAfter(undefined, 900), 900);
+  assertEquals(retryAfter("nothing", 60), 60);
+});
+
+Deno.test("every sign-in error has a Bangla message", () => {
+  for (const code of ["otp_login_off", "password_login_off", "invalid_login", "account_locked", "wrong_password", "weak_password", "same_password", "password_change_required"]) {
     assert(ERRORS[code]?.message, code);
   }
 });

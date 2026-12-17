@@ -4,6 +4,8 @@
 //   GET  /v1/config                 the oldest app version still served, modules that are on
 //   POST /v1/auth/otp/request       { phone }        -> { sent, retry_after }
 //   POST /v1/auth/otp/verify        { phone, code }  -> { session, students }
+//   POST /v1/auth/password/login    { roll, password } -> { session, must_change_password, students }
+//   POST /v1/auth/password/change   (signed in) { current_password, new_password } -> { session, students }
 //   POST /v1/auth/refresh           { refresh_token } -> { session }
 //   POST /v1/auth/logout            (signed in)      -> {}
 //   GET  /v1/me                     (signed in)      -> { students }
@@ -12,7 +14,11 @@
 //   GET  /v1/students/<id>/payments (signed in)      -> { payments }   online attempts, 90 days
 //   POST /v1/students/<id>/pay      (signed in) { amount, installment_id? } -> { checkout_url, tran_id }
 //   GET  /v1/payments/<tran_id>     (signed in)      -> { payment }
-// A student whose phone is not the signed-in person's is not_found.
+// A student the signed-in person may not see is not_found.
+// Ways in: the SMS code, and the roll number with a password (when the office turns it on).
+// /v1/config says which are open ("login": { password, otp }). A student signed in with the
+// password the office gave must choose their own (/v1/auth/password/change) before they see
+// anything; until then they get password_change_required.
 // Paying: the app opens checkout_url in the browser. The gateway brings the student back to the
 // pay page, which has a button back to the app (myittc://payment?tran=<tran_id>); the app then
 // asks /v1/payments/<tran_id>. The payment counts only once the gateway confirms it to us.
@@ -31,10 +37,15 @@ import {
   normalizePhone,
   ok,
   idRoute,
+  newPasswordProblem,
   readCode,
   readJson,
+  readPassword,
   readPay,
+  readRoll,
+  retryAfter,
   routeOf,
+  type Session,
   toSession,
 } from "../_shared/app_api.ts";
 import { chosenGateway, type Opened, openOrFail, START_ERRORS } from "../_shared/checkout.ts";
@@ -48,11 +59,11 @@ function env(): Env | null {
   return base && anonKey ? { ...base, anonKey } : null;
 }
 
-async function auth(e: Env, path: string, body: unknown, token?: string): Promise<{ status: number; json: unknown }> {
+async function auth(e: Env, path: string, body: unknown, token?: string, method = "POST"): Promise<{ status: number; json: unknown }> {
   const headers: Record<string, string> = { apikey: e.anonKey, "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`${e.supabaseUrl}/auth/v1/${path}`, {
-    method: "POST",
+    method,
     headers,
     body: JSON.stringify(body ?? {}),
     signal: AbortSignal.timeout(15000),
@@ -80,7 +91,8 @@ async function otpRequest(e: Env, req: Request, body: Record<string, unknown>): 
     p_phone: phone,
     p_ip_hash: await ipHash(req.headers.get("x-forwarded-for")),
   });
-  if (check.error === "too_many_requests") return fail("too_many_requests", { retry_after: 60 });
+  if (check.error === "too_many_requests") return fail("too_many_requests", { retry_after: retryAfter(check.detail, 60) });
+  if (check.error === "otp_login_off") return fail("otp_login_off");
   if (check.error || !check.data) {
     console.error("app_otp_check", check.error);
     return fail("unavailable");
@@ -104,6 +116,7 @@ async function otpVerify(e: Env, body: Record<string, unknown>): Promise<Respons
   if (!code) return fail("invalid_code");
   const tries = await rpc(e, "app_otp_verify_check", { p_phone: phone });
   if (tries.error === "too_many_requests") return fail("too_many_requests", { retry_after: 900 });
+  if (tries.error === "otp_login_off") return fail("otp_login_off");
   if (tries.error) {
     console.error("app_otp_verify_check", tries.error);
     return fail("unavailable");
@@ -122,6 +135,115 @@ async function otpVerify(e: Env, body: Record<string, unknown>): Promise<Respons
   return ok({ session, students });
 }
 
+type Checked = { session: Session; mustChange: boolean } | { error: string; retry_after?: number };
+const failWith = (c: { error: string; retry_after?: number }) =>
+  fail(c.error, c.retry_after ? { retry_after: c.retry_after } : undefined);
+
+// Roll number and password, through Supabase Auth, with our own tries and lock around it.
+async function checkPassword(e: Env, req: Request, roll: string, password: string): Promise<Checked> {
+  const begin = await rpc<{ email: string | null; try_id: number }>(e, "app_password_begin", {
+    p_code: roll,
+    p_ip_hash: await ipHash(req.headers.get("x-forwarded-for")),
+  });
+  if (begin.error) {
+    if (begin.error === "too_many_requests" || begin.error === "account_locked") {
+      return { error: begin.error, retry_after: retryAfter(begin.detail, 900) };
+    }
+    if (begin.error === "password_login_off" || begin.error === "invalid_login") return { error: begin.error };
+    console.error("app_password_begin", begin.error);
+    return { error: "unavailable" };
+  }
+  const email = begin.data?.email;
+  const tryId = begin.data?.try_id;
+  if (!email || typeof tryId !== "number") return { error: "invalid_login" };
+  const signed = await auth(e, "token?grant_type=password", { email, password });
+  if (signed.status === 429) return { error: "too_many_requests", retry_after: 60 };
+  if (signed.status >= 500) {
+    console.error("auth password", signed.status);
+    return { error: "unavailable" };
+  }
+  const session = signed.status < 300 ? toSession(signed.json, now()) : null;
+  const result = await rpc<{ must_change: boolean; locked_for: number | null }>(e, "app_password_result", {
+    p_try_id: tryId,
+    p_ok: session !== null,
+  });
+  if (!session) {
+    const locked = result.data?.locked_for;
+    return locked ? { error: "account_locked", retry_after: locked } : { error: "invalid_login" };
+  }
+  if (result.error || !result.data) {
+    console.error("app_password_result", result.error);
+    await auth(e, "logout?scope=local", {}, session.access_token).catch(() => null);
+    return { error: "unavailable" };
+  }
+  return { session, mustChange: result.data.must_change === true };
+}
+
+async function passwordLogin(e: Env, req: Request, body: Record<string, unknown>): Promise<Response> {
+  const roll = readRoll(body.roll);
+  const password = readPassword(body.password);
+  if (!roll || !password) return fail("invalid_login");
+  const checked = await checkPassword(e, req, roll, password);
+  if ("error" in checked) return failWith(checked);
+  const { session } = checked;
+  if (checked.mustChange) return ok({ session, must_change_password: true, students: [] });
+  const me = await asUser(e, session.access_token, "app_me", {});
+  const students = Array.isArray(me.data) ? me.data : [];
+  if (students.length === 0) {
+    await auth(e, "logout?scope=local", {}, session.access_token).catch(() => null);
+    return fail("not_registered");
+  }
+  return ok({ session, must_change_password: false, students });
+}
+
+// The student's own password in place of the office's (or of their old one). The current one is
+// checked again (it counts toward the lock), and the new session that check makes is the one the
+// app keeps; the old one is ended.
+async function passwordChange(e: Env, req: Request, token: string, body: Record<string, unknown>): Promise<Response> {
+  const state = await asUser(e, token, "app_login_state", {});
+  if (state.status === 401 || state.status === 403) return fail("unauthorized");
+  const s = state.data as { kind?: string; student_code?: string } | null;
+  if (state.status >= 300 || !s) return fail("unavailable");
+  if (s.kind !== "password" || typeof s.student_code !== "string") return fail("not_found");
+  const roll = s.student_code.toUpperCase();
+  const current = readPassword(body.current_password);
+  const problem = newPasswordProblem(body.new_password, roll, current);
+  if (problem) return fail(problem);
+  if (!current) return fail("wrong_password");
+
+  const checked = await checkPassword(e, req, roll, current);
+  if ("error" in checked) return checked.error === "invalid_login" ? fail("wrong_password") : failWith(checked);
+  const fresh = checked.session.access_token;
+  const put = await auth(e, "user", { password: body.new_password }, fresh, "PUT");
+  if (put.status >= 300) {
+    const code = (put.json as { error_code?: string; code?: string } | null)?.error_code;
+    await auth(e, "logout?scope=local", {}, fresh).catch(() => null);
+    if (code === "same_password") return fail("same_password");
+    if (code === "weak_password") return fail("weak_password");
+    console.error("auth password change", put.status, code ?? "error");
+    return fail("unavailable");
+  }
+  // Only app-api may mark the password as the student's own (service role).
+  let changed = await rpc(e, "app_password_changed", { p_code: roll });
+  if (changed.error) changed = await rpc(e, "app_password_changed", { p_code: roll });
+  if (changed.error) {
+    // Put the old password back, so the student can simply try again with it.
+    console.error("app_password_changed", changed.error);
+    const back = await auth(e, "user", { password: current }, fresh, "PUT");
+    if (back.status >= 300) console.error("auth password restore", back.status);
+    await auth(e, "logout?scope=local", {}, fresh).catch(() => null);
+    return fail("unavailable");
+  }
+  await auth(e, "logout?scope=local", {}, token).catch(() => null);
+  const me = await asUser(e, fresh, "app_me", {});
+  const students = Array.isArray(me.data) ? me.data : [];
+  if (students.length === 0) {
+    await auth(e, "logout?scope=local", {}, fresh).catch(() => null);
+    return fail("not_registered");
+  }
+  return ok({ session: checked.session, students });
+}
+
 async function refresh(e: Env, body: Record<string, unknown>): Promise<Response> {
   const token = typeof body.refresh_token === "string" && /^[A-Za-z0-9._-]{8,512}$/.test(body.refresh_token) ? body.refresh_token : null;
   if (!token) return fail("invalid_request");
@@ -134,7 +256,12 @@ async function me(e: Env, token: string): Promise<Response> {
   const res = await asUser(e, token, "app_me", {});
   if (res.status === 401 || res.status === 403) return fail("unauthorized");
   if (res.status >= 300 || !Array.isArray(res.data)) return fail("unavailable");
-  if (res.data.length === 0) return fail("not_registered");
+  if (res.data.length === 0) {
+    const state = await asUser(e, token, "app_login_state", {});
+    const s = state.data as { kind?: string; must_change?: boolean } | null;
+    if (s?.kind === "password" && s.must_change === true) return fail("password_change_required");
+    return fail("not_registered");
+  }
   return ok({ students: res.data });
 }
 
@@ -222,7 +349,18 @@ Deno.serve(async (req) => {
       if (token) await auth(e, "logout", {}, token);
       return ok({});
     }
-    if (route === "/v1/auth/otp/request" || route === "/v1/auth/otp/verify" || route === "/v1/auth/refresh") {
+    if (route === "/v1/auth/password/change") {
+      if (method !== "POST") return fail("method_not_allowed");
+      const token = bearer(req.headers.get("Authorization"));
+      if (!token) return fail("unauthorized");
+      const text = await req.text();
+      const body = text.length <= 4096 ? readJson(text) : null;
+      return body ? await passwordChange(e, req, token, body) : fail("invalid_request");
+    }
+    if (
+      route === "/v1/auth/otp/request" || route === "/v1/auth/otp/verify" || route === "/v1/auth/refresh" ||
+      route === "/v1/auth/password/login"
+    ) {
       if (method !== "POST") return fail("method_not_allowed");
       const text = await req.text();
       if (text.length > 4096) return fail("invalid_request");
@@ -230,6 +368,7 @@ Deno.serve(async (req) => {
       if (!body) return fail("invalid_request");
       if (route === "/v1/auth/otp/request") return await otpRequest(e, req, body);
       if (route === "/v1/auth/otp/verify") return await otpVerify(e, body);
+      if (route === "/v1/auth/password/login") return await passwordLogin(e, req, body);
       return await refresh(e, body);
     }
     const withId = idRoute(route);
