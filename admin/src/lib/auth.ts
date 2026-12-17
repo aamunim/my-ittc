@@ -92,8 +92,13 @@ export const requireStaff = cache(async (): Promise<Staff> => {
   if (user.aal !== "aal2") redirect("/login/mfa");
   if (user.mustChangePassword) redirect("/account/password");
 
-  // Idle lock, the session's age, signed out everywhere: the database decides.
-  const session = await checkSession();
+  // Idle lock, the session's age, signed out everywhere: the database decides. The name is read
+  // at the same time (one round trip instead of two); it is used only if the session is fine.
+  const supabase = await createClient();
+  const [session, { data: row }] = await Promise.all([
+    checkSession(),
+    supabase.from("staff").select("full_name").eq("user_id", user.id).maybeSingle(),
+  ]);
   if (session.state !== "ok") {
     if (session.state === "locked") redirect(`/lock?next=${encodeURIComponent(await currentPath())}`);
     if (session.state === "not_staff") redirect("/no-access");
@@ -101,13 +106,6 @@ export const requireStaff = cache(async (): Promise<Staff> => {
     redirect(`/auth/end?reason=${session.state}`);
   }
   const role = session.role;
-
-  const supabase = await createClient();
-  const { data: row } = await supabase
-    .from("staff")
-    .select("full_name")
-    .eq("user_id", user.id)
-    .maybeSingle();
 
   return {
     ...user,
