@@ -29,7 +29,7 @@ export async function verifyCode(_prev: VerifyState, formData: FormData): Promis
   // Five wrong codes in fifteen minutes: signed out, and the password is needed again.
   if (await lockoutUntil({ userId: user.id })) {
     await recordAuthEvent("locked_out", { userId: user.id, email: user.email });
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     redirect("/login?reason=locked");
   }
   const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });

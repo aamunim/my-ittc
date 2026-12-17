@@ -460,6 +460,7 @@ export default async function SettingsPage({
                   emergencySet={Boolean(
                     process.env.EMERGENCY_ALLOWED_IPS?.trim(),
                   )}
+                  hasKey={staff.hasKey}
                 />
               </Card>
               <Card className="divide-y divide-line">

@@ -37,7 +37,11 @@ export function mfaIsFresh(claims: Record<string, unknown> | null | undefined, n
   return t !== null && nowSeconds - t < STEP_UP_FRESH_SECONDS;
 }
 
-/** The visitor's address as the host (Vercel) reports it: x-real-ip, else the first x-forwarded-for. */
+/**
+ * The visitor's address as the host reports it: x-real-ip, else the first x-forwarded-for.
+ * Vercel sets both itself and overwrites what a visitor sends, so they can be trusted there.
+ * Anywhere else the panel must sit behind a proxy that does the same (see admin/README.md).
+ */
 export function clientIp(get: (name: string) => string | null): string | null {
   const real = get("x-real-ip")?.trim();
   if (real) return real.slice(0, 64);

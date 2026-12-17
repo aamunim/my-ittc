@@ -155,8 +155,10 @@ as $$
   values (p_kind, nullif(lower(left(btrim(p_email), 254)), ''), p_user, left(p_ip, 64), left(p_user_agent, 300), left(p_detail, 200))
 $$;
 
--- Five wrong passwords for an address, or twenty from one place, in fifteen minutes: no more
--- tries for fifteen minutes. Five wrong codes for a user: the same. Returns when it ends, or null.
+-- Five wrong passwords for an address from one place, or twenty from one place in all, in
+-- fifteen minutes: no more password tries from there for fifteen minutes. (Counted per place,
+-- so nobody can lock a staff member out from elsewhere.) Five wrong codes for a signed-in user:
+-- the same for codes. Returns when it ends, or null.
 create function public.auth_lockout(p_email text, p_user uuid, p_ip text)
 returns timestamptz
 language sql
@@ -168,12 +170,13 @@ as $$
     select max(e.at) + interval '15 minutes' as until
     from public.auth_events e
     where p_email is not null and lower(e.email) = lower(btrim(p_email)) and e.kind = 'login_failed'
-      and e.at > now() - interval '15 minutes'
+      and e.ip is not distinct from p_ip and e.at > now() - interval '15 minutes'
     having count(*) >= 5
     union all
     select max(e.at) + interval '15 minutes'
     from public.auth_events e
-    where p_ip is not null and e.ip = p_ip and e.kind = 'login_failed' and e.at > now() - interval '15 minutes'
+    where p_email is not null and p_ip is not null and e.ip = p_ip and e.kind = 'login_failed'
+      and e.at > now() - interval '15 minutes'
     having count(*) >= 20
     union all
     select max(e.at) + interval '15 minutes'
@@ -548,10 +551,11 @@ begin
 end
 $$;
 
--- The panel's gate on each visit (anyone may ask): may this address open the panel? A refusal
--- is logged at most once per address per ten minutes, and at most 200 an hour in all.
+-- The panel's gate on each visit (its server asks, with the service role): 'open' (the list is
+-- off), 'allowed' or 'blocked'. A refusal is logged at most once per address per ten minutes,
+-- and at most 200 an hour in all.
 create function public.ip_gate(p_ip text, p_path text default null)
-returns boolean
+returns text
 language plpgsql
 security definer
 set search_path = ''
@@ -559,8 +563,11 @@ as $$
 declare
   v_ip inet := public._ip_or_null(p_ip);
 begin
-  if not (select ip_lock_enabled from public.app_settings) or public._ip_listed(v_ip) then
-    return true;
+  if not (select ip_lock_enabled from public.app_settings) then
+    return 'open';
+  end if;
+  if public._ip_listed(v_ip) then
+    return 'allowed';
   end if;
   if not exists (
       select 1 from public.auth_events e
@@ -568,7 +575,7 @@ begin
     and (select count(*) from public.auth_events e where e.kind = 'ip_blocked' and e.at > now() - interval '1 hour') < 200 then
     insert into public.auth_events (kind, ip, detail) values ('ip_blocked', left(coalesce(host(v_ip), p_ip), 64), left(p_path, 200));
   end if;
-  return false;
+  return 'blocked';
 end
 $$;
 
@@ -624,7 +631,7 @@ revoke execute on function public._ip_listed(inet) from public, anon, authentica
 revoke execute on function public.add_allowed_ip(text, text) from public, anon;
 revoke execute on function public.remove_allowed_ip(uuid, text) from public, anon;
 revoke execute on function public.set_ip_lock(boolean, text) from public, anon;
-revoke execute on function public.ip_gate(text, text) from public;
+revoke execute on function public.ip_gate(text, text) from public, anon, authenticated;
 revoke execute on function public.security_overview() from public, anon;
 
 grant execute on function public.record_auth_event(text, text, uuid, text, text, text) to service_role;
@@ -637,5 +644,5 @@ grant execute on function public.save_security_settings(integer, integer, intege
 grant execute on function public.add_allowed_ip(text, text) to authenticated;
 grant execute on function public.remove_allowed_ip(uuid, text) to authenticated;
 grant execute on function public.set_ip_lock(boolean, text) to authenticated;
-grant execute on function public.ip_gate(text, text) to anon, authenticated;
+grant execute on function public.ip_gate(text, text) to service_role;
 grant execute on function public.security_overview() to authenticated;

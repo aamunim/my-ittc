@@ -148,20 +148,17 @@ select tests.throws($$select public.remove_allowed_ip((select id from public.ip_
 select public.remove_allowed_ip((select id from public.ip_allowlist where label = 'Lab'), '203.0.113.10');
 select tests.logout();
 
-select tests.login_anon();
-select tests.eq(public.ip_gate('203.0.113.10', '/'), true, 'a listed address is let in');
-select tests.eq(public.ip_gate('198.51.100.3', '/login'), false, 'a removed one is not');
-select tests.eq(public.ip_gate('198.51.100.3', '/login'), false, 'still not');
-select tests.eq(public.ip_gate('garbage', '/'), false, 'nonsense is not');
-select tests.logout();
+select tests.ok(not has_function_privilege('anon', 'public.ip_gate(text, text)', 'execute'), 'only the panel''s server asks the gate');
+select tests.eq(public.ip_gate('203.0.113.10', '/'), 'allowed', 'a listed address is let in');
+select tests.eq(public.ip_gate('198.51.100.3', '/login'), 'blocked', 'a removed one is not');
+select tests.eq(public.ip_gate('198.51.100.3', '/login'), 'blocked', 'still not');
+select tests.eq(public.ip_gate('garbage', '/'), 'blocked', 'nonsense is not');
 select tests.eq((select count(*)::int from public.auth_events where kind = 'ip_blocked' and ip = '198.51.100.3'), 1, 'a refusal is logged once in ten minutes');
 
 select tests.login('00000000-0000-0000-0000-0000000000a1');
 select public.set_ip_lock(false, null);
 select tests.logout();
-select tests.login_anon();
-select tests.eq(public.ip_gate('192.0.2.1', '/'), true, 'switched off, everyone is let in');
-select tests.logout();
+select tests.eq(public.ip_gate('192.0.2.1', '/'), 'open', 'switched off, everyone is let in');
 
 -- ---------------------------------------------------------------------------
 -- Lock-outs (the panel's server, with the service role).
@@ -171,8 +168,12 @@ select tests.ok(not has_function_privilege('anon', 'public.auth_lockout(text, uu
 select public.record_auth_event('login_failed', 'Someone@Example.org', null, '192.0.2.9', 'ua') from generate_series(1, 4);
 select tests.eq(public.auth_lockout('someone@example.org', null, '192.0.2.9'), null::timestamptz, 'four tries are fine');
 select public.record_auth_event('login_failed', 'someone@example.org', null, '192.0.2.9', 'ua');
-select tests.ok(public.auth_lockout('SOMEONE@example.org', null, null) > now(), 'the fifth locks the address');
+select tests.ok(public.auth_lockout('SOMEONE@example.org', null, '192.0.2.9') > now(), 'the fifth locks the address from that place');
+select tests.eq(public.auth_lockout('someone@example.org', null, '203.0.113.50'), null::timestamptz, 'but not from another place (nobody can lock out a colleague from outside)');
 select tests.eq(public.auth_lockout('other@example.org', null, '192.0.2.77'), null::timestamptz, 'others are not locked');
+select public.record_auth_event('login_failed', 'x' || g || '@example.org', null, '192.0.2.88', 'ua') from generate_series(1, 20) g;
+select tests.ok(public.auth_lockout('new@example.org', null, '192.0.2.88') > now(), 'twenty wrong passwords from one place lock that place');
+select tests.eq(public.auth_lockout(null, '00000000-0000-0000-0000-0000000000a4', '192.0.2.88'), null::timestamptz, 'the place count is not used for codes');
 select public.record_auth_event('mfa_failed', null, '00000000-0000-0000-0000-0000000000a5', null, null) from generate_series(1, 5);
 select tests.ok(public.auth_lockout(null, '00000000-0000-0000-0000-0000000000a5', null) > now(), 'five wrong codes lock the user');
 

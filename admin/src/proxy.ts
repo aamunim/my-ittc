@@ -4,7 +4,14 @@ import { supabaseEnv } from "@/lib/env";
 import { clientIp, ipInList } from "@/lib/security";
 
 // Pages anyone may open without signing in.
-const PUBLIC_PATHS = ["/login", "/forgot-password", "/auth/confirm", "/verify", "/pay", "/c"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/forgot-password",
+  "/auth/confirm",
+  "/verify",
+  "/pay",
+  "/c",
+];
 // Of those, the pages for students and the public: open from anywhere, even with the IP list on.
 const OPEN_EVERYWHERE = ["/verify", "/pay", "/c"];
 
@@ -19,44 +26,78 @@ function isPublic(pathname: string): boolean {
 // ---------------------------------------------------------------------------
 // The IP list: with it on, the panel (login page included) opens only from listed places.
 // Addresses in EMERGENCY_ALLOWED_IPS (set on Vercel, not in the panel) always get in.
-// Answers are kept a minute per address so not every click asks the database.
+// The server asks the database with the service role (never sent to the browser). Answers are
+// kept a minute; while the list is off nobody is asked about, and if the database cannot be
+// reached while the list is known to be off, the panel stays open.
 // ---------------------------------------------------------------------------
 const gateCache = new Map<string, { ok: boolean; until: number }>();
+let listOffUntil = 0; // the list was off when last asked: no need to ask until then
+let listOffSeen = 0; // when the list was last seen off
 
-async function ipAllowed(ip: string | null, path: string): Promise<boolean | null> {
+async function ipAllowed(
+  ip: string | null,
+  path: string,
+): Promise<boolean | null> {
   if (ipInList(ip, process.env.EMERGENCY_ALLOWED_IPS)) return true;
+  const now = Date.now();
+  if (listOffUntil > now) return true;
   const key = ip ?? "unknown";
   const hit = gateCache.get(key);
-  if (hit && hit.until > Date.now()) return hit.ok;
-  const { url, anonKey } = supabaseEnv();
+  if (hit && hit.until > now) return hit.ok;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!serviceKey) return true; // the settings page will not switch the list on without it
+  const { url } = supabaseEnv();
   try {
     const res = await fetch(`${url}/rest/v1/rpc/ip_gate`, {
       method: "POST",
-      headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}`, "Content-Type": "application/json" },
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ p_ip: ip, p_path: path.slice(0, 200) }),
       cache: "no-store",
       signal: AbortSignal.timeout(4000),
     });
     if (!res.ok) throw new Error(`ip_gate ${res.status}`);
-    const ok = (await res.json()) === true;
+    const answer = await res.json();
+    if (answer === "open") {
+      listOffUntil = now + 60_000;
+      listOffSeen = now;
+      gateCache.clear();
+      return true;
+    }
+    const ok = answer === "allowed";
     if (gateCache.size > 5000) gateCache.clear();
-    gateCache.set(key, { ok, until: Date.now() + (ok ? 60_000 : 15_000) });
+    gateCache.set(key, { ok, until: now + (ok ? 60_000 : 15_000) });
     return ok;
   } catch (e) {
     console.error("IP check failed:", e instanceof Error ? e.message : e);
-    return hit ? hit.ok : null;
+    if (hit) return hit.ok;
+    // The list was off a little while ago: keep the panel open rather than shut everyone out.
+    if (now - listOffSeen < 10 * 60_000) return true;
+    return null;
   }
 }
 
 function gatePage(status: 403 | 503): NextResponse {
   const [title, body] =
     status === 403
-      ? ["এখান থেকে প্যানেল খোলা যায় না", "নিরাপত্তার জন্য অ্যাডমিন প্যানেল শুধু প্রতিষ্ঠানের অনুমোদিত ইন্টারনেট সংযোগ থেকে খোলে। দরকার হলে সুপার অ্যাডমিনের সাথে যোগাযোগ করুন।"]
-      : ["এখন যাচাই করা যাচ্ছে না", "কোথা থেকে খোলা হচ্ছে তা এই মুহূর্তে যাচাই করা যায়নি। একটু পরে পাতাটি আবার খুলুন।"];
+      ? [
+          "এখান থেকে প্যানেল খোলা যায় না",
+          "নিরাপত্তার জন্য অ্যাডমিন প্যানেল শুধু প্রতিষ্ঠানের অনুমোদিত ইন্টারনেট সংযোগ থেকে খোলে। দরকার হলে সুপার অ্যাডমিনের সাথে যোগাযোগ করুন।",
+        ]
+      : [
+          "এখন যাচাই করা যাচ্ছে না",
+          "কোথা থেকে খোলা হচ্ছে তা এই মুহূর্তে যাচাই করা যায়নি। একটু পরে পাতাটি আবার খুলুন।",
+        ];
   const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body style="font-family:system-ui,sans-serif;background:#f5f7f9;color:#13202b;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px"><main style="max-width:420px;background:#fff;border:1px solid #e2e8ee;border-radius:16px;padding:24px"><h1 style="font-size:20px;margin:0 0 8px">${title}</h1><p style="margin:0;line-height:1.6;color:#4a5a68">${body}</p></main></body></html>`;
   return new NextResponse(html, {
     status,
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
   });
 }
 
@@ -92,7 +133,10 @@ export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   if (!under(pathname, OPEN_EVERYWHERE)) {
-    const allowed = await ipAllowed(clientIp((n) => request.headers.get(n)), pathname);
+    const allowed = await ipAllowed(
+      clientIp((n) => request.headers.get(n)),
+      pathname,
+    );
     if (allowed === false) return gatePage(403);
     if (allowed === null) return gatePage(503);
   }
@@ -112,7 +156,8 @@ export async function proxy(request: NextRequest) {
         return request.cookies.getAll();
       },
       setAll(cookiesToSet) {
-        for (const { name, value } of cookiesToSet) request.cookies.set(name, value);
+        for (const { name, value } of cookiesToSet)
+          request.cookies.set(name, value);
         response = NextResponse.next({ request });
         for (const { name, value, options } of cookiesToSet) {
           response.cookies.set(name, value, options);
@@ -130,9 +175,11 @@ export async function proxy(request: NextRequest) {
     const login = request.nextUrl.clone();
     login.pathname = "/login";
     login.search = "";
-    if (pathname !== "/") login.searchParams.set("next", `${pathname}${search}`);
+    if (pathname !== "/")
+      login.searchParams.set("next", `${pathname}${search}`);
     const redirect = NextResponse.redirect(login);
-    for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
+    for (const cookie of response.cookies.getAll())
+      redirect.cookies.set(cookie);
     return redirect;
   }
 
@@ -142,5 +189,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2?)$).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2?)$).*)",
+  ],
 };
