@@ -28,7 +28,8 @@ npm run dev                  # http://localhost:3000
 | `NEXT_PUBLIC_SUPABASE_URL` | The project URL (Supabase → Project Settings → API) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | The project's anon (publishable) key. Never the service_role key. |
 | `PUBLIC_SITE_URL` | The panel's public address, e.g. `https://admin.ittc.edu.bd`. Printed in every receipt's QR; required in production. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server only, never `NEXT_PUBLIC_`. Needed by the staff page to invite staff and reset 2FA; without it the page says so and those buttons are off. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only, never `NEXT_PUBLIC_`. Needed by the staff page to invite staff and reset 2FA, and to write the sign-in log and lock-outs; without it the page says so and those buttons are off, and sign-ins are not logged. |
+| `EMERGENCY_ALLOWED_IPS` | Optional. Addresses (comma separated; IPv4 ranges like `203.0.113.0/28` work) that always get past the panel's IP list, even if the list in Settings is emptied by mistake. Kept here, not in the panel, so nobody can remove it from inside. |
 
 `.env.local` is never committed. Checks, the same as CI runs (`.github/workflows/admin.yml`):
 

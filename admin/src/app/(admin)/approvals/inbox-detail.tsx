@@ -3,13 +3,33 @@ import { Badge, btn } from "@/components/ui";
 import { APPROVAL_STATUS } from "@/lib/approvals";
 import { bnDate, bnDateTime, bnNumber, taka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES } from "@/lib/labels";
-import { answerApproval, askApproval, decideApproval, withdrawApproval } from "./actions";
+import {
+  answerApproval,
+  askApproval,
+  decideApproval,
+  withdrawApproval,
+} from "./actions";
 import { DecideForm, MessageForm, WithdrawButton } from "./approval-buttons";
 import { KIND_LOOK } from "./inbox-list";
 import type { ApprovalDetail, ApprovalItem } from "./load";
 
-function Row({ label, value, tone }: { label: string; value: string; tone?: "ok" | "bad" | "accent" }) {
-  const cls = tone === "ok" ? "text-ok" : tone === "bad" ? "text-bad" : tone === "accent" ? "text-accent" : "";
+function Row({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string;
+  tone?: "ok" | "bad" | "accent";
+}) {
+  const cls =
+    tone === "ok"
+      ? "text-ok"
+      : tone === "bad"
+        ? "text-bad"
+        : tone === "accent"
+          ? "text-accent"
+          : "";
   return (
     <div className={`flex justify-between gap-3 py-0.5 text-sm ${cls}`}>
       <span>{label}</span>
@@ -36,23 +56,41 @@ export function InboxDetail({
   const pending = item.status === "pending";
   const st = APPROVAL_STATUS[item.status];
   const m = item.money;
-  const pct = (n: number) => (m && m.charged > 0 ? `${Math.min(100, Math.max(0, (n / m.charged) * 100))}%` : "0%");
+  const pct = (n: number) =>
+    m && m.charged > 0
+      ? `${Math.min(100, Math.max(0, (n / m.charged) * 100))}%`
+      : "0%";
   const r = detail.requester;
 
   return (
-    <article id="open" aria-label="অনুরোধের বিবরণ" className="order-1 scroll-mt-4 overflow-hidden rounded-2xl border border-line bg-card lg:order-none">
+    <article
+      id="open"
+      aria-label="অনুরোধের বিবরণ"
+      className="order-1 scroll-mt-4 overflow-hidden rounded-2xl border border-line bg-card lg:order-none"
+    >
       <header className="flex flex-wrap justify-between gap-3 border-b border-line px-5 py-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`rounded-md px-2 py-0.5 text-[12.5px] font-semibold ${KIND_LOOK[item.kind].cls}`}>
+            <span
+              className={`rounded-md px-2 py-0.5 text-[12.5px] font-semibold ${KIND_LOOK[item.kind].cls}`}
+            >
               {APPROVAL_KIND_NAMES[item.kind]}
             </span>
-            {item.detail ? <span className="rounded-md bg-page px-2 py-0.5 text-[12.5px]">{item.detail}</span> : null}
+            {item.detail ? (
+              <span className="rounded-md bg-page px-2 py-0.5 text-[12.5px]">
+                {item.detail}
+              </span>
+            ) : null}
             {!pending ? <Badge tone={st.tone}>{st.label}</Badge> : null}
           </div>
-          <div className="mt-1 text-[32px] leading-tight font-extrabold">{taka(item.value)}</div>
+          <div className="mt-1 text-[32px] leading-tight font-extrabold">
+            {taka(item.value)}
+          </div>
           <div className="text-sm text-muted">
-            <Link href={`/students/${item.student.id}`} className={`${btn.link} font-semibold`}>
+            <Link
+              href={`/students/${item.student.id}`}
+              className={`${btn.link} font-semibold`}
+            >
               {item.student.name}
             </Link>{" "}
             · <span className="font-mono">{item.student.code}</span>
@@ -70,15 +108,21 @@ export function InboxDetail({
           ) : null}
         </div>
         <div className="text-sm text-muted sm:text-right">
-          চেয়েছেন <b className="text-ink">{mine ? "আপনি" : item.requesterName}</b>
+          চেয়েছেন{" "}
+          <b className="text-ink">{mine ? "আপনি" : item.requesterName}</b>
           <br />
           {bnDateTime(item.requestedAt)}
         </div>
       </header>
 
       {item.flags.length > 0 ? (
-        <section aria-label="সতর্কতা" className="border-b border-line bg-[#fffaf9] px-5 py-4 dark:bg-bad-soft">
-          <h3 className="mb-2 text-[13px] font-semibold text-muted">⚑ খেয়াল করুন</h3>
+        <section
+          aria-label="সতর্কতা"
+          className="border-b border-line bg-[#fffaf9] px-5 py-4 dark:bg-bad-soft"
+        >
+          <h3 className="mb-2 text-[13px] font-semibold text-muted">
+            ⚑ খেয়াল করুন
+          </h3>
           <ul className="flex flex-col gap-1.5">
             {item.flags.map((f) => (
               <li
@@ -94,32 +138,55 @@ export function InboxDetail({
 
       <section className="border-b border-line px-5 py-4">
         <h3 className="mb-2 text-[13px] font-semibold text-muted">কারণ</h3>
-        <p className="rounded-md border-l-[3px] border-accent bg-page px-3 py-2.5">{item.reason}</p>
+        <p className="rounded-md border-l-[3px] border-accent bg-page px-3 py-2.5">
+          {item.reason}
+        </p>
       </section>
 
       <div className="grid md:grid-cols-2">
         {m && item.balance !== null ? (
           <section className="border-b border-line px-5 py-4 md:border-r">
-            <h3 className="mb-2 text-[13px] font-semibold text-muted">ছাত্রের হিসাব</h3>
-            <div aria-hidden className="mb-2 flex h-2 gap-0.5 overflow-hidden rounded-full bg-page">
+            <h3 className="mb-2 text-[13px] font-semibold text-muted">
+              ছাত্রের হিসাব
+            </h3>
+            <div
+              aria-hidden
+              className="mb-2 flex h-2 gap-0.5 overflow-hidden rounded-full bg-page"
+            >
               <i className="block bg-ok" style={{ width: pct(m.paid) }} />
-              <i className="block bg-accent" style={{ width: pct(m.discounted) }} />
+              <i
+                className="block bg-accent"
+                style={{ width: pct(m.discounted) }}
+              />
             </div>
             <Row label="মোট ফি" value={taka(m.charged)} />
             <Row label="● পরিশোধ" value={taka(m.paid)} tone="ok" />
             <Row label="● আগের ছাড়" value={taka(m.discounted)} tone="accent" />
             <Row label="এখন বাকি" value={taka(item.balance)} />
-            {item.after !== null ? <Row label="অনুমোদন দিলে বাকি" value={taka(item.after)} tone="ok" /> : null}
+            {item.after !== null ? (
+              <Row
+                label="অনুমোদন দিলে বাকি"
+                value={taka(item.after)}
+                tone="ok"
+              />
+            ) : null}
             {detail.overdue ? (
-              <Row label={`মেয়াদোত্তীর্ণ (${bnDate(detail.overdue.since)} থেকে)`} value={taka(detail.overdue.amount)} tone="bad" />
+              <Row
+                label={`মেয়াদোত্তীর্ণ (${bnDate(detail.overdue.since)} থেকে)`}
+                value={taka(detail.overdue.amount)}
+                tone="bad"
+              />
             ) : null}
           </section>
         ) : null}
         <section className="border-b border-line px-5 py-4">
-          <h3 className="mb-2 text-[13px] font-semibold text-muted">আগের ইতিহাস</h3>
+          <h3 className="mb-2 text-[13px] font-semibold text-muted">
+            আগের ইতিহাস
+          </h3>
           <ul className="flex flex-col gap-1 text-[13.5px] text-muted">
             <li>
-              {mine ? "আপনি" : item.requesterName} এ মাসে চেয়েছেন {bnNumber(r.total)}টি: {bnNumber(r.approved)}টি অনুমোদিত,{" "}
+              {mine ? "আপনি" : item.requesterName} এ মাসে চেয়েছেন{" "}
+              {bnNumber(r.total)}টি: {bnNumber(r.approved)}টি অনুমোদিত,{" "}
               {bnNumber(r.rejected)}টি নাকচ, {bnNumber(r.pending)}টি অপেক্ষায়
             </li>
             {detail.history.length === 0 ? (
@@ -127,8 +194,17 @@ export function InboxDetail({
             ) : (
               detail.history.map((h) => (
                 <li key={h.id}>
-                  {bnDate(h.at)}: {APPROVAL_KIND_NAMES[h.kind]} {taka(h.value)} ·{" "}
-                  <span className={h.status === "approved" ? "text-ok" : h.status === "rejected" ? "text-bad" : ""}>
+                  {bnDate(h.at)}: {APPROVAL_KIND_NAMES[h.kind]} {taka(h.value)}{" "}
+                  ·{" "}
+                  <span
+                    className={
+                      h.status === "approved"
+                        ? "text-ok"
+                        : h.status === "rejected"
+                          ? "text-bad"
+                          : ""
+                    }
+                  >
                     {APPROVAL_STATUS[h.status].label}
                   </span>
                 </li>
@@ -139,8 +215,13 @@ export function InboxDetail({
       </div>
 
       {detail.thread.length > 0 ? (
-        <section aria-label="প্রশ্ন ও উত্তর" className="border-b border-line px-5 py-4">
-          <h3 className="mb-2 text-[13px] font-semibold text-muted">প্রশ্ন ও উত্তর</h3>
+        <section
+          aria-label="প্রশ্ন ও উত্তর"
+          className="border-b border-line px-5 py-4"
+        >
+          <h3 className="mb-2 text-[13px] font-semibold text-muted">
+            প্রশ্ন ও উত্তর
+          </h3>
           <ol className="flex flex-col gap-2">
             {detail.thread.map((m) => (
               <li
@@ -148,7 +229,8 @@ export function InboxDetail({
                 className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${m.kind === "question" ? "self-start bg-accent-soft" : "self-end bg-ok-soft"}`}
               >
                 <div className="text-xs text-muted">
-                  {m.kind === "question" ? "প্রশ্ন" : "উত্তর"} · {m.author} · {bnDateTime(m.at)}
+                  {m.kind === "question" ? "প্রশ্ন" : "উত্তর"} · {m.author} ·{" "}
+                  {bnDateTime(m.at)}
                 </div>
                 {m.body}
               </li>
@@ -171,25 +253,38 @@ export function InboxDetail({
                 />
               ) : null}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[13px] text-muted">নিজের অনুরোধ অন্য কেউ অনুমোদন করবেন।</span>
-                <WithdrawButton action={withdrawApproval.bind(null, item.id, item.student.id)} />
+                <span className="text-[13px] text-muted">
+                  নিজের অনুরোধ অন্য কেউ অনুমোদন করবেন।
+                </span>
+                <WithdrawButton
+                  action={withdrawApproval.bind(null, item.id, item.student.id)}
+                />
               </div>
             </div>
           ) : canDecide ? (
             <div className="flex flex-col gap-3">
               {item.questionOpen ? (
                 <p className="rounded-lg bg-warn-soft px-3 py-2 text-[13px] text-warn">
-                  প্রশ্নের উত্তরের অপেক্ষায়। চাইলে উত্তর ছাড়াই এখন সিদ্ধান্ত দিতে পারেন।
+                  প্রশ্নের উত্তরের অপেক্ষায়। চাইলে উত্তর ছাড়াই এখন সিদ্ধান্ত
+                  দিতে পারেন।
                 </p>
               ) : null}
-              <DecideForm
-                inbox
-                action={decideApproval.bind(null, item.id, item.student.id)}
-                partialMax={item.kind === "discount" || item.kind === "refund" ? item.value : undefined}
-              />
+              <div data-step-up className="contents">
+                <DecideForm
+                  inbox
+                  action={decideApproval.bind(null, item.id, item.student.id)}
+                  partialMax={
+                    item.kind === "discount" || item.kind === "refund"
+                      ? item.value
+                      : undefined
+                  }
+                />
+              </div>
               {!item.questionOpen ? (
                 <details className="rounded-lg border border-line bg-card px-3 py-2">
-                  <summary className="cursor-pointer text-sm font-semibold">প্রশ্ন করুন</summary>
+                  <summary className="cursor-pointer text-sm font-semibold">
+                    প্রশ্ন করুন
+                  </summary>
                   <div className="mt-2">
                     <MessageForm
                       action={askApproval.bind(null, item.id, item.student.id)}
@@ -203,18 +298,24 @@ export function InboxDetail({
               ) : null}
             </div>
           ) : (
-            <span className="text-[13px] text-muted">অনুমোদন দেবেন হিসাব বা সুপার অ্যাডমিন।</span>
+            <span className="text-[13px] text-muted">
+              অনুমোদন দেবেন হিসাব বা সুপার অ্যাডমিন।
+            </span>
           )
         ) : (
           <div className="text-sm">
-            {item.status === "withdrawn" ? "তুলে নিয়েছেন" : "সিদ্ধান্ত"}: <b>{item.deciderName}</b> ·{" "}
+            {item.status === "withdrawn" ? "তুলে নিয়েছেন" : "সিদ্ধান্ত"}:{" "}
+            <b>{item.deciderName}</b> ·{" "}
             {item.decidedAt ? bnDateTime(item.decidedAt) : "—"}
             {typeof item.approvedAmount === "number" ? (
               <div className="mt-1 text-ok">
-                অনুমোদিত {taka(item.approvedAmount)} (চাওয়া হয়েছিল {taka(item.value)})
+                অনুমোদিত {taka(item.approvedAmount)} (চাওয়া হয়েছিল{" "}
+                {taka(item.value)})
               </div>
             ) : null}
-            {item.decisionNote ? <div className="mt-1 text-muted">নোট: {item.decisionNote}</div> : null}
+            {item.decisionNote ? (
+              <div className="mt-1 text-muted">নোট: {item.decisionNote}</div>
+            ) : null}
           </div>
         )}
         {nextHref && !pending ? (

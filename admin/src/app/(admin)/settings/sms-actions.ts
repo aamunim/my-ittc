@@ -1,5 +1,6 @@
 "use server";
 
+import { STEP_UP_MESSAGE, isStepUpError } from "@/lib/security";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { CAN } from "@/lib/roles";
@@ -18,6 +19,7 @@ const ERRORS: Record<string, [string, string]> = {
 };
 
 function known(message: string): SmsSettingsState {
+  if (isStepUpError(message)) return { message: STEP_UP_MESSAGE };
   const k = Object.keys(ERRORS).find((x) => message.includes(x));
   if (!k) return { message: "সেভ করা যায়নি। আবার চেষ্টা করুন।" };
   const [field, text] = ERRORS[k];

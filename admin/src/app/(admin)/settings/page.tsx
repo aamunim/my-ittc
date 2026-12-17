@@ -1,3 +1,6 @@
+import { requestInfo } from "@/lib/auth-events";
+import { ipInList } from "@/lib/security";
+import { IpListForm, SessionSettingsForm } from "./security-form";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { loadStaff } from "@/app/(admin)/staff/load";
@@ -6,7 +9,13 @@ import { requireRole } from "@/lib/auth";
 import { bnDateTime, bnNumber, todayDhaka } from "@/lib/format";
 import { getInstitution } from "@/lib/institution-load";
 import { CAN } from "@/lib/roles";
-import { SETTING_SECTIONS, type SettingSection, isSettingSection, sectionReady, setupChecklist } from "@/lib/settings-status";
+import {
+  SETTING_SECTIONS,
+  type SettingSection,
+  isSettingSection,
+  sectionReady,
+  setupChecklist,
+} from "@/lib/settings-status";
 import { createClient } from "@/lib/supabase/server";
 import { type GatewayStatus, GatewayForm } from "./gateway-form";
 import { GeneralForm } from "./general-form";
@@ -27,7 +36,11 @@ const ICONS: Record<SettingSection, string> = {
 };
 
 function StatusBadge({ ready }: { ready: boolean }) {
-  return <Badge tone={ready ? "ok" : "warn"}>{ready ? "✓ ঠিক আছে" : "সেট করা হয়নি"}</Badge>;
+  return (
+    <Badge tone={ready ? "ok" : "warn"}>
+      {ready ? "✓ ঠিক আছে" : "সেট করা হয়নি"}
+    </Badge>
+  );
 }
 
 function Check({ done }: { done: boolean }) {
@@ -41,21 +54,51 @@ function Check({ done }: { done: boolean }) {
   );
 }
 
-export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
+export default async function SettingsPage({
+  searchParams,
+}: PageProps<"/settings">) {
   await requireRole(CAN.manageSettings);
   const sp = await searchParams;
-  const section: SettingSection = isSettingSection(sp.section) ? sp.section : "institution";
+  const section: SettingSection = isSettingSection(sp.section)
+    ? sp.section
+    : "institution";
   const supabase = await createClient();
-  const [institution, gateway, general, templates, courses, plans, card, staff, sms, smsStatus] = await Promise.all([
+  const [
+    institution,
+    gateway,
+    general,
+    templates,
+    courses,
+    plans,
+    card,
+    staff,
+    sms,
+    smsStatus,
+    sec,
+    ips,
+    here,
+  ] = await Promise.all([
     getInstitution(),
     supabase.rpc("gateway_settings_status"),
     supabase
       .from("app_settings")
-      .select("discount_approval_threshold, partial_payment_enabled, receipt_prefix, gateway_charge_payer, gateway_charge_percent")
+      .select(
+        "discount_approval_threshold, partial_payment_enabled, receipt_prefix, gateway_charge_payer, gateway_charge_percent",
+      )
       .single(),
-    supabase.from("receipt_templates").select("id", { count: "exact", head: true }).eq("is_default", true).eq("active", true),
-    supabase.from("courses").select("id", { count: "exact", head: true }).eq("active", true),
-    supabase.from("fee_plans").select("id", { count: "exact", head: true }).eq("active", true),
+    supabase
+      .from("receipt_templates")
+      .select("id", { count: "exact", head: true })
+      .eq("is_default", true)
+      .eq("active", true),
+    supabase
+      .from("courses")
+      .select("id", { count: "exact", head: true })
+      .eq("active", true),
+    supabase
+      .from("fee_plans")
+      .select("id", { count: "exact", head: true })
+      .eq("active", true),
     supabase.from("id_card_design").select("updated_by").maybeSingle(),
     loadStaff(),
     supabase
@@ -65,8 +108,40 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       )
       .single(),
     supabase.rpc("sms_settings_status"),
+    supabase
+      .from("app_settings")
+      .select(
+        "idle_lock_cashier_min, idle_lock_other_min, max_session_hours, step_up_enabled, ip_lock_enabled",
+      )
+      .single(),
+    supabase
+      .from("ip_allowlist")
+      .select("id, cidr, label, created_by")
+      .order("created_at"),
+    requestInfo(),
   ]);
-  for (const r of [gateway, general, templates, courses, plans, card, sms, smsStatus]) if (r.error) throw new Error(r.error.message);
+  for (const r of [
+    gateway,
+    general,
+    templates,
+    courses,
+    plans,
+    card,
+    sms,
+    smsStatus,
+    sec,
+    ips,
+  ])
+    if (r.error) throw new Error(r.error.message);
+  const security = sec.data!;
+  const staffName = new Map(staff.rows.map((s) => [s.userId, s.fullName]));
+  const allowed = (ips.data ?? []).map((r) => ({
+    id: r.id,
+    cidr: r.cidr,
+    label: r.label,
+    createdBy: staffName.get(r.created_by) ?? null,
+  }));
+  const currentListed = ipInList(here.ip, allowed.map((a) => a.cidr).join(","));
   const m = sms.data!;
   const status = gateway.data as GatewayStatus;
   const g = general.data!;
@@ -82,14 +157,17 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
     activePlans: plans.count ?? 0,
     idCardDesigned: Boolean(card.data?.updated_by),
     hasKey: staff.hasKey,
-    staff2fa: staff.hasKey ? { active: active.length, withMfa: active.filter((s) => s.mfa).length } : null,
+    staff2fa: staff.hasKey
+      ? { active: active.length, withMfa: active.filter((s) => s.mfa).length }
+      : null,
   };
   const ready = sectionReady(input);
   const list = setupChecklist(input);
   const done = list.filter((i) => i.done).length;
 
   return (
-    <>
+    // Every settings change needs a fresh authenticator code (the database checks it too).
+    <div data-step-up className="contents">
       <PageHeader title="সেটিং" subtitle="শুধু সুপার অ্যাডমিন এই পাতা দেখেন।" />
 
       {done < list.length ? (
@@ -105,7 +183,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             role="img"
             aria-label={`${bnNumber(done)} / ${bnNumber(list.length)}`}
           >
-            <i className="block h-full rounded-full bg-ok" style={{ width: `${(done / list.length) * 100}%` }} />
+            <i
+              className="block h-full rounded-full bg-ok"
+              style={{ width: `${(done / list.length) * 100}%` }}
+            />
           </span>
           <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {[...list]
@@ -117,8 +198,14 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
                     className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm ${i.done ? "border-line text-muted" : "border-warn-line bg-warn-soft/40 hover:bg-warn-soft"}`}
                   >
                     <Check done={i.done} />
-                    <span className={`flex-1 ${i.done ? "line-through decoration-1" : "font-medium"}`}>{i.label}</span>
-                    {i.done ? null : <span className="text-accent">সেট করুন →</span>}
+                    <span
+                      className={`flex-1 ${i.done ? "line-through decoration-1" : "font-medium"}`}
+                    >
+                      {i.label}
+                    </span>
+                    {i.done ? null : (
+                      <span className="text-accent">সেট করুন →</span>
+                    )}
                   </Link>
                 </li>
               ))}
@@ -168,14 +255,17 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
 
         <section className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold">{SETTING_SECTIONS[section]}</h2>
+            <h2 className="text-lg font-semibold">
+              {SETTING_SECTIONS[section]}
+            </h2>
             <StatusBadge ready={ready[section]} />
           </div>
 
           {section === "institution" ? (
             <>
               <p className="text-sm text-muted">
-                এই নাম, ঠিকানা আর লোগো প্রতিটি রসিদের মাথায় আর রসিদ যাচাইয়ের পাতায় দেখাবে, পুরোনো রসিদেও।
+                এই নাম, ঠিকানা আর লোগো প্রতিটি রসিদের মাথায় আর রসিদ যাচাইয়ের
+                পাতায় দেখাবে, পুরোনো রসিদেও।
               </p>
               <Card className="p-5">
                 <InstitutionForm initial={institution} />
@@ -198,7 +288,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
               <Card className="p-5">
                 <GeneralForm
                   initial={{
-                    discount_approval_threshold: Number(g.discount_approval_threshold),
+                    discount_approval_threshold: Number(
+                      g.discount_approval_threshold,
+                    ),
                     partial_payment_enabled: g.partial_payment_enabled,
                     receipt_prefix: g.receipt_prefix,
                   }}
@@ -211,10 +303,17 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           {section === "gateway" ? (
             <>
               <p className="text-sm text-muted">
-                SSLCommerz থেকে পাওয়া store ID আর password এখানে দিন। পরীক্ষার জন্য developer.sslcommerz.com-এ sandbox store খুলুন।
+                SSLCommerz থেকে পাওয়া store ID আর password এখানে দিন। পরীক্ষার
+                জন্য developer.sslcommerz.com-এ sandbox store খুলুন।
               </p>
               <Card className="p-5">
-                <GatewayForm status={status} charge={{ payer: g.gateway_charge_payer, percent: Number(g.gateway_charge_percent) }} />
+                <GatewayForm
+                  status={status}
+                  charge={{
+                    payer: g.gateway_charge_payer,
+                    percent: Number(g.gateway_charge_percent),
+                  }}
+                />
               </Card>
             </>
           ) : null}
@@ -222,8 +321,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           {section === "sms" ? (
             <>
               <p className="text-sm text-muted">
-                বকেয়ার কথা অভিভাবককে SMS-এ জানাতে যেকোনো বাংলাদেশি SMS প্রোভাইডারের API কাজ করবে। প্রোভাইডারের সাথে চুক্তি করে তাদের প্যানেল থেকে API key আর
-                (থাকলে) Sender ID নিন। পাঠানো হয় “বকেয়া SMS” পাতা থেকে।
+                বকেয়ার কথা অভিভাবককে SMS-এ জানাতে যেকোনো বাংলাদেশি SMS
+                প্রোভাইডারের API কাজ করবে। প্রোভাইডারের সাথে চুক্তি করে তাদের
+                প্যানেল থেকে API key আর (থাকলে) Sender ID নিন। পাঠানো হয়
+                “বকেয়া SMS” পাতা থেকে।
               </p>
               <Card className="p-5">
                 <SmsSettingsForm
@@ -235,7 +336,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
                     success: m.sms_success_match,
                     countryCode: m.sms_country_code,
                     template: m.sms_template,
-                    hasKey: Boolean((smsStatus.data as { has_api_key?: boolean } | null)?.has_api_key),
+                    hasKey: Boolean(
+                      (smsStatus.data as { has_api_key?: boolean } | null)
+                        ?.has_api_key,
+                    ),
                     updatedAt: m.sms_updated_at,
                   }}
                 />
@@ -246,49 +350,79 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           {section === "email" ? (
             <>
               <p className="text-sm text-muted">
-                স্টাফকে আমন্ত্রণ আর পাসওয়ার্ড রিসেটের ইমেইল এখন Supabase-এর নিজের সার্ভিস থেকে যায়, যা ঘণ্টায় মাত্র ২–৩টা ইমেইল পাঠায় আর অনেক সময় স্প্যামে
-                পড়ে। প্রতিষ্ঠানের নিজের ইমেইল সার্ভার (SMTP) বসালে এই সীমা থাকে না। এটা Supabase-এর ড্যাশবোর্ডে বসাতে হয়; প্যানেল থেকে করা যায় না।
+                স্টাফকে আমন্ত্রণ আর পাসওয়ার্ড রিসেটের ইমেইল এখন Supabase-এর
+                নিজের সার্ভিস থেকে যায়, যা ঘণ্টায় মাত্র ২–৩টা ইমেইল পাঠায় আর
+                অনেক সময় স্প্যামে পড়ে। প্রতিষ্ঠানের নিজের ইমেইল সার্ভার (SMTP)
+                বসালে এই সীমা থাকে না। এটা Supabase-এর ড্যাশবোর্ডে বসাতে হয়;
+                প্যানেল থেকে করা যায় না।
               </p>
               <Card className="flex flex-col gap-4 p-5 text-[15px]">
                 <ol className="flex list-decimal flex-col gap-3 pl-5">
                   <li>
-                    <b>একটা ইমেইল সার্ভিস বেছে নিন</b> এবং সেখান থেকে SMTP-র তথ্য নিন: host, port, username, password। যেমন:
+                    <b>একটা ইমেইল সার্ভিস বেছে নিন</b> এবং সেখান থেকে SMTP-র
+                    তথ্য নিন: host, port, username, password। যেমন:
                     <ul className="mt-1 list-disc pl-5 text-sm text-muted">
-                      <li>Brevo (আগের Sendinblue): বিনামূল্যে দিনে ৩০০ ইমেইল। host smtp-relay.brevo.com, port 587।</li>
-                      <li>Google Workspace বা Gmail: host smtp.gmail.com, port 465; পাসওয়ার্ডের জায়গায় “App password” লাগে।</li>
-                      <li>Zoho Mail, Resend বা আপনার হোস্টিংয়ের ইমেইলও চলবে।</li>
+                      <li>
+                        Brevo (আগের Sendinblue): বিনামূল্যে দিনে ৩০০ ইমেইল। host
+                        smtp-relay.brevo.com, port 587।
+                      </li>
+                      <li>
+                        Google Workspace বা Gmail: host smtp.gmail.com, port
+                        465; পাসওয়ার্ডের জায়গায় “App password” লাগে।
+                      </li>
+                      <li>
+                        Zoho Mail, Resend বা আপনার হোস্টিংয়ের ইমেইলও চলবে।
+                      </li>
                     </ul>
                   </li>
                   <li>
-                    <b>প্রতিষ্ঠানের ডোমেইনে ইমেইল যাচাই করুন</b> (সার্ভিসটি যেভাবে বলে: SPF আর DKIM রেকর্ড)। এতে ইমেইল স্প্যামে যায় না।
+                    <b>প্রতিষ্ঠানের ডোমেইনে ইমেইল যাচাই করুন</b> (সার্ভিসটি
+                    যেভাবে বলে: SPF আর DKIM রেকর্ড)। এতে ইমেইল স্প্যামে যায় না।
                   </li>
                   <li>
-                    <b>Supabase ড্যাশবোর্ডে বসান:</b> প্রজেক্ট “myittc production” → Authentication → Emails → SMTP Settings → Enable custom SMTP। পাঠানোর
-                    ইমেইল (যেমন no-reply@আপনার-ডোমেইন), পাঠানোর নাম (যেমন MY ITTC), host, port, username আর password দিয়ে সেভ করুন। (মেনুর নাম সামান্য আলাদা হতে
-                    পারে।)
+                    <b>Supabase ড্যাশবোর্ডে বসান:</b> প্রজেক্ট “myittc
+                    production” → Authentication → Emails → SMTP Settings →
+                    Enable custom SMTP। পাঠানোর ইমেইল (যেমন
+                    no-reply@আপনার-ডোমেইন), পাঠানোর নাম (যেমন MY ITTC), host,
+                    port, username আর password দিয়ে সেভ করুন। (মেনুর নাম
+                    সামান্য আলাদা হতে পারে।)
                   </li>
                   <li>
-                    <b>সীমা বাড়ান:</b> Authentication → Rate Limits-এ “emails sent per hour” প্রয়োজনমতো বাড়ান (যেমন ৩০)।
+                    <b>সীমা বাড়ান:</b> Authentication → Rate Limits-এ “emails
+                    sent per hour” প্রয়োজনমতো বাড়ান (যেমন ৩০)।
                   </li>
                   <li>
-                    <b>পরীক্ষা করুন:</b> অন্য একটা ব্রাউজারে প্যানেলের লগইন পাতায় “পাসওয়ার্ড ভুলে গেছেন?” থেকে নিজের ইমেইলে লিংক চান। ইমেইল এলে (স্প্যাম
-                    ফোল্ডারও দেখুন) কাজ হয়ে গেছে। লিংকটা ব্যবহার না করলেও চলবে।
+                    <b>পরীক্ষা করুন:</b> অন্য একটা ব্রাউজারে প্যানেলের লগইন
+                    পাতায় “পাসওয়ার্ড ভুলে গেছেন?” থেকে নিজের ইমেইলে লিংক চান।
+                    ইমেইল এলে (স্প্যাম ফোল্ডারও দেখুন) কাজ হয়ে গেছে। লিংকটা
+                    ব্যবহার না করলেও চলবে।
                   </li>
                 </ol>
-                <p className="text-sm text-muted">ইমেইলের নকশা (Email Templates) যেমন আছে তেমনই থাকবে; শুধু পাঠানোর পথ বদলাবে।</p>
-                <form action={markSmtp} className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+                <p className="text-sm text-muted">
+                  ইমেইলের নকশা (Email Templates) যেমন আছে তেমনই থাকবে; শুধু
+                  পাঠানোর পথ বদলাবে।
+                </p>
+                <form
+                  action={markSmtp}
+                  className="flex flex-wrap items-center gap-3 border-t border-line pt-4"
+                >
                   {m.smtp_confirmed_at ? (
                     <>
                       <span className="text-sm">
-                        <Badge tone="ok">✓ হয়ে গেছে</Badge> {bnDateTime(m.smtp_confirmed_at)}-এ চিহ্ন দেওয়া হয়েছে।
+                        <Badge tone="ok">✓ হয়ে গেছে</Badge>{" "}
+                        {bnDateTime(m.smtp_confirmed_at)}-এ চিহ্ন দেওয়া হয়েছে।
                       </span>
                       <input type="hidden" name="done" value="0" />
-                      <SubmitButton className={btn.secondary}>চিহ্ন তুলে নিন</SubmitButton>
+                      <SubmitButton className={btn.secondary}>
+                        চিহ্ন তুলে নিন
+                      </SubmitButton>
                     </>
                   ) : (
                     <>
                       <input type="hidden" name="done" value="1" />
-                      <SubmitButton className={btn.primary}>ওপরের সব করেছি, পরীক্ষার ইমেইলও এসেছে</SubmitButton>
+                      <SubmitButton className={btn.primary}>
+                        ওপরের সব করেছি, পরীক্ষার ইমেইলও এসেছে
+                      </SubmitButton>
                     </>
                   )}
                 </form>
@@ -297,54 +431,89 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           ) : null}
 
           {section === "security" ? (
-            <Card className="divide-y divide-line">
-              <div className="flex flex-wrap items-start justify-between gap-3 p-4">
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium">সার্ভারের গোপন key</div>
-                  <p className="text-sm text-muted">
-                    {staff.hasKey
-                      ? "বসানো আছে। স্টাফকে আমন্ত্রণ, পাসওয়ার্ড আর 2FA রিসেট কাজ করবে।"
-                      : "বসানো নেই। Vercel → my-ittc → Settings → Environment Variables-এ SUPABASE_SERVICE_ROLE_KEY নামে বসান (শুধু Production), তারপর আবার deploy করুন।"}
-                  </p>
+            <>
+              <Card className="flex flex-col gap-3 p-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="font-semibold">লগইন আর সেশন</h3>
+                  <Link href="/security" className={`${btn.link} text-sm`}>
+                    লগইনের ইতিহাস ও কে কোথায় ঢুকে আছেন →
+                  </Link>
                 </div>
-                <StatusBadge ready={staff.hasKey} />
-              </div>
-              <div className="flex flex-wrap items-start justify-between gap-3 p-4">
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium">স্টাফের 2FA</div>
-                  <p className="text-sm text-muted">
-                    {input.staff2fa
-                      ? `${bnNumber(input.staff2fa.active)} জন সক্রিয় স্টাফের মধ্যে ${bnNumber(input.staff2fa.withMfa)} জনের 2FA চালু।`
-                      : "key ছাড়া দেখা যায় না।"}{" "}
-                    2FA ছাড়া কেউ টাকার কাজ করতে পারেন না।
-                  </p>
-                  {staff.hasKey && active.some((s) => !s.mfa) ? (
-                    <p className="mt-1 text-sm">
-                      বাকি:{" "}
-                      {active
-                        .filter((s) => !s.mfa)
-                        .map((s) => s.fullName)
-                        .join(", ")}
+                <SessionSettingsForm
+                  s={{
+                    idleCashier: security.idle_lock_cashier_min,
+                    idleOther: security.idle_lock_other_min,
+                    hours: security.max_session_hours,
+                    stepUp: security.step_up_enabled,
+                  }}
+                />
+              </Card>
+              <Card className="flex flex-col gap-3 p-5">
+                <h3 className="font-semibold">
+                  কোথা থেকে প্যানেল খোলা যাবে (IP তালিকা)
+                </h3>
+                <IpListForm
+                  list={allowed}
+                  enabled={security.ip_lock_enabled}
+                  currentIp={here.ip}
+                  currentListed={currentListed}
+                  emergencySet={Boolean(
+                    process.env.EMERGENCY_ALLOWED_IPS?.trim(),
+                  )}
+                />
+              </Card>
+              <Card className="divide-y divide-line">
+                <div className="flex flex-wrap items-start justify-between gap-3 p-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium">সার্ভারের গোপন key</div>
+                    <p className="text-sm text-muted">
+                      {staff.hasKey
+                        ? "বসানো আছে। স্টাফকে আমন্ত্রণ, পাসওয়ার্ড আর 2FA রিসেট কাজ করবে।"
+                        : "বসানো নেই। Vercel → my-ittc → Settings → Environment Variables-এ SUPABASE_SERVICE_ROLE_KEY নামে বসান (শুধু Production), তারপর আবার deploy করুন।"}
                     </p>
-                  ) : null}
+                  </div>
+                  <StatusBadge ready={staff.hasKey} />
                 </div>
-                <Link href="/staff" className={btn.secondary}>
-                  স্টাফ পাতা
-                </Link>
-              </div>
-              <div className="flex flex-wrap items-start justify-between gap-3 p-4">
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium">অডিট লগ</div>
-                  <p className="text-sm text-muted">কে কখন কী বদলেছেন, সব লেখা থাকে। কেউ মুছতে বা বদলাতে পারেন না।</p>
+                <div className="flex flex-wrap items-start justify-between gap-3 p-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium">স্টাফের 2FA</div>
+                    <p className="text-sm text-muted">
+                      {input.staff2fa
+                        ? `${bnNumber(input.staff2fa.active)} জন সক্রিয় স্টাফের মধ্যে ${bnNumber(input.staff2fa.withMfa)} জনের 2FA চালু।`
+                        : "key ছাড়া দেখা যায় না।"}{" "}
+                      2FA ছাড়া কেউ টাকার কাজ করতে পারেন না।
+                    </p>
+                    {staff.hasKey && active.some((s) => !s.mfa) ? (
+                      <p className="mt-1 text-sm">
+                        বাকি:{" "}
+                        {active
+                          .filter((s) => !s.mfa)
+                          .map((s) => s.fullName)
+                          .join(", ")}
+                      </p>
+                    ) : null}
+                  </div>
+                  <Link href="/staff" className={btn.secondary}>
+                    স্টাফ পাতা
+                  </Link>
                 </div>
-                <Link href="/audit" className={btn.secondary}>
-                  অডিট লগ
-                </Link>
-              </div>
-            </Card>
+                <div className="flex flex-wrap items-start justify-between gap-3 p-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium">অডিট লগ</div>
+                    <p className="text-sm text-muted">
+                      কে কখন কী বদলেছেন, সব লেখা থাকে। কেউ মুছতে বা বদলাতে পারেন
+                      না।
+                    </p>
+                  </div>
+                  <Link href="/audit" className={btn.secondary}>
+                    অডিট লগ
+                  </Link>
+                </div>
+              </Card>
+            </>
           ) : null}
         </section>
       </div>
-    </>
+    </div>
   );
 }

@@ -5,7 +5,10 @@ import { notFound } from "next/navigation";
 import QRCode from "qrcode";
 import { ApprovalCard } from "@/app/(admin)/approvals/approval-card";
 import { loadApprovals } from "@/app/(admin)/approvals/load";
-import { requestReceiptCancel, requestRefund } from "@/app/(admin)/fees/money-actions";
+import {
+  requestReceiptCancel,
+  requestRefund,
+} from "@/app/(admin)/fees/money-actions";
 import { ReceiptView } from "@/components/receipt-view";
 import { Badge, btn } from "@/components/ui";
 import { isRefundMethod } from "@/lib/approvals";
@@ -26,8 +29,10 @@ import { SuccessNotice } from "@/components/toast";
 export const metadata: Metadata = { title: "রসিদ" };
 
 const DONE: Record<string, string> = {
-  cancel: "বাতিলের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে রসিদ বাতিল হবে।",
-  refund: "ফেরতের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে ফেরতের রসিদ তৈরি হবে।",
+  cancel:
+    "বাতিলের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে রসিদ বাতিল হবে।",
+  refund:
+    "ফেরতের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে ফেরতের রসিদ তৈরি হবে।",
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,14 +43,20 @@ async function verifyUrl(token: string): Promise<string> {
   return `${publicSiteUrl(h.get("x-forwarded-host") ?? h.get("host"))}/verify/${token}`;
 }
 
-export default async function ReceiptPage({ params, searchParams }: PageProps<"/receipts/[id]">) {
+export default async function ReceiptPage({
+  params,
+  searchParams,
+}: PageProps<"/receipts/[id]">) {
   const staff = await requireStaff();
   const { id } = await params;
   const sp = await searchParams;
   const isNew = sp.new === "1";
   const printNow = sp.print === "1";
   const ask = sp.ask === "cancel" || sp.ask === "refund" ? sp.ask : null;
-  const done = typeof sp.done === "string" && Object.hasOwn(DONE, sp.done) ? DONE[sp.done] : null;
+  const done =
+    typeof sp.done === "string" && Object.hasOwn(DONE, sp.done)
+      ? DONE[sp.done]
+      : null;
   if (!UUID.test(id)) notFound();
   const supabase = await createClient();
 
@@ -59,35 +70,71 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
   if (error) throw new Error(error.message);
   if (!r) notFound();
 
-  const [lines, balance, people, refunds, original, pending, institution, design, paper] = await Promise.all([
+  const [
+    lines,
+    balance,
+    people,
+    refunds,
+    original,
+    pending,
+    institution,
+    design,
+    paper,
+  ] = await Promise.all([
     supabase
       .from("ledger_entries")
-      .select("amount, student_installments(seq, label), fee_heads(name_bn, sort_order)")
+      .select(
+        "amount, student_installments(seq, label), fee_heads(name_bn, sort_order)",
+      )
       .eq("receipt_id", r.id)
       .eq("is_reversal", false),
-    supabase.from("student_balances").select("balance").eq("student_id", r.student_id).maybeSingle(),
+    supabase
+      .from("student_balances")
+      .select("balance")
+      .eq("student_id", r.student_id)
+      .maybeSingle(),
     supabase.from("staff").select("user_id, full_name"),
-    supabase.from("receipts").select("id, receipt_no, amount, method, received_at, cancelled_at").eq("refund_of", r.id).order("received_at"),
+    supabase
+      .from("receipts")
+      .select("id, receipt_no, amount, method, received_at, cancelled_at")
+      .eq("refund_of", r.id)
+      .order("received_at"),
     r.refund_of
-      ? supabase.from("receipts").select("id, receipt_no, amount, received_at").eq("id", r.refund_of).maybeSingle()
+      ? supabase
+          .from("receipts")
+          .select("id, receipt_no, amount, received_at")
+          .eq("id", r.refund_of)
+          .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     loadApprovals({ tab: "receipt", receiptId: r.id }),
     getInstitution(),
     // The design version the receipt was issued with; none: the built-in design.
     r.template_version_id
-      ? supabase.from("receipt_template_versions").select("version, config, receipt_templates(name)").eq("id", r.template_version_id).maybeSingle()
+      ? supabase
+          .from("receipt_template_versions")
+          .select("version, config, receipt_templates(name)")
+          .eq("id", r.template_version_id)
+          .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
-    supabase.from("receipt_paper_checks").select("checked_at, checked_by, how").eq("receipt_id", r.id).maybeSingle(),
+    supabase
+      .from("receipt_paper_checks")
+      .select("checked_at, checked_by, how")
+      .eq("receipt_id", r.id)
+      .maybeSingle(),
   ]);
   const template = toTemplate(design.data?.config);
   const templateName = design.data?.receipt_templates?.name ?? null;
   const templateVersion = design.data?.version ?? null;
-  for (const x of [lines, balance, people, refunds, original, paper]) if (x.error) throw new Error(x.error.message);
+  for (const x of [lines, balance, people, refunds, original, paper])
+    if (x.error) throw new Error(x.error.message);
   const who = new Map((people.data ?? []).map((p) => [p.user_id, p.full_name]));
   const receiverName = r.received_by ? (who.get(r.received_by) ?? null) : null;
   const activeRefunds = (refunds.data ?? []).filter((x) => !x.cancelled_at);
   const refunded = activeRefunds.reduce((sum, x) => sum + Number(x.amount), 0);
-  const refundable = Math.max(0, Math.round((Number(r.amount) - refunded) * 100) / 100);
+  const refundable = Math.max(
+    0,
+    Math.round((Number(r.amount) - refunded) * 100) / 100,
+  );
   const canAsk = can(staff.role, "approve") && !r.cancelled_at;
   const cancelPending = pending.some((p) => p.kind === "cancel_receipt");
 
@@ -99,22 +146,47 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
       amount: Number(l.amount),
     }))
     .sort((a, b) => a.seq - b.seq || a.sort - b.sort);
-  const qr = await QRCode.toString(await verifyUrl(r.verify_token), { type: "svg", margin: 0, errorCorrectionLevel: "M" });
+  const qr = await QRCode.toString(await verifyUrl(r.verify_token), {
+    type: "svg",
+    margin: 0,
+    errorCorrectionLevel: "M",
+  });
   const s = r.students;
 
   const paperCheck = paper.data;
   const status = r.cancelled_at
-    ? { label: "বাতিল", tone: "bad" as const, ring: "border-bad/30 bg-bad-soft" }
+    ? {
+        label: "বাতিল",
+        tone: "bad" as const,
+        ring: "border-bad/30 bg-bad-soft",
+      }
     : r.kind === "refund"
-      ? { label: "ফেরতের রসিদ", tone: "warn" as const, ring: "border-warn-line bg-warn-soft" }
+      ? {
+          label: "ফেরতের রসিদ",
+          tone: "warn" as const,
+          ring: "border-warn-line bg-warn-soft",
+        }
       : refunded > 0
-        ? { label: refundable > 0 ? "আংশিক ফেরত" : "পুরো ফেরত", tone: "warn" as const, ring: "border-warn-line bg-warn-soft" }
-        : { label: "ঠিক আছে", tone: "ok" as const, ring: "border-ok-line bg-ok-soft" };
+        ? {
+            label: refundable > 0 ? "আংশিক ফেরত" : "পুরো ফেরত",
+            tone: "warn" as const,
+            ring: "border-warn-line bg-warn-soft",
+          }
+        : {
+            label: "ঠিক আছে",
+            tone: "ok" as const,
+            ring: "border-ok-line bg-ok-soft",
+          };
 
   return (
     <>
       {printNow && !isNew && !r.cancelled_at ? <PrintOnOpen /> : null}
-      {isNew && sp.next === "1" && !r.cancelled_at && can(staff.role, "takePayment") ? <AutoPrint receiptId={r.id} /> : null}
+      {isNew &&
+      sp.next === "1" &&
+      !r.cancelled_at &&
+      can(staff.role, "takePayment") ? (
+        <AutoPrint receiptId={r.id} />
+      ) : null}
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         <nav aria-label="অবস্থান" className="text-[13px] text-muted">
           <Link href={`/students/${r.student_id}`} className="hover:text-ink">
@@ -179,10 +251,19 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
             </p>
           </div>
           {pending.length > 0 ? (
-            <section id="requests" className="flex scroll-mt-4 flex-col gap-2.5 print:hidden">
+            <section
+              id="requests"
+              className="flex scroll-mt-4 flex-col gap-2.5 print:hidden"
+            >
               <h2 className="text-[16.5px] font-bold">অপেক্ষমাণ অনুরোধ</h2>
               {pending.map((item) => (
-                <ApprovalCard key={item.id} item={item} userId={staff.id} canDecide={can(staff.role, "approve")} showStudent={false} />
+                <ApprovalCard
+                  key={item.id}
+                  item={item}
+                  userId={staff.id}
+                  canDecide={can(staff.role, "approve")}
+                  showStudent={false}
+                />
               ))}
             </section>
           ) : null}
@@ -194,7 +275,9 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
               <span className="text-[13px] text-muted">অবস্থা</span>
               <Badge tone={status.tone}>{status.label}</Badge>
             </div>
-            <div className={`mt-1 text-[26px] font-bold ${r.cancelled_at ? "text-muted line-through" : ""}`}>
+            <div
+              className={`mt-1 text-[26px] font-bold ${r.cancelled_at ? "text-muted line-through" : ""}`}
+            >
               {r.kind === "refund" ? "− " : ""}
               {taka(r.amount)}
             </div>
@@ -204,15 +287,25 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
                 {r.reference ? ` · ${r.reference}` : ""}
               </Row>
               <Row label="সময়">{bnDateTime(r.received_at)}</Row>
-              <Row label="নিয়েছেন">{receiverName ?? (r.received_by ? "—" : "অনলাইন")}</Row>
-              {r.external_receipt_no ? <Row label="আগের নম্বর">{r.external_receipt_no}</Row> : null}
+              <Row label="নিয়েছেন">
+                {receiverName ?? (r.received_by ? "—" : "অনলাইন")}
+              </Row>
+              {r.external_receipt_no ? (
+                <Row label="আগের নম্বর">{r.external_receipt_no}</Row>
+              ) : null}
             </dl>
             {r.cancelled_at ? (
               <div className="mt-3 rounded-xl bg-white/70 p-3 text-[13.5px] text-bad">
                 <b>বাতিল হয়েছে</b> {bnDateTime(r.cancelled_at)}
-                {r.cancelled_by && who.get(r.cancelled_by) ? ` · ${who.get(r.cancelled_by)}` : ""}
-                {r.cancel_reason ? <div className="mt-0.5">কারণ: {r.cancel_reason}</div> : null}
-                <div className="mt-0.5 text-[12.5px] text-muted">এই রসিদের টাকা কোনো হিসাবে ধরা হয় না।</div>
+                {r.cancelled_by && who.get(r.cancelled_by)
+                  ? ` · ${who.get(r.cancelled_by)}`
+                  : ""}
+                {r.cancel_reason ? (
+                  <div className="mt-0.5">কারণ: {r.cancel_reason}</div>
+                ) : null}
+                <div className="mt-0.5 text-[12.5px] text-muted">
+                  এই রসিদের টাকা কোনো হিসাবে ধরা হয় না।
+                </div>
               </div>
             ) : null}
           </section>
@@ -221,19 +314,33 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
             <h2 className="text-[15px] font-bold">অফিস কপি</h2>
             {paperCheck ? (
               <p className="mt-1 text-[13.5px]">
-                <Badge tone="ok">মিলেছে</Badge> {bnDateTime(paperCheck.checked_at)}
-                {who.get(paperCheck.checked_by) ? ` · ${who.get(paperCheck.checked_by)}` : ""}
-                <span className="block text-[12.5px] text-muted">{paperCheck.how === "scan" ? "স্ক্যান করে মেলানো" : "হাতে টিক দিয়ে মেলানো"}</span>
+                <Badge tone="ok">মিলেছে</Badge>{" "}
+                {bnDateTime(paperCheck.checked_at)}
+                {who.get(paperCheck.checked_by)
+                  ? ` · ${who.get(paperCheck.checked_by)}`
+                  : ""}
+                <span className="block text-[12.5px] text-muted">
+                  {paperCheck.how === "scan"
+                    ? "স্ক্যান করে মেলানো"
+                    : "হাতে টিক দিয়ে মেলানো"}
+                </span>
               </p>
             ) : r.cancelled_at || r.import_batch_id || r.method === "online" ? (
               <p className="mt-1 text-[13.5px] text-muted">
-                {r.cancelled_at ? "বাতিল রসিদের কাগজ মেলাতে হয় না।" : r.method === "online" ? "অনলাইন রসিদের কাগজ মেলাতে হয় না।" : "ইমপোর্ট করা পুরনো রসিদ।"}
+                {r.cancelled_at
+                  ? "বাতিল রসিদের কাগজ মেলাতে হয় না।"
+                  : r.method === "online"
+                    ? "অনলাইন রসিদের কাগজ মেলাতে হয় না।"
+                    : "ইমপোর্ট করা পুরনো রসিদ।"}
               </p>
             ) : (
               <p className="mt-1 text-[13.5px]">
                 <Badge tone="warn">এখনো মেলানো হয়নি</Badge>{" "}
                 {can(staff.role, "takePayment") ? (
-                  <Link href="/counter/papers" className={`${btn.link} text-[13px]`}>
+                  <Link
+                    href="/counter/papers"
+                    className={`${btn.link} text-[13px]`}
+                  >
                     কাগজ মেলান →
                   </Link>
                 ) : null}
@@ -246,7 +353,13 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
               <h2 className="text-[15px] font-bold">টাকার যোগসূত্র</h2>
               <ol className="mt-2 border-l-2 border-line pl-4">
                 {original.data ? (
-                  <ChainItem href={`/receipts/${original.data.id}`} no={original.data.receipt_no} title="মূল রসিদ" amount={taka(original.data.amount)} at={original.data.received_at} />
+                  <ChainItem
+                    href={`/receipts/${original.data.id}`}
+                    no={original.data.receipt_no}
+                    title="মূল রসিদ"
+                    amount={taka(original.data.amount)}
+                    at={original.data.received_at}
+                  />
                 ) : null}
                 <ChainItem
                   here
@@ -260,7 +373,11 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
                     key={x.id}
                     href={`/receipts/${x.id}`}
                     no={x.receipt_no}
-                    title={x.cancelled_at ? "ফেরত (বাতিল)" : `ফেরত · ${METHOD_NAMES[x.method]}`}
+                    title={
+                      x.cancelled_at
+                        ? "ফেরত (বাতিল)"
+                        : `ফেরত · ${METHOD_NAMES[x.method]}`
+                    }
                     amount={`− ${taka(x.amount)}`}
                     at={x.received_at}
                     muted={!!x.cancelled_at}
@@ -270,10 +387,16 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
               {r.kind === "payment" && !r.cancelled_at ? (
                 <div className="mt-2 text-[13px]">
                   <span className="block h-1.75 overflow-hidden rounded-full bg-line">
-                    <i className="block h-full rounded-full bg-[#e3843a]" style={{ width: `${Math.min(100, (refunded / Number(r.amount)) * 100)}%` }} />
+                    <i
+                      className="block h-full rounded-full bg-[#e3843a]"
+                      style={{
+                        width: `${Math.min(100, (refunded / Number(r.amount)) * 100)}%`,
+                      }}
+                    />
                   </span>
                   <span className="mt-1 block text-muted">
-                    ফেরত {taka(refunded)} · আর ফেরত দেওয়া যায় {taka(refundable)}
+                    ফেরত {taka(refunded)} · আর ফেরত দেওয়া যায়{" "}
+                    {taka(refundable)}
                   </span>
                 </div>
               ) : null}
@@ -281,40 +404,73 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
           ) : null}
 
           {pending.length > 0 ? (
-            <a href="#requests" className="rounded-[20px] border border-warn-line bg-warn-soft p-4 text-warn hover:brightness-98">
+            <a
+              href="#requests"
+              className="rounded-[20px] border border-warn-line bg-warn-soft p-4 text-warn hover:brightness-98"
+            >
               <b>{pending.length}টি অনুরোধ অপেক্ষায়</b>
-              <span className="block text-[12.5px]">{pending.map((p) => (p.kind === "refund" ? "ফেরত" : p.kind === "cancel_receipt" ? "বাতিল" : "অন্য")).join(", ")} · নিচে দেখুন →</span>
+              <span className="block text-[12.5px]">
+                {pending
+                  .map((p) =>
+                    p.kind === "refund"
+                      ? "ফেরত"
+                      : p.kind === "cancel_receipt"
+                        ? "বাতিল"
+                        : "অন্য",
+                  )
+                  .join(", ")}{" "}
+                · নিচে দেখুন →
+              </span>
             </a>
           ) : null}
 
           {canAsk ? (
             <section className="rounded-[20px] border border-line bg-card p-4">
               <h2 className="mb-2 text-[15px] font-bold">অনুরোধ</h2>
-              <ReceiptRequests
-                cancelAction={requestReceiptCancel.bind(null, r.id)}
-                refundAction={r.kind === "payment" && refundable > 0 ? requestRefund.bind(null, r.id) : null}
-                canCancel={!cancelPending}
-                cancelBlocked={
-                  activeRefunds.length > 0
-                    ? "এই রসিদ থেকে টাকা ফেরত দেওয়া হয়েছে। রসিদ বাতিল করতে আগে ফেরতের রসিদ বাতিল করুন।"
-                    : null
-                }
-                refundable={refundable}
-                defaultMethod={isRefundMethod(r.method) ? r.method : "cash"}
-                initial={ask === "refund" && r.kind === "payment" && refundable > 0 ? "refund" : ask === "cancel" && !cancelPending ? "cancel" : null}
-              />
+              <div data-step-up className="contents">
+                <ReceiptRequests
+                  cancelAction={requestReceiptCancel.bind(null, r.id)}
+                  refundAction={
+                    r.kind === "payment" && refundable > 0
+                      ? requestRefund.bind(null, r.id)
+                      : null
+                  }
+                  canCancel={!cancelPending}
+                  cancelBlocked={
+                    activeRefunds.length > 0
+                      ? "এই রসিদ থেকে টাকা ফেরত দেওয়া হয়েছে। রসিদ বাতিল করতে আগে ফেরতের রসিদ বাতিল করুন।"
+                      : null
+                  }
+                  refundable={refundable}
+                  defaultMethod={isRefundMethod(r.method) ? r.method : "cash"}
+                  initial={
+                    ask === "refund" && r.kind === "payment" && refundable > 0
+                      ? "refund"
+                      : ask === "cancel" && !cancelPending
+                        ? "cancel"
+                        : null
+                  }
+                />
+              </div>
             </section>
           ) : null}
 
-          <Link href={`/students/${r.student_id}`} className="rounded-[20px] border border-line bg-card p-4 hover:bg-page">
+          <Link
+            href={`/students/${r.student_id}`}
+            className="rounded-[20px] border border-line bg-card p-4 hover:bg-page"
+          >
             <span className="text-[12.5px] text-muted">স্টুডেন্ট</span>
             <b className="block">{s?.full_name ?? "—"}</b>
             <span className="text-[12.5px] text-muted">
-              <span className="font-mono">{s?.student_code}</span> · এখন বাকি {taka(balance.data?.balance ?? 0)} →
+              <span className="font-mono">{s?.student_code}</span> · এখন বাকি{" "}
+              {taka(balance.data?.balance ?? 0)} →
             </span>
           </Link>
           {can(staff.role, "viewAudit") ? (
-            <Link href={`/audit?receipt=${r.id}`} className={`${btn.link} px-1 text-sm`}>
+            <Link
+              href={`/audit?receipt=${r.id}`}
+              className={`${btn.link} px-1 text-sm`}
+            >
               এই রসিদের সব বদল (অডিট লগ) →
             </Link>
           ) : null}
@@ -324,7 +480,13 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex justify-between gap-3">
       <dt className="text-muted">{label}</dt>
@@ -333,12 +495,35 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-function ChainItem({ href, no, title, amount, at, here = false, muted = false }: { href?: string; no: string; title: string; amount: string; at: string; here?: boolean; muted?: boolean }) {
+function ChainItem({
+  href,
+  no,
+  title,
+  amount,
+  at,
+  here = false,
+  muted = false,
+}: {
+  href?: string;
+  no: string;
+  title: string;
+  amount: string;
+  at: string;
+  here?: boolean;
+  muted?: boolean;
+}) {
   const body = (
     <>
-      <span aria-hidden className={`absolute top-1.5 -left-[23px] size-3 rounded-full border-2 ${here ? "border-accent bg-accent" : "border-line bg-card"}`} />
+      <span
+        aria-hidden
+        className={`absolute top-1.5 -left-[23px] size-3 rounded-full border-2 ${here ? "border-accent bg-accent" : "border-line bg-card"}`}
+      />
       <span className="flex justify-between gap-2">
-        <span className={`font-mono text-[13.5px] ${muted ? "line-through" : ""}`}>{no}</span>
+        <span
+          className={`font-mono text-[13.5px] ${muted ? "line-through" : ""}`}
+        >
+          {no}
+        </span>
         <b className="text-[13.5px] whitespace-nowrap">{amount}</b>
       </span>
       <span className="block text-[12px] text-muted">

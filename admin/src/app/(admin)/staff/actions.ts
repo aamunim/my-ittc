@@ -1,5 +1,6 @@
 "use server";
 
+import { STEP_UP_MESSAGE, isStepUpError, mfaIsFresh } from "@/lib/security";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
@@ -18,7 +19,19 @@ export type InviteState =
   | undefined;
 export type RowState = { message?: string; done?: string; link?: string } | undefined;
 
+// Auth's admin API skips the database's own step-up check, so these ask for it here.
+async function mfaIsFreshNow(): Promise<boolean> {
+  const supabase = await createClient();
+  const [{ data }, { data: settings }] = await Promise.all([
+    supabase.auth.getClaims(),
+    supabase.from("app_settings").select("step_up_enabled").maybeSingle(),
+  ]);
+  if (settings && settings.step_up_enabled === false) return true;
+  return mfaIsFresh(data?.claims as Record<string, unknown> | undefined);
+}
+
 function tableError(error: { code?: string; message?: string }): string {
+  if (isStepUpError(error.message)) return STEP_UP_MESSAGE;
   if (error.code === "42501" || error.message?.includes("row-level security")) return "এটা করার অনুমতি আপনার নেই (নিজের সারি বদলানো যায় না)।";
   return FAILED;
 }
@@ -52,6 +65,7 @@ async function invitedStaff(userId: string): Promise<{ email: string } | { messa
 
 export async function inviteStaff(_prev: InviteState, formData: FormData): Promise<InviteState> {
   await requireRole(CAN.manageStaff);
+  if (!(await mfaIsFreshNow())) return { message: STEP_UP_MESSAGE };
   const fullName = String(formData.get("full_name") ?? "").trim().replace(/\s+/g, " ");
   const email = normalizeEmail(String(formData.get("email") ?? ""));
   const role = String(formData.get("role") ?? "");
@@ -94,6 +108,7 @@ export async function inviteStaff(_prev: InviteState, formData: FormData): Promi
 // The invite link, to send by hand when the email does not arrive.
 export async function copyLink(userId: string): Promise<RowState> {
   await requireRole(CAN.manageStaff);
+  if (!(await mfaIsFreshNow())) return { message: STEP_UP_MESSAGE };
   const who = await invitedStaff(userId);
   if ("message" in who) return who;
   const admin = createAdminClient();
@@ -106,6 +121,7 @@ export async function copyLink(userId: string): Promise<RowState> {
 // Send the invite email again to someone who has not signed in yet.
 export async function resendInvite(userId: string): Promise<RowState> {
   await requireRole(CAN.manageStaff);
+  if (!(await mfaIsFreshNow())) return { message: STEP_UP_MESSAGE };
   const who = await invitedStaff(userId);
   if ("message" in who) return who;
   const admin = createAdminClient();
@@ -145,6 +161,7 @@ export async function setActive(userId: string, active: boolean): Promise<RowSta
 // Remove every 2FA factor, for a lost phone. They set up 2FA again at their next sign-in.
 export async function resetMfa(userId: string): Promise<RowState> {
   const me = await requireRole(CAN.manageStaff);
+  if (!(await mfaIsFreshNow())) return { message: STEP_UP_MESSAGE };
   if (!UUID.test(userId)) return { message: FAILED };
   if (userId === me.id) return { message: "নিজের 2FA এখান থেকে রিসেট করা যায় না।" };
   const admin = createAdminClient();
@@ -197,6 +214,7 @@ export type PasswordState = { message?: string; done?: string; values?: { must: 
 // everywhere when the password changes. With "must", they choose their own at the next sign-in.
 export async function setStaffPassword(userId: string, _prev: PasswordState, formData: FormData): Promise<PasswordState> {
   const me = await requireRole(CAN.manageStaff);
+  if (!(await mfaIsFreshNow())) return { message: STEP_UP_MESSAGE };
   const password = String(formData.get("password") ?? "");
   const must = formData.get("must") === "on";
   const values = { must };
@@ -228,6 +246,7 @@ export async function setStaffPassword(userId: string, _prev: PasswordState, for
 // Send the "reset password" email, the same one the login page's "forgot password" sends.
 export async function emailPasswordReset(userId: string): Promise<RowState> {
   const me = await requireRole(CAN.manageStaff);
+  if (!(await mfaIsFreshNow())) return { message: STEP_UP_MESSAGE };
   const who = await passwordTarget(userId, me.id);
   if ("message" in who) return who;
   // No redirectTo: the link comes from the project's "Reset password" template.
@@ -243,6 +262,7 @@ export async function emailPasswordReset(userId: string): Promise<RowState> {
 // 2FA and then to choosing a password; the super admin never learns the password.
 export async function passwordResetLink(userId: string): Promise<RowState> {
   const me = await requireRole(CAN.manageStaff);
+  if (!(await mfaIsFreshNow())) return { message: STEP_UP_MESSAGE };
   const who = await passwordTarget(userId, me.id);
   if ("message" in who) return who;
   const admin = createAdminClient();

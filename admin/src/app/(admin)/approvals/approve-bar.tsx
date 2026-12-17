@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { useStepUp } from "@/components/security/step-up";
 import { bnNumber } from "@/lib/format";
 import { BULK_APPROVE_MAX } from "@/lib/approval-inbox";
 import { type BulkApproveState, bulkApprove } from "./actions";
@@ -34,9 +35,11 @@ export function ApproveBar() {
     setIds([]);
   }
 
+  const stepUp = useStepUp();
   function approve() {
     if (!window.confirm(`বাছাই করা ${bnNumber(ids.length)}টি অনুরোধ অনুমোদন দেবেন?`)) return;
     start(async () => {
+      if (!(await stepUp())) return;
       try {
         setResult(await bulkApprove(ids));
       } catch {

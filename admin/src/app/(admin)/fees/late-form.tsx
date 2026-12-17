@@ -21,7 +21,7 @@ export function LateFeeForm({ initial, since, today }: { initial: LateFeeSetting
   const [tier2Days, setTier2Days] = useState(initial.late_fee_tier2_days === null ? "" : String(initial.late_fee_tier2_days));
   const e = state?.errors ?? {};
   return (
-    <form action={formAction} className="flex flex-col gap-3">
+    <form action={formAction} data-step-up className="flex flex-col gap-3">
       <label className="flex items-center gap-2 text-[15px]">
         <input type="checkbox" name="on" checked={on} onChange={(ev) => setOn(ev.target.checked)} className="size-4" />
         বিলম্ব ফি চালু

@@ -1,6 +1,8 @@
 import "server-only";
 import { cache } from "react";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { requestInfo } from "@/lib/auth-events";
 import { createClient } from "@/lib/supabase/server";
 import type { StaffRole } from "@/lib/roles";
 
@@ -15,7 +17,30 @@ export type SignedInUser = {
 export type Staff = SignedInUser & {
   fullName: string;
   role: StaffRole;
+  // Minutes of no activity before the panel locks; when the session must sign in again.
+  idleMinutes: number;
+  expiresAt: string | null;
 };
+
+export type SessionState =
+  | { state: "ok"; role: StaffRole; idle_minutes: number; expires_at: string }
+  | { state: "locked"; role: StaffRole }
+  | { state: "expired" | "signed_out" | "not_staff" };
+
+/** The database's check of this session (and it keeps the session fresh). */
+export async function checkSession(): Promise<SessionState> {
+  const supabase = await createClient();
+  const { ip, userAgent } = await requestInfo();
+  const { data, error } = await supabase.rpc("staff_session_check", { p_ip: ip, p_user_agent: userAgent });
+  if (error) throw new Error(`staff_session_check: ${error.message}`);
+  return data as unknown as SessionState;
+}
+
+/** The page being opened, as the proxy passed it on (for coming back after the lock screen). */
+async function currentPath(): Promise<string> {
+  const path = (await headers()).get("x-ittc-path") ?? "/";
+  return path.startsWith("/") && !path.startsWith("//") ? path : "/";
+}
 
 // The signed-in user from a verified token, or null. Once per request.
 export const getUser = cache(async (): Promise<SignedInUser | null> => {
@@ -41,18 +66,29 @@ export const requireStaff = cache(async (): Promise<Staff> => {
   if (user.aal !== "aal2") redirect("/login/mfa");
   if (user.mustChangePassword) redirect("/account/password");
 
-  const supabase = await createClient();
-  const { data: role, error } = await supabase.rpc("current_staff_role");
-  if (error) throw new Error(`current_staff_role: ${error.message}`);
-  if (!role) redirect("/no-access");
+  // Idle lock, the session's age, signed out everywhere: the database decides.
+  const session = await checkSession();
+  if (session.state !== "ok") {
+    if (session.state === "locked") redirect(`/lock?next=${encodeURIComponent(await currentPath())}`);
+    if (session.state === "not_staff") redirect("/no-access");
+    redirect(`/auth/end?reason=${session.state}`);
+  }
+  const role = session.role;
 
+  const supabase = await createClient();
   const { data: row } = await supabase
     .from("staff")
     .select("full_name")
     .eq("user_id", user.id)
     .maybeSingle();
 
-  return { ...user, role, fullName: row?.full_name ?? user.email ?? "" };
+  return {
+    ...user,
+    role,
+    fullName: row?.full_name ?? user.email ?? "",
+    idleMinutes: session.idle_minutes,
+    expiresAt: session.expires_at,
+  };
 });
 
 // As requireStaff, and the role must be one of these. Others go back to the dashboard.

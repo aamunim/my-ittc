@@ -1,5 +1,6 @@
 "use server";
 
+import { STEP_UP_MESSAGE } from "@/lib/security";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { readDepositForm } from "@/lib/bank";
@@ -21,6 +22,7 @@ function formValues(formData: FormData): Record<string, string> {
 }
 
 const DB_ERRORS: Record<string, string> = {
+  step_up_required: STEP_UP_MESSAGE,
   invalid_amount: "টাকার অঙ্কটা ঠিক নেই।",
   invalid_date: "তারিখটা ঠিক নেই: আগামী দিনের বা ৩১ দিনের বেশি আগের তারিখ হবে না।",
   unknown_account: "এই অ্যাকাউন্টটি বন্ধ বা নেই। অন্য অ্যাকাউন্ট বেছে নিন।",

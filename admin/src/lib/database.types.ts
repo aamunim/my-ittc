@@ -75,6 +75,13 @@ export type Database = {
           sms_updated_by: string | null;
           smtp_confirmed_at: string | null;
           smtp_confirmed_by: string | null;
+          idle_lock_cashier_min: number;
+          idle_lock_other_min: number;
+          max_session_hours: number;
+          step_up_enabled: boolean;
+          ip_lock_enabled: boolean;
+          security_updated_at: string | null;
+          security_updated_by: string | null;
           partial_payment_enabled: boolean;
           receipt_footer: string | null;
           receipt_prefix: string;
@@ -448,6 +455,33 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      auth_events: {
+        Row: {
+          at: string;
+          detail: string | null;
+          email: string | null;
+          id: number;
+          ip: string | null;
+          kind: string;
+          user_agent: string | null;
+          user_id: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      ip_allowlist: {
+        Row: {
+          cidr: string;
+          created_at: string;
+          created_by: string;
+          id: string;
+          label: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
       };
       sms_messages: {
         Row: {
@@ -1444,6 +1478,7 @@ export type Database = {
           created_by: string | null;
           full_name: string;
           role: Database["public"]["Enums"]["staff_role"];
+          signed_out_at: string | null;
           user_id: string;
         };
         ComputedFields: never;
@@ -2044,6 +2079,21 @@ export type Database = {
       sms_batch_left: { Args: { p_batch_id: string }; Returns: Json };
       sms_retry: { Args: { p_batch_id: string }; Returns: number };
       set_smtp_confirmed: { Args: { p_done: boolean }; Returns: undefined };
+      record_auth_event: {
+        Args: { p_kind: string; p_email: string | null; p_user: string | null; p_ip: string | null; p_user_agent: string | null; p_detail?: string | null };
+        Returns: undefined;
+      };
+      auth_lockout: { Args: { p_email: string | null; p_user: string | null; p_ip: string | null }; Returns: string | null };
+      staff_session_check: { Args: { p_ip?: string | null; p_user_agent?: string | null }; Returns: Json };
+      lock_my_session: { Args: Record<PropertyKey, never>; Returns: undefined };
+      unlock_my_session: { Args: Record<PropertyKey, never>; Returns: boolean };
+      sign_out_staff: { Args: { p_user: string }; Returns: undefined };
+      save_security_settings: { Args: { p_idle_cashier: number; p_idle_other: number; p_max_hours: number; p_step_up: boolean }; Returns: undefined };
+      add_allowed_ip: { Args: { p_cidr: string; p_label: string }; Returns: string };
+      remove_allowed_ip: { Args: { p_id: string; p_current_ip: string | null }; Returns: undefined };
+      set_ip_lock: { Args: { p_enabled: boolean; p_current_ip: string | null }; Returns: undefined };
+      ip_gate: { Args: { p_ip: string | null; p_path?: string | null }; Returns: boolean };
+      security_overview: { Args: Record<PropertyKey, never>; Returns: Json };
       current_staff_role: {
         Args: Record<PropertyKey, never>;
         Returns: Database["public"]["Enums"]["staff_role"];

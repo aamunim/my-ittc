@@ -1,3 +1,4 @@
+import { STEP_UP_MESSAGE, isStepUpError } from "@/lib/security";
 import { taka } from "@/lib/format";
 
 // The database's error codes for fees, discounts and approvals, in Bangla.
@@ -46,6 +47,7 @@ export function feeActionError(
   error: { code?: string; message?: string; details?: string },
   context: "payment" | "discount" = "payment",
 ): string {
+  if (isStepUpError(error.message)) return STEP_UP_MESSAGE;
   if (error.message === "amount_exceeds_due") {
     const due = /due=([0-9.]+)/.exec(error.details ?? "")?.[1];
     const what = context === "discount" ? "বাকির চেয়ে বেশি ডিসকাউন্ট দেওয়া যায় না।" : "বাকির চেয়ে বেশি নেওয়া যায় না।";
