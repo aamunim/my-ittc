@@ -1,0 +1,285 @@
+import Link from "next/link";
+import {
+  Badge,
+  EmptyState,
+  Notice,
+  PageHeader,
+  Table,
+  btn,
+  inputClass,
+} from "@/components/ui";
+import { requireRole } from "@/lib/auth";
+import { bnDateTime, bnNumber } from "@/lib/format";
+import { CAN } from "@/lib/roles";
+import { SMS_STATUS } from "@/lib/sms";
+import { createClient } from "@/lib/supabase/server";
+import { RetryBatch, SmsComposer, type Row } from "./sms-composer";
+
+export const metadata = { title: "বকেয়ার SMS" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A message still "sending" after ten minutes is stuck: the sender stopped. */
+function olderThan10Min(at: string) {
+  return Date.parse(at) < Date.now() - 10 * 60 * 1000;
+}
+
+type DueRow = {
+  id: string;
+  student_code: string;
+  full_name: string;
+  phone: string | null;
+  guardian_phone: string | null;
+  course: string | null;
+  batch: string | null;
+  balance: number;
+  overdue: number;
+};
+
+export default async function SmsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  await requireRole(CAN.approve);
+  const sp = await searchParams;
+  const g = typeof sp.g === "string" ? sp.g : "";
+  const courseId =
+    g.startsWith("c:") && UUID.test(g.slice(2)) ? g.slice(2) : undefined;
+  const batchId =
+    g.startsWith("b:") && UUID.test(g.slice(2)) ? g.slice(2) : undefined;
+  const overdueOnly = sp.overdue === "1";
+  const studentId =
+    typeof sp.student === "string" && UUID.test(sp.student)
+      ? sp.student
+      : undefined;
+
+  const supabase = await createClient();
+  const [settings, report, courses, batches, history] = await Promise.all([
+    supabase
+      .from("app_settings")
+      .select("sms_enabled, sms_template, institution_name_bn")
+      .single(),
+    supabase.rpc("report_dues", {
+      ...(courseId ? { p_course_id: courseId } : {}),
+      ...(batchId ? { p_batch_id: batchId } : {}),
+      p_overdue_only: overdueOnly,
+    }),
+    supabase.from("courses").select("id, name").order("name"),
+    supabase.from("batches").select("id, name, course_id").order("name"),
+    supabase
+      .from("sms_messages")
+      .select(
+        "batch_id, kind, status, parts, created_at, created_by, student_id",
+      )
+      .order("created_at", { ascending: false })
+      .limit(1000),
+  ]);
+  if (settings.error) throw new Error(settings.error.message);
+  if (report.error) throw new Error(report.error.message);
+  if (courses.error) throw new Error(courses.error.message);
+  if (batches.error) throw new Error(batches.error.message);
+  if (history.error) throw new Error(history.error.message);
+
+  const s = settings.data;
+  let dues = ((report.data as unknown as { rows: DueRow[] }).rows ?? []).filter(
+    (r) => Number(r.balance) > 0,
+  );
+  if (studentId) dues = dues.filter((r) => r.id === studentId);
+
+  // Last reminder per student, from the history already loaded.
+  const lastSms = new Map<string, string>();
+  for (const m of history.data ?? []) {
+    if (
+      m.kind === "due_reminder" &&
+      m.student_id &&
+      m.status === "sent" &&
+      !lastSms.has(m.student_id)
+    )
+      lastSms.set(m.student_id, m.created_at);
+  }
+  const rows: Row[] = dues.map((r) => ({
+    id: r.id,
+    code: r.student_code,
+    name: r.full_name,
+    phone: r.guardian_phone ?? r.phone,
+    course: r.course,
+    batch: r.batch,
+    due: Number(r.balance),
+    overdue: Number(r.overdue),
+    lastSms: lastSms.has(r.id) ? bnDateTime(lastSms.get(r.id)) : null,
+  }));
+
+  // Batches, newest first, with counts per status.
+  const batchMap = new Map<
+    string,
+    {
+      id: string;
+      kind: string;
+      at: string;
+      by: string;
+      counts: Record<string, number>;
+      parts: number;
+    }
+  >();
+  for (const m of history.data ?? []) {
+    const b = batchMap.get(m.batch_id) ?? {
+      id: m.batch_id,
+      kind: m.kind,
+      at: m.created_at,
+      by: m.created_by,
+      counts: {},
+      parts: 0,
+    };
+    b.counts[m.status] = (b.counts[m.status] ?? 0) + 1;
+    if (m.status === "sent") b.parts += m.parts;
+    batchMap.set(m.batch_id, b);
+  }
+  const recent = [...batchMap.values()].slice(0, 15);
+  const staffIds = [...new Set(recent.map((b) => b.by))];
+  const staff = staffIds.length
+    ? await supabase
+        .from("staff")
+        .select("user_id, full_name")
+        .in("user_id", staffIds)
+    : { data: [] };
+  const staffName = new Map(
+    (staff.data ?? []).map((x) => [x.user_id, x.full_name]),
+  );
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="বকেয়ার SMS"
+        subtitle="যাদের কাছে টাকা বাকি, তাদের অভিভাবককে মনে করিয়ে দিন।"
+      />
+
+      {!s.sms_enabled ? (
+        <Notice tone="warn">
+          SMS এখনো চালু হয়নি। সুপার অ্যাডমিন{" "}
+          <Link href="/settings?section=sms" className={btn.link}>
+            সেটিং → SMS
+          </Link>{" "}
+          থেকে প্রোভাইডার বসিয়ে চালু করবেন।
+        </Notice>
+      ) : null}
+
+      <form action="/sms" className="flex flex-wrap items-center gap-2">
+        <select
+          name="g"
+          defaultValue={g}
+          aria-label="কোর্স বা ব্যাচ"
+          className={`${inputClass} h-9 w-auto!`}
+        >
+          <option value="">সব কোর্স ও ব্যাচ</option>
+          {(courses.data ?? []).map((c) => (
+            <optgroup key={c.id} label={c.name}>
+              <option value={`c:${c.id}`}>{c.name}: সব ব্যাচ</option>
+              {(batches.data ?? [])
+                .filter((b) => b.course_id === c.id)
+                .map((b) => (
+                  <option key={b.id} value={`b:${b.id}`}>
+                    {c.name} › {b.name}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+        <label className="flex items-center gap-1.5 text-sm">
+          <input
+            type="checkbox"
+            name="overdue"
+            value="1"
+            defaultChecked={overdueOnly}
+            className="size-4"
+          />
+          শুধু মেয়াদ পার
+        </label>
+        <button
+          type="submit"
+          className={`${btn.secondary} h-9! px-3! text-sm!`}
+        >
+          দেখুন
+        </button>
+        {studentId || g || overdueOnly ? (
+          <Link href="/sms" className={`${btn.link} text-sm`}>
+            সবাই
+          </Link>
+        ) : null}
+      </form>
+
+      {rows.length === 0 ? (
+        <EmptyState art="done" title="কারো কাছে বকেয়া নেই">
+          এই বাছাইয়ে বাকি টাকার কোনো স্টুডেন্ট পাওয়া যায়নি।
+        </EmptyState>
+      ) : s.sms_enabled ? (
+        <SmsComposer
+          key={`${g}|${overdueOnly}|${studentId ?? ""}`}
+          rows={rows}
+          defaultTemplate={s.sms_template}
+          institution={s.institution_name_bn}
+        />
+      ) : null}
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-base font-semibold">সাম্প্রতিক পাঠানো</h2>
+        {recent.length === 0 ? (
+          <p className="text-sm text-muted">এখনো কোনো SMS পাঠানো হয়নি।</p>
+        ) : (
+          <Table>
+            <thead>
+              <tr>
+                <th>সময়</th>
+                <th>কে</th>
+                <th>ধরন</th>
+                <th>অবস্থা</th>
+                <th>SMS খরচ</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {recent.map((b) => {
+                const left = (b.counts.queued ?? 0) + (b.counts.sending ?? 0);
+                const canRetry =
+                  (b.counts.failed ?? 0) > 0 ||
+                  (b.counts.queued ?? 0) > 0 ||
+                  ((b.counts.sending ?? 0) > 0 && olderThan10Min(b.at));
+                return (
+                  <tr key={b.id}>
+                    <td className="whitespace-nowrap">{bnDateTime(b.at)}</td>
+                    <td>{staffName.get(b.by) ?? "—"}</td>
+                    <td>{b.kind === "test" ? "পরীক্ষা" : "বকেয়া"}</td>
+                    <td>
+                      <span className="flex flex-wrap gap-1">
+                        {(["sent", "failed", "queued", "sending"] as const)
+                          .filter((k) => b.counts[k])
+                          .map((k) => (
+                            <Badge key={k} tone={SMS_STATUS[k].tone}>
+                              {SMS_STATUS[k].label} {bnNumber(b.counts[k])}
+                            </Badge>
+                          ))}
+                      </span>
+                    </td>
+                    <td>{bnNumber(b.parts)}</td>
+                    <td>
+                      {canRetry && s.sms_enabled ? (
+                        <RetryBatch
+                          batchId={b.id}
+                          label={
+                            left && !b.counts.failed
+                              ? "বাকিগুলো পাঠান"
+                              : "যায়নি এমনগুলো আবার পাঠান"
+                          }
+                        />
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        )}
+      </section>
+    </div>
+  );
+}

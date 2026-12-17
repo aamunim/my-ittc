@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Notice, PageHeader } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
+import { can } from "@/lib/roles";
 import { bnDate, todayDhaka } from "@/lib/format";
 import { matchPreset, readRange } from "@/lib/reports";
 import { CollectionReport } from "./collection";
@@ -12,7 +13,7 @@ import { StaffReport } from "./staff";
 export const metadata: Metadata = { title: "রিপোর্ট" };
 
 export default async function ReportsPage({ searchParams }: PageProps<"/reports">) {
-  await requireStaff();
+  const staff = await requireStaff();
   const sp = await searchParams;
   const tab: ReportTab = isReportTab(sp.tab) ? sp.tab : "collection";
   const today = todayDhaka();
@@ -35,7 +36,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
         <Notice tone="warn">একবারে সর্বোচ্চ ৪০০ দিন দেখা যায়; শুরুর তারিখ সেই মতো এগিয়ে আনা হয়েছে।</Notice>
       ) : null}
       {tab === "collection" ? <CollectionReport range={range} preset={preset} today={today} /> : null}
-      {tab === "dues" ? <DuesReport sp={sp} today={today} /> : null}
+      {tab === "dues" ? <DuesReport sp={sp} today={today} canSms={can(staff.role, "approve")} /> : null}
       {tab === "money" ? <MoneyReport range={range} preset={preset} today={today} /> : null}
       {tab === "staff" ? <StaffReport range={range} preset={preset} today={today} /> : null}
     </>

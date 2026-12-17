@@ -7,11 +7,20 @@ import { addBatch, addCourse } from "./actions";
 import { SuccessNotice } from "@/components/toast";
 
 // After an error React resets the form; the name comes back as its default so it is not lost.
-export function AddCourseForm() {
+export function AddCourseForm({ campuses }: { campuses: { id: string; name: string }[] }) {
   const [state, action] = useActionState(addCourse, undefined);
   return (
     <form action={action} className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
+        {campuses.length > 1 ? (
+          <select name="campus_id" aria-label="ক্যাম্পাস" defaultValue={campuses[0].id} className={`${inputClass} w-auto`}>
+            {campuses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        ) : null}
         <label className="sr-only" htmlFor="course-name">
           নতুন কোর্সের নাম
         </label>

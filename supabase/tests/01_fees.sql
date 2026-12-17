@@ -668,10 +668,10 @@ select tests.eq((
   where p.pronamespace = 'public'::regnamespace
     and has_function_privilege('authenticated', p.oid, 'execute')
 ), array[
-  'add_batch_charge', 'add_charge', 'answer_approval', 'apply_plan_update', 'ask_approval', 'assign_fee_plan', 'assign_fee_plan_batch', 'bulk_add_charge', 'bulk_assign_fee_plan', 'bulk_give_rule_discount', 'bulk_set_batch', 'bulk_set_status', 'check_receipt_paper', 'close_cash', 'course_overview', 'current_staff_role', 'decide_approval', 'default_campus_id', 'ensure_student_cards',
+  'add_batch_charge', 'add_charge', 'answer_approval', 'apply_plan_update', 'ask_approval', 'assign_fee_plan', 'assign_fee_plan_batch', 'bulk_add_charge', 'bulk_assign_fee_plan', 'bulk_give_rule_discount', 'bulk_set_batch', 'bulk_set_status', 'cancel_bank_deposit', 'cash_book', 'check_receipt_paper', 'close_cash', 'course_overview', 'current_staff_role', 'decide_approval', 'default_campus_id', 'ensure_student_cards',
   'gateway_settings_status', 'give_discount', 'give_rule_discount', 'has_staff_role', 'import_students', 'institution_profile', 'is_staff', 'late_fee_preview', 'log_staff_security', 'my_cash_today', 'my_student_ids', 'normalize_bd_phone',
-  'pay_link_info', 'pay_link_result', 'plan_update_preview', 'record_payment', 'reorder_fee_heads', 'report_collection', 'report_dues', 'report_insights',
-  'request_receipt_cancel', 'request_refund', 'reverse_entry', 'revoke_student_card', 'save_fee_plan', 'save_gateway_settings', 'save_receipt_template', 'staff_batch_dues', 'staff_daily_collections', 'staff_dashboard', 'staff_pay_link', 'today_dhaka',
+  'pay_link_info', 'pay_link_result', 'plan_update_preview', 'queue_due_reminders', 'queue_test_sms', 'record_bank_deposit', 'record_payment', 'reorder_fee_heads', 'report_collection', 'report_dues', 'report_insights',
+  'request_receipt_cancel', 'request_refund', 'reverse_entry', 'revoke_student_card', 'save_fee_plan', 'save_gateway_settings', 'save_receipt_template', 'save_sms_settings', 'set_cash_book_start', 'set_smtp_confirmed', 'sms_batch_allowed', 'sms_batch_left', 'sms_retry', 'sms_settings_status', 'staff_batch_dues', 'staff_daily_collections', 'staff_dashboard', 'staff_pay_link', 'today_dhaka',
   'uncheck_receipt_paper', 'verify_card', 'verify_receipt', 'withdraw_approval'
 ], 'callable functions for signed-in users');
 select tests.eq((

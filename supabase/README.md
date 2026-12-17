@@ -42,6 +42,10 @@ migrations and the tests that check them.
 | `20270101090000_scanner` | What the 2D scanner reads: `student_cards` (random QR token per ID card, one live card per student, serial numbers; `ensure_student_cards()` on print, `revoke_student_card()`), public `verify_card()` for `/c/<token>`, `receipt_paper_checks` with `check_receipt_paper()` / `uncheck_receipt_paper()` for the day-end office-copy check, and `cash_closings.papers_total` / `papers_checked` filled by `close_cash()` |
 | `20270102090000_report_insights` | `report_insights(from, to)` for the reports page: the period just before (for comparison), by course (fee, paid, owed, overdue, collected in range), overdue money by age (≤30, 31–60, 60+ days), discounts written and their rules, refunds and cancellations, and per staff member receipts, cancellations, paper checks and cash-closing days |
 | `20270103090000_course_overview` | `course_overview()` for the courses page: one row per course and batch with students (all and active), fee, paid, owed, overdue (capped at what is owed) and money collected this month, leaving out archived students |
+| `20270104090000_bank_deposits` | Bank deposits and the office cash book: `bank_accounts` (super admin and accounts keep the list; never deleted, only switched off), `bank_deposits` (one row per slip, written only through `record_bank_deposit()` (cashier and up, request id, up to 31 days back); never changed or deleted, only cancelled with a reason through `cancel_bank_deposit()` by accounts or super admin, not one's own unless super admin), `cash_book(from, to)` (per Dhaka day: cash taken, cash refunded, deposited, cash in hand at day end; and the cash in hand now) and `set_cash_book_start()` (super admin: `app_settings.cash_book_from` and the cash in hand that morning, `cash_book_opening`) |
+| `20270105090000_campuses_sessions` | Campuses and sessions from the panel: `campuses.address`, `phone`, `active` (super admin adds and edits; codes never change; the first campus cannot be switched off; a closed campus takes no new course); a student's campus now follows their course (trigger), and moving a course moves its students. `academic_sessions.is_current` (at most one; marking one unmarks the rest) and a new batch with no session gets the current one. Staff are not yet limited to a campus |
+| `20270106090000_sms` | Dues SMS: provider settings in `app_settings` (`sms_*`; the API key in Vault as `sms_api_key`, written by `save_sms_settings()`, read only by `sms_config()` for the service role), `sms_messages` (one row per message: queued, sending, sent or failed; read by super admin and accounts), `queue_due_reminders()` (super admin and accounts; up to 500 students; skips archived students, nothing owed, no phone, reminded in the last 20 hours; the guardian's phone first), `queue_test_sms()`, `sms_retry()`, `sms_batch_left()`, and `sms_claim()`/`sms_mark()` for the `sms-send` edge function |
+| `20270107090000_email_setup` | `app_settings.smtp_confirmed_at`/`smtp_confirmed_by` and `set_smtp_confirmed()` (super admin): the panel's checklist knows the institute's own SMTP is set in Supabase |
 
 ## Rules the schema keeps
 
@@ -160,6 +164,10 @@ Switched off, no new payment starts, but payments already made are still confirm
 In the SSLCommerz merchant panel, set the IPN URL to `https://<project-ref>.supabase.co/functions/v1/sslcommerz-callback`. Each payment also sends it, so this is a fallback.
 
 Unit tests for the shared code: `deno test supabase/functions/_shared/`.
+
+## Dues SMS
+
+The `sms-send` edge function (also deployed by **Deploy database**) sends queued messages through the provider set on the panel's **Settings → SMS**. The panel calls it with the staff member's own login; it sends only a batch that person queued (`sms_batch_allowed()`), at most 50 a call, and never the same message twice. The provider's URL is a template with `{api_key}`, `{to}`, `{message}`, `{sender}`; check it against the provider's own documentation before switching SMS on.
 
 ## Applying to the Supabase project
 

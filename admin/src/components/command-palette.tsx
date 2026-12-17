@@ -18,6 +18,8 @@ export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClo
     const pages = t ? items.filter((i) => i.label.toLowerCase().includes(t)) : items;
     const list: { key: string; label: string; icon: IconName; href: string }[] = [];
     if (t) list.push({ key: "search", label: `স্টুডেন্ট খুঁজুন: “${q.trim()}”`, icon: "search", href: `/students?q=${encodeURIComponent(q.trim())}` });
+    // Text with a digit may be a receipt number.
+    if (/[0-9০-৯]/.test(t)) list.push({ key: "receipt", label: `রসিদ খুঁজুন: “${q.trim()}”`, icon: "receipt", href: `/receipts?q=${encodeURIComponent(q.trim())}` });
     for (const p of pages) list.push({ key: p.href, label: p.label, icon: p.icon, href: p.href });
     return list;
   }, [q, items]);
@@ -60,7 +62,7 @@ export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClo
                 go(results[at].href);
               }
             }}
-            placeholder="পাতার নাম, অথবা স্টুডেন্টের ID, নাম বা ফোন"
+            placeholder="পাতার নাম, স্টুডেন্টের ID, নাম, ফোন বা রসিদ নং"
             aria-label="খুঁজুন"
             className="h-13 w-full bg-transparent text-[15px] placeholder:text-muted"
             // The box itself is the focus mark here; the page-wide focus ring would cut it in half.

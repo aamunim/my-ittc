@@ -13,6 +13,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/", label: "ড্যাশবোর্ড", icon: "home" },
       { href: "/counter", label: "কাউন্টার মোড", icon: "cash", roles: ["super_admin", "accounts", "cashier"] },
       { href: "/students", label: "স্টুডেন্ট", icon: "users" },
+      { href: "/receipts", label: "রসিদ", icon: "receipt" },
       { href: "/approvals", label: "অনুমোদন", icon: "check" },
       { href: "/scan", label: "স্ক্যানার", icon: "scan" },
     ],
@@ -21,6 +22,8 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "হিসাব",
     items: [
       { href: "/reports", label: "রিপোর্ট", icon: "chart" },
+      { href: "/bank", label: "ব্যাংকে জমা", icon: "money", roles: ["super_admin", "accounts", "cashier"] },
+      { href: "/sms", label: "বকেয়ার SMS", icon: "message", roles: ["super_admin", "accounts"] },
       { href: "/fees", label: "ফি সেটআপ", icon: "fee" },
       { href: "/courses", label: "কোর্স ও ব্যাচ", icon: "book" },
     ],

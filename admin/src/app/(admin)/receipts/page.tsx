@@ -1,0 +1,283 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { FormAutoSubmit, SlashToSearch } from "@/components/form-autosubmit";
+import { Icon } from "@/components/icons";
+import { Badge, EmptyState, PageHeader, Table, btn, inputClass } from "@/components/ui";
+import { requireStaff } from "@/lib/auth";
+import { bnDateTime, bnNumber, taka } from "@/lib/format";
+import { METHOD_NAMES } from "@/lib/labels";
+import {
+  RECEIPT_KINDS,
+  RECEIPT_STATES,
+  hasReceiptFilters,
+  looksLikeWholeReceiptNo,
+  readReceiptParams,
+  receiptListHref,
+  receiptNoSearch,
+  receiptRange,
+  receiptSearchFilter,
+} from "@/lib/receipt-list";
+import { exactLike } from "@/lib/scan";
+import { studentSearchFilter } from "@/lib/search";
+import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "রসিদ" };
+
+const PAGE_SIZE = 50;
+
+type Row = {
+  id: string;
+  receipt_no: string;
+  external_receipt_no: string | null;
+  kind: "payment" | "refund";
+  amount: number;
+  method: keyof typeof METHOD_NAMES;
+  received_at: string;
+  received_by: string | null;
+  cancelled_at: string | null;
+  students: { student_code: string; full_name: string } | null;
+  receipt_paper_checks: { receipt_id: string } | null;
+};
+
+// Every receipt, newest first: find one by its number (the paper in a parent's hand), a
+// student, a day or who took it.
+export default async function ReceiptsPage({ searchParams }: PageProps<"/receipts">) {
+  await requireStaff();
+  const p = readReceiptParams(await searchParams);
+  const supabase = await createClient();
+
+  // A whole receipt number names one receipt: open it straight away.
+  if (p.q && looksLikeWholeReceiptNo(p.q)) {
+    const { data, error } = await supabase.from("receipts").select("id").ilike("receipt_no", exactLike(receiptNoSearch(p.q))).limit(1).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (data) redirect(`/receipts/${data.id}`);
+  }
+
+  // Students the search text matches, by ID, name or phone.
+  let studentIds: string[] = [];
+  const studentFilter = studentSearchFilter(p.q);
+  if (studentFilter) {
+    const { data, error } = await supabase.from("students").select("id").or(studentFilter).limit(200);
+    if (error) throw new Error(error.message);
+    studentIds = (data ?? []).map((s) => s.id);
+  }
+  const search = p.q ? receiptSearchFilter(p.q, studentIds) : null;
+  const nothingMatches = Boolean(p.q) && !search;
+
+  const { start, end } = receiptRange(p);
+  let q = supabase
+    .from("receipts")
+    .select(
+      "id, receipt_no, external_receipt_no, kind, amount, method, received_at, received_by, cancelled_at, students(student_code, full_name), receipt_paper_checks!left(receipt_id)",
+      { count: "exact" },
+    );
+  if (search) q = q.or(search);
+  if (start) q = q.gte("received_at", start);
+  if (end) q = q.lt("received_at", end);
+  if (p.kind) q = q.eq("kind", p.kind);
+  if (p.method) q = q.eq("method", p.method);
+  if (p.staff === "online") q = q.is("received_by", null);
+  else if (p.staff) q = q.eq("received_by", p.staff);
+  if (p.state === "live") q = q.is("cancelled_at", null);
+  if (p.state === "cancelled") q = q.not("cancelled_at", "is", null);
+  if (p.state === "unchecked") {
+    // Taken at the counter, still standing, and its office copy not yet matched.
+    q = q.eq("kind", "payment").is("cancelled_at", null).not("received_by", "is", null).is("receipt_paper_checks", null);
+  }
+
+  const [list, people] = await Promise.all([
+    nothingMatches
+      ? Promise.resolve({ data: [] as Row[], count: 0, error: null, status: 200 })
+      : q.order("received_at", { ascending: false }).order("receipt_no", { ascending: false }).range((p.page - 1) * PAGE_SIZE, p.page * PAGE_SIZE - 1),
+    supabase.from("staff").select("user_id, full_name").order("full_name"),
+  ]);
+  if (list.status === 416 && p.page > 1) redirect(receiptListHref(p, { page: 1 }));
+  if (list.error) throw new Error(list.error.message);
+  if (people.error) throw new Error(people.error.message);
+
+  const rows = (list.data ?? []) as unknown as Row[];
+  const total = list.count ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const names = new Map((people.data ?? []).map((s) => [s.user_id, s.full_name]));
+  const shown = rows.filter((r) => !r.cancelled_at).reduce((s, r) => s + (r.kind === "refund" ? -1 : 1) * Number(r.amount), 0);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="রসিদ"
+        subtitle="রসিদ নম্বর, স্টুডেন্টের ID, নাম বা ফোন দিয়ে খুঁজুন। পুরো নম্বর লিখলে রসিদটি সরাসরি খুলবে।"
+        actions={
+          <Link href="/scan" className={btn.secondary}>
+            <Icon name="scan" className="size-4.5" />
+            QR স্ক্যান
+          </Link>
+        }
+      />
+
+      <form id="receipt-filters" action="/receipts" className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 print:hidden">
+        <FormAutoSubmit formId="receipt-filters" />
+        <SlashToSearch inputId="receipt-q" />
+        <div className="flex flex-wrap gap-2">
+          <label className="relative min-w-60 flex-1">
+            <span className="sr-only">খুঁজুন</span>
+            <Icon name="search" className="pointer-events-none absolute top-3 left-3 size-5 text-muted" />
+            <input id="receipt-q" name="q" defaultValue={p.q} placeholder="যেমন MI-2026-000123, ১২৩, নাম বা ফোন" className={`${inputClass} pl-10`} />
+          </label>
+          <button type="submit" className={btn.primary}>
+            খুঁজুন
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          <label className="flex flex-col gap-1 text-[13px] text-muted">
+            যে তারিখ থেকে
+            <input type="date" name="from" defaultValue={p.from} className={inputClass} />
+          </label>
+          <label className="flex flex-col gap-1 text-[13px] text-muted">
+            যে তারিখ পর্যন্ত
+            <input type="date" name="to" defaultValue={p.to} className={inputClass} />
+          </label>
+          <label className="flex flex-col gap-1 text-[13px] text-muted">
+            ধরন
+            <select name="kind" defaultValue={p.kind} className={inputClass}>
+              <option value="">সব</option>
+              {Object.entries(RECEIPT_KINDS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[13px] text-muted">
+            পদ্ধতি
+            <select name="method" defaultValue={p.method} className={inputClass}>
+              <option value="">সব</option>
+              {Object.entries(METHOD_NAMES).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[13px] text-muted">
+            কে নিয়েছেন
+            <select name="staff" defaultValue={p.staff} className={inputClass}>
+              <option value="">সবাই</option>
+              <option value="online">অনলাইন (নিজে থেকে)</option>
+              {(people.data ?? []).map((s) => (
+                <option key={s.user_id} value={s.user_id}>
+                  {s.full_name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[13px] text-muted">
+            অবস্থা
+            <select name="state" defaultValue={p.state} className={inputClass}>
+              <option value="">সব</option>
+              {Object.entries(RECEIPT_STATES).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {hasReceiptFilters(p) ? (
+          <div className="text-sm">
+            <Link href="/receipts" className={btn.link}>
+              সব ফিল্টার মুছুন
+            </Link>
+          </div>
+        ) : null}
+      </form>
+
+      {rows.length === 0 ? (
+        <EmptyState art="search" title={hasReceiptFilters(p) ? "এই খোঁজে কোনো রসিদ নেই" : "এখনো কোনো রসিদ নেই"}>
+          {p.q ? "নম্বরটা আবার দেখুন, অথবা তারিখের ফিল্টার সরিয়ে খুঁজুন।" : "কাউন্টারে টাকা নিলে রসিদ এখানে দেখা যাবে।"}
+        </EmptyState>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-muted">
+            <span>
+              মোট {bnNumber(total)}টি রসিদ
+              {pages > 1 ? ` · পাতা ${bnNumber(p.page)} / ${bnNumber(pages)}` : ""}
+            </span>
+            <span>
+              এই পাতায় নিট (বাতিল বাদে): <b className="text-ink">{taka(shown)}</b>
+            </span>
+          </div>
+          <Table>
+            <thead>
+              <tr>
+                <th>রসিদ নং</th>
+                <th>তারিখ ও সময়</th>
+                <th>স্টুডেন্ট</th>
+                <th>পদ্ধতি</th>
+                <th className="text-right!">টাকা</th>
+                <th>কে নিয়েছেন</th>
+                <th>অবস্থা</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className={r.cancelled_at ? "text-muted" : ""}>
+                  <td>
+                    <Link href={`/receipts/${r.id}`} className={`${btn.link} font-mono font-semibold`}>
+                      {r.receipt_no}
+                    </Link>
+                    {r.external_receipt_no ? <div className="text-xs text-muted">পুরনো নং {r.external_receipt_no}</div> : null}
+                  </td>
+                  <td className="whitespace-nowrap">{bnDateTime(r.received_at)}</td>
+                  <td>
+                    {r.students ? (
+                      <>
+                        <div className="font-medium text-ink">{r.students.full_name}</div>
+                        <div className="text-xs text-muted">{r.students.student_code}</div>
+                      </>
+                    ) : null}
+                  </td>
+                  <td>{METHOD_NAMES[r.method]}</td>
+                  <td className={`text-right font-semibold whitespace-nowrap ${r.cancelled_at ? "line-through" : r.kind === "refund" ? "text-bad" : ""}`}>
+                    {r.kind === "refund" ? "−" : ""}
+                    {taka(r.amount)}
+                  </td>
+                  <td>{r.received_by ? (names.get(r.received_by) ?? "অজানা") : "অনলাইন"}</td>
+                  <td>
+                    <div className="flex flex-wrap gap-1">
+                      {r.kind === "refund" ? <Badge tone="warn">ফেরত</Badge> : null}
+                      {r.cancelled_at ? (
+                        <Badge tone="bad">বাতিল</Badge>
+                      ) : r.kind === "payment" && r.received_by && !r.receipt_paper_checks ? (
+                        <Badge>অফিস কপি বাকি</Badge>
+                      ) : (
+                        <Badge tone="ok">চালু</Badge>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+          {pages > 1 ? (
+            <nav aria-label="পাতা" className="flex items-center justify-center gap-2 print:hidden">
+              {p.page > 1 ? (
+                <Link href={receiptListHref(p, { page: p.page - 1 })} className={btn.secondary}>
+                  আগের পাতা
+                </Link>
+              ) : null}
+              <span className="px-2 text-sm text-muted">
+                {bnNumber(p.page)} / {bnNumber(pages)}
+              </span>
+              {p.page < pages ? (
+                <Link href={receiptListHref(p, { page: p.page + 1 })} className={btn.secondary}>
+                  পরের পাতা
+                </Link>
+              ) : null}
+            </nav>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}

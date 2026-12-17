@@ -42,7 +42,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Text on the darker heat steps is white.
 const heatInk = (step: number) => (step >= 3 ? "text-white" : "text-[#3d1d00]");
 
-export async function DuesReport({ sp, today }: { sp: Record<string, string | string[] | undefined>; today: string }) {
+export async function DuesReport({ sp, today, canSms }: { sp: Record<string, string | string[] | undefined>; today: string; canSms: boolean }) {
   // One select for both: "c:<course id>" or "b:<batch id>".
   const g = typeof sp.g === "string" ? sp.g : "";
   const courseId = g.startsWith("c:") && UUID.test(g.slice(2)) ? g.slice(2) : undefined;
@@ -110,6 +110,14 @@ export async function DuesReport({ sp, today }: { sp: Record<string, string | st
           </button>
         </form>
         <span className="flex-1" />
+        {canSms ? (
+          <Link
+            href={`/sms?${new URLSearchParams({ ...(g ? { g } : {}), ...(overdueOnly ? { overdue: "1" } : {}) }).toString()}`}
+            className={`${btn.secondary} h-9! px-3! text-sm!`}
+          >
+            SMS পাঠান
+          </Link>
+        ) : null}
         <CsvButton
           fileName={`bokeya-${today}.csv`}
           rows={[

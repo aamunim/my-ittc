@@ -8,3 +8,9 @@ verify_jwt = false
 
 [functions.sslcommerz-callback]
 verify_jwt = false
+
+# The admin panel calls this with the signed-in staff member's token. The function checks it
+# itself (the database answers sms_batch_allowed only for a valid token of the batch's sender),
+# which works with both the legacy JWT secret and the newer signing keys.
+[functions.sms-send]
+verify_jwt = false
