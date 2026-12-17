@@ -266,9 +266,9 @@ function Actions({ reply, close }: { reply: ScanReply; close: () => void }) {
             <Icon name="print" className="size-4.5" /> আবার প্রিন্ট
           </Link>
         ) : null}
-        {reply.canApprove && !x.cancelled && !x.pendingCancel ? (
+        {reply.canApprove && !x.cancelled && (!x.pendingCancel || reply.canCancelNow) ? (
           <Link href={`/receipts/${x.id}?ask=cancel`} onClick={close} className={danger}>
-            বাতিলের অনুরোধ
+            {reply.canCancelNow ? "রসিদ বাতিল" : "বাতিলের অনুরোধ"}
           </Link>
         ) : null}
         {reply.canApprove && !x.cancelled && x.kind === "payment" && x.refunded < x.amount ? (

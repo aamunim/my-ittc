@@ -18,6 +18,8 @@ export const CAN = {
   takePayment: ["super_admin", "accounts", "cashier"],
   // Give discounts, ask for refunds and cancellations, and decide others' requests.
   approve: ["super_admin", "accounts"],
+  // Cancel a receipt at once, without a second person's approval.
+  cancelReceiptNow: ["super_admin"],
   manageStaff: ["super_admin"],
   importStudents: ["super_admin", "accounts"],
   manageSettings: ["super_admin"],

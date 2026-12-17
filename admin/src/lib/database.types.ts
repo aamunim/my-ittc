@@ -2121,6 +2121,10 @@ export type Database = {
         Returns: boolean;
       };
       run_integrity_check: { Args: { p_by?: string | null }; Returns: Json };
+      cancel_receipt_now: {
+        Args: { p_receipt_id: string; p_reason: string; p_client_request_id?: string | null };
+        Returns: Json;
+      };
       check_integrity_now: { Args: Record<PropertyKey, never>; Returns: Json };
       suspicious_activity: { Args: Record<PropertyKey, never>; Returns: Json };
       save_security_settings: { Args: { p_idle_cashier: number; p_idle_other: number; p_max_hours: number; p_step_up: boolean }; Returns: undefined };
