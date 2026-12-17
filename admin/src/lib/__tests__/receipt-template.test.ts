@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { takaInWords } from "@/lib/bangla-words";
-import { DEFAULT_TEMPLATE, checkTemplate, toTemplate } from "@/lib/receipt-template";
+import { DEFAULT_TEMPLATE, checkTemplate, copiesOf, printOrdinal, showsOn, toTemplate } from "@/lib/receipt-template";
 
 const form = {
   name: " সাধারণ  রসিদ ",
@@ -76,5 +76,37 @@ describe("applying a receipt preset", () => {
       expect(t.signature_label).toBe("হিসাবরক্ষক");
       expect(hasReceiptLook(t, p.config)).toBe(true);
     }
+  });
+});
+
+describe("copies", () => {
+  it("knows each paper's copies and their order", () => {
+    expect(copiesOf(DEFAULT_TEMPLATE)).toEqual(["student"]);
+    expect(copiesOf({ ...DEFAULT_TEMPLATE, paper: "a4" })).toEqual(["student", "office"]);
+    expect(copiesOf({ ...DEFAULT_TEMPLATE, paper: "a4l" })).toEqual(["office", "student"]);
+    expect(copiesOf({ ...DEFAULT_TEMPLATE, paper: "a4l", swap: true })).toEqual(["student", "office"]);
+    expect(copiesOf({ ...DEFAULT_TEMPLATE, paper: "thermal80" })).toEqual(["student"]);
+    expect(copiesOf({ ...DEFAULT_TEMPLATE, paper: "thermal80", copies: 2 })).toEqual(["office", "student"]);
+  });
+  it("shows an item on the copies chosen", () => {
+    const t = toTemplate({ paper: "a4l", show: { payer_signature: true, qr: true }, where: { qr: "student", logo: "nowhere" } });
+    expect(showsOn(t, "payer_signature", "office")).toBe(true);
+    expect(showsOn(t, "payer_signature", "student")).toBe(true);
+    expect(showsOn(t, "qr", "office")).toBe(false);
+    expect(showsOn(t, "qr", "student")).toBe(true);
+    expect(t.where.logo).toBeUndefined();
+    // An old design (no "where") keeps the payer's signature to the office copy.
+    const old = toTemplate({ paper: "a4", show: { payer_signature: true } });
+    expect(showsOn(old, "payer_signature", "student")).toBe(false);
+    // With one copy, whatever is ticked shows.
+    expect(showsOn(old, "payer_signature", null)).toBe(true);
+    expect(showsOn(t, "logo", null)).toBe(t.show.logo);
+  });
+  it("reads form choices", () => {
+    const r = checkTemplate({ ...form, paper: "thermal80", copies: "2", thermal_cut: "line", swap: true, where: { qr: "office" } });
+    expect(r.ok && [r.config.copies, r.config.thermal_cut, r.config.swap, r.config.where.qr]).toEqual([2, "line", true, "office"]);
+  });
+  it("writes print ordinals in Bangla", () => {
+    expect([2, 3, 4, 6, 11].map(printOrdinal)).toEqual(["২য়", "৩য়", "৪র্থ", "৬ষ্ঠ", "১১তম"]);
   });
 });

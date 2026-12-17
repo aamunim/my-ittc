@@ -20,6 +20,12 @@ import {
   SIZES,
   type ShowKey,
   type Size,
+  THERMAL_CUTS,
+  type ThermalCut,
+  WHERE,
+  type Where,
+  COPY_NAMES,
+  copiesOf,
 } from "@/lib/receipt-template";
 import { type TemplateState, saveTemplate } from "../actions";
 
@@ -42,6 +48,14 @@ export function TemplateEditor({
   const [refund, setRefund] = useState(false);
   const e = state?.errors ?? {};
   const set = <K extends keyof ReceiptTemplate>(k: K, v: ReceiptTemplate[K]) => setT({ ...t, [k]: v });
+  const copies = copiesOf(t);
+  const two = copies.length === 2;
+  const setWhere = (k: ShowKey, w: Where) => {
+    const where = { ...t.where };
+    if (w === "both") delete where[k];
+    else where[k] = w;
+    set("where", where);
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -108,6 +122,37 @@ export function TemplateEditor({
               {t.paper === "thermal80" ? <input type="hidden" name="size" value={t.size} /> : null}
             </Field>
           </div>
+          {t.paper === "thermal80" ? (
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="কয় কপি">
+                <select name="copies" value={t.copies} onChange={(ev) => set("copies", ev.target.value === "2" ? 2 : 1)} className={inputClass}>
+                  <option value="1">১টি (শুধু স্টুডেন্ট কপি)</option>
+                  <option value="2">২টি (অফিস + স্টুডেন্ট কপি)</option>
+                </select>
+              </Field>
+              {t.copies === 2 ? (
+                <Field label="দুই কপির মাঝে">
+                  <select name="thermal_cut" value={t.thermal_cut} onChange={(ev) => set("thermal_cut", ev.target.value as ThermalCut)} className={inputClass}>
+                    {Object.entries(THERMAL_CUTS).map(([k, label]) => (
+                      <option key={k} value={k}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              ) : null}
+            </div>
+          ) : null}
+          {t.paper !== "thermal80" ? <input type="hidden" name="copies" value={t.copies} /> : null}
+          {t.paper !== "thermal80" || t.copies !== 2 ? <input type="hidden" name="thermal_cut" value={t.thermal_cut} /> : null}
+          {two ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="swap" checked={t.swap} onChange={(ev) => set("swap", ev.target.checked)} />
+              কপির জায়গা বদলান (এখন {t.paper === "a4l" ? "বাঁয়ে" : "প্রথমে"} {COPY_NAMES[copies[0]]})
+            </label>
+          ) : (
+            <input type="hidden" name="swap" value={t.swap ? "on" : ""} />
+          )}
           <Field label="শিরোনাম (জমা)" error={e.title}>
             <input
               name="title"
@@ -137,17 +182,37 @@ export function TemplateEditor({
           </Field>
           <fieldset className="flex flex-col gap-1 border-t border-line pt-3 text-sm">
             <legend className="mb-1 font-medium">কী কী থাকবে</legend>
+            {two ? <span className="text-[12.5px] text-muted">দুই কপিতে আলাদা কিছু চাইলে পাশের ঘর থেকে বাছুন।</span> : null}
             {(Object.keys(SHOW) as ShowKey[]).map((k) => (
-              <label key={k} className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  name="show"
-                  value={k}
-                  checked={t.show[k]}
-                  onChange={(ev) => set("show", { ...t.show, [k]: ev.target.checked })}
-                />
-                {SHOW[k]}
-              </label>
+              <div key={k} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    name="show"
+                    value={k}
+                    checked={t.show[k]}
+                    onChange={(ev) => set("show", { ...t.show, [k]: ev.target.checked })}
+                  />
+                  {SHOW[k]}
+                </label>
+                {two && t.show[k] ? (
+                  <select
+                    aria-label={`${SHOW[k]}: কোন কপিতে`}
+                    name={`where_${k}`}
+                    value={t.where[k] ?? "both"}
+                    onChange={(ev) => setWhere(k, ev.target.value as Where)}
+                    className="h-8 rounded-md border border-field bg-card px-1.5 text-[12.5px]"
+                  >
+                    {Object.entries(WHERE).map(([w, label]) => (
+                      <option key={w} value={w}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                ) : t.where[k] ? (
+                  <input type="hidden" name={`where_${k}`} value={t.where[k]} />
+                ) : null}
+              </div>
             ))}
             {t.show.signature ? (
               <Field label="স্বাক্ষরের নিচের লেখা" error={e.signature_label}>
