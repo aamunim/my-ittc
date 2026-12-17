@@ -105,7 +105,9 @@ export function idRoute(route: string): IdRoute | null {
 export function readPay(body: Record<string, unknown>): { amount: number; installmentId: string | null } | null {
   const amount = typeof body.amount === "number" ? body.amount : NaN;
   const inst = body.installment_id ?? null;
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000 || Math.round(amount * 100) !== amount * 100) return null;
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) return null;
+  // Whole paisa only. 1.1 * 100 is 110.00000000000001 in floating point, so compare loosely.
+  if (Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) return null;
   if (inst !== null && (typeof inst !== "string" || !UUID.test(inst.toLowerCase()))) return null;
   return { amount, installmentId: inst === null ? null : (inst as string).toLowerCase() };
 }

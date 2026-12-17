@@ -109,6 +109,8 @@ Deno.test("readPay takes taka with at most two decimals", () => {
   assertEquals(readPay({ amount: 0 }), null);
   assertEquals(readPay({ amount: -5 }), null);
   assertEquals(readPay({ amount: 10.005 }), null);
+  assertEquals(readPay({ amount: 1.1 }), { amount: 1.1, installmentId: null });
+  assertEquals(readPay({ amount: 0.29 }), { amount: 0.29, installmentId: null });
   assertEquals(readPay({ amount: 1e9 }), null);
   assertEquals(readPay({ amount: 100, installment_id: "nope" }), null);
 });
