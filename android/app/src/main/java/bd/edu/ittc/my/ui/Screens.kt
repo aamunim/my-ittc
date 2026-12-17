@@ -62,6 +62,9 @@ fun App(vm: AppViewModel, screen: Screen, onUpdate: () -> Unit) {
                 is Screen.Code -> CodeScreen(screen, vm)
                 is Screen.Pick -> PickScreen(screen.students, vm)
                 is Screen.Home -> HomeScreen(screen, vm)
+                is Screen.Pay -> PayScreen(screen, vm)
+                is Screen.PayResult -> PayResultScreen(screen, vm)
+                is Screen.ReceiptList -> ReceiptsScreen(screen, vm)
             }
         }
     }

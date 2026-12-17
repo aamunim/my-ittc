@@ -1,0 +1,409 @@
+package bd.edu.ittc.my.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import bd.edu.ittc.my.AppViewModel
+import bd.edu.ittc.my.Phase
+import bd.edu.ittc.my.Screen
+import bd.edu.ittc.my.api.Payment
+import bd.edu.ittc.my.api.Receipt
+import bd.edu.ittc.my.gatewayCharge
+import bd.edu.ittc.my.payOptions
+import bd.edu.ittc.my.util.dateTime
+import bd.edu.ittc.my.util.shortDate
+import bd.edu.ittc.my.util.taka
+import java.time.OffsetDateTime
+import java.time.ZoneId
+
+// Paying online: choose, see the total, pay in the browser, see the result. And the receipts.
+
+@Composable
+fun PayScreen(s: Screen.Pay, vm: AppViewModel) {
+    BackHandler(enabled = !s.busy, onBack = vm::closePay)
+    val c = MaterialTheme.colorScheme
+    val options = payOptions(s.fees)
+    val amount = vm.chosenAmount(s)
+    val percent = s.fees.online.chargePercent
+    val charge = amount?.let { gatewayCharge(it, percent) } ?: 0.0
+    Column(Modifier.fillMaxSize().imePadding()) {
+        PageBar("Pay online", onBack = if (s.busy) null else vm::closePay)
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (s.fees.online.testMode) Tip("Test mode: no real money is taken.", mark = "⚠", tint = Warn)
+            SectionTitle("What would you like to pay?")
+            options.forEachIndexed { i, o ->
+                val on = i == s.choice
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (on) c.primaryContainer.copy(alpha = 0.55f) else c.surface)
+                        .border(if (on) 2.dp else 1.5.dp, if (on) c.primary else c.outline, RoundedCornerShape(16.dp))
+                        .clickable(enabled = !s.busy, role = Role.RadioButton) { vm.onPayChoice(i) }
+                        .semantics { selected = on }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        Modifier.size(20.dp).clip(CircleShape).border(if (on) 6.dp else 2.dp, if (on) c.primary else c.outline, CircleShape),
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(o.title, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+                        Text(o.note, fontSize = 12.sp, color = if (o.note == "Overdue") Bad else c.onSurfaceVariant)
+                    }
+                    if (o.amount != null) Text(taka(o.amount), fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp)
+                }
+                if (on && o.other) {
+                    Field(
+                        value = s.other,
+                        onChange = vm::onOtherAmount,
+                        label = "Amount (Tk)",
+                        placeholder = "e.g. 1000",
+                        enabled = !s.busy,
+                        keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    )
+                }
+            }
+            Panel(padding = 14) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Line("Amount", amount?.let { taka(it) } ?: "–", bold = true)
+                    if (percent > 0) Line("Gateway charge (${trimPercent(percent)}%)", if (amount != null) taka(charge) else "–", muted = true)
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = c.outline)
+                    Line("Total", amount?.let { taka(it + charge) } ?: "–", bold = true, big = true)
+                }
+            }
+            ErrorText(s.error)
+            Spacer(Modifier.height(8.dp))
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(c.surface)
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            GradientButton(
+                when {
+                    s.busy -> "Opening the payment page…"
+                    amount != null -> "Pay ${taka(amount + charge)} →"
+                    else -> "Pay"
+                },
+                vm::startPay,
+                busy = s.busy,
+            )
+            Text("🔒 A secure payment page opens in your browser.", fontSize = 11.5.sp, color = c.onSurfaceVariant)
+        }
+    }
+}
+
+private fun trimPercent(p: Double): String = if (p == Math.floor(p)) p.toInt().toString() else p.toString()
+
+@Composable
+private fun Line(label: String, value: String, bold: Boolean = false, muted: Boolean = false, big: Boolean = false) {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = if (muted) c.onSurfaceVariant else c.onSurface, fontSize = if (big) 16.sp else 13.5.sp, fontWeight = if (big) FontWeight.ExtraBold else FontWeight.Normal)
+        Text(value, color = if (muted) c.onSurfaceVariant else c.onSurface, fontSize = if (big) 16.sp else 13.5.sp, fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Normal)
+    }
+}
+
+@Composable
+fun PayResultScreen(s: Screen.PayResult, vm: AppViewModel) {
+    BackHandler(onBack = vm::closeResult)
+    val c = MaterialTheme.colorScheme
+    val p = s.payment
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 22.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Spacer(Modifier.height(36.dp))
+        when (s.phase) {
+            Phase.Waiting, Phase.Checking -> {
+                Box(Modifier.size(96.dp).clip(CircleShape).background(c.primaryContainer), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(48.dp), strokeWidth = 4.dp)
+                }
+                Title(if (s.phase == Phase.Waiting) "Finish paying in your browser" else "Checking your payment…")
+                Sub(
+                    if (s.phase == Phase.Waiting) {
+                        "When you are done, come back here: we will check it for you."
+                    } else {
+                        "This takes a few seconds. Please don't pay again."
+                    },
+                )
+                if (s.phase == Phase.Waiting) {
+                    Spacer(Modifier.height(10.dp))
+                    GradientButton("I've finished: check now", vm::checkPayment)
+                }
+            }
+            Phase.Paid -> {
+                Halo("✓", Good)
+                Title("Payment successful")
+                Sub("Your receipt is ready.")
+                Ticket(p)
+                Spacer(Modifier.height(6.dp))
+                GradientButton("View receipts", vm::openReceipts)
+                QuietButton("Back to dashboard", vm::closeResult, soft = true)
+            }
+            Phase.Failed -> {
+                Halo("✕", Bad)
+                Title(if (p?.status == "cancelled") "Payment cancelled" else "Payment failed")
+                Sub("No money was taken. You can try again.")
+                Spacer(Modifier.height(6.dp))
+                GradientButton("Try again", vm::payAgain)
+                QuietButton("Back to dashboard", vm::closeResult, soft = true)
+            }
+            Phase.Pending -> {
+                Halo("⏳", Warn)
+                Title("Still waiting for confirmation")
+                Sub("If money was taken, it may take a few minutes to show. Check your receipts later. Please don't pay again for now.")
+                if (s.error != null) ErrorText(s.error)
+                Spacer(Modifier.height(6.dp))
+                GradientButton("Check again", vm::checkPayment)
+                QuietButton("Back to dashboard", vm::closeResult, soft = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Title(text: String) = Text(text, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, textAlign = TextAlign.Center)
+
+@Composable
+private fun Sub(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, fontSize = 14.sp)
+
+/** A big round mark with a soft ring. */
+@Composable
+private fun Halo(mark: String, tint: Color) {
+    Box(Modifier.size(104.dp).clip(CircleShape).background(tint.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(66.dp)
+                .shadow(12.dp, CircleShape, ambientColor = tint, spotColor = tint)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.85f), tint))),
+            contentAlignment = Alignment.Center,
+        ) { Text(mark, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold) }
+    }
+}
+
+@Composable
+private fun Ticket(p: Payment?) {
+    if (p == null) return
+    Panel(padding = 16) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Line("Amount paid", taka(p.amount + p.charge), bold = true)
+            if (p.charge > 0) Line("Of which gateway charge", taka(p.charge), muted = true)
+            if (p.receiptNo != null) Line("Receipt no.", p.receiptNo, bold = true)
+            Line("Date", dateTime(p.finishedAt ?: p.createdAt), bold = true)
+            Line("Transaction", p.tranId, muted = true)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReceiptsScreen(s: Screen.ReceiptList, vm: AppViewModel) {
+    BackHandler(onBack = vm::closeReceipts)
+    val c = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize()) {
+        PageBar("Receipts", onBack = vm::closeReceipts)
+        PullToRefreshBox(isRefreshing = s.loading && s.receipts != null, onRefresh = vm::loadReceipts, modifier = Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val list = s.receipts
+                when {
+                    list == null && s.loading -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    list == null -> {
+                        ErrorText(s.error)
+                        QuietButton("Try again", vm::loadReceipts)
+                    }
+                    else -> {
+                        if (s.error != null) ErrorText(s.error)
+                        for (p in s.pending) PendingRow(p)
+                        if (list.isEmpty()) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Badge("🧾", c.primary, size = 56)
+                                Text("No receipts yet", fontWeight = FontWeight.Bold)
+                                Text("Receipts for your payments will show here.", color = c.onSurfaceVariant, fontSize = 13.sp)
+                            }
+                        }
+                        var month = ""
+                        for (r in list) {
+                            val m = monthOf(r.receivedAt)
+                            if (m != month) {
+                                month = m
+                                Text(
+                                    m.uppercase(),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                    color = c.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                )
+                            }
+                            ReceiptRow(r, vm)
+                        }
+                        Spacer(Modifier.height(20.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val MONTH_NAMES = listOf(
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
+
+private fun monthOf(iso: String?): String = runCatching {
+    val t = OffsetDateTime.parse(iso).atZoneSameInstant(ZoneId.of("Asia/Dhaka"))
+    "${MONTH_NAMES[t.monthValue - 1]} ${t.year}"
+}.getOrDefault("")
+
+@Composable
+private fun PendingRow(p: Payment) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Warn.copy(alpha = 0.09f))
+            .border(1.dp, Warn.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Badge("⏳", Warn, size = 38)
+        Column(Modifier.weight(1f)) {
+            Text("Online payment being checked", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+            Text("${taka(p.amount + p.charge)} · ${dateTime(p.createdAt)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private fun methodName(m: String?): String = when (m) {
+    null, "" -> ""
+    "online" -> "Online"
+    "cash" -> "Cash"
+    "bkash" -> "bKash"
+    "nagad" -> "Nagad"
+    "bank" -> "Bank"
+    else -> m.replace('_', ' ').replaceFirstChar { it.uppercase() }
+}
+
+@Composable
+private fun ReceiptRow(r: Receipt, vm: AppViewModel) {
+    val c = MaterialTheme.colorScheme
+    val refund = r.kind == "refund"
+    val strike = if (r.cancelled) TextDecoration.LineThrough else null
+    Panel(padding = 12) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Badge(if (refund) "↩" else "RC", if (r.cancelled) c.onSurfaceVariant else if (refund) Warn else c.primary, size = 38)
+                Column(Modifier.weight(1f)) {
+                    Text(r.receiptNo, fontWeight = FontWeight.Bold, fontSize = 14.sp, textDecoration = strike)
+                    val what = r.lines.mapNotNull { l -> listOfNotNull(l.label, l.feeHead).joinToString(" · ").ifBlank { null } }.distinct()
+                    Text(
+                        when {
+                            r.cancelled -> "Cancelled by the office"
+                            what.isNotEmpty() -> what.joinToString(", ")
+                            else -> if (refund) "Refund" else "Payment"
+                        },
+                        fontSize = 12.sp,
+                        color = c.onSurfaceVariant,
+                        maxLines = 2,
+                    )
+                }
+                Text(
+                    (if (refund) "-" else "") + taka(r.amount),
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 14.5.sp,
+                    textDecoration = strike,
+                    color = if (r.cancelled) c.onSurfaceVariant else c.onSurface,
+                )
+            }
+            if (!r.cancelled) {
+                HorizontalDivider(color = c.outlineVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        listOf(shortDate(r.receivedAt), methodName(r.method)).filter { it.isNotEmpty() }.joinToString(" · ") +
+                            if (refund) " · Refund" else "",
+                        fontSize = 11.5.sp,
+                        color = c.onSurfaceVariant,
+                    )
+                    if (r.verifyUrl != null) {
+                        Text(
+                            "Verify ↗",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = c.primary,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { vm.openLink(r.verifyUrl) }.padding(4.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

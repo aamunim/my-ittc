@@ -59,6 +59,22 @@ class ApiClient(
 
     suspend fun fees(token: String, studentId: String): Fees = get("/v1/students/$studentId/fees", token)
 
+    suspend fun receipts(token: String, studentId: String): Receipts = get("/v1/students/$studentId/receipts", token)
+
+    suspend fun payments(token: String, studentId: String): Payments = get("/v1/students/$studentId/payments", token)
+
+    /** [amount] in taka (whole paisa); [installmentId] is the installment paid first, if any. */
+    suspend fun pay(token: String, studentId: String, amount: Double, installmentId: String?): PayStarted {
+        val body = buildMap {
+            put("amount", JsonPrimitive(amount))
+            if (installmentId != null) put("installment_id", JsonPrimitive(installmentId))
+        }
+        return post("/v1/students/$studentId/pay", token, JsonObject(body))
+    }
+
+    suspend fun payment(token: String, tranId: String): Payment =
+        get<PaymentAnswer>("/v1/payments/${java.net.URLEncoder.encode(tranId, "UTF-8")}", token).payment
+
     private fun obj(vararg pairs: Pair<String, String>) = JsonObject(pairs.associate { it.first to JsonPrimitive(it.second) })
 
     private suspend inline fun <reified T> get(path: String, token: String?): T =

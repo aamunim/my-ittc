@@ -1,0 +1,59 @@
+package bd.edu.ittc.my
+
+import bd.edu.ittc.my.api.Fees
+import bd.edu.ittc.my.util.latinDigits
+import bd.edu.ittc.my.util.shortDate
+import bd.edu.ittc.my.util.taka
+import java.math.BigDecimal
+import java.math.RoundingMode
+
+/**
+ * One choice on the pay screen: an installment, everything due now, or another amount ([other]:
+ * the student types it). [installmentId] is the installment paid first.
+ */
+data class PayOption(
+    val title: String,
+    val note: String,
+    val amount: Double?,
+    val installmentId: String? = null,
+    val other: Boolean = false,
+)
+
+/** The choices, from the fees' due_now (docs/app-api.md): what the API will accept. */
+fun payOptions(fees: Fees): List<PayOption> {
+    val payable = fees.totals.payable
+    if (payable <= 0) return emptyList()
+    val byId = fees.installments.associateBy { it.id }
+    val list = fees.dueNow.filter { it.due > 0 }.map { d ->
+        val overdue = byId[d.id]?.status == "overdue"
+        PayOption(
+            title = d.label,
+            note = if (overdue) "Overdue" else if (d.dueOn != null) "Due ${shortDate(d.dueOn)}" else "Due now",
+            amount = d.due,
+            installmentId = d.id,
+        )
+    }.toMutableList()
+    val onlyOneSame = list.size == 1 && kotlin.math.abs(list[0].amount!! - payable) < 0.005
+    if (!onlyOneSame) list += PayOption("All due now", "Everything due now", payable)
+    if (fees.online.partialAllowed) list += PayOption("Another amount", "Tk 1 to ${taka(payable)}", null, other = true)
+    return list
+}
+
+/** A typed amount in taka (Bangla digits fine), whole paisa, 0 < amount <= [max]; or null. */
+fun readAmount(raw: String, max: Double): Double? {
+    val t = latinDigits(raw).trim().replace(",", "")
+    if (!Regex("^[0-9]{1,9}(\\.[0-9]{1,2})?$").matches(t)) return null
+    val v = t.toBigDecimal().setScale(2, RoundingMode.HALF_UP).toDouble()
+    return if (v > 0 && v <= max + 0.0001) v else null
+}
+
+/**
+ * The gateway's charge the student pays on top, as the server works it out (_gateway_charge):
+ * whole taka, rounded up, so that after the gateway takes its share the institute gets [amount].
+ */
+fun gatewayCharge(amount: Double, percent: Double): Double {
+    if (percent <= 0 || percent >= 100) return 0.0
+    return BigDecimal.valueOf(amount).multiply(BigDecimal.valueOf(percent))
+        .divide(BigDecimal.valueOf(100 - percent), 10, RoundingMode.HALF_UP)
+        .setScale(0, RoundingMode.CEILING).toDouble()
+}

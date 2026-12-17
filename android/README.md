@@ -25,10 +25,14 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 | `app/src/main/java/bd/edu/ittc/my/api/` | The API client, its answers, and the English text for its error codes |
 | `.../session/` | The session: encrypted with a key in the Android Keystore; refreshed before it runs out |
 | `.../sms/` | Fills in the code from the SMS with the student's consent (no SMS permission) |
-| `.../AppViewModel.kt` | The flow: start, sign in, (a new password), (pick a student), dashboard, fees |
-| `.../ui/` | The screens: `SignIn.kt`, `Home.kt` (dashboard and fees), `Kit.kt` (shared pieces), `Theme.kt` |
+| `.../AppViewModel.kt` | The flow: start, sign in, (a new password), (pick a student), dashboard, fees, pay, receipts |
+| `.../PayOptions.kt` | The pay screen's choices, a typed amount, and the gateway charge as the server works it out |
+| `.../ui/` | The screens: `SignIn.kt`, `Home.kt` (dashboard and fees), `Pay.kt` (pay, result, receipts), `Kit.kt` (shared pieces), `Theme.kt` |
 | `.../util/Format.kt` | Taka, dates; reading roll numbers, phone numbers and codes (Bangla digits too); password rules |
 
 - Nothing is backed up: on a new phone the student signs in again.
 - HTTPS only.
-- `myittc://payment?tran=…` brings the student back from the pay page after paying online.
+- Paying online: the payment page opens in a Custom Tab (never a WebView). `myittc://payment?tran=…`
+  brings the student back from it; closing the tab works too. The app then asks the API about that
+  payment every 3 seconds for about two minutes. Only the server, told by the gateway, decides
+  that a payment went through.

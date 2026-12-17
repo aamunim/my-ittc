@@ -277,7 +277,9 @@ private fun FeesPage(s: Screen.Home, vm: AppViewModel) {
     var filter by rememberSaveable { mutableStateOf(Filter.All) }
     val fees = s.fees
     Column(Modifier.fillMaxSize()) {
-        PageBar("Fees", onBack = { vm.showPage(Page.Dashboard) })
+        PageBar("Fees", onBack = { vm.showPage(Page.Dashboard) }) {
+            LinkButton("Receipts", vm::openReceipts)
+        }
         PullToRefreshBox(isRefreshing = s.loading && fees != null, onRefresh = vm::loadFees, modifier = Modifier.fillMaxSize()) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
@@ -293,7 +295,7 @@ private fun FeesPage(s: Screen.Home, vm: AppViewModel) {
                     }
                     else -> {
                         if (s.error != null) ErrorText(s.error)
-                        Balance(fees)
+                        Balance(fees, vm::openPay)
                         Spacer(Modifier.height(2.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (f in Filter.entries) Chip(f.label, f == filter) { filter = f }
@@ -340,7 +342,7 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
 
 /** The gradient card: due now, a bar of what is paid, and the three totals. */
 @Composable
-private fun Balance(fees: Fees) {
+private fun Balance(fees: Fees, onPay: () -> Unit) {
     val t = fees.totals
     val total = t.charged - t.discounted
     val part = if (total > 0) (t.paid / total).toFloat().coerceIn(0f, 1f) else 0f
@@ -361,6 +363,18 @@ private fun Balance(fees: Fees) {
                 WhiteFact("Total fee", taka(total))
                 WhiteFact("Paid", taka(t.paid))
                 WhiteFact("Balance", taka(t.balance))
+            }
+            if (t.payable > 0 && fees.online.enabled) {
+                Box(
+                    Modifier
+                        .padding(top = 10.dp)
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White)
+                        .clickable(role = Role.Button, onClick = onPay),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Pay now →", color = Indigo, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp) }
             }
             if (t.payable > 0 && !fees.online.enabled) {
                 Text(
