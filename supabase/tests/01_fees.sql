@@ -547,9 +547,9 @@ select tests.throws($$select * from public.receipt_series_counters$$, 'permissio
 select tests.eq((select count(*) from public.audit_log), 0::bigint, 'audit log is not for students');
 select tests.logout();
 
--- The guardian's phone sees the child.
+-- The app is for students only: the guardian's phone sees no student.
 select tests.login('00000000-0000-0000-0000-0000000000b2');
-select tests.eq((select array_agg(student_code) from public.students), array['ITTC-24-0001'], 'guardian sees child');
+select tests.eq((select count(*) from public.students), 0::bigint, 'guardian sees no student');
 select tests.logout();
 
 -- Someone else sees nothing, not even course names or settings.

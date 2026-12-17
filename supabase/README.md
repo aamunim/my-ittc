@@ -54,6 +54,7 @@ migrations and the tests that check them.
 | `20270113090000_moneybag` | Moneybag as a second online gateway. `app_settings.online_gateway` (`sslcommerz` or `moneybag`) chooses which takes new payments, `moneybag_live` its mode. `save_payment_gateway()` (super admin) saves the choice and both gateways' settings; the Moneybag API key and webhook secret go to Vault and are never read back (`gateway_settings_status()` shows the key's last characters). `gateway_config()` now gives the edge functions both gateways' settings. `online_payments` keeps its `gateway`, Moneybag's `gateway_session_id` and `gateway_txn_id` (`online_payment_opened()`, `online_payment_seen()`, `online_payment_gateway_ids()`: service role only). `online_payment_start()` records the gateway and enforces Moneybag's 10 to 5,00,000 taka; `online_payment_finish()` names the gateway on the receipt. `online_payment_recheck_allowed()` lets cashier and up ask Moneybag again. |
 | `20270114090000_app_api` | The student app's API, part one: signing in. `app_otp_requests` (service only) counts code asks, SMS and tries. `app_otp_check()`, `app_otp_verify_check()` and `app_otp_sms_allowed()` (service role) give codes only to numbers on file, and not too often. `app_me()` returns the signed-in person's students (self or as guardian, from `my_student_ids()`). `app_config()` returns the oldest app version still served (`app_settings.app_min_version`) and which modules are on. |
 | `20270115090000_app_fees` | The student app's API, part two: fees and payments. `app_fees()`, `app_receipts()`, `app_payments()` and `app_payment()` show a student's money only to the student or their guardian (`_app_student()`: not_found for anyone else). `app_pay_token()` gives app-api the student's pay link token (made if missing). `online_payment_start()` takes `p_source` ('link' or 'app'); `pay_link_result()` returns it, so the pay page can offer the way back into the app. |
+| `20270116090000_app_students_only` | The student app is for students only. `_phone_known()` and `my_student_ids()` match a student's own `phone`, no longer `guardian_phone`: a guardian's number gets no sign-in code and sees no student. `app_me()` drops `relation`. |
 
 ## Rules the schema keeps
 
@@ -82,8 +83,8 @@ migrations and the tests that check them.
   the ledger as it is then.
 - **Staff need 2FA.** While `app_settings.require_staff_mfa` is on, a staff member has their
   role only on an `aal2` session.
-- **Students** sign in with phone OTP and see only the students whose `phone` or
-  `guardian_phone` is their phone. The phone is read from `auth.users` (never from the token)
+- **Students** sign in with phone OTP and see only the students whose own `phone` is their
+  phone (the app is for students; a guardian's phone sees nothing). The phone is read from `auth.users` (never from the token)
   and counts only once `phone_confirmed_at` is set; deleted, banned and anonymous users see
   nothing. They never see approvals, fee plans, staff or the audit log. Someone who signs up
   without being a student (or staff) sees nothing at all, not even course names.
@@ -187,7 +188,7 @@ Unit tests for the shared code: `deno test supabase/functions/_shared/`.
 
 ## Student app API
 
-The app talks only to the `app-api` edge function (routes and rules: [docs/app-api.md](../docs/app-api.md)). It holds no database address or key. Students sign in with their phone (or a guardian's) and a code sent by SMS. `app-api` asks Supabase Auth for the code and checks it; the database is asked with the student's own token, so the existing row security decides what they see.
+The app talks only to the `app-api` edge function (routes and rules: [docs/app-api.md](../docs/app-api.md)). It holds no database address or key. Students sign in with their own phone number and a code sent by SMS. A guardian's number gets no code. `app-api` asks Supabase Auth for the code and checks it; the database is asked with the student's own token, so the existing row security decides what they see.
 
 - `app_otp_check()` (service role) gives a code only to a number on file. Unknown numbers get the same answer, so the app does not reveal whose number is on file. Limits:
   - one code a minute and five an hour per number

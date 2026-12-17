@@ -9,7 +9,8 @@ name: Android release
 # Secrets in the "production" environment (see docs/ci-cd.md):
 #   ANDROID_UPLOAD_KEYSTORE_BASE64, ANDROID_UPLOAD_STORE_PASSWORD,
 #   ANDROID_UPLOAD_KEY_ALIAS, ANDROID_UPLOAD_KEY_PASSWORD,
-#   GOOGLE_SERVICES_JSON, PLAY_SERVICE_ACCOUNT_JSON, APP_API_URL
+#   PLAY_SERVICE_ACCOUNT_JSON (to upload), APP_API_URL; GOOGLE_SERVICES_JSON only once the app
+#   uses Firebase (push notifications)
 
 on:
   workflow_dispatch:
@@ -73,7 +74,7 @@ jobs:
             exit 1
           fi
           needed=(ANDROID_UPLOAD_KEYSTORE_BASE64 ANDROID_UPLOAD_STORE_PASSWORD ANDROID_UPLOAD_KEY_ALIAS
-                  ANDROID_UPLOAD_KEY_PASSWORD GOOGLE_SERVICES_JSON APP_API_URL)
+                  ANDROID_UPLOAD_KEY_PASSWORD APP_API_URL)
           [[ "$UPLOAD" == "true" ]] && needed+=(PLAY_SERVICE_ACCOUNT_JSON)
           missing=()
           for name in "${needed[@]}"; do
@@ -100,7 +101,8 @@ jobs:
         run: |
           umask 077
           printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          # Only once the app uses Firebase (push notifications); until then there is none.
+          if [[ -n "$GOOGLE_SERVICES_JSON" ]]; then printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json; fi
           echo "MY_ITTC_UPLOAD_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
 
       - name: Build the signed bundle

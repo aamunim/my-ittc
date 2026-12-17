@@ -14,7 +14,7 @@ ITTC (একটা প্রশিক্ষণ প্রতিষ্ঠান) �
 |---|---|---|
 | `supabase/` | Postgres migrations, RLS, pgTAP টেস্ট | production-এ deploy হয়েছে |
 | `admin/` | Next.js 16 (App Router, React 19, Tailwind), Supabase SSR | Vercel-এ লাইভ |
-| `android/` | Native Kotlin ছাত্র অ্যাপ, package `bd.edu.ittc.my` | **শুরু হয়নি** |
+| `android/` | Native Kotlin ছাত্র অ্যাপ, package `bd.edu.ittc.my` | লগইন আর ফি দেখা তৈরি; অনলাইন পেমেন্ট আর রসিদের পর্দা বাকি |
 
 **হোস্টিং আর deploy**
 - **Admin:** Vercel-এর "my-ittc" প্রজেক্ট, root directory `admin`। `main`-এ merge হলে নিজে থেকেই deploy হয়।
@@ -193,6 +193,7 @@ DB টেস্ট চলে `supabase/tests`-এ (pgTAP), CI-র "Database test
 
 ### Android ছাত্র অ্যাপ (MVP)
 - `android/` ফোল্ডারে Kotlin আর Jetpack Compose দিয়ে লিখতে হবে।
+- **অ্যাপ শুধু ছাত্রদের জন্য।** ছাত্র নিজের মোবাইল নম্বরে লগইন করে; অভিভাবকের নম্বরে কোড যায় না। লগইনের পর সরাসরি ফি-র পর্দা খোলে।
 - **অ্যাপ সরাসরি ডাটাবেসে যাবে না।** অ্যাপে কোনো Supabase URL বা key থাকবে না, অ্যাপ শুধু MY ITTC API (`app-api` edge function) ডাকবে। API-র নিয়ম লেখা আছে [docs/app-api.md](app-api.md)-এ।
 - পরে একাডেমিক module-এর আলাদা অ্যাডমিন প্যানেল আর ডাটাবেস হবে। অ্যাপ সেটাও API দিয়েই ডাকবে, `/v1/academic/...` পথে।
 - workflow আর release যা ধরে নেয়, তা মেনে লিখতে হবে। এগুলো `docs/ci-cd.md`-এর "Contracts" অংশে আছে, যেমন `android/gradlew` আর AAB-এর ঠিকানা।

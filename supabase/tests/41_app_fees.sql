@@ -1,4 +1,4 @@
--- The student app's API: fees, receipts and payments, seen by the student or guardian only.
+-- The student app's API: fees, receipts and payments, seen by the student only.
 
 \set QUIET on
 set client_min_messages = warning;
@@ -7,7 +7,7 @@ update public.app_settings
 set online_payment_enabled = true, partial_payment_enabled = true, public_site_url = 'https://pay.example.com',
     online_gateway = 'sslcommerz', gateway_charge_payer = 'institute';
 
--- A student owing 3000 (overdue) and 2000 (later); a guardian and a stranger signed in by phone.
+-- A student owing 3000 (overdue) and 2000 (later); the student, their guardian and a stranger signed in by phone.
 do $$
 declare
   v_s uuid;
@@ -101,14 +101,14 @@ select tests.eq(public.pay_link_result((select token from t_app_token), (select 
 select tests.logout();
 
 -- After paying: the payment, the receipt, the balance.
-select tests.login('00000000-0000-0000-0000-0000000000d2', 'aal1'); -- the guardian
+select tests.login('00000000-0000-0000-0000-0000000000d1', 'aal1'); -- the student
 do $$
 declare
   p jsonb := public.app_payment((select tran_id from t_app_pay));
   r jsonb := public.app_receipts(tests.id('fee1'));
   f jsonb := public.app_fees(tests.id('fee1'));
 begin
-  perform tests.eq(p ->> 'status', 'paid', 'the guardian sees the payment paid');
+  perform tests.eq(p ->> 'status', 'paid', 'the student sees the payment paid');
   perform tests.ok(p ->> 'receipt_no' is not null, 'with its receipt number');
   perform tests.eq(jsonb_array_length(public.app_payments(tests.id('fee1'))), 2, 'two attempts listed');
   perform tests.eq(jsonb_array_length(r), 1, 'one receipt');
@@ -126,6 +126,10 @@ end $$;
 select tests.logout();
 select tests.login('00000000-0000-0000-0000-0000000000d3', 'aal1'); -- stranger
 select tests.eq(public.app_payment((select tran_id from t_app_pay)), null, 'a stranger cannot see the payment');
+select tests.logout();
+select tests.login('00000000-0000-0000-0000-0000000000d2', 'aal1'); -- the guardian
+select tests.eq(public.app_payment((select tran_id from t_app_pay)), null, 'nor can the guardian');
+select tests.throws(format('select public.app_fees(%L)', tests.id('fee1')), 'not_found', 'the guardian sees no fees');
 select tests.logout();
 
 -- Online paying off, or an archived student.
