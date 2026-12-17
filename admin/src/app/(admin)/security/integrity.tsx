@@ -42,6 +42,15 @@ function Problem({ p, names }: { p: IntegrityProblem; names: Map<string, string>
     }
     case "guards":
       return <>পাহারা “{p.trigger}” বন্ধ বা নেই। ডেভেলপারকে এখনই জানান।</>;
+    case "gaps":
+      return (
+        <>
+          রসিদ নম্বর {p.from_no === p.to_no ? p.from_no : `${p.from_no} – ${p.to_no}`}-এর কোনো রসিদ নেই।{" "}
+          <Link href={`/receipts/register?series=${p.series_id}&year=${p.year}`} className={btn.link}>
+            রেজিস্টার →
+          </Link>
+        </>
+      );
   }
 }
 

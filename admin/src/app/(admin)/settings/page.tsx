@@ -20,6 +20,8 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { type GatewayStatus, GatewayForm } from "./gateway-form";
 import { GeneralForm } from "./general-form";
+import { SeriesForm } from "./series-form";
+import { type SeriesRow, type SeriesYear, groupSeries, nextReceiptNo, seriesLabel } from "@/lib/receipt-series";
 import { InstitutionForm } from "./institution-form";
 import { markSmtp } from "./email-actions";
 import { SmsSettingsForm } from "./sms-form";
@@ -78,13 +80,15 @@ export default async function SettingsPage({
     sec,
     ips,
     here,
+    seriesRows,
+    seriesYears,
   ] = await Promise.all([
     getInstitution(),
     supabase.rpc("gateway_settings_status"),
     supabase
       .from("app_settings")
       .select(
-        "discount_approval_threshold, partial_payment_enabled, receipt_prefix, gateway_charge_payer, gateway_charge_percent",
+        "discount_approval_threshold, partial_payment_enabled, gateway_charge_payer, gateway_charge_percent",
       )
       .single(),
     supabase
@@ -120,6 +124,10 @@ export default async function SettingsPage({
       .select("id, cidr, label, created_by")
       .order("created_at"),
     requestInfo(),
+    supabase
+      .from("receipt_series")
+      .select("id, prefix, yearly_reset, start_no, start_year, note, started_at, started_by, closed_at, closed_by"),
+    supabase.rpc("receipt_series_overview"),
   ]);
   for (const r of [
     gateway,
@@ -132,9 +140,18 @@ export default async function SettingsPage({
     smsStatus,
     sec,
     ips,
+    seriesRows,
+    seriesYears,
   ])
     if (r.error) throw new Error(r.error.message);
   const security = sec.data!;
+  const thisYear = Number(todayDhaka().slice(0, 4));
+  const allSeries = groupSeries(
+    (seriesRows.data ?? []) as SeriesRow[],
+    (seriesYears.data ?? []) as SeriesYear[],
+  );
+  const openSeries = allSeries.find((x) => !x.closed_at) ?? null;
+  const closedSeries = allSeries.filter((x) => x.closed_at);
   const staffName = new Map(staff.rows.map((s) => [s.userId, s.fullName]));
   const allowed = (ips.data ?? []).map((r) => ({
     id: r.id,
@@ -293,10 +310,54 @@ export default async function SettingsPage({
                       g.discount_approval_threshold,
                     ),
                     partial_payment_enabled: g.partial_payment_enabled,
-                    receipt_prefix: g.receipt_prefix,
                   }}
-                  year={Number(todayDhaka().slice(0, 4))}
                 />
+              </Card>
+              <Card className="flex flex-col gap-4 p-5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-[16.5px] font-bold">রসিদ নম্বর</h2>
+                    <p className="text-[13.5px] text-muted">
+                      নম্বর শুধু সামনে যায়: কোনো নম্বর বাদ পড়ে না, দুবারও আসে না। নতুন শুরুর নম্বর দিতে নতুন সিরিজ চালু করুন।
+                    </p>
+                  </div>
+                  <Link href="/receipts/register" className={btn.secondary}>
+                    রসিদ রেজিস্টার
+                  </Link>
+                </div>
+                {openSeries ? (
+                  <div className="rounded-xl border border-ok-line bg-ok-soft p-3 text-sm">
+                    <Badge tone="ok">চালু</Badge>{" "}
+                    <b>{seriesLabel(openSeries.prefix, openSeries.yearly_reset)}</b> · শুরু{" "}
+                    <span className="font-mono">{bnNumber(openSeries.start_no)}</span> · পরের নম্বর{" "}
+                    <b className="font-mono">{nextReceiptNo(openSeries, thisYear)}</b>
+                    {openSeries.note ? <span className="block text-[13px] text-muted">{openSeries.note}</span> : null}
+                  </div>
+                ) : null}
+                <SeriesForm year={thisYear} next={openSeries ? nextReceiptNo(openSeries, thisYear) : "—"} />
+                {closedSeries.length > 0 ? (
+                  <div>
+                    <h3 className="mb-1.5 text-[14.5px] font-bold">আগের সিরিজ (বন্ধ)</h3>
+                    <ul className="flex flex-col divide-y divide-line rounded-xl border border-line text-[13.5px]">
+                      {closedSeries.map((x) => (
+                        <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 p-2.5">
+                          <span>
+                            <b>{seriesLabel(x.prefix, x.yearly_reset)}</b>
+                            <span className="block text-[12.5px] text-muted">
+                              {x.years.length
+                                ? x.years.map((y) => `${y.first_text} – ${y.last_text}`).join(" · ")
+                                : "কোনো রসিদ হয়নি"}
+                            </span>
+                          </span>
+                          <span className="text-[12.5px] text-muted">
+                            বন্ধ {bnDateTime(x.closed_at!)}
+                            {x.closed_by && staffName.get(x.closed_by) ? ` · ${staffName.get(x.closed_by)}` : ""}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </Card>
             </>
           ) : null}

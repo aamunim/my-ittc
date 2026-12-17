@@ -58,11 +58,12 @@ describe("times", () => {
 
 describe("the nightly check", () => {
   it("reads counts safely", () => {
-    expect(integrityCounts({ receipts: 2, cash: 1 })).toEqual({ receipts: 2, reversals: 0, cash: 1, guards: 0 });
-    expect(integrityCounts(null)).toEqual({ receipts: 0, reversals: 0, cash: 0, guards: 0 });
+    expect(integrityCounts({ receipts: 2, cash: 1 })).toEqual({ receipts: 2, reversals: 0, cash: 1, guards: 0, gaps: 0 });
+    expect(integrityCounts(null)).toEqual({ receipts: 0, reversals: 0, cash: 0, guards: 0, gaps: 0 });
+    expect(integrityCounts({ gaps: 1 }).gaps).toBe(1);
   });
   it("keeps only problems it knows", () => {
-    expect(integrityProblems([{ check: "guards", trigger: "x" }, { check: "other" }, null])).toHaveLength(1);
+    expect(integrityProblems([{ check: "guards", trigger: "x" }, { check: "gaps", from_no: "5", to_no: "5" }, { check: "other" }, null])).toHaveLength(2);
     expect(integrityProblems("no")).toEqual([]);
   });
 });

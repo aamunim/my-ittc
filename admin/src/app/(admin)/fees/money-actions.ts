@@ -6,8 +6,13 @@ import { requireRole } from "@/lib/auth";
 import { isRefundMethod } from "@/lib/approvals";
 import { feeActionError } from "@/lib/fee-errors";
 import { parseAmount, parseDate } from "@/lib/money";
+import type { Database } from "@/lib/database.types";
+import { METHOD_NAMES } from "@/lib/labels";
 import { CAN } from "@/lib/roles";
+import { exactLike } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
+
+type Method = Database["public"]["Enums"]["payment_method"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -263,6 +268,61 @@ export async function cancelReceiptNow(receiptId: string, _prev: MoneyFormState,
   revalidatePath("/approvals");
   revalidatePath("/", "layout");
   redirect(`/receipts/${receiptId}?done=cancelled`);
+}
+
+// Correct a wrong receipt: cancel it (a super admin, at once) or take an already cancelled one,
+// and issue the right receipt with the next number, linked to the wrong one.
+export async function reissueReceipt(
+  receiptId: string,
+  needsCancel: boolean,
+  _prev: MoneyFormState,
+  formData: FormData,
+): Promise<MoneyFormState> {
+  await requireRole(needsCancel ? CAN.cancelReceiptNow : CAN.takePayment);
+  const values = typed(formData);
+  if (!UUID.test(receiptId)) return { message: "রসিদটি পাওয়া যায়নি।", values };
+  const errors: Record<string, string> = {};
+  const reason = field(formData, "reason").replace(/\s+/g, " ").slice(0, 300);
+  if (needsCancel && !reason) errors.reason = "আগের রসিদে কী ভুল ছিল, লিখুন।";
+  const code = field(formData, "student_code").slice(0, 40);
+  if (!code) errors.student_code = "স্টুডেন্টের ID লিখুন।";
+  const amount = parseAmount(field(formData, "amount"));
+  if (amount === null) errors.amount = "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।";
+  const method = field(formData, "method") as Method;
+  if (!Object.hasOwn(METHOD_NAMES, method) || method === "online") errors.method = "মাধ্যম বাছুন।";
+  const reference = field(formData, "reference").slice(0, 80);
+  if (method !== "cash" && method !== "other" && !reference && !errors.method)
+    errors.reference = "বিকাশ/ব্যাংকের লেনদেন নম্বর (TrxID) লিখুন।";
+  const note = field(formData, "note").slice(0, 300);
+  const requestId = field(formData, "request_id");
+  if (Object.keys(errors).length) return { errors, values };
+
+  const supabase = await createClient();
+  const { data: student, error: findError } = await supabase
+    .from("students")
+    .select("id")
+    .ilike("student_code", exactLike(code)) // IDs are unique whatever their case
+    .maybeSingle();
+  if (findError) return { message: "স্টুডেন্টকে খোঁজা যায়নি। আবার চেষ্টা করুন।", values };
+  if (!student) return { errors: { student_code: "এই ID-র কোনো স্টুডেন্ট নেই।" }, values };
+
+  const { data, error } = await supabase.rpc("reissue_receipt", {
+    p_receipt_id: receiptId,
+    p_reason: needsCancel ? reason : null,
+    p_student_id: student.id,
+    p_amount: amount!,
+    p_method: method,
+    p_reference: reference || null,
+    p_note: note || null,
+    ...(UUID.test(requestId) ? { p_client_request_id: requestId } : {}),
+  });
+  if (error) return { message: feeActionError(error), values };
+  const newId = (data as { receipt_id?: string } | null)?.receipt_id;
+  revalidatePath(`/receipts/${receiptId}`);
+  revalidatePath("/receipts");
+  revalidatePath("/approvals");
+  revalidatePath("/", "layout");
+  redirect(newId && UUID.test(newId) ? `/receipts/${newId}?new=1&done=reissued` : `/receipts/${receiptId}`);
 }
 
 export async function requestRefund(receiptId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {

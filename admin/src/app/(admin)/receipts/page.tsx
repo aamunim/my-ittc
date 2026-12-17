@@ -11,6 +11,7 @@ import {
   RECEIPT_KINDS,
   RECEIPT_STATES,
   hasReceiptFilters,
+  isBareNumber,
   looksLikeWholeReceiptNo,
   readReceiptParams,
   receiptListHref,
@@ -47,13 +48,6 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
   const p = readReceiptParams(await searchParams);
   const supabase = await createClient();
 
-  // A whole receipt number names one receipt: open it straight away.
-  if (p.q && looksLikeWholeReceiptNo(p.q)) {
-    const { data, error } = await supabase.from("receipts").select("id").ilike("receipt_no", exactLike(receiptNoSearch(p.q))).limit(1).maybeSingle();
-    if (error) throw new Error(error.message);
-    if (data) redirect(`/receipts/${data.id}`);
-  }
-
   // Students the search text matches, by ID, name or phone.
   let studentIds: string[] = [];
   const studentFilter = studentSearchFilter(p.q);
@@ -61,6 +55,14 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
     const { data, error } = await supabase.from("students").select("id").or(studentFilter).limit(200);
     if (error) throw new Error(error.message);
     studentIds = (data ?? []).map((s) => s.id);
+  }
+
+  // A whole receipt number names one receipt: open it straight away. A bare number that also
+  // matches a student (an ID or a phone) stays a list, so the student's receipts can be found.
+  if (p.q && looksLikeWholeReceiptNo(p.q) && !(isBareNumber(p.q) && studentIds.length)) {
+    const { data, error } = await supabase.from("receipts").select("id").ilike("receipt_no", exactLike(receiptNoSearch(p.q))).limit(1).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (data) redirect(`/receipts/${data.id}`);
   }
   const search = p.q ? receiptSearchFilter(p.q, studentIds) : null;
   const nothingMatches = Boolean(p.q) && !search;
@@ -108,10 +110,15 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
         title="রসিদ"
         subtitle="রসিদ নম্বর, স্টুডেন্টের ID, নাম বা ফোন দিয়ে খুঁজুন। পুরো নম্বর লিখলে রসিদটি সরাসরি খুলবে।"
         actions={
-          <Link href="/scan" className={btn.secondary}>
-            <Icon name="scan" className="size-4.5" />
-            QR স্ক্যান
-          </Link>
+          <>
+            <Link href="/receipts/register" className={btn.secondary}>
+              রসিদ রেজিস্টার
+            </Link>
+            <Link href="/scan" className={btn.secondary}>
+              <Icon name="scan" className="size-4.5" />
+              QR স্ক্যান
+            </Link>
+          </>
         }
       />
 
@@ -122,7 +129,7 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
           <label className="relative min-w-60 flex-1">
             <span className="sr-only">খুঁজুন</span>
             <Icon name="search" className="pointer-events-none absolute top-3 left-3 size-5 text-muted" />
-            <input id="receipt-q" name="q" defaultValue={p.q} placeholder="যেমন MI-2026-000123, ১২৩, নাম বা ফোন" className={`${inputClass} pl-10`} />
+            <input id="receipt-q" name="q" defaultValue={p.q} placeholder="যেমন 50001, ITTC-2026-000123, নাম বা ফোন" className={`${inputClass} pl-10`} />
           </label>
           <button type="submit" className={btn.primary}>
             খুঁজুন

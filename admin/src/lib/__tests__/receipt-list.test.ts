@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   hasReceiptFilters,
+  isBareNumber,
   looksLikeWholeReceiptNo,
   readReceiptParams,
   receiptListHref,
@@ -57,5 +58,13 @@ describe("receipt number search", () => {
     expect(looksLikeWholeReceiptNo("এমআই-২০২৬-০০০১২৩")).toBe(false);
     expect(looksLikeWholeReceiptNo("MI-২০২৬-০০০১২৩")).toBe(true);
     expect(looksLikeWholeReceiptNo("2026-0001")).toBe(false);
+    // Numbers from a series started with its own start number.
+    expect(looksLikeWholeReceiptNo("৫০০০১")).toBe(true);
+    expect(looksLikeWholeReceiptNo("ittc-50001")).toBe(true);
+    expect(looksLikeWholeReceiptNo("2026-000123")).toBe(true);
+    expect(looksLikeWholeReceiptNo("123")).toBe(false);
+    expect(looksLikeWholeReceiptNo("01712345678")).toBe(false);
+    expect(isBareNumber("৫০০০১")).toBe(true);
+    expect(isBareNumber("ITTC-50001")).toBe(false);
   });
 });
