@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Which screen, and what it shows. */
+enum class Page { Dashboard, Fees }
+
 sealed interface Screen {
     data object Starting : Screen
     data class Problem(val message: String) : Screen
@@ -42,8 +44,9 @@ sealed interface Screen {
         val otpToo: Boolean = false,
     ) : Screen
     /**
-     * First sign-in with the office's password: choose one's own. [current] is the password just
-     * used, kept in memory only for this screen.
+     * A new password. On the first sign-in with the office's password ([back] null), [current] is
+     * the password just used, kept in memory only for this screen. From the menu ([back] the page
+     * to return to), the student types the current one.
      */
     data class NewPassword(
         val roll: String?,
@@ -52,6 +55,7 @@ sealed interface Screen {
         val again: String = "",
         val busy: Boolean = false,
         val error: String? = null,
+        val back: Home? = null,
     ) : Screen
     data class Code(
         val phone: String,
@@ -61,19 +65,23 @@ sealed interface Screen {
         val resendIn: Int = 60,
     ) : Screen
     data class Pick(val students: List<Student>) : Screen
-    data class FeesScreen(
+    /** Signed in: the dashboard, or one of its modules ([page]). The fees feed both. */
+    data class Home(
         val student: Student,
         val canSwitch: Boolean,
+        val canChangePassword: Boolean,
+        val page: Page = Page.Dashboard,
         val fees: Fees? = null,
         val loading: Boolean = true,
         val error: String? = null,
+        val notice: String? = null,
     ) : Screen
 }
 
 /**
  * The app's whole flow: start -> sign in (roll number and password, or phone and SMS code, as the
  * office set on the panel) -> (a new password on the first password sign-in) -> (pick a student
- * if the number has several) -> fees. After signing in the app opens straight on the fees.
+ * if the number has several) -> the dashboard, with a tile for each module (fees for now).
  */
 class AppViewModel(
     private val api: ApiClient,
@@ -161,7 +169,7 @@ class AppViewModel(
         if (s.busy) return
         val roll = readRoll(s.roll)
         if (roll == null || s.password.isEmpty()) {
-            _screen.value = s.copy(error = "রোল নম্বর আর পাসওয়ার্ড দুটোই দিন।")
+            _screen.value = s.copy(error = "Enter your roll number and password.")
             return
         }
         _screen.value = s.copy(busy = true, error = null)
@@ -181,6 +189,20 @@ class AppViewModel(
         }
     }
 
+    /** From the menu: change one's password (only for a password sign-in; the API says if not). */
+    fun changePasswordFromMenu() {
+        val home = _screen.value as? Screen.Home ?: return
+        _screen.value = Screen.NewPassword(roll = home.student.studentCode, current = "", back = home.copy(notice = null))
+    }
+
+    fun cancelPasswordChange() {
+        val s = _screen.value as? Screen.NewPassword ?: return
+        if (s.busy) return
+        if (s.back != null) _screen.value = s.back else signOut()
+    }
+
+    fun onCurrentPasswordChange(value: String) = _screen.update { if (it is Screen.NewPassword) it.copy(current = value.take(100), error = null) else it }
+
     fun onNewPasswordChange(value: String) = _screen.update { if (it is Screen.NewPassword) it.copy(new = value.take(100), error = null) else it }
 
     fun onAgainChange(value: String) = _screen.update { if (it is Screen.NewPassword) it.copy(again = value.take(100), error = null) else it }
@@ -188,7 +210,11 @@ class AppViewModel(
     fun changePassword() {
         val s = _screen.value as? Screen.NewPassword ?: return
         if (s.busy) return
-        val problem = newPasswordProblem(s.new, s.again, s.roll, s.current)
+        val problem = if (s.back != null && s.current.isEmpty()) {
+            "Enter your current password."
+        } else {
+            newPasswordProblem(s.new, s.again, s.roll, s.current)
+        }
         if (problem != null) {
             _screen.value = s.copy(error = problem)
             return
@@ -198,11 +224,20 @@ class AppViewModel(
             try {
                 val done = auth.call { api.changePassword(it, s.current, s.new) }
                 auth.start(done.session)
-                showStudents(done.students)
+                val back = s.back
+                val same = back?.let { b -> done.students.firstOrNull { it.id == b.student.id } }
+                if (back != null && same != null) {
+                    students = done.students
+                    _screen.value = back.copy(student = same, canSwitch = students.size > 1, notice = "Your password was changed.")
+                    loadFees()
+                } else {
+                    showStudents(done.students)
+                }
             } catch (_: SignedOut) {
                 _screen.value = signInScreen()
             } catch (e: ApiException) {
-                _screen.update { if (it is Screen.NewPassword) it.copy(busy = false, error = e.message) else it }
+                val message = if (e.code == "not_found") "You signed in with an SMS code: there is no password to change." else e.message
+                _screen.update { if (it is Screen.NewPassword) it.copy(busy = false, error = message) else it }
             }
         }
     }
@@ -213,7 +248,7 @@ class AppViewModel(
         val s = _screen.value as? Screen.Phone ?: return
         val phone = normalizePhone(s.phone)
         if (phone == null) {
-            _screen.value = s.copy(error = "বাংলাদেশি মোবাইল নম্বর দিন, যেমন 01XXXXXXXXX।")
+            _screen.value = s.copy(error = "Enter a Bangladeshi mobile number, like 01XXXXXXXXX.")
             return
         }
         _screen.value = s.copy(busy = true, error = null)
@@ -242,7 +277,7 @@ class AppViewModel(
         if (s.busy) return
         val code = readCode(s.code)
         if (code == null) {
-            _screen.value = s.copy(error = "SMS-এ আসা ৬ সংখ্যার কোডটা দিন।")
+            _screen.value = s.copy(error = "Enter the 6-digit code from the SMS.")
             return
         }
         _screen.value = s.copy(busy = true, error = null)
@@ -305,21 +340,25 @@ class AppViewModel(
     }
 
     fun open(student: Student) {
-        _screen.value = Screen.FeesScreen(student = student, canSwitch = students.size > 1)
+        _screen.value = Screen.Home(student = student, canSwitch = students.size > 1, canChangePassword = login.password)
         loadFees()
     }
+
+    fun showPage(page: Page) = _screen.update { if (it is Screen.Home) it.copy(page = page, notice = null) else it }
+
+    fun noticeShown() = _screen.update { if (it is Screen.Home) it.copy(notice = null) else it }
 
     fun switchStudent() {
         if (students.size > 1) _screen.value = Screen.Pick(students)
     }
 
     fun loadFees() {
-        val s = _screen.value as? Screen.FeesScreen ?: return
+        val s = _screen.value as? Screen.Home ?: return
         _screen.value = s.copy(loading = true, error = null)
         viewModelScope.launch {
             try {
                 val fees = auth.call { api.fees(it, s.student.id) }
-                _screen.update { if (it is Screen.FeesScreen && it.student.id == s.student.id) it.copy(fees = fees, loading = false) else it }
+                _screen.update { if (it is Screen.Home && it.student.id == s.student.id) it.copy(fees = fees, loading = false) else it }
             } catch (_: SignedOut) {
                 _screen.value = signInScreen()
             } catch (e: ApiException) {
@@ -328,14 +367,14 @@ class AppViewModel(
                     start()
                     return@launch
                 }
-                _screen.update { if (it is Screen.FeesScreen) it.copy(loading = false, error = e.message) else it }
+                _screen.update { if (it is Screen.Home) it.copy(loading = false, error = e.message) else it }
             }
         }
     }
 
     /** Back from the pay page (myittc://payment?tran=...): show the fees again. */
     fun onPaymentReturn() {
-        if (_screen.value is Screen.FeesScreen) loadFees()
+        if (_screen.value is Screen.Home) loadFees()
     }
 
     fun signOut() {

@@ -77,7 +77,7 @@ class ApiTest {
             fail()
         } catch (e: ApiException) {
             assertEquals("too_many_requests", e.code)
-            assertEquals("অনেকবার চেষ্টা হয়েছে।", e.message)
+            assertEquals("Too many tries. Try again in 60 seconds.", e.message)
             assertEquals(60, e.retryAfter)
         }
     }

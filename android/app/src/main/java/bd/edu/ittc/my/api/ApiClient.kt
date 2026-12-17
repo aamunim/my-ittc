@@ -12,8 +12,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** An error to show: the API's own Bangla message, or ours when the API could not be reached. */
-class ApiException(val code: String, override val message: String, val retryAfter: Int? = null) : Exception(message)
+/** An error from the API (or no network), with its English text for the screen (Errors.kt). */
+class ApiException(val code: String, val retryAfter: Int? = null) : Exception(errorText(code, retryAfter)) {
+    override val message: String get() = super.message ?: ""
+}
 
 const val NO_NETWORK = "network"
 
@@ -72,21 +74,17 @@ class ApiClient(
             try {
                 http.newCall(builder.build()).execute().use { it.code to it.body.string() }
             } catch (_: IOException) {
-                throw ApiException(NO_NETWORK, "ইন্টারনেট সংযোগ নেই। সংযোগ দেখে আবার চেষ্টা করুন।")
+                throw ApiException(NO_NETWORK)
             }
         }
         if (status in 200..299) {
             return try {
                 json.decodeFromString<T>(text)
             } catch (_: Exception) {
-                throw ApiException("failed", "সার্ভারের উত্তর বোঝা যায়নি। অ্যাপটা হালনাগাদ করুন।")
+                throw ApiException("unreadable")
             }
         }
         val e = runCatching { json.decodeFromString<ErrorBody>(text).error }.getOrNull()
-        throw ApiException(
-            e?.code ?: "failed",
-            e?.message?.takeIf { it.isNotBlank() } ?: "কিছু একটা ভুল হয়েছে। একটু পরে আবার চেষ্টা করুন।",
-            e?.retryAfter,
-        )
+        throw ApiException(e?.code ?: "failed", e?.retryAfter)
     }
 }

@@ -1,0 +1,417 @@
+package bd.edu.ittc.my.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import bd.edu.ittc.my.AppViewModel
+import bd.edu.ittc.my.Page
+import bd.edu.ittc.my.Screen
+import bd.edu.ittc.my.api.Fees
+import bd.edu.ittc.my.api.Installment
+import bd.edu.ittc.my.util.greeting
+import bd.edu.ittc.my.util.initials
+import bd.edu.ittc.my.util.shortDate
+import bd.edu.ittc.my.util.taka
+import kotlinx.coroutines.delay
+import java.time.LocalTime
+import java.time.ZoneId
+
+@Composable
+fun HomeScreen(s: Screen.Home, vm: AppViewModel) {
+    when (s.page) {
+        Page.Dashboard -> Dashboard(s, vm)
+        Page.Fees -> FeesPage(s, vm)
+    }
+}
+
+// The dashboard: the student, what is due, and a tile for each module.
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Dashboard(s: Screen.Home, vm: AppViewModel) {
+    val c = MaterialTheme.colorScheme
+    val fees = s.fees
+    PullToRefreshBox(isRefreshing = s.loading && fees != null, onRefresh = vm::loadFees, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box {
+                GradientBox(Modifier.fillMaxWidth()) { Spacer(Modifier.statusBarsPadding().height(132.dp)) }
+                Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp)) {
+                    Header(s, vm)
+                    Spacer(Modifier.height(22.dp))
+                    IdCard(s)
+                }
+            }
+            Column(
+                Modifier.padding(horizontal = 16.dp, vertical = 14.dp).navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (s.notice != null) {
+                    LaunchedEffect(s.notice) { delay(4000); vm.noticeShown() }
+                    Tip(s.notice, mark = "✓", tint = Good)
+                }
+                if (fees == null && !s.loading) {
+                    ErrorText(s.error)
+                    QuietButton("Try again", vm::loadFees)
+                } else {
+                    if (s.error != null) ErrorText(s.error)
+                    if (fees != null) DueAlert(fees) { vm.showPage(Page.Fees) }
+                }
+                SectionTitle("Modules")
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FeesTile(fees, s.loading, Modifier.weight(1f)) { vm.showPage(Page.Fees) }
+                    SoonTile("Academic", "🎓", Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "MY ITTC · Pull down to refresh",
+                    fontSize = 11.sp,
+                    color = c.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(s: Screen.Home, vm: AppViewModel) {
+    var menu by remember { mutableStateOf(false) }
+    val hour = LocalTime.now(ZoneId.of("Asia/Dhaka")).hour
+    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(
+            Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(Color.White.copy(alpha = 0.2f))
+                .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(15.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Text(initials(s.student.fullName), color = Color.White, fontWeight = FontWeight.ExtraBold) }
+        Column(Modifier.weight(1f)) {
+            Text(greeting(hour), color = Color.White.copy(alpha = 0.8f), fontSize = 12.5.sp)
+            Text(s.student.fullName, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, maxLines = 1)
+        }
+        Box {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(Color.White.copy(alpha = 0.15f))
+                    .clickable(role = Role.Button) { menu = true }
+                    .semantics { contentDescription = "Menu" },
+                contentAlignment = Alignment.Center,
+            ) { Text("⋮", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (s.canSwitch) DropdownMenuItem(text = { Text("Switch student") }, onClick = { menu = false; vm.switchStudent() })
+                if (s.canChangePassword) DropdownMenuItem(text = { Text("Change password") }, onClick = { menu = false; vm.changePasswordFromMenu() })
+                DropdownMenuItem(text = { Text("Sign out") }, onClick = { menu = false; vm.signOut() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun IdCard(s: Screen.Home) {
+    val c = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .shadow(16.dp, RoundedCornerShape(22.dp), ambientColor = Deep, spotColor = Deep)
+            .clip(RoundedCornerShape(22.dp))
+            .background(c.surface)
+            .padding(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Fact("ROLL", s.student.studentCode, Modifier.weight(1f))
+                if (s.student.batch != null) Fact("BATCH", s.student.batch, Modifier.weight(1f))
+                StudentStatus(s.student.status)
+            }
+            if (s.student.course != null) Fact("COURSE", s.student.course)
+        }
+    }
+}
+
+@Composable
+private fun Fact(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 0.6.sp)
+        Text(value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun StudentStatus(status: String?) {
+    when (status) {
+        null, "" -> Unit
+        "active" -> Pill("Active", Good)
+        else -> Pill(status.replace('_', ' ').replaceFirstChar { it.uppercase() }, MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The most pressing thing about the fees, in one line: overdue, due now, or all paid. */
+@Composable
+private fun DueAlert(fees: Fees, onOpen: () -> Unit) {
+    val overdue = fees.installments.filter { it.status == "overdue" }
+    val (mark, tint, title, sub) = when {
+        overdue.isNotEmpty() -> Quad(
+            "!",
+            Bad,
+            if (overdue.size == 1) "${overdue[0].label} is overdue" else "${overdue.size} installments are overdue",
+            if (overdue.size == 1) "${taka(overdue[0].balance)} · due ${shortDate(overdue[0].dueOn)}" else "${taka(overdue.sumOf { it.balance })} overdue",
+        )
+        fees.totals.payable > 0 -> Quad("৳", Warn, "${taka(fees.totals.payable)} is due now", "Tap to see your installments")
+        fees.totals.balance <= 0 && fees.installments.isNotEmpty() -> Quad("✓", Good, "All fees are paid", "Thank you!")
+        else -> return
+    }
+    Panel(onClick = onOpen, padding = 12) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Badge(mark, tint, size = 38)
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private data class Quad(val a: String, val b: Color, val c: String, val d: String)
+
+@Composable
+private fun Tile(modifier: Modifier, onClick: (() -> Unit)?, content: @Composable () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Box(
+        modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(c.surface)
+            .border(1.dp, c.outlineVariant, RoundedCornerShape(22.dp))
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(16.dp),
+    ) { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { content() } }
+}
+
+@Composable
+private fun FeesTile(fees: Fees?, loading: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Tile(modifier.fillMaxHeight().heightIn(min = 176.dp), onClick) {
+        Badge("৳", c.primary, size = 42)
+        Spacer(Modifier.height(2.dp))
+        Text("Fees", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+        when {
+            fees == null && loading -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            fees == null -> Text("Tap to open", fontSize = 12.sp, color = c.onSurfaceVariant)
+            else -> {
+                Text("Due now", fontSize = 12.sp, color = c.onSurfaceVariant)
+                Text(taka(fees.totals.payable), fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+                val overdue = fees.installments.count { it.status == "overdue" }
+                if (overdue > 0) Pill("$overdue overdue", Bad) else if (fees.totals.balance <= 0) Pill("All paid", Good)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoonTile(name: String, mark: String, modifier: Modifier) {
+    Tile(modifier.fillMaxHeight().heightIn(min = 176.dp).alpha(0.55f), null) {
+        Badge(mark, MaterialTheme.colorScheme.onSurfaceVariant, size = 42)
+        Spacer(Modifier.height(2.dp))
+        Text(name, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+        Text("Coming soon", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+// The fees: what is due, how much is paid, and every installment.
+
+private enum class Filter(val label: String) { All("All"), Due("Due"), Paid("Paid") }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FeesPage(s: Screen.Home, vm: AppViewModel) {
+    BackHandler { vm.showPage(Page.Dashboard) }
+    var filter by rememberSaveable { mutableStateOf(Filter.All) }
+    val fees = s.fees
+    Column(Modifier.fillMaxSize()) {
+        PageBar("Fees", onBack = { vm.showPage(Page.Dashboard) })
+        PullToRefreshBox(isRefreshing = s.loading && fees != null, onRefresh = vm::loadFees, modifier = Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                when {
+                    fees == null && s.loading -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    fees == null -> {
+                        ErrorText(s.error)
+                        QuietButton("Try again", vm::loadFees)
+                    }
+                    else -> {
+                        if (s.error != null) ErrorText(s.error)
+                        Balance(fees)
+                        Spacer(Modifier.height(2.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (f in Filter.entries) Chip(f.label, f == filter) { filter = f }
+                        }
+                        val shown = fees.installments.filter {
+                            when (filter) {
+                                Filter.All -> true
+                                Filter.Due -> it.balance > 0
+                                Filter.Paid -> it.status == "paid"
+                            }
+                        }
+                        if (shown.isEmpty()) {
+                            Text(
+                                if (fees.installments.isEmpty()) "No installments yet." else "Nothing here.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 20.dp).align(Alignment.CenterHorizontally),
+                            )
+                        }
+                        shown.forEach { InstallmentRow(fees.installments.indexOf(it), it) }
+                        Spacer(Modifier.height(20.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Text(
+        label,
+        fontSize = 12.5.sp,
+        fontWeight = FontWeight.Bold,
+        color = if (on) c.background else c.onSurfaceVariant,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (on) c.onBackground else c.surface)
+            .border(1.dp, if (on) c.onBackground else c.outline, CircleShape)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    )
+}
+
+/** The gradient card: due now, a bar of what is paid, and the three totals. */
+@Composable
+private fun Balance(fees: Fees) {
+    val t = fees.totals
+    val total = t.charged - t.discounted
+    val part = if (total > 0) (t.paid / total).toFloat().coerceIn(0f, 1f) else 0f
+    GradientBox(
+        Modifier
+            .fillMaxWidth()
+            .shadow(18.dp, RoundedCornerShape(24.dp), ambientColor = Indigo, spotColor = Indigo)
+            .clip(RoundedCornerShape(24.dp)),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Due now", color = Color.White.copy(alpha = 0.85f), fontSize = 12.5.sp)
+            Text(taka(t.payable), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 32.sp)
+            Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f))) {
+                Box(Modifier.fillMaxWidth(part).height(8.dp).clip(CircleShape).background(Color.White))
+            }
+            Text("${(part * 100).toInt()}% paid", color = Color.White.copy(alpha = 0.85f), fontSize = 11.5.sp)
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                WhiteFact("Total fee", taka(total))
+                WhiteFact("Paid", taka(t.paid))
+                WhiteFact("Balance", taka(t.balance))
+            }
+            if (t.payable > 0 && !fees.online.enabled) {
+                Text(
+                    "Online payment is off right now. Please pay at the office.",
+                    color = Color.White,
+                    fontSize = 12.5.sp,
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.15f))
+                        .padding(10.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WhiteFact(label: String, value: String) {
+    Column {
+        Text(label, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
+        Text(value, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+    }
+}
+
+private fun statusOf(i: Installment): Pair<String, Color?> = when (i.status) {
+    "paid" -> "Paid" to Good
+    "overdue" -> "Overdue" to Bad
+    "partly_paid" -> "Part paid" to Warn
+    else -> "Due" to null
+}
+
+@Composable
+private fun InstallmentRow(index: Int, i: Installment) {
+    val c = MaterialTheme.colorScheme
+    val (label, color) = statusOf(i)
+    val tint = color ?: c.onSurfaceVariant
+    Panel(padding = 12) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Badge(if (i.status == "paid") "✓" else "${index + 1}", tint, size = 38)
+            Column(Modifier.weight(1f)) {
+                Text(i.label, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                if (!i.dueOn.isNullOrBlank()) Text("Due ${shortDate(i.dueOn)}", fontSize = 12.sp, color = c.onSurfaceVariant)
+                if (i.discounted > 0) Text("Discount ${taka(i.discounted)}", fontSize = 11.5.sp, color = Good)
+            }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(taka(i.charged - i.discounted), fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp)
+                Pill(label, tint)
+                if (i.balance > 0 && i.paid > 0) Text("Left ${taka(i.balance)}", fontSize = 11.5.sp, color = c.onSurfaceVariant)
+            }
+        }
+    }
+}

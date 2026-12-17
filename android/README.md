@@ -1,7 +1,8 @@
 # MY ITTC student app (Android)
 
-Kotlin and Jetpack Compose. Students sign in with their own mobile number and an SMS code, and
-the app opens on their fees. The app talks only to the MY ITTC API
+Kotlin and Jetpack Compose, in English. Students sign in with their roll number and password, or
+with their mobile number and an SMS code (whichever the office turned on in the panel), and the app
+opens on a dashboard with a tile for each module (fees for now). The app talks only to the MY ITTC API
 ([docs/app-api.md](../docs/app-api.md)); it holds no database address or key.
 
 ## Build
@@ -21,12 +22,12 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 
 | Path | What |
 |---|---|
-| `app/src/main/java/bd/edu/ittc/my/api/` | The API client and its answers |
+| `app/src/main/java/bd/edu/ittc/my/api/` | The API client, its answers, and the English text for its error codes |
 | `.../session/` | The session: encrypted with a key in the Android Keystore; refreshed before it runs out |
 | `.../sms/` | Fills in the code from the SMS with the student's consent (no SMS permission) |
-| `.../AppViewModel.kt` | The flow: start, number, code, (pick a student), fees |
-| `.../ui/` | The screens |
-| `.../util/Bangla.kt` | Bangla digits, taka, dates; reading phone numbers and codes |
+| `.../AppViewModel.kt` | The flow: start, sign in, (a new password), (pick a student), dashboard, fees |
+| `.../ui/` | The screens: `SignIn.kt`, `Home.kt` (dashboard and fees), `Kit.kt` (shared pieces), `Theme.kt` |
+| `.../util/Format.kt` | Taka, dates; reading roll numbers, phone numbers and codes (Bangla digits too); password rules |
 
 - Nothing is backed up: on a new phone the student signs in again.
 - HTTPS only.
