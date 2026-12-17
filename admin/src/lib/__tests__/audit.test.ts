@@ -70,3 +70,12 @@ group("filters", () => {
     expect(nextDay("2026-12-31")).toBe("2027-01-01");
   });
 });
+
+group("app sign-in", () => {
+  it("reads as what happened, never a password", () => {
+    const l = describe(row({ action: "APP_LOGIN", new_data: { student_code: "T-1", full_name: "Test", event: "password_set" } }), names);
+    expect(l.title).toBe("ছাত্র T-1 (Test) · অফিস থেকে পাসওয়ার্ড দেওয়া হয়েছে");
+    expect(l.link).toBe("/students/r1");
+    expect(l.changes).toEqual([]);
+  });
+});

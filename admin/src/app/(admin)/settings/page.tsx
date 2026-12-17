@@ -21,6 +21,7 @@ import { createClient } from "@/lib/supabase/server";
 import { supabaseEnv } from "@/lib/env";
 import { type GatewayStatus, GatewayForm } from "./gateway-form";
 import { GeneralForm } from "./general-form";
+import { AppLoginForm } from "./app-form";
 import { SeriesForm } from "./series-form";
 import { type SeriesRow, type SeriesYear, groupSeries, nextReceiptNo, seriesLabel } from "@/lib/receipt-series";
 import { InstitutionForm } from "./institution-form";
@@ -37,6 +38,7 @@ const ICONS: Record<SettingSection, string> = {
   sms: "M4 5h16v11H8l-4 4zM8 9h8M8 12h5",
   email: "M3 6h18v12H3zM3 7l9 6 9-6",
   security: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
+  app: "M7 2h10v20H7zM11 18h2",
 };
 
 function StatusBadge({ ready }: { ready: boolean }) {
@@ -83,6 +85,8 @@ export default async function SettingsPage({
     here,
     seriesRows,
     seriesYears,
+    appLogin,
+    appOverview,
   ] = await Promise.all([
     getInstitution(),
     supabase.rpc("gateway_settings_status"),
@@ -129,6 +133,8 @@ export default async function SettingsPage({
       .from("receipt_series")
       .select("id, prefix, yearly_reset, start_no, start_year, note, started_at, started_by, closed_at, closed_by"),
     supabase.rpc("receipt_series_overview"),
+    supabase.from("app_settings").select("app_password_login, app_otp_with_password").single(),
+    supabase.rpc("app_login_overview"),
   ]);
   for (const r of [
     gateway,
@@ -143,6 +149,8 @@ export default async function SettingsPage({
     ips,
     seriesRows,
     seriesYears,
+    appLogin,
+    appOverview,
   ])
     if (r.error) throw new Error(r.error.message);
   const security = sec.data!;
@@ -166,6 +174,8 @@ export default async function SettingsPage({
   const g = general.data!;
 
   const active = staff.rows.filter((s) => s.active);
+  const app = appLogin.data!;
+  const appCounts = (appOverview.data ?? {}) as { with_password?: number; changed?: number };
   const input = {
     institution,
     gateway: status,
@@ -179,6 +189,7 @@ export default async function SettingsPage({
     staff2fa: staff.hasKey
       ? { active: active.length, withMfa: active.filter((s) => s.mfa).length }
       : null,
+    app: { passwordOn: app.app_password_login, withPassword: appCounts.with_password ?? 0 },
   };
   const ready = sectionReady(input);
   const list = setupChecklist(input);
@@ -379,6 +390,27 @@ export default async function SettingsPage({
                     percent: Number(g.gateway_charge_percent),
                   }}
                 />
+              </Card>
+            </>
+          ) : null}
+
+          {section === "app" ? (
+            <>
+              <p className="text-sm text-muted">
+                ছাত্ররা MY ITTC অ্যাপে কীভাবে লগইন করবে। শুরুতে শুধু SMS কোড চালু থাকে: ছাত্র নিজের মোবাইল নম্বর দেয়, SMS-এ কোড আসে।
+                রোল নম্বর আর পাসওয়ার্ড চালু করার আগে ছাত্রদের পাসওয়ার্ড দিয়ে রাখুন: ছাত্রের পাতা → কার্ড → অ্যাপ লগইন, বা পুরো ব্যাচের জন্য
+                কোর্স → ব্যাচের পাতা → অ্যাপের পাসওয়ার্ড।
+              </p>
+              <Card className="flex flex-wrap gap-x-6 gap-y-1 p-4 text-sm">
+                <span>
+                  পাসওয়ার্ড দেওয়া আছে: <b>{bnNumber(appCounts.with_password ?? 0)}</b> জন
+                </span>
+                <span>
+                  নিজের পাসওয়ার্ড বানিয়েছে: <b>{bnNumber(appCounts.changed ?? 0)}</b> জন
+                </span>
+              </Card>
+              <Card className="p-5">
+                <AppLoginForm passwordOn={app.app_password_login} otpWithPassword={app.app_otp_with_password} />
               </Card>
             </>
           ) : null}

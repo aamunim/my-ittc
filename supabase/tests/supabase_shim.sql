@@ -30,6 +30,11 @@ create table auth.users (
   is_anonymous boolean not null default false
 );
 
+create table auth.sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade
+);
+
 -- Supabase reads the caller's JWT claims from request.jwt.claims.
 create function auth.jwt() returns jsonb
 language sql stable

@@ -45,4 +45,10 @@ describe("settings status", () => {
     expect(isSettingSection("gateway")).toBe(true);
     expect(isSettingSection("toString")).toBe(false);
   });
+
+  it("the app section: fine unless password sign-in is on with no passwords given", () => {
+    expect(sectionReady({ ...base, app: { passwordOn: false, withPassword: 0 } }).app).toBe(true);
+    expect(sectionReady({ ...base, app: { passwordOn: true, withPassword: 0 } }).app).toBe(false);
+    expect(sectionReady({ ...base, app: { passwordOn: true, withPassword: 12 } }).app).toBe(true);
+  });
 });

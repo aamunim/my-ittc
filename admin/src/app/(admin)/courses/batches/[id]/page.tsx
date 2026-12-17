@@ -9,8 +9,12 @@ import { STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { loadBatch } from "../load-batch";
+import { loginState } from "@/lib/app-login";
+import { BatchAppLogins } from "./app-logins";
 
 export const metadata: Metadata = { title: "ব্যাচ" };
+// Making a batch's app passwords (a server action on this page) can take a while.
+export const maxDuration = 60;
 
 type Money = { fee: number; paid: number; due: number; overdue: number };
 
@@ -32,7 +36,7 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
   const b = await loadBatch(supabase, id);
   const fees = can(staff.role, "editFees");
 
-  const [students, overview, recent] = await Promise.all([
+  const [students, overview, recent, logins, appSettings] = await Promise.all([
     supabase
       .from("students")
       .select("id, student_code, full_name, status")
@@ -46,7 +50,10 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
       .eq("students.batch_id", b.id)
       .order("received_at", { ascending: false })
       .limit(8),
+    supabase.rpc("staff_batch_app_logins", { p_batch_id: b.id }),
+    supabase.from("app_settings").select("app_password_login").maybeSingle(),
   ]);
+  if (logins.error) throw new Error(logins.error.message);
   if (students.error) throw new Error(students.error.message);
   if (overview.error) throw new Error(overview.error.message);
   if (recent.error) throw new Error(recent.error.message);
@@ -188,6 +195,25 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
           </Table>
         )}
       </section>
+
+      {(logins.data ?? []).length > 0 ? (
+        <section id="app-login" className="flex scroll-mt-4 flex-col gap-2">
+          <h2 className="font-semibold">অ্যাপের পাসওয়ার্ড</h2>
+          <Card className="p-4">
+            <BatchAppLogins
+              batchId={b.id}
+              canEdit={can(staff.role, "editStudents")}
+              passwordOn={appSettings.data?.app_password_login ?? false}
+              rows={(logins.data ?? []).map((r) => ({
+                id: r.student_id,
+                code: r.student_code,
+                name: r.full_name,
+                state: loginState(r.has_login ? r : null),
+              }))}
+            />
+          </Card>
+        </section>
+      ) : null}
 
       <section className="flex flex-col gap-2">
         <h2 className="font-semibold">সাম্প্রতিক রসিদ</h2>

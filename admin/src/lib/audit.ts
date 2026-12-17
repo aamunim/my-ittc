@@ -26,7 +26,15 @@ export const AUDIT_GROUPS = {
 export type AuditGroup = keyof typeof AUDIT_GROUPS;
 export const isAuditGroup = (v: unknown): v is AuditGroup => typeof v === "string" && Object.hasOwn(AUDIT_GROUPS, v);
 
-export const AUDIT_ACTIONS = { INSERT: "নতুন", UPDATE: "বদল", DELETE: "মুছে ফেলা", SECURITY: "নিরাপত্তা" } as const;
+export const AUDIT_ACTIONS = { INSERT: "নতুন", UPDATE: "বদল", DELETE: "মুছে ফেলা", SECURITY: "নিরাপত্তা", APP_LOGIN: "অ্যাপ লগইন" } as const;
+
+// A student's app sign-in, changed on the panel (action APP_LOGIN). Never the password itself.
+export const APP_LOGIN_EVENTS: Record<string, string> = {
+  password_set: "অফিস থেকে পাসওয়ার্ড দেওয়া হয়েছে",
+  disabled: "পাসওয়ার্ড লগইন বন্ধ",
+  enabled: "পাসওয়ার্ড লগইন আবার চালু",
+  unlocked: "তালা খোলা হয়েছে",
+};
 
 // Account security work from the staff page (log_staff_security), by event.
 export const SECURITY_EVENTS: Record<string, string> = {
@@ -233,6 +241,13 @@ export function describe(row: AuditRow, names: Names): AuditLine {
   let link: string | null = null;
   switch (table) {
     case "students":
+      if (row.action === "APP_LOGIN") {
+        return {
+          title: `${what} ${str("student_code")} (${str("full_name")}) · ${APP_LOGIN_EVENTS[str("event")] ?? str("event")}`,
+          link: `/students/${row.row_id}`,
+          changes: [],
+        };
+      }
       title = `${what} ${str("student_code")} (${str("full_name")})`;
       link = row.action === "DELETE" ? null : `/students/${row.row_id}`;
       break;
