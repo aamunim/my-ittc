@@ -55,7 +55,7 @@ hand fails instead, and says what is missing.
 | `ANDROID_UPLOAD_STORE_PASSWORD` | Keystore password |
 | `ANDROID_UPLOAD_KEY_ALIAS` | Key alias |
 | `ANDROID_UPLOAD_KEY_PASSWORD` | Key password |
-| `GOOGLE_SERVICES_JSON` | The whole `google-services.json` from Firebase, pasted as is |
+| `GOOGLE_SERVICES_JSON` | Not needed yet. Only once the app uses Firebase (push notifications): the whole `google-services.json`, pasted as is |
 | `PLAY_SERVICE_ACCOUNT_JSON` | The Play Console service account's JSON key, pasted as is (only needed to upload) |
 | `APP_API_URL` | The student app's API: `https://<project-ref>.supabase.co/functions/v1/app-api` (or a domain of your own in front of it). The app gets no database address or key. |
 
@@ -94,11 +94,11 @@ Google reset a lost upload key, but it takes days).
 
 - `./gradlew` in `android/`, an `app` module, Java 17.
 - Tasks `lint`, `testDebugUnitTest`, `assembleDebug`, `bundleRelease`.
-- `app/google-services.json` read from the module folder (CI writes it; it is git-ignored).
+- `app/google-services.json` read from the module folder once Firebase is added (CI writes it; it is git-ignored). Today the app uses no Firebase.
 - The release signing config reads environment variables `MY_ITTC_UPLOAD_STORE_FILE`,
   `MY_ITTC_UPLOAD_STORE_PASSWORD`, `MY_ITTC_UPLOAD_KEY_ALIAS`, `MY_ITTC_UPLOAD_KEY_PASSWORD`.
 - Gradle properties `-PversionCode` and `-PversionName` set the version.
-- `MY_ITTC_API_URL` (environment) goes into `BuildConfig`. The app talks only to that API ([docs/app-api.md](app-api.md)); it has no Supabase URL or key.
+- `MY_ITTC_API_URL` (environment) goes into `BuildConfig` (`API_URL`); without it the build uses `my.ittc.api.url` from `local.properties`, else a placeholder. The app talks only to that API ([docs/app-api.md](app-api.md)); it has no Supabase URL or key.
 - The app opens `myittc://payment?tran=…` (the pay page's way back after paying online).
 - R8 on for release, so `app/build/outputs/mapping/release/mapping.txt` exists.
 

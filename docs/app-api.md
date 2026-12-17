@@ -75,7 +75,7 @@ If the app's own version code is below `min_version`, it asks the student to upd
 ### `POST /v1/auth/otp/request`
 - Body: `{ "phone": "01XXXXXXXXX" }`. Any common form works, including `+880` and Bangla digits.
 - Answer: `{ "sent": true, "retry_after": 60 }`.
-- Only a student's or guardian's number on file gets an SMS. An unknown number gets the same answer, so the app cannot be used to find out whose number is on file.
+- The app is for students. Only a student's own number on file gets an SMS; a guardian's number does not. An unknown number gets the same answer, so the app cannot be used to find out whose number is on file.
 - Limits:
   - One code a minute and five an hour per number.
   - Twenty asks an hour per IP.
@@ -87,11 +87,11 @@ If the app's own version code is below `min_version`, it asks the student to upd
   ```json
   {
     "session": { "access_token": "...", "refresh_token": "...", "expires_in": 3600, "expires_at": 1767000000, "token_type": "bearer" },
-    "students": [ { "id": "...", "student_code": "ST-0001", "full_name": "...", "course": "...", "batch": "...", "status": "active", "relation": "self" } ]
+    "students": [ { "id": "...", "student_code": "ST-0001", "full_name": "...", "course": "...", "batch": "...", "status": "active" } ]
   }
   ```
 
-- `relation` is `self` or `guardian`. One guardian number can have several students.
+- Usually one student. Several students can share one number (e.g. siblings with the family phone); the app then asks which one.
 - At most eight tries per number in 15 minutes.
 - If the number has no student, the answer is `not_registered`.
 - Keep the tokens in encrypted storage (Android Keystore).
@@ -108,8 +108,7 @@ Answers `{ "students": [ ... ] }`, the same shape as in `verify`.
 
 ### Fees and payments (signed in)
 
-`<id>` is a student's `id` from `/v1/me`. A student who is not the signed-in person's (their own,
-or their child's as guardian) answers `not_found`. Amounts are taka, as JSON numbers.
+`<id>` is a student's `id` from `/v1/me`. Any other student answers `not_found`. Amounts are taka, as JSON numbers.
 
 #### `GET /v1/students/<id>/fees`
 

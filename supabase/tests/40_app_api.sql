@@ -18,7 +18,7 @@ begin
   values ('APP-0003', 'App Archived', '01711000003', 'archived');
   perform tests.keep('app1', v_s1);
   perform tests.keep('app2', v_s2);
-  -- A guardian (both students' number) and a stranger, signed in with a confirmed phone.
+  -- A guardian (both students' guardian number), a stranger, and student one (phone not confirmed).
   insert into auth.users (id, phone, phone_confirmed_at) values
     ('00000000-0000-0000-0000-0000000000c1', '8801811000009', now()),
     ('00000000-0000-0000-0000-0000000000c2', '8801999000000', now()),
@@ -43,7 +43,7 @@ begin
   perform tests.eq(a ->> 'phone', '01711000001', 'normalized');
   perform tests.eq((u ->> 'send')::boolean, false, 'an unknown number does not');
   perform tests.eq(u ->> 'retry_after', a ->> 'retry_after', 'but the answer looks the same');
-  perform tests.eq((public.app_otp_check('01811000009', null) ->> 'send')::boolean, true, 'a guardian''s number too');
+  perform tests.eq((public.app_otp_check('01811000009', null) ->> 'send')::boolean, false, 'not a guardian''s number');
   perform tests.eq((public.app_otp_check('01711000003', null) ->> 'send')::boolean, false, 'not an archived student''s');
 end $$;
 select tests.throws($$select public.app_otp_check('01711000001', 'iphash2')$$, 'too_many_requests', 'one code a minute');
@@ -90,10 +90,15 @@ reset role;
 
 -- Who the signed-in person is.
 select tests.login('00000000-0000-0000-0000-0000000000c1', 'aal1'); -- guardian
-select tests.eq(jsonb_array_length(public.app_me()), 2, 'the guardian sees both children');
-select tests.eq(public.app_me() -> 0 ->> 'relation', 'guardian', 'as guardian');
-select tests.eq(public.app_me() -> 0 ->> 'student_code', 'APP-0001', 'in code order');
+select tests.eq(public.app_me(), '[]'::jsonb, 'a guardian sees no one: the app is for students');
 select tests.logout();
+update auth.users set phone_confirmed_at = now() where id = '00000000-0000-0000-0000-0000000000c3';
+select tests.login('00000000-0000-0000-0000-0000000000c3', 'aal1'); -- student one, now confirmed
+select tests.eq(jsonb_array_length(public.app_me()), 1, 'a student sees themself');
+select tests.eq(public.app_me() -> 0 ->> 'student_code', 'APP-0001', 'their own record');
+select tests.eq(public.app_me() -> 0 -> 'relation', null, 'no relation field');
+select tests.logout();
+update auth.users set phone_confirmed_at = null where id = '00000000-0000-0000-0000-0000000000c3';
 select tests.login('00000000-0000-0000-0000-0000000000c2', 'aal1'); -- stranger
 select tests.eq(public.app_me(), '[]'::jsonb, 'a stranger sees no one');
 select tests.logout();

@@ -1,0 +1,50 @@
+package bd.edu.ittc.my
+
+import bd.edu.ittc.my.util.bnDate
+import bd.edu.ittc.my.util.bnDigits
+import bd.edu.ittc.my.util.codeInSms
+import bd.edu.ittc.my.util.normalizePhone
+import bd.edu.ittc.my.util.readCode
+import bd.edu.ittc.my.util.taka
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class BanglaTest {
+    @Test fun digits() {
+        assertEquals("০১৭১১", bnDigits("01711"))
+    }
+
+    @Test fun takaUsesLakhGrouping() {
+        assertEquals("৳০", taka(0.0))
+        assertEquals("৳৯৯৯", taka(999.0))
+        assertEquals("৳১,০০০", taka(1000.0))
+        assertEquals("৳১,২৩,৪৫৬", taka(123456.0))
+        assertEquals("৳১২,৩৪,৫৬৭.৫০", taka(1234567.5))
+        assertEquals("৳১.১০", taka(1.1))
+        assertEquals("-৳৫০০", taka(-500.0))
+    }
+
+    @Test fun dates() {
+        assertEquals("১০ জানুয়ারি ২০২৭", bnDate("2027-01-10"))
+        assertEquals("", bnDate(null))
+        assertEquals("not a date", bnDate("not a date"))
+    }
+
+    @Test fun phonesAsTheOfficeKeepsThem() {
+        assertEquals("01711000001", normalizePhone("01711000001"))
+        assertEquals("01711000001", normalizePhone("+880 1711-000001"))
+        assertEquals("01711000001", normalizePhone("০১৭১১০০০০০১"))
+        assertNull(normalizePhone("01211000001"))
+        assertNull(normalizePhone("1711000001"))
+        assertNull(normalizePhone(""))
+    }
+
+    @Test fun codes() {
+        assertEquals("123456", readCode("১২৩ ৪৫৬"))
+        assertNull(readCode("12345"))
+        assertEquals("482913", codeInSms("MY ITTC লগইন কোড: 482913। কাউকে বলবেন না। ৫ মিনিট পর্যন্ত চলবে।"))
+        assertEquals("482913", codeInSms("কোড: ৪৮২৯১৩"))
+        assertNull(codeInSms("call 01711000001"))
+    }
+}

@@ -12,7 +12,7 @@
 //   GET  /v1/students/<id>/payments (signed in)      -> { payments }   online attempts, 90 days
 //   POST /v1/students/<id>/pay      (signed in) { amount, installment_id? } -> { checkout_url, tran_id }
 //   GET  /v1/payments/<tran_id>     (signed in)      -> { payment }
-// A student who is not the signed-in person's (their own, or their child's) is not_found.
+// A student whose phone is not the signed-in person's is not_found.
 // Paying: the app opens checkout_url in the browser. The gateway brings the student back to the
 // pay page, which has a button back to the app (myittc://payment?tran=<tran_id>); the app then
 // asks /v1/payments/<tran_id>. The payment counts only once the gateway confirms it to us.

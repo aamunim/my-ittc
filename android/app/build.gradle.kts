@@ -1,0 +1,99 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+// The API's address: MY_ITTC_API_URL from the environment (CI release), else local.properties
+// (my.ittc.api.url), else a placeholder that answers nothing. The app has no database address or key.
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val apiUrl: String = (System.getenv("MY_ITTC_API_URL") ?: localProps.getProperty("my.ittc.api.url")
+    ?: "https://api.invalid/functions/v1/app-api").trimEnd('/')
+require(apiUrl.startsWith("https://")) { "MY_ITTC_API_URL must be an https:// address" }
+
+// Release signing from the environment only (CI writes the keystore; see docs/ci-cd.md).
+val uploadStore: String? = System.getenv("MY_ITTC_UPLOAD_STORE_FILE")
+
+android {
+    namespace = "bd.edu.ittc.my"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "bd.edu.ittc.my"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
+        versionName = (findProperty("versionName") as String?) ?: "0.1.0"
+        buildConfigField("String", "API_URL", "\"$apiUrl\"")
+    }
+
+    signingConfigs {
+        if (uploadStore != null) {
+            create("upload") {
+                storeFile = file(uploadStore)
+                storePassword = System.getenv("MY_ITTC_UPLOAD_STORE_PASSWORD")
+                keyAlias = System.getenv("MY_ITTC_UPLOAD_KEY_ALIAS")
+                keyPassword = System.getenv("MY_ITTC_UPLOAD_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (uploadStore != null) signingConfig = signingConfigs.getByName("upload")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = true
+        // Newer library versions are chosen on purpose, in their own PRs.
+        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+dependencies {
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.browser)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.tooling.preview)
+    implementation(libs.compose.material3)
+    implementation(libs.play.services.sms)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.okhttp)
+    debugImplementation(libs.compose.ui.tooling)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
+}
