@@ -14,9 +14,10 @@ import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
 type Action = (prev: MoneyFormState, formData: FormData) => Promise<MoneyFormState>;
 
 // The two request buttons on a receipt. Each opens its form below; neither changes anything
-// until another accounts or super admin approves it.
+// until another accounts or super admin approves it. A super admin (direct) cancels at once.
 export function ReceiptRequests({
   cancelAction,
+  direct = false,
   refundAction,
   canCancel,
   cancelBlocked,
@@ -25,6 +26,8 @@ export function ReceiptRequests({
   initial = null,
 }: {
   cancelAction: Action;
+  /** The cancel happens at once (a super admin), not as a request. */
+  direct?: boolean;
   refundAction: Action | null;
   canCancel: boolean;
   cancelBlocked: string | null;
@@ -49,7 +52,7 @@ export function ReceiptRequests({
             aria-expanded={open === "cancel"}
             className={`${btn.secondary} text-bad`}
           >
-            বাতিলের অনুরোধ
+            {direct ? "রসিদ বাতিল করুন" : "বাতিলের অনুরোধ"}
           </button>
         ) : null}
       </div>
@@ -60,14 +63,14 @@ export function ReceiptRequests({
         cancelBlocked ? (
           <Notice tone="warn">{cancelBlocked}</Notice>
         ) : (
-          <CancelForm action={cancelAction} onClose={() => setOpen(null)} />
+          <CancelForm action={cancelAction} direct={direct} onClose={() => setOpen(null)} />
         )
       ) : null}
     </div>
   );
 }
 
-function CancelForm({ action, onClose }: { action: Action; onClose: () => void }) {
+function CancelForm({ action, direct, onClose }: { action: Action; direct: boolean; onClose: () => void }) {
   const [state, formAction] = useSafeAction<MoneyFormState>(action);
   const key = useResponseKey(state);
   const v = state?.values ?? {};
@@ -81,10 +84,17 @@ function CancelForm({ action, onClose }: { action: Action; onClose: () => void }
           <input name="reason" defaultValue={v.reason ?? ""} maxLength={300} className={inputClass} />
         </Field>
         <p className="text-sm text-muted">
-          অনুমোদন হলে রসিদে &ldquo;বাতিল&rdquo; ছাপ পড়বে, এর টাকা আবার বাকিতে যোগ হবে, আর QR যাচাইয়েও বাতিল দেখাবে।
+          {direct ? "এখনই" : "অনুমোদন হলে"} রসিদে &ldquo;বাতিল&rdquo; ছাপ পড়বে, এর টাকা আবার বাকিতে যোগ হবে, আর QR যাচাইয়েও বাতিল
+          দেখাবে।{direct ? " এই রসিদের অপেক্ষায় থাকা বাতিল বা ফেরতের অনুরোধও বন্ধ হবে। এটা ফেরানো যায় না।" : ""}
         </p>
         <div className="flex flex-wrap gap-2">
-          <SubmitButton>অনুমোদনে পাঠান</SubmitButton>
+          {direct ? (
+            <SubmitButton className={`${btn.primary} bg-bad! hover:opacity-90`} pendingText="বাতিল হচ্ছে…">
+              এখনই বাতিল করুন
+            </SubmitButton>
+          ) : (
+            <SubmitButton>অনুমোদনে পাঠান</SubmitButton>
+          )}
           <button type="button" onClick={onClose} className={btn.secondary}>
             থাক
           </button>

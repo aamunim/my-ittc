@@ -243,6 +243,28 @@ export async function requestReceiptCancel(receiptId: string, _prev: MoneyFormSt
   redirect(`/receipts/${receiptId}?done=cancel`);
 }
 
+// A super admin cancels a receipt at once (not one they took themselves; that still asks).
+export async function cancelReceiptNow(receiptId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
+  await requireRole(CAN.cancelReceiptNow);
+  const values = typed(formData);
+  if (!UUID.test(receiptId)) return { message: "রসিদটি পাওয়া যায়নি।", values };
+  const reason = field(formData, "reason").replace(/\s+/g, " ").slice(0, 300);
+  const requestId = field(formData, "request_id");
+  if (!reason) return { errors: { reason: "কেন বাতিল, লিখুন।" }, values };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("cancel_receipt_now", {
+    p_receipt_id: receiptId,
+    p_reason: reason,
+    ...(UUID.test(requestId) ? { p_client_request_id: requestId } : {}),
+  });
+  if (error) return { message: feeActionError(error), values };
+  revalidatePath(`/receipts/${receiptId}`);
+  revalidatePath("/approvals");
+  revalidatePath("/", "layout");
+  redirect(`/receipts/${receiptId}?done=cancelled`);
+}
+
 export async function requestRefund(receiptId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
   await requireRole(CAN.approve);
   const values = typed(formData);

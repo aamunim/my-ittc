@@ -6,6 +6,7 @@ import QRCode from "qrcode";
 import { ApprovalCard } from "@/app/(admin)/approvals/approval-card";
 import { loadApprovals } from "@/app/(admin)/approvals/load";
 import {
+  cancelReceiptNow,
   requestReceiptCancel,
   requestRefund,
 } from "@/app/(admin)/fees/money-actions";
@@ -31,6 +32,7 @@ export const metadata: Metadata = { title: "রসিদ" };
 const DONE: Record<string, string> = {
   cancel:
     "বাতিলের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে রসিদ বাতিল হবে।",
+  cancelled: "রসিদটি বাতিল হয়েছে। এর টাকা আবার বাকিতে যোগ হয়েছে।",
   refund:
     "ফেরতের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে ফেরতের রসিদ তৈরি হবে।",
 };
@@ -137,6 +139,8 @@ export default async function ReceiptPage({
   );
   const canAsk = can(staff.role, "approve") && !r.cancelled_at;
   const cancelPending = pending.some((p) => p.kind === "cancel_receipt");
+  // A super admin cancels at once, except a receipt they took themselves (that one still asks).
+  const cancelNow = can(staff.role, "cancelReceiptNow") && r.received_by !== staff.id;
 
   const rows = (lines.data ?? [])
     .map((l) => ({
@@ -426,16 +430,21 @@ export default async function ReceiptPage({
 
           {canAsk ? (
             <section className="rounded-[20px] border border-line bg-card p-4">
-              <h2 className="mb-2 text-[15px] font-bold">অনুরোধ</h2>
+              <h2 className="mb-2 text-[15px] font-bold">{cancelNow ? "বাতিল ও ফেরত" : "অনুরোধ"}</h2>
               <div data-step-up className="contents">
                 <ReceiptRequests
-                  cancelAction={requestReceiptCancel.bind(null, r.id)}
+                  cancelAction={
+                    cancelNow
+                      ? cancelReceiptNow.bind(null, r.id)
+                      : requestReceiptCancel.bind(null, r.id)
+                  }
+                  direct={cancelNow}
                   refundAction={
                     r.kind === "payment" && refundable > 0
                       ? requestRefund.bind(null, r.id)
                       : null
                   }
-                  canCancel={!cancelPending}
+                  canCancel={cancelNow || !cancelPending}
                   cancelBlocked={
                     activeRefunds.length > 0
                       ? "এই রসিদ থেকে টাকা ফেরত দেওয়া হয়েছে। রসিদ বাতিল করতে আগে ফেরতের রসিদ বাতিল করুন।"
@@ -446,7 +455,7 @@ export default async function ReceiptPage({
                   initial={
                     ask === "refund" && r.kind === "payment" && refundable > 0
                       ? "refund"
-                      : ask === "cancel" && !cancelPending
+                      : ask === "cancel" && (cancelNow || !cancelPending)
                         ? "cancel"
                         : null
                   }

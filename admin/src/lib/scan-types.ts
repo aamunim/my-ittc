@@ -65,4 +65,4 @@ export type ScanResult =
   | { type: "not_found"; text: string }
   | { type: "error" };
 
-export type ScanReply = { raw: string; result: ScanResult; canTake: boolean; canApprove: boolean; canCards: boolean };
+export type ScanReply = { raw: string; result: ScanResult; canTake: boolean; canApprove: boolean; canCancelNow?: boolean; canCards: boolean };

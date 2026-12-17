@@ -184,6 +184,7 @@ export async function lookupScan(raw: string): Promise<ScanReply> {
     result,
     canTake: can(staff.role, "takePayment"),
     canApprove: can(staff.role, "approve"),
+    canCancelNow: can(staff.role, "cancelReceiptNow"),
     canCards: can(staff.role, "idCards"),
   };
 }

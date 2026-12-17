@@ -35,6 +35,7 @@ const CAN_LABELS: Record<keyof typeof CAN, string> = {
   editCourses: "কোর্স ও ব্যাচ",
   editFees: "ফি প্ল্যান, চার্জ, বিলম্ব ফি",
   approve: "ছাড়, ফেরত, বাতিলের অনুরোধ ও সিদ্ধান্ত",
+  cancelReceiptNow: "অনুমোদন ছাড়াই রসিদ বাতিল",
   designReceipts: "রসিদের নকশা",
   idCards: "আইডি কার্ড",
   viewAudit: "অডিট লগ দেখা",
