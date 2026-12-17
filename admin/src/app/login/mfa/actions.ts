@@ -1,6 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { getUser } from "@/lib/auth";
+import { lockoutUntil, recordAuthEvent } from "@/lib/auth-events";
 import { createClient } from "@/lib/supabase/server";
 import { safeNext } from "@/lib/safe-next";
 
@@ -21,12 +23,22 @@ export async function verifyCode(_prev: VerifyState, formData: FormData): Promis
   const next = safeNext(formData.get("next"));
   if (!code) return { error: "অ্যাপে দেখানো ৬ অঙ্কের কোড লিখুন।" };
 
+  const user = await getUser();
+  if (!user) redirect("/login");
   const supabase = await createClient();
+  // Five wrong codes in fifteen minutes: signed out, and the password is needed again.
+  if (await lockoutUntil({ userId: user.id })) {
+    await recordAuthEvent("locked_out", { userId: user.id, email: user.email });
+    await supabase.auth.signOut({ scope: "local" });
+    redirect("/login?reason=locked");
+  }
   const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
   if (error) {
     if (error.status === 429) return { error: "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।" };
+    await recordAuthEvent("mfa_failed", { userId: user.id, email: user.email });
     return { error: "কোড মেলেনি। অ্যাপে এখনকার কোডটি আবার লিখুন।" };
   }
+  await recordAuthEvent("mfa_ok", { userId: user.id, email: user.email });
   redirect(next);
 }
 

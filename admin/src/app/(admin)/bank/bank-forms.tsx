@@ -145,7 +145,7 @@ export function CashBookStartForm({ from, opening }: { from: string | null; open
   const v = state?.values ?? {};
   const e = state?.errors ?? {};
   return (
-    <form key={key} action={action} className="flex flex-col gap-2.5">
+    <form key={key} action={action} data-step-up className="flex flex-col gap-2.5">
       {state?.saved ? <SuccessNotice>{state.saved}</SuccessNotice> : null}
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
       <div className="grid gap-2.5 sm:grid-cols-2">

@@ -41,6 +41,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/audit", label: "অডিট লগ", icon: "eye", roles: ["super_admin", "accounts"] },
       { href: "/staff", label: "স্টাফ", icon: "shield", roles: ["super_admin"] },
+      { href: "/security", label: "নিরাপত্তা", icon: "lock", roles: ["super_admin"] },
       { href: "/settings", label: "সেটিং", icon: "gear", roles: ["super_admin"] },
     ],
   },

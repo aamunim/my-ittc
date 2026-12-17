@@ -1,5 +1,6 @@
 "use server";
 
+import { STEP_UP_MESSAGE, isStepUpError } from "@/lib/security";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
@@ -213,7 +214,7 @@ export async function saveLateFee(_prev: LateFeeState, formData: FormData): Prom
   const supabase = await createClient();
   const { data, error } = await supabase.from("app_settings").update(checked.value).eq("id", true).select("id");
   // RLS lets only a super admin change the row; anyone else updates nothing.
-  if (error || !data?.length) return { message: "সেভ করা যায়নি। আবার চেষ্টা করুন।" };
+  if (error || !data?.length) return { message: isStepUpError(error?.message) ? STEP_UP_MESSAGE : "সেভ করা যায়নি। আবার চেষ্টা করুন।" };
   revalidatePath("/fees");
   return { saved: true };
 }

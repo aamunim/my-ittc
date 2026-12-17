@@ -1,5 +1,6 @@
 "use server";
 
+import { STEP_UP_MESSAGE, isStepUpError } from "@/lib/security";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
@@ -38,6 +39,7 @@ export async function saveGateway(_prev: GatewayState, formData: FormData): Prom
     p_store_password: String(formData.get("store_password") ?? ""),
   });
   if (error) {
+    if (isStepUpError(error.message)) return { message: STEP_UP_MESSAGE };
     const known = ERRORS[error.message];
     if (!known) return { message: "সেভ করা যায়নি। আবার চেষ্টা করুন।" };
     return known[0] ? { errors: { [known[0]]: known[1] } } : { message: known[1] };
@@ -46,7 +48,7 @@ export async function saveGateway(_prev: GatewayState, formData: FormData): Prom
     .from("app_settings")
     .update({ gateway_charge_payer: payer, gateway_charge_percent: percent })
     .eq("id", true);
-  if (chargeError) return { message: "গেটওয়ের তথ্য সেভ হয়েছে, কিন্তু চার্জের সেটিং হয়নি। আবার চেষ্টা করুন।" };
+  if (chargeError) return isStepUpError(chargeError.message) ? { message: STEP_UP_MESSAGE } : { message: "গেটওয়ের তথ্য সেভ হয়েছে, কিন্তু চার্জের সেটিং হয়নি। আবার চেষ্টা করুন।" };
   revalidatePath("/settings");
   return { saved: true };
 }

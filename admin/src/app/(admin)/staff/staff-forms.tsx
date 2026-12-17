@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
+import { useStepUp } from "@/components/security/step-up";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Notice, btn, inputClass } from "@/components/ui";
 import { ROLE_NAMES, type StaffRole } from "@/lib/roles";
@@ -53,7 +54,7 @@ export function InviteForm({ disabled }: { disabled: boolean }) {
   const [pending, start] = useTransition();
   return (
     <div className="flex flex-col gap-3">
-      <form key={key} action={formAction} className="grid gap-3 sm:grid-cols-[1fr_1fr_190px_auto] sm:items-start">
+      <form key={key} action={formAction} data-step-up className="grid gap-3 sm:grid-cols-[1fr_1fr_190px_auto] sm:items-start">
         <Field label="পুরো নাম" error={e.full_name}>
           <input name="full_name" defaultValue={v.full_name ?? ""} maxLength={100} className={inputClass} />
         </Field>
@@ -123,9 +124,12 @@ export function StaffRowActions({
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [pending, start] = useTransition();
+  const stepUp = useStepUp();
+  // Every change to someone's access needs a fresh authenticator code first.
   const run = (fn: () => Promise<RowState>) =>
     start(async () => {
       setConfirm(null);
+      if (!(await stepUp())) return;
       try {
         setState(await fn());
       } catch {
@@ -310,7 +314,7 @@ function PasswordPanel({
             {state.done}
           </p>
         ) : (
-          <form key={key} action={action} className="flex flex-col gap-2">
+          <form key={key} action={action} data-step-up className="flex flex-col gap-2">
             <label className="text-[13px]" htmlFor={`pw-${userId}`}>
               নতুন পাসওয়ার্ড (অন্তত ১০ অক্ষর)
             </label>

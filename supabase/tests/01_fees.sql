@@ -45,8 +45,14 @@ declare
   v_phone text;
 begin
   select phone into v_phone from auth.users where id = p_user;
+  -- As Supabase signs it: the session, and when it signed in (and gave a code, on aal2).
   perform set_config('request.jwt.claims', json_build_object(
-    'sub', p_user, 'role', 'authenticated', 'aal', p_aal, 'phone', coalesce(v_phone, '')
+    'sub', p_user, 'role', 'authenticated', 'aal', p_aal, 'phone', coalesce(v_phone, ''),
+    'session_id', md5(p_user::text || 'session')::uuid,
+    'amr', case when p_aal = 'aal2'
+      then json_build_array(json_build_object('method', 'password', 'timestamp', floor(extract(epoch from now())) - 60),
+                            json_build_object('method', 'totp', 'timestamp', floor(extract(epoch from now())) - 60))
+      else json_build_array(json_build_object('method', 'password', 'timestamp', floor(extract(epoch from now())) - 60)) end
   )::text, false);
   execute 'set role authenticated';
 end $$;
@@ -668,11 +674,11 @@ select tests.eq((
   where p.pronamespace = 'public'::regnamespace
     and has_function_privilege('authenticated', p.oid, 'execute')
 ), array[
-  'add_batch_charge', 'add_charge', 'answer_approval', 'apply_plan_update', 'ask_approval', 'assign_fee_plan', 'assign_fee_plan_batch', 'bulk_add_charge', 'bulk_assign_fee_plan', 'bulk_give_rule_discount', 'bulk_set_batch', 'bulk_set_status', 'cancel_bank_deposit', 'cash_book', 'check_receipt_paper', 'close_cash', 'course_overview', 'current_staff_role', 'decide_approval', 'default_campus_id', 'ensure_student_cards',
-  'gateway_settings_status', 'give_discount', 'give_rule_discount', 'has_staff_role', 'import_students', 'institution_profile', 'is_staff', 'late_fee_preview', 'log_staff_security', 'my_cash_today', 'my_student_ids', 'normalize_bd_phone',
-  'pay_link_info', 'pay_link_result', 'plan_update_preview', 'queue_due_reminders', 'queue_test_sms', 'record_bank_deposit', 'record_payment', 'reorder_fee_heads', 'report_collection', 'report_dues', 'report_insights',
-  'request_receipt_cancel', 'request_refund', 'reverse_entry', 'revoke_student_card', 'save_fee_plan', 'save_gateway_settings', 'save_receipt_template', 'save_sms_settings', 'set_cash_book_start', 'set_smtp_confirmed', 'sms_batch_allowed', 'sms_batch_left', 'sms_retry', 'sms_settings_status', 'staff_batch_dues', 'staff_daily_collections', 'staff_dashboard', 'staff_pay_link', 'today_dhaka',
-  'uncheck_receipt_paper', 'verify_card', 'verify_receipt', 'withdraw_approval'
+  'add_allowed_ip', 'add_batch_charge', 'add_charge', 'answer_approval', 'apply_plan_update', 'ask_approval', 'assign_fee_plan', 'assign_fee_plan_batch', 'bulk_add_charge', 'bulk_assign_fee_plan', 'bulk_give_rule_discount', 'bulk_set_batch', 'bulk_set_status', 'cancel_bank_deposit', 'cash_book', 'check_receipt_paper', 'close_cash', 'course_overview', 'current_staff_role', 'decide_approval', 'default_campus_id', 'ensure_student_cards',
+  'gateway_settings_status', 'give_discount', 'give_rule_discount', 'has_staff_role', 'import_students', 'institution_profile', 'is_staff', 'late_fee_preview', 'lock_my_session', 'log_staff_security', 'my_cash_today', 'my_student_ids', 'normalize_bd_phone',
+  'pay_link_info', 'pay_link_result', 'plan_update_preview', 'queue_due_reminders', 'queue_test_sms', 'record_bank_deposit', 'record_payment', 'remove_allowed_ip', 'reorder_fee_heads', 'report_collection', 'report_dues', 'report_insights',
+  'request_receipt_cancel', 'request_refund', 'reverse_entry', 'revoke_student_card', 'save_fee_plan', 'save_gateway_settings', 'save_receipt_template', 'save_security_settings', 'save_sms_settings', 'security_overview', 'set_cash_book_start', 'set_ip_lock', 'set_smtp_confirmed', 'sign_out_staff', 'sms_batch_allowed', 'sms_batch_left', 'sms_retry', 'sms_settings_status', 'staff_batch_dues', 'staff_daily_collections', 'staff_dashboard', 'staff_pay_link', 'staff_session_check', 'today_dhaka',
+  'uncheck_receipt_paper', 'unlock_my_session', 'verify_card', 'verify_receipt', 'withdraw_approval'
 ], 'callable functions for signed-in users');
 select tests.eq((
   select array_agg(p.proname::text order by p.proname)

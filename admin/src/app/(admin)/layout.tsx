@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 import { pendingApprovalCount } from "@/app/(admin)/approvals/load";
 import { AdminShell, type Till } from "@/components/admin-shell";
+import { IdleLock } from "@/components/security/idle-lock";
+import { StepUpProvider } from "@/components/security/step-up";
 import { requireStaff } from "@/lib/auth";
 import { tillSummary } from "@/lib/dashboard";
 import { loadDailyCollections } from "@/lib/dashboard-load";
@@ -23,16 +25,19 @@ export default async function AdminLayout({ children }: LayoutProps<"/">) {
     till = { today: s.today, ratio: s.ratio };
   }
   return (
-    <AdminShell
-      groups={navFor(staff.role)}
-      pendingApprovals={pendingApprovals}
-      staffName={staff.fullName}
-      roleName={ROLE_NAMES[staff.role]}
-      institution={institution.name_bn}
-      till={till}
-      collapsedAtStart={jar.get("nav")?.value === "mini"}
-    >
-      {children}
-    </AdminShell>
+    <StepUpProvider>
+      <IdleLock idleMinutes={staff.idleMinutes} />
+      <AdminShell
+        groups={navFor(staff.role)}
+        pendingApprovals={pendingApprovals}
+        staffName={staff.fullName}
+        roleName={ROLE_NAMES[staff.role]}
+        institution={institution.name_bn}
+        till={till}
+        collapsedAtStart={jar.get("nav")?.value === "mini"}
+      >
+        {children}
+      </AdminShell>
+    </StepUpProvider>
   );
 }
