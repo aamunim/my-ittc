@@ -47,6 +47,8 @@ export type Database = {
           id: boolean;
           institution_address: string | null;
           institution_logo: string | null;
+          moneybag_live: boolean;
+          online_gateway: string;
           online_payment_enabled: boolean;
           sslcommerz_live: boolean;
           public_site_url: string | null;
@@ -1130,6 +1132,9 @@ export type Database = {
           charge: number;
           created_at: string;
           finished_at: string | null;
+          gateway: string;
+          gateway_session_id: string | null;
+          gateway_txn_id: string | null;
           id: string;
           installment_id: string | null;
           note: string | null;
@@ -2344,6 +2349,24 @@ export type Database = {
           p_reason: string;
         };
         Returns: Json;
+      };
+      save_payment_gateway: {
+        Args: {
+          p_gateway: string;
+          p_enabled: boolean;
+          p_site_url: string;
+          p_sslcommerz_live: boolean;
+          p_moneybag_live: boolean;
+          p_store_id?: string;
+          p_store_password?: string;
+          p_moneybag_api_key?: string;
+          p_moneybag_webhook_secret?: string;
+        };
+        Returns: Json;
+      };
+      online_payment_recheck_allowed: {
+        Args: { p_tran_id: string };
+        Returns: boolean;
       };
       save_gateway_settings: {
         Args: { p_enabled: boolean; p_live: boolean; p_site_url: string; p_store_id?: string; p_store_password?: string };

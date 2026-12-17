@@ -7,11 +7,31 @@ export type PayInfo = {
   payable: number;
   partial_allowed: boolean;
   enabled: boolean;
-  /** SSLCommerz's share the student pays on top, in percent; 0 when the institute bears it. */
+  /** The gateway new payments go through. */
+  gateway: Gateway;
+  /** The gateway is in sandbox mode: no real money is taken. */
+  test_mode: boolean;
+  /** The gateway's share the student pays on top, in percent; 0 when the institute bears it. */
   charge_percent: number;
   installments: PayInstallment[];
 };
 export type PayResult = { status: "started" | "paid" | "failed" | "cancelled"; amount: number; charge: number; receipt_no: string | null; verify_token: string | null };
+
+export type Gateway = "sslcommerz" | "moneybag";
+export const GATEWAY_NAMES: Record<Gateway, string> = { sslcommerz: "SSLCommerz", moneybag: "Moneybag" };
+
+/** The only pages pay-start may send a student to: the gateway's own, over https. */
+export function isGatewayPage(url: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "https:") return false;
+  const h = u.hostname.toLowerCase();
+  return [/(^|\.)sslcommerz\.com$/, /(^|\.)moneybag\.com\.bd$/].some((re) => re.test(h));
+}
 
 export const PAY_TOKEN = /^[0-9a-f]{32}$/;
 export const PAY_TRAN = /^ITTC[0-9A-F]{20}$/;
@@ -30,6 +50,8 @@ export function toPayInfo(raw: unknown): PayInfo | null {
     payable,
     partial_allowed: r.partial_allowed === true,
     enabled: r.enabled === true,
+    gateway: r.gateway === "moneybag" ? "moneybag" : "sslcommerz",
+    test_mode: r.test_mode === true,
     charge_percent: Number.isFinite(num(r.charge_percent)) && num(r.charge_percent) > 0 ? num(r.charge_percent) : 0,
     installments: list
       .map((x) => x as Record<string, unknown>)
@@ -52,7 +74,7 @@ export function toPayResult(raw: unknown): PayResult | null {
 }
 
 /**
- * The extra the student pays so that, after SSLCommerz keeps its percent of the total, the
+ * The extra the student pays so that, after the gateway keeps its percent of the total, the
  * institute still gets the whole amount; rounded up to whole taka. Same as _gateway_charge().
  */
 export function gatewayCharge(amount: number, percent: number): number {
@@ -91,6 +113,8 @@ export const PAY_ERRORS: Record<string, string> = {
   installment_not_due: "কিস্তিটা আর বাকি নেই। পাতাটা আবার খুলুন।",
   partial_not_allowed: "পুরো বাকি বা একটা পুরো কিস্তি দিতে হবে।",
   invalid_amount: "টাকার পরিমাণ ঠিক নেই।",
+  amount_too_small: "অনলাইনে একবারে কমপক্ষে ৳১০ দিতে হয়।",
+  amount_too_large: "অনলাইনে একবারে ৳৫,০০,০০০-এর বেশি দেওয়া যায় না। কম করে কয়েকবারে দিন, বা অফিসে দিন।",
   too_many_attempts: "অনেকবার চেষ্টা হয়েছে। এক ঘণ্টা পরে আবার চেষ্টা করুন।",
   not_configured: "অনলাইন পেমেন্ট এখনো চালু হয়নি। অফিসে টাকা দিন।",
   gateway_error: "পেমেন্টের পাতা খোলা যায়নি। একটু পরে আবার চেষ্টা করুন।",

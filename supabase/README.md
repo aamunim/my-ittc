@@ -51,6 +51,7 @@ migrations and the tests that check them.
 | `20270110090000_super_admin_cancel` | `cancel_receipt_now()`: a super admin cancels a receipt at once, without a second person's approval (reason required, fresh authenticator code, not a receipt they took themselves). Waiting cancel and refund requests on that receipt are closed. Accounts still ask for approval. |
 | `20270111090000_receipt_series` | Receipt number series. `receipt_series` (one open at a time; closed ones are kept, never deleted) with `receipt_series_counters`; `next_receipt_no()` takes the next number of the open series (`PREFIX-YEAR-000123` when it restarts each year, else `PREFIX-50001`, or bare numbers without a prefix), and the `receipts_number` trigger records each receipt's `series_id`, `serial_year` and `serial_no` (a receipt can only have a number given this way). `start_receipt_series()` (super admin, fresh code, a reason) starts a new series; its start must be above every number of the same shape already given (`series_start_too_low`). The old prefix and counters became closed series; `app_settings.receipt_prefix` is no longer changed. `receipt_series_overview()` and `receipt_gaps()` feed the register; the nightly check also reports missing numbers (`gaps`). `reissue_receipt()` corrects a wrong payment receipt: a super admin cancels and reissues in one step, or anyone who takes payments reissues one already cancelled; the new receipt's `replaces_id` points to the wrong one. |
 | `20270112090000_receipt_design` | Receipt designs may use paper `a4l` (A4 landscape, office and student copies side by side); `save_receipt_template()` accepts it. `receipt_prints` logs each print of a receipt (append-only); `log_receipt_print()` (any staff) adds one, skipping a repeat by the same person within 5 seconds, and returns the count, so the first print is the original and later ones are marked as duplicates. |
+| `20270113090000_moneybag` | Moneybag as a second online gateway. `app_settings.online_gateway` (`sslcommerz` or `moneybag`) chooses which takes new payments, `moneybag_live` its mode. `save_payment_gateway()` (super admin) saves the choice and both gateways' settings; the Moneybag API key and webhook secret go to Vault and are never read back (`gateway_settings_status()` shows the key's last characters). `gateway_config()` now gives the edge functions both gateways' settings. `online_payments` keeps its `gateway`, Moneybag's `gateway_session_id` and `gateway_txn_id` (`online_payment_opened()`, `online_payment_seen()`, `online_payment_gateway_ids()`: service role only). `online_payment_start()` records the gateway and enforces Moneybag's 10 to 5,00,000 taka; `online_payment_finish()` names the gateway on the receipt. `online_payment_recheck_allowed()` lets cashier and up ask Moneybag again. |
 
 ## Rules the schema keeps
 
@@ -152,7 +153,7 @@ before every deploy.
 - Filling a receipt's `pdf_path` and `template_version_id` needs the service role (server side
   only); nobody else may update receipts.
 
-## Online payments (SSLCommerz)
+## Online payments (SSLCommerz, Moneybag)
 
 Two Edge Functions in `functions/` (deployed by the **Deploy database** workflow; `config.toml` turns off their JWT check, because the pay page and SSLCommerz call them without one):
 
@@ -167,6 +168,18 @@ Settings: a super admin enters the store ID and password, chooses sandbox or liv
 
 Switched off, no new payment starts, but payments already made are still confirmed. Test with a sandbox store first (developer.sslcommerz.com).
 In the SSLCommerz merchant panel, set the IPN URL to `https://<project-ref>.supabase.co/functions/v1/sslcommerz-callback`. Each payment also sends it, so this is a fallback.
+
+### Moneybag
+
+A super admin can choose **Moneybag** instead of SSLCommerz on the same Settings page. Only one gateway takes new payments; each payment remembers its gateway, so payments started on the other are still confirmed.
+
+- `pay-start` opens a Moneybag checkout (`POST /api/v2/payments/checkout`, header `X-Merchant-API-Key`; sandbox `sandbox.api.moneybag.com.bd`, live `api.moneybag.com.bd`) with our `tran_id` as `order_id` and keeps the checkout `session_id`. Moneybag takes 10 to 5,00,000 taka per payment (`amount_too_small`, `amount_too_large`).
+- `moneybag-callback` handles the student's return, Moneybag's notification (`ipn_url`) and webhooks. Each only names a transaction; the function asks `GET /api/v2/payments/verify/{transaction_id}`, and only `verified` SUCCESS for this very order counts. Then `online_payment_finish()` checks the amount and issues the receipt once.
+- Webhooks: with a webhook secret saved, a request with `X-Webhook-Signature` must match (HMAC-SHA256 of `<timestamp>.<body>`, at most 5 minutes old). Set the webhook URL in the Moneybag portal to `https://<project-ref>.supabase.co/functions/v1/moneybag-callback`.
+- Staff (cashier and up) can ask Moneybag again about an unconfirmed payment from the student's page, optionally with a transaction ID from the Moneybag portal. The function checks the staff token itself (`online_payment_recheck_allowed()`).
+- Moneybag's public API has no refunds: refunds stay manual.
+
+Sandbox test: save the sandbox API key on Settings, choose Moneybag and sandbox, switch payments on, open a student's pay link and pay on the Moneybag sandbox page. The receipt appears on the student's page.
 
 Unit tests for the shared code: `deno test supabase/functions/_shared/`.
 

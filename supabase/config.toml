@@ -9,6 +9,11 @@ verify_jwt = false
 [functions.sslcommerz-callback]
 verify_jwt = false
 
+# Moneybag (the student's browser, its notifications and webhooks) and the panel's "ask again",
+# whose staff token the function checks itself (online_payment_recheck_allowed).
+[functions.moneybag-callback]
+verify_jwt = false
+
 # The admin panel calls this with the signed-in staff member's token. The function checks it
 # itself (the database answers sms_batch_allowed only for a valid token of the batch's sender),
 # which works with both the legacy JWT secret and the newer signing keys.

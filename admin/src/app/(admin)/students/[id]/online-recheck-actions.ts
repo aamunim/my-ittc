@@ -1,0 +1,32 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireRole } from "@/lib/auth";
+import { CAN } from "@/lib/roles";
+import { createClient } from "@/lib/supabase/server";
+
+export type RecheckState = { message?: string; tone?: "ok" | "warn" | "bad" } | undefined;
+
+const TRAN = /^ITTC[0-9A-F]{20}$/;
+const TXN = /^[A-Za-z0-9_.:-]{4,100}$/;
+
+// Asks Moneybag again about a payment that is not confirmed yet (through the moneybag-callback
+// edge function, which holds the API key; it checks this staff member's token itself). Staff may
+// paste the transaction ID from Moneybag's portal when none is known here.
+export async function recheckOnline(tranId: string, studentId: string, _prev: RecheckState, formData: FormData): Promise<RecheckState> {
+  await requireRole(CAN.takePayment);
+  const txn = String(formData.get("transaction_id") ?? "").trim();
+  if (!TRAN.test(tranId)) return { message: "পেমেন্টটা পাওয়া যায়নি।", tone: "bad" };
+  if (txn && !TXN.test(txn)) return { message: "ট্রানজেকশন আইডি ঠিক নেই।", tone: "bad" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.functions.invoke("moneybag-callback", {
+    body: txn ? { recheck: tranId, transaction_id: txn } : { recheck: tranId },
+  });
+  if (error && !data) return { message: "Moneybag-এর সাথে যোগাযোগ হয়নি। একটু পরে আবার চেষ্টা করুন।", tone: "bad" };
+  const answer = (data ?? {}) as { status?: string; asked?: boolean };
+  revalidatePath(`/students/${studentId}`);
+  if (answer.status === "paid") return { message: "নিশ্চিত হয়েছে, রসিদ হয়ে গেছে।", tone: "ok" };
+  if (answer.status === "failed" || answer.status === "cancelled") return { message: "Moneybag বলছে টাকা কাটা হয়নি।", tone: "warn" };
+  if (answer.asked === false) return { message: "Moneybag-এর কোনো ট্রানজেকশন এখনো জানা নেই। পোর্টাল থেকে ট্রানজেকশন আইডি এনে বসান।", tone: "warn" };
+  return { message: "Moneybag এখনো নিশ্চিত করেনি। একটু পরে আবার দেখুন।", tone: "warn" };
+}

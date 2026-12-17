@@ -18,6 +18,7 @@ import {
   setupChecklist,
 } from "@/lib/settings-status";
 import { createClient } from "@/lib/supabase/server";
+import { supabaseEnv } from "@/lib/env";
 import { type GatewayStatus, GatewayForm } from "./gateway-form";
 import { GeneralForm } from "./general-form";
 import { SeriesForm } from "./series-form";
@@ -365,12 +366,14 @@ export default async function SettingsPage({
           {section === "gateway" ? (
             <>
               <p className="text-sm text-muted">
-                SSLCommerz থেকে পাওয়া store ID আর password এখানে দিন। পরীক্ষার
-                জন্য developer.sslcommerz.com-এ sandbox store খুলুন।
+                SSLCommerz বা Moneybag: যেটা দিয়ে টাকা নেবেন সেটা বাছুন, আর
+                তাদের পোর্টাল থেকে পাওয়া তথ্য এখানে দিন। প্রথমে sandbox-এ
+                পরীক্ষা করে নিন।
               </p>
               <Card className="p-5">
                 <GatewayForm
                   status={status}
+                  callbackUrl={`${supabaseEnv().url.replace(/\/+$/, "")}/functions/v1/moneybag-callback`}
                   charge={{
                     payer: g.gateway_charge_payer,
                     percent: Number(g.gateway_charge_percent),
