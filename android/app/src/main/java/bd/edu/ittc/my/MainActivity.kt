@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Opened by the link itself (the app was not running): start() loads the fees anyway.
         setContent {
             val screen by vm.screen.collectAsStateWithLifecycle()
             App(vm, screen, onUpdate = ::openStore)
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         // myittc://payment?tran=... from the pay page: the payment's result shows on the fees.
+        // singleTask: the link comes back to this activity, under the browser tab, not a new copy.
         if (intent.data?.scheme == "myittc" && intent.data?.host == "payment") vm.onPaymentReturn()
     }
 
