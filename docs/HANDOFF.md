@@ -192,7 +192,9 @@ DB টেস্ট চলে `supabase/tests`-এ (pgTAP), CI-র "Database test
 - বকেয়ার SMS রিমাইন্ডার: SMS প্রোভাইডার ঠিক হলে (অ্যাপের OTP-র জন্যও একই প্রোভাইডার লাগবে)।
 
 ### Android ছাত্র অ্যাপ (MVP)
-- `android/` ফোল্ডারে Kotlin, Jetpack Compose আর supabase-kt দিয়ে লিখতে হবে।
+- `android/` ফোল্ডারে Kotlin আর Jetpack Compose দিয়ে লিখতে হবে।
+- **অ্যাপ সরাসরি ডাটাবেসে যাবে না।** অ্যাপে কোনো Supabase URL বা key থাকবে না, অ্যাপ শুধু MY ITTC API (`app-api` edge function) ডাকবে। API-র নিয়ম লেখা আছে [docs/app-api.md](app-api.md)-এ।
+- পরে একাডেমিক module-এর আলাদা অ্যাডমিন প্যানেল আর ডাটাবেস হবে। অ্যাপ সেটাও API দিয়েই ডাকবে, `/v1/academic/...` পথে।
 - workflow আর release যা ধরে নেয়, তা মেনে লিখতে হবে। এগুলো `docs/ci-cd.md`-এর "Contracts" অংশে আছে, যেমন `android/gradlew` আর AAB-এর ঠিকানা।
 - MVP-তে থাকবে:
   - ফোন নম্বর আর OTP দিয়ে লগইন।

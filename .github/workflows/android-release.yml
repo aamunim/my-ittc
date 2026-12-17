@@ -109,8 +109,8 @@ jobs:
           MY_ITTC_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
           MY_ITTC_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           MY_ITTC_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
-          MY_ITTC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          MY_ITTC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          # The app talks only to the API (no database address or key in the app).
+          MY_ITTC_API_URL: ${{ secrets.APP_API_URL }}
           RUN_NUMBER: ${{ github.run_number }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |

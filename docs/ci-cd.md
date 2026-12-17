@@ -57,8 +57,7 @@ hand fails instead, and says what is missing.
 | `ANDROID_UPLOAD_KEY_PASSWORD` | Key password |
 | `GOOGLE_SERVICES_JSON` | The whole `google-services.json` from Firebase, pasted as is |
 | `PLAY_SERVICE_ACCOUNT_JSON` | The Play Console service account's JSON key, pasted as is (only needed to upload) |
-| `SUPABASE_URL` | The production project's URL |
-| `SUPABASE_ANON_KEY` | The production project's anon (public) key. Never the service_role key. |
+| `APP_API_URL` | The student app's API: `https://<project-ref>.supabase.co/functions/v1/app-api` (or a domain of your own in front of it). The app gets no database address or key. |
 
 Making the base64 line from the keystore, on your own computer:
 
@@ -99,7 +98,7 @@ Google reset a lost upload key, but it takes days).
 - The release signing config reads environment variables `MY_ITTC_UPLOAD_STORE_FILE`,
   `MY_ITTC_UPLOAD_STORE_PASSWORD`, `MY_ITTC_UPLOAD_KEY_ALIAS`, `MY_ITTC_UPLOAD_KEY_PASSWORD`.
 - Gradle properties `-PversionCode` and `-PversionName` set the version.
-- `MY_ITTC_SUPABASE_URL` and `MY_ITTC_SUPABASE_ANON_KEY` (environment) go into `BuildConfig`.
+- `MY_ITTC_API_URL` (environment) goes into `BuildConfig`. The app talks only to that API ([docs/app-api.md](app-api.md)); it has no Supabase URL or key.
 - R8 on for release, so `app/build/outputs/mapping/release/mapping.txt` exists.
 
 **Admin panel (`admin/`).** `package.json` scripts `lint`, `typecheck`,
