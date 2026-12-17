@@ -1,7 +1,9 @@
 name: Android release
 
-# Builds a signed release bundle (AAB) and, if asked, uploads it to Google Play.
-# Run by hand: Actions -> Android release -> Run workflow. Runs in the "production" environment,
+# Builds the signed release: an APK to install on a phone straight away (testing, sharing) and
+# the bundle (AAB) for Google Play, which it uploads only if asked. Both talk to the real API.
+# Run by hand: Actions -> Android release -> Run workflow (from main); download them under the
+# run's Artifacts. Runs in the "production" environment,
 # so give that environment required reviewers.
 # The very first upload of the app to Play Console must be done by hand in the Play Console;
 # after that this workflow can upload.
@@ -25,9 +27,9 @@ on:
         options: [internal, alpha, beta, production]
         default: internal
       upload:
-        description: Upload to Google Play (otherwise only build)
+        description: Upload to Google Play (otherwise only build the APK and AAB)
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -105,7 +107,7 @@ jobs:
           if [[ -n "$GOOGLE_SERVICES_JSON" ]]; then printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json; fi
           echo "MY_ITTC_UPLOAD_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
 
-      - name: Build the signed bundle
+      - name: Build the signed APK and bundle
         env:
           MY_ITTC_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
           MY_ITTC_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
@@ -119,7 +121,8 @@ jobs:
           # re-run (same number, next attempt) still gets a new code.
           version_code=$((1000 + RUN_NUMBER * 10 + (RUN_ATTEMPT > 9 ? 9 : RUN_ATTEMPT)))
           echo "versionCode $version_code, versionName $VERSION_NAME"
-          ./gradlew --no-daemon bundleRelease -PversionCode="$version_code" -PversionName="$VERSION_NAME"
+          ./gradlew --no-daemon bundleRelease assembleRelease -PversionCode="$version_code" -PversionName="$VERSION_NAME"
+          mv app/build/outputs/apk/release/*.apk "app/build/outputs/apk/release/MY-ITTC-$VERSION_NAME.apk"
 
       - name: Remove the keystore and google-services.json
         if: always()
@@ -129,6 +132,7 @@ jobs:
         with:
           name: my-ittc-release-${{ inputs.version_name }}
           path: |
+            android/app/build/outputs/apk/release/*.apk
             android/app/build/outputs/bundle/release/*.aab
             android/app/build/outputs/mapping/release/mapping.txt
           retention-days: 30
