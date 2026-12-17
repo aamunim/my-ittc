@@ -37,7 +37,7 @@ Secret values go only into these GitHub screens, never into chat, issues or file
 | Kind | Name | Value |
 |---|---|---|
 | Variable | `SUPABASE_PROJECT_REF` | The project's reference id (the 20 letters in its dashboard URL) |
-| Secret | `SUPABASE_ACCESS_TOKEN` | A personal access token from supabase.com → Account → Access Tokens |
+| Secret | `SUPABASE_ACCESS_TOKEN` | A personal access token from supabase.com → Account → Access Tokens. Also used to set the student app's Auth settings (phone sign-in, Send SMS hook and its secret, rate limits; see `supabase/README.md`) |
 | Secret | `SUPABASE_DB_PASSWORD` | The project's database password |
 
 Staging can also be deployed by hand from a branch, to try a migration before merging. Once a

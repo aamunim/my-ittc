@@ -194,13 +194,15 @@ The app talks only to the `app-api` edge function (routes and rules: [docs/app-a
 - `app_otp_verify_check()` allows eight code tries per number in 15 minutes. Supabase Auth sees every app user as coming from the edge function, so its own per-IP limit cannot guard one number.
 - `auth-sms-hook` is Supabase Auth's **Send SMS hook**. It sends the code through the SMS provider set on the panel (Settings → SMS, the same as dues SMS; the provider is used even while dues SMS is switched off). It checks the hook's signature and asks `app_otp_sms_allowed()`: numbers on file only, at most six SMS an hour each. Supabase's public key can ask Auth for a code without the app, so the hook checks this again.
 
-Set up once, in the Supabase dashboard (nothing secret goes in git or chat):
-1. **Authentication → Sign In / Providers → Phone**: on. Choose any SMS provider there; the hook below replaces it.
-2. **Authentication → Hooks → Send SMS hook**: HTTPS, `https://<project-ref>.supabase.co/functions/v1/auth-sms-hook`. Generate the secret there.
-3. **Edge Functions → Secrets**: add `SEND_SMS_HOOK_SECRET` with that secret, as shown (`v1,whsec_...`).
-4. **Authentication → Sign In / Providers → Phone**: set the SMS OTP expiry to 300 seconds; the code's SMS says five minutes.
-5. **Authentication → Rate Limits**: raise "SMS messages sent" and "token verifications". Every app user reaches Auth from the edge function, and our own limits above apply per number.
-6. For testing without SMS: **Phone → Test phone numbers and OTPs**, e.g. a test student's number with a fixed code. Only use numbers of test students.
+**Deploy database** sets Supabase Auth up for this by itself, after deploying the functions (`.github/scripts/auth-setup.sh`, with the `SUPABASE_ACCESS_TOKEN` the workflow already has). It changes only these Auth settings and leaves the rest alone:
+- Phone sign-in on, with the codes sent by the **Send SMS hook** at `https://<project-ref>.supabase.co/functions/v1/auth-sms-hook`.
+- The hook's signing secret: made once by the workflow, put in Auth and in the edge function secret `SEND_SMS_HOOK_SECRET`, and never printed. It is made again only if either is missing. To replace it, delete `SEND_SMS_HOOK_SECRET` under **Edge Functions → Secrets** and run the deploy.
+- SMS code expiry of 300 seconds; the code's SMS says five minutes.
+- Rate limits raised to at least: SMS sent 200 an hour (whole project); sign-ins and code checks 600, token refreshes 1800, each per 5 minutes per IP. Every app user reaches Auth from the edge function, so its per-IP limits must be high; our own limits above apply per number. A higher value set in the dashboard is kept.
+
+The access token stays a GitHub secret. The admin panel never gets it: it can change anything in the project.
+
+By hand, only if wanted: for testing without SMS, **Authentication → Sign In / Providers → Phone → Test phone numbers and OTPs**, e.g. a test student's number with a fixed code. Only use numbers of test students.
 
 ## Dues SMS
 

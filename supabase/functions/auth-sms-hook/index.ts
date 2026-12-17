@@ -2,9 +2,10 @@
 // set on the panel (Settings -> SMS), instead of a provider of Supabase's own.
 //
 // Supabase Auth signs each call (Standard Webhooks) with the hook secret, which is kept as the
-// function secret SEND_SMS_HOOK_SECRET. A call that does not match is refused. Only a number the
-// office has gets a code, at most six an hour (app_otp_sms_allowed): Auth can be asked for a code
-// without the app. verify_jwt is off in config.toml (the signature is the check).
+// function secret SEND_SMS_HOOK_SECRET; Deploy database sets both (.github/scripts/auth-setup.sh).
+// A call that does not match is refused. Only a number the office has gets a code, at most six
+// an hour (app_otp_sms_allowed): Auth can be asked for a code without the app. verify_jwt is off
+// in config.toml (the signature is the check).
 import { hookSigned, otpMessage, readHook, readJson } from "../_shared/app_api.ts";
 import { smsAccepted, smsRequest, toSmsConfig } from "../_shared/sms.ts";
 import { readBase, rpc } from "../_shared/sslcommerz.ts";
