@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type PayInfo, chooseAmount, gatewayCharge, isGatewayPage, toPayInfo, toPayResult } from "@/lib/pay";
+import { type PayInfo, appReturnUrl, chooseAmount, gatewayCharge, isGatewayPage, toPayInfo, toPayResult } from "@/lib/pay";
 
 const info: PayInfo = {
   student_name: "Test S.",
@@ -26,6 +26,9 @@ describe("toPayInfo", () => {
   it("reads a result", () => {
     expect(toPayResult({ status: "paid", amount: "10.00", receipt_no: "R-1", verify_token: "abc" })?.amount).toBe(10);
     expect(toPayResult({ status: "weird" })).toBeNull();
+    expect(toPayResult({ status: "paid", amount: 10, source: "app" })?.fromApp).toBe(true);
+    expect(toPayResult({ status: "paid", amount: 10, source: "link" })?.fromApp).toBe(false);
+    expect(appReturnUrl("ITTC0123")).toBe("myittc://payment?tran=ITTC0123");
   });
 });
 

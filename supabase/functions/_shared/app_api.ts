@@ -18,6 +18,16 @@ export const ERRORS: Record<string, { status: number; message: string }> = {
   not_found: { status: 404, message: "পাওয়া যায়নি।" },
   method_not_allowed: { status: 405, message: "অনুরোধটা ঠিক নেই।" },
   unavailable: { status: 503, message: "সার্ভারে সমস্যা হচ্ছে। একটু পরে আবার চেষ্টা করুন।" },
+  // Paying.
+  online_disabled: { status: 409, message: "অনলাইনে টাকা দেওয়া এখন বন্ধ আছে। অফিসে টাকা দিন।" },
+  invalid_amount: { status: 400, message: "টাকার অঙ্কটা ঠিক নেই।" },
+  amount_exceeds_due: { status: 409, message: "বাকির চেয়ে বেশি টাকা দেওয়া যাবে না।" },
+  installment_not_due: { status: 409, message: "এই কিস্তিতে এখন কিছু বাকি নেই।" },
+  partial_not_allowed: { status: 409, message: "পুরো কিস্তির টাকা বা পুরো বাকি একসাথে দিতে হবে।" },
+  amount_too_small: { status: 409, message: "অনলাইনে কমপক্ষে ১০ টাকা দিতে হবে।" },
+  amount_too_large: { status: 409, message: "একবারে ৫,০০,০০০ টাকার বেশি দেওয়া যাবে না।" },
+  too_many_attempts: { status: 429, message: "অনেকবার চেষ্টা হয়েছে। এক ঘণ্টা পরে আবার চেষ্টা করুন।" },
+  gateway_error: { status: 502, message: "পেমেন্টের পাতা খোলা যায়নি। একটু পরে আবার চেষ্টা করুন।" },
   failed: { status: 500, message: "কিছু একটা ভুল হয়েছে। একটু পরে আবার চেষ্টা করুন।" },
 };
 
@@ -71,6 +81,41 @@ export function readJson(text: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+// Routes with an id in them:
+//   /v1/students/<uuid>/(fees|receipts|payments|pay)  and  /v1/payments/<tran_id>
+export type IdRoute =
+  | { kind: "student"; studentId: string; part: "fees" | "receipts" | "payments" | "pay" }
+  | { kind: "payment"; tranId: string };
+
+export function idRoute(route: string): IdRoute | null {
+  const s = /^\/v1\/students\/([^/]+)\/(fees|receipts|payments|pay)$/.exec(route);
+  if (s) {
+    const id = s[1].toLowerCase();
+    return UUID.test(id) ? { kind: "student", studentId: id, part: s[2] as "fees" } : null;
+  }
+  const p = /^\/v1\/payments\/([A-Za-z0-9]{8,40})$/.exec(route);
+  return p ? { kind: "payment", tranId: p[1] } : null;
+}
+
+// What to pay: { amount, installment_id? }. Taka with at most two decimals.
+export function readPay(body: Record<string, unknown>): { amount: number; installmentId: string | null } | null {
+  const amount = typeof body.amount === "number" ? body.amount : NaN;
+  const inst = body.installment_id ?? null;
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) return null;
+  // Whole paisa only. 1.1 * 100 is 110.00000000000001 in floating point, so compare loosely.
+  if (Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) return null;
+  if (inst !== null && (typeof inst !== "string" || !UUID.test(inst.toLowerCase()))) return null;
+  return { amount, installmentId: inst === null ? null : (inst as string).toLowerCase() };
+}
+
+// The exception name a database function raised (PostgREST puts it in message), or null.
+export function dbError(data: unknown): string | null {
+  const m = data && typeof data === "object" ? (data as Record<string, unknown>).message : null;
+  return typeof m === "string" && /^[a-z_]{3,40}$/.test(m) ? m : null;
 }
 
 export function bearer(header: string | null): string | null {

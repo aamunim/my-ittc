@@ -15,7 +15,7 @@ export type PayInfo = {
   charge_percent: number;
   installments: PayInstallment[];
 };
-export type PayResult = { status: "started" | "paid" | "failed" | "cancelled"; amount: number; charge: number; receipt_no: string | null; verify_token: string | null };
+export type PayResult = { status: "started" | "paid" | "failed" | "cancelled"; amount: number; charge: number; receipt_no: string | null; verify_token: string | null; fromApp: boolean };
 
 export type Gateway = "sslcommerz" | "moneybag";
 export const GATEWAY_NAMES: Record<Gateway, string> = { sslcommerz: "SSLCommerz", moneybag: "Moneybag" };
@@ -70,8 +70,12 @@ export function toPayResult(raw: unknown): PayResult | null {
     charge: Number.isFinite(num(r.charge)) ? num(r.charge) : 0,
     receipt_no: typeof r.receipt_no === "string" ? r.receipt_no : null,
     verify_token: typeof r.verify_token === "string" ? r.verify_token : null,
+    fromApp: r.source === "app",
   };
 }
+
+/** The student app's link back from the pay page (the app registers the myittc scheme). */
+export const appReturnUrl = (tran: string) => `myittc://payment?tran=${encodeURIComponent(tran)}`;
 
 /**
  * The extra the student pays so that, after the gateway keeps its percent of the total, the

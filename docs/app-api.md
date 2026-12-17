@@ -14,7 +14,7 @@ A domain of our own can be put in front of it later without changing the app's p
 | Path | Module | Backend |
 |---|---|---|
 | `/v1/auth/...`, `/v1/me`, `/v1/config` | Sign-in and who you are | Accounts (this repository) |
-| `/v1/fees/...` | Fees and payments | Accounts (next PR) |
+| `/v1/students/<id>/...`, `/v1/payments/...` | Fees and payments | Accounts (this repository) |
 | `/v1/academic/...` | Academic | Later, a separate system with its own admin panel |
 
 ## Conventions
@@ -41,6 +41,14 @@ A domain of our own can be put in front of it later without changing the app's p
   | `method_not_allowed` | 405 |
   | `unavailable` | 503 |
   | `failed` | 500 |
+  | `online_disabled` | 409: online paying is off; pay at the office |
+  | `invalid_amount` | 400 |
+  | `amount_exceeds_due` | 409 |
+  | `installment_not_due` | 409 |
+  | `partial_not_allowed` | 409: pay a whole installment or the whole due |
+  | `amount_too_small`, `amount_too_large` | 409: the gateway's limits |
+  | `too_many_attempts` | 429: twenty payment attempts an hour per student |
+  | `gateway_error` | 502: the gateway would not open a page |
 
   Show `message` as it is. Act on `code`. On `unauthorized`, refresh the session once; if that fails, go back to sign-in.
 - Breaking changes get a new version prefix (`/v2`). New fields may appear at any time, so the app must ignore fields it does not know.
@@ -97,6 +105,62 @@ Ends the session. Answers `{}`.
 
 ### `GET /v1/me` (signed in)
 Answers `{ "students": [ ... ] }`, the same shape as in `verify`.
+
+### Fees and payments (signed in)
+
+`<id>` is a student's `id` from `/v1/me`. A student who is not the signed-in person's (their own,
+or their child's as guardian) answers `not_found`. Amounts are taka, as JSON numbers.
+
+#### `GET /v1/students/<id>/fees`
+
+```json
+{
+  "student": { "id": "...", "student_code": "ST-0001", "full_name": "...", "course": "...", "batch": "...", "status": "active" },
+  "totals": { "charged": 5000, "discounted": 0, "paid": 3000, "balance": 2000, "payable": 2000 },
+  "installments": [
+    { "id": "...", "label": "কিস্তি ১", "due_on": "2027-01-10", "charged": 3000, "discounted": 0, "paid": 3000, "balance": 0, "status": "paid" }
+  ],
+  "due_now": [ { "id": "...", "label": "কিস্তি ২", "due_on": "2027-02-10", "due": 2000 } ],
+  "online": { "enabled": true, "partial_allowed": true, "charge_percent": 0, "gateway": "moneybag", "test_mode": false }
+}
+```
+
+- `status` of an installment: `paid`, `overdue`, `partly_paid` or `due`. Cancelled installments are left out.
+- `payable` is the most that can be paid now. `due_now` lists what each installment needs now; these are the choices on the pay screen.
+- `online.enabled` false: show "pay at the office" and no pay button.
+- `charge_percent` above 0: the gateway's charge is added on top of the amount, and the student pays it. Show the total before paying.
+- `test_mode`: the gateway is in its test mode and takes no real money. Show a warning.
+
+#### `GET /v1/students/<id>/receipts`
+
+```json
+{ "receipts": [ {
+  "id": "...", "receipt_no": "...", "kind": "payment", "amount": 3000, "method": "online",
+  "received_at": "2027-01-05T10:00:00+06:00", "cancelled": false,
+  "verify_url": "https://<panel>/verify/<token>",
+  "lines": [ { "label": "কিস্তি ১", "fee_head": "টিউশন ফি", "amount": 3000 } ]
+} ] }
+```
+
+Newest first. `kind` is `payment` or `refund`. Show a cancelled receipt struck through. `verify_url` is the public check page the QR on the printed receipt opens; it is null until the panel's address is set.
+
+#### `GET /v1/students/<id>/payments`
+`{ "payments": [ { "tran_id", "amount", "charge", "status", "source", "created_at", "finished_at", "receipt_id", "receipt_no" } ] }`: online attempts of the last 90 days, at most 50, newest first. `status` is `started`, `paid`, `failed` or `cancelled`.
+
+#### `POST /v1/students/<id>/pay`
+- Body: `{ "amount": 2000, "installment_id": "..." }`. `installment_id` is optional: it is the installment paid first.
+- Answer: `{ "checkout_url": "https://...", "tran_id": "ITTC..." }`.
+- Steps for the app:
+  1. Open `checkout_url` in a Custom Tab (the browser), never in a WebView. The student pays on the gateway's own page.
+  2. The gateway brings the student back to the panel's pay page. It shows the result and a button **MY ITTC অ্যাপে ফিরে যান**, which opens `myittc://payment?tran=<tran_id>`. The app registers the `myittc` scheme, host `payment`.
+  3. Whether the student comes back by that link or closes the tab, the app asks `GET /v1/payments/<tran_id>`.
+- The payment counts only when the gateway confirms it to our server; the app never decides it. A receipt is made at that moment.
+
+#### `GET /v1/payments/<tran_id>`
+`{ "payment": { "tran_id", "student_id", "amount", "charge", "status", "created_at", "finished_at", "receipt_id", "receipt_no" } }`.
+- `started`: not confirmed yet. Ask again after a few seconds, for up to about two minutes; then say it may take a few minutes and to check the receipts later.
+- `paid`: show the receipt number.
+- `failed` or `cancelled`: no money was taken.
 
 ## For the academic system
 

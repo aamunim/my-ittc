@@ -1,5 +1,21 @@
-import { assertEquals } from "jsr:@std/assert@1";
-import { bearer, e164, fail, hookSigned, ipHash, normalizePhone, readCode, readHook, readJson, routeOf, toSession } from "./app_api.ts";
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import {
+  bearer,
+  dbError,
+  e164,
+  ERRORS,
+  fail,
+  hookSigned,
+  idRoute,
+  ipHash,
+  normalizePhone,
+  readCode,
+  readHook,
+  readJson,
+  readPay,
+  routeOf,
+  toSession,
+} from "./app_api.ts";
 
 Deno.test("routes after the function's name", () => {
   assertEquals(routeOf("/functions/v1/app-api/v1/me"), "/v1/me");
@@ -72,4 +88,41 @@ Deno.test("hook: Standard Webhooks signature", async () => {
   assertEquals(await hookSigned("", "msg_1", "1760000000", body, sig, 1760000030), false);
   assertEquals(readHook(readJson(body)), { phone: "01711000001", otp: "123456" });
   assertEquals(readHook({ user: {}, sms: { otp: "1" } }), null);
+});
+
+Deno.test("idRoute reads student and payment routes", () => {
+  const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  assertEquals(idRoute(`/v1/students/${id}/fees`), { kind: "student", studentId: id, part: "fees" });
+  assertEquals(idRoute(`/v1/students/${id.toUpperCase()}/pay`), { kind: "student", studentId: id, part: "pay" });
+  assertEquals(idRoute(`/v1/students/${id}/secrets`), null);
+  assertEquals(idRoute("/v1/students/not-a-uuid/fees"), null);
+  assertEquals(idRoute("/v1/payments/ITTC0123456789ABCDEF0123"), { kind: "payment", tranId: "ITTC0123456789ABCDEF0123" });
+  assertEquals(idRoute("/v1/payments/x';--"), null);
+  assertEquals(idRoute("/v1/me"), null);
+});
+
+Deno.test("readPay takes taka with at most two decimals", () => {
+  const inst = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  assertEquals(readPay({ amount: 1500 }), { amount: 1500, installmentId: null });
+  assertEquals(readPay({ amount: 99.5, installment_id: inst }), { amount: 99.5, installmentId: inst });
+  assertEquals(readPay({ amount: "1500" }), null);
+  assertEquals(readPay({ amount: 0 }), null);
+  assertEquals(readPay({ amount: -5 }), null);
+  assertEquals(readPay({ amount: 10.005 }), null);
+  assertEquals(readPay({ amount: 1.1 }), { amount: 1.1, installmentId: null });
+  assertEquals(readPay({ amount: 0.29 }), { amount: 0.29, installmentId: null });
+  assertEquals(readPay({ amount: 1e9 }), null);
+  assertEquals(readPay({ amount: 100, installment_id: "nope" }), null);
+});
+
+Deno.test("dbError gives only a plain exception name", () => {
+  assertEquals(dbError({ code: "P0002", message: "not_found" }), "not_found");
+  assertEquals(dbError({ message: "JWT expired" }), null);
+  assertEquals(dbError(null), null);
+});
+
+Deno.test("every payment error has a Bangla message", () => {
+  for (const code of ["online_disabled", "amount_exceeds_due", "partial_not_allowed", "gateway_error", "too_many_attempts"]) {
+    assert(ERRORS[code]?.message, code);
+  }
 });
