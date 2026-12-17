@@ -8,6 +8,7 @@ export const SETTING_SECTIONS = {
   sms: "SMS",
   email: "ইমেইল (SMTP)",
   security: "নিরাপত্তা",
+  app: "ছাত্রদের অ্যাপ",
 } as const;
 export type SettingSection = keyof typeof SETTING_SECTIONS;
 export const isSettingSection = (v: unknown): v is SettingSection => typeof v === "string" && Object.hasOwn(SETTING_SECTIONS, v);
@@ -25,6 +26,9 @@ export type SetupInput = {
   hasKey: boolean;
   // Active staff and how many of them have 2FA; null when it cannot be told (no server key).
   staff2fa: { active: number; withMfa: number } | null;
+  // The student app's password sign-in: whether it is on, and how many students have a password.
+  // Optional: the app needs no setting up (the SMS code works by itself).
+  app?: { passwordOn: boolean; withPassword: number };
 };
 
 export type SetupItem = { key: string; label: string; done: boolean; href: string };
@@ -39,6 +43,8 @@ export function sectionReady(input: SetupInput): Record<SettingSection, boolean>
     sms: input.sms.enabled,
     email: Boolean(input.smtpConfirmedAt),
     security: input.hasKey && mfa !== null && mfa.withMfa >= mfa.active,
+    // On with nobody given a password yet: nobody can sign in that way.
+    app: !input.app || !input.app.passwordOn || input.app.withPassword > 0,
   };
 }
 

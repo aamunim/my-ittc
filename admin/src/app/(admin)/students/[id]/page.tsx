@@ -25,6 +25,8 @@ import { revokeCard } from "./card-actions";
 import { type CardRow, CardPanel } from "./card-panel";
 import { MoreMenu, type MoreLink } from "./more-menu";
 import { PayLink } from "./pay-link";
+import { AppLoginCard } from "./app-login-card";
+import type { AppLogin } from "@/lib/app-login";
 import { OnlineRecheck } from "./online-recheck";
 import {
   type InstallmentCardData,
@@ -88,7 +90,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   if (error) throw new Error(error.message);
   if (!s) notFound();
 
-  const [pending, balance, installments, receipts, entries, heads, online, settings, lateFees, cardRows, approvals, staffRows] =
+  const [pending, balance, installments, receipts, entries, heads, online, settings, lateFees, cardRows, approvals, staffRows, appLogin] =
     await Promise.all([
       loadApprovals({ tab: "student", studentId: id }),
       supabase.from("student_balances").select("charged, discounted, paid, refunded, balance").eq("student_id", id).maybeSingle(),
@@ -119,7 +121,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
         .eq("student_id", id)
         .order("created_at", { ascending: false })
         .limit(10),
-      supabase.from("app_settings").select("online_payment_enabled").maybeSingle(),
+      supabase.from("app_settings").select("online_payment_enabled, app_password_login").maybeSingle(),
       supabase.from("late_fee_charges").select("installment_id, amount, entry_id").eq("student_id", id),
       supabase
         .from("student_cards")
@@ -135,8 +137,9 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
         .order("requested_at", { ascending: false })
         .limit(50),
       supabase.from("staff").select("user_id, full_name"),
+      supabase.rpc("staff_app_login", { p_student_id: id }),
     ]);
-  for (const r of [balance, installments, receipts, entries, heads, online, lateFees, cardRows, approvals, staffRows]) {
+  for (const r of [balance, installments, receipts, entries, heads, online, lateFees, cardRows, approvals, staffRows, appLogin]) {
     if (r.error) throw new Error(r.error.message);
   }
   const receiptRows = receipts.data ?? [];
@@ -249,6 +252,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   if (canPay) more.push({ href: `${tabHref(s.id, "receipts")}#online`, label: "পেমেন্ট লিংক" });
   if (can(staff.role, "idCards") && live) more.push({ href: `/id-cards?student=${s.id}`, label: "আইডি কার্ড প্রিন্ট" });
   if (can(staff.role, "editStudents")) more.push({ href: `/students/${s.id}/edit`, label: "তথ্য বদলান" });
+  if (can(staff.role, "editStudents") && live) more.push({ href: `${tabHref(s.id, "card")}#app-login`, label: "অ্যাপের পাসওয়ার্ড" });
   if (can(staff.role, "viewAudit")) more.push({ href: `/audit?student=${s.id}`, label: "পরিবর্তনের পুরো লগ" });
 
   const chips = [
@@ -614,6 +618,21 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
             <h2 className="text-[16.5px] font-bold">আইডি কার্ড</h2>
             <CardPanel studentId={s.id} cards={cards} action={can(staff.role, "idCards") ? revokeCard.bind(null, s.id) : null} />
           </section>
+          {live || appLogin.data ? (
+            <section id="app-login" className="flex scroll-mt-4 flex-col gap-2.5">
+              <h2 className="text-[16.5px] font-bold">অ্যাপ লগইন</h2>
+              <Card className="p-4">
+                <AppLoginCard
+                  studentId={s.id}
+                  studentCode={s.student_code}
+                  studentName={s.full_name}
+                  login={(appLogin.data as AppLogin | null) ?? null}
+                  passwordOn={settings.data?.app_password_login ?? false}
+                  canEdit={can(staff.role, "editStudents") && live}
+                />
+              </Card>
+            </section>
+          ) : null}
           <section id="photo" className="flex scroll-mt-4 flex-col gap-2.5">
             <h2 className="text-[16.5px] font-bold">ছবি</h2>
             <Card className="p-5">

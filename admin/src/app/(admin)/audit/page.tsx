@@ -24,7 +24,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "অডিট লগ" };
 
-const TONE = { INSERT: "ok", UPDATE: "accent", DELETE: "bad", SECURITY: "warn" } as const;
+const TONE = { INSERT: "ok", UPDATE: "accent", DELETE: "bad", SECURITY: "warn", APP_LOGIN: "accent" } as const;
 const ICON_TONE = {
   ok: "bg-ok-soft text-ok",
   accent: "bg-accent-soft text-accent",

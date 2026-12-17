@@ -90,6 +90,8 @@ export type Database = {
           office_start: string;
           office_end: string;
           partial_payment_enabled: boolean;
+          app_otp_with_password: boolean;
+          app_password_login: boolean;
           receipt_footer: string | null;
           receipt_prefix: string;
           require_staff_mfa: boolean;
@@ -120,6 +122,8 @@ export type Database = {
           late_fee_tier2_amount?: number | null;
           late_fee_tier2_days?: number | null;
           partial_payment_enabled?: boolean;
+          app_otp_with_password?: boolean;
+          app_password_login?: boolean;
           receipt_footer?: string | null;
           receipt_prefix?: string;
           require_staff_mfa?: boolean;
@@ -149,6 +153,8 @@ export type Database = {
           late_fee_tier2_amount?: number | null;
           late_fee_tier2_days?: number | null;
           partial_payment_enabled?: boolean;
+          app_otp_with_password?: boolean;
+          app_password_login?: boolean;
           receipt_footer?: string | null;
           receipt_prefix?: string;
           require_staff_mfa?: boolean;
@@ -2402,6 +2408,25 @@ export type Database = {
           due_amount: number;
           overdue_amount: number;
           students_due: number;
+        }[];
+      };
+      app_login_overview: { Args: Record<PropertyKey, never>; Returns: Json };
+      staff_app_login: { Args: { p_student_id: string }; Returns: Json };
+      staff_app_login_enable: { Args: { p_student_id: string; p_enabled: boolean }; Returns: undefined };
+      staff_app_login_saved: { Args: { p_student_id: string; p_user_id: string }; Returns: undefined };
+      staff_app_login_target: { Args: { p_student_id: string }; Returns: Json };
+      staff_app_login_unlock: { Args: { p_student_id: string }; Returns: undefined };
+      staff_batch_app_logins: {
+        Args: { p_batch_id: string };
+        Returns: {
+          student_id: string;
+          student_code: string;
+          full_name: string;
+          has_login: boolean;
+          enabled: boolean;
+          must_change: boolean;
+          locked_until: string | null;
+          last_login_at: string | null;
         }[];
       };
       staff_daily_collections: {
