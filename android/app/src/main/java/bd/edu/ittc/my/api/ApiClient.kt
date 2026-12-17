@@ -39,6 +39,13 @@ class ApiClient(
     suspend fun verifyCode(phone: String, code: String): SignedIn =
         post("/v1/auth/otp/verify", null, obj("phone" to phone, "code" to code))
 
+    suspend fun passwordLogin(roll: String, password: String): PasswordSignedIn =
+        post("/v1/auth/password/login", null, obj("roll" to roll, "password" to password))
+
+    /** A new session comes back: keep it, the old one is ended. */
+    suspend fun changePassword(token: String, current: String, new: String): SignedIn =
+        post("/v1/auth/password/change", token, obj("current_password" to current, "new_password" to new))
+
     suspend fun refresh(refreshToken: String): Refreshed =
         post("/v1/auth/refresh", null, obj("refresh_token" to refreshToken))
 

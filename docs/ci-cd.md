@@ -78,10 +78,14 @@ Google reset a lost upload key, but it takes days).
 
 GitHub → **Actions** → **Android release** → **Run workflow**: branch `main`, a version name
 such as `1.0.0`, and leave "Upload to Google Play" unticked to only build. When the run is green,
-open it and download the artifact `my-ittc-release-<version>` (a zip) under **Artifacts**:
-- `MY-ITTC-<version>.apk`: copy it to a phone and open it (allow installing from this source).
-- `app-release.aab`: for Play Console (the first upload by hand, below).
-- `mapping.txt`: keep it; it turns crash reports back into readable code.
+open it and download under **Artifacts**:
+- `MY-ITTC-<version>-apk` (about 1.5 MB): the zip holds `MY-ITTC-<version>.apk`. Copy it to a
+  phone and open it (allow installing from this source).
+- `my-ittc-play-<version>` (larger): `app-release.aab` for Play Console (the first upload by hand,
+  below) and `mapping.txt`, which turns crash reports back into readable code: keep it.
+
+The `my-ittc-debug-apk` from the **Android** check is about 12 MB, because a debug build is not
+shrunk: use it only for testing, never hand it to students.
 
 Once the app is installed from Google Play (signed by Play App Signing), an APK from here cannot
 be installed over it: remove one before installing the other.

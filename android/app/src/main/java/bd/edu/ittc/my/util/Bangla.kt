@@ -73,3 +73,23 @@ fun readCode(raw: String): String? {
 /** The first six-digit code in an SMS. */
 fun codeInSms(message: String): String? =
     Regex("(?<![0-9])([0-9]{6})(?![0-9])").find(latinDigits(message))?.groupValues?.get(1)
+
+/** A roll number as typed (the student code): any case, Bangla digits fine. Upper-cased, or null. */
+fun readRoll(raw: String): String? {
+    val c = latinDigits(raw).trim().uppercase()
+    return if (Regex("^[A-Z0-9][A-Z0-9._/-]{0,39}$").matches(c)) c else null
+}
+
+/**
+ * What is wrong with a new password, for the screen, or null. The same rule as the API: 8 to 72
+ * bytes, not the roll number, not one character over and over, typed the same twice.
+ */
+fun newPasswordProblem(new: String, again: String, roll: String?, current: String?): String? = when {
+    new.length < 8 -> "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।"
+    new.toByteArray(Charsets.UTF_8).size > 72 -> "পাসওয়ার্ড অনেক লম্বা হয়ে গেছে।"
+    roll != null && latinDigits(new).trim().uppercase() == roll.uppercase() -> "রোল নম্বর পাসওয়ার্ড হতে পারবে না।"
+    new.all { it == new[0] } -> "একই অক্ষর বারবার দিয়ে পাসওয়ার্ড হয় না।"
+    current != null && new == current -> "নতুন পাসওয়ার্ড আগেরটা থেকে আলাদা হতে হবে।"
+    new != again -> "দুইবার একই পাসওয়ার্ড লিখুন।"
+    else -> null
+}

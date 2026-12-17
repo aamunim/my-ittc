@@ -33,6 +33,18 @@ android {
         buildConfigField("String", "API_URL", "\"$apiUrl\"")
     }
 
+    // The app is in Bangla (and English for the system's own text): drop the other languages the
+    // libraries bring, to keep the APK small.
+    androidResources {
+        localeFilters += listOf("en", "bn")
+    }
+
+    packaging {
+        resources {
+            excludes += listOf("DebugProbesKt.bin", "kotlin-tooling-metadata.json", "kotlin/**", "META-INF/*.version")
+        }
+    }
+
     signingConfigs {
         if (uploadStore != null) {
             create("upload") {
