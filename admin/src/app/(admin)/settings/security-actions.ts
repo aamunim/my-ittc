@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { requestInfo } from "@/lib/auth-events";
+import { parseMoneyLimits } from "@/lib/money-safety";
 import { CAN } from "@/lib/roles";
 import { STEP_UP_MESSAGE, isStepUpError } from "@/lib/security";
 import { createClient } from "@/lib/supabase/server";
@@ -12,6 +13,7 @@ export type SecurityState = { message?: string; saved?: string; errors?: Record<
 const ERRORS: Record<string, [string | null, string]> = {
   invalid_idle: ["idle", "লকের সময় ৫ থেকে ২৪০ মিনিটের মধ্যে হবে।"],
   invalid_hours: ["hours", "সেশন ১ থেকে ২৪ ঘণ্টার মধ্যে হবে।"],
+  invalid_limit: [null, "সীমার অঙ্ক ঠিক নেই।"],
   invalid_ip: ["cidr", "IP ঠিক নেই। যেমন 203.0.113.10 বা 203.0.113.0/28।"],
   too_wide: ["cidr", "এত বড় পরিসর দেওয়া যায় না (IPv4-এ /16-এর চেয়ে ছোট, IPv6-এ /48)।"],
   invalid_label: ["label", "একটা নাম দিন, যেমন: অফিস।"],
@@ -82,4 +84,27 @@ export async function setIpLock(_prev: SecurityState, formData: FormData): Promi
       ? "চালু হয়েছে। এখন শুধু তালিকার জায়গা থেকে প্যানেল খুলবে (এক মিনিটের মধ্যে সবখানে কার্যকর)।"
       : "বন্ধ হয়েছে। এখন যেকোনো জায়গা থেকে প্যানেল খোলা যাবে।",
   };
+}
+
+export async function saveMoneyLimits(_prev: SecurityState, formData: FormData): Promise<SecurityState> {
+  await requireRole(CAN.manageSettings);
+  const values = Object.fromEntries(
+    ["refund", "cancel", "discount", "start", "end"].map((k) => [k, String(formData.get(k) ?? "").slice(0, 40)]),
+  );
+  const { limits, errors } = parseMoneyLimits(values);
+  if (!limits) return { errors, values };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_money_limits", {
+    p_refund_limit: limits.refundLimit,
+    p_cancel_limit: limits.cancelLimit,
+    p_large_discount: limits.largeDiscount,
+    p_office_start: limits.officeStart,
+    p_office_end: limits.officeEnd,
+  });
+  if (error) {
+    if (error.message.includes("invalid_hours")) return { errors: { hours: "অফিস শুরুর সময় শেষের আগে হবে।" }, values };
+    return failed(error.message, values);
+  }
+  revalidatePath("/settings");
+  return { saved: "টাকার সীমা আর অফিস সময় সেভ হয়েছে।" };
 }

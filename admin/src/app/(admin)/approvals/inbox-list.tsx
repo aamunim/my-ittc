@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { waitText, waitTone } from "@/lib/approval-inbox";
+import { isOwnReceipt, waitText, waitTone } from "@/lib/approval-inbox";
 import { APPROVAL_STATUS } from "@/lib/approvals";
 import { taka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES } from "@/lib/labels";
@@ -41,7 +41,7 @@ export function InboxList({
         const st = APPROVAL_STATUS[i.status];
         return (
           <li key={i.id} className="flex border-b border-line last:border-b-0">
-            {canDecide && pending && i.requestedBy !== userId && !i.questionOpen && i.flags.length === 0 ? (
+            {canDecide && pending && i.requestedBy !== userId && !isOwnReceipt(i, userId) && !i.questionOpen && i.flags.length === 0 ? (
               <label className="flex items-center pl-3">
                 <input type="checkbox" data-approve value={i.id} aria-label={`${i.student.name}-এর অনুরোধ বাছাই`} className="size-4" />
               </label>

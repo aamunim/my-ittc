@@ -3,8 +3,7 @@ import { redirect } from "next/navigation";
 import { signOut } from "@/app/login/actions";
 import { AuthShell } from "@/components/auth-shell";
 import { btn } from "@/components/ui";
-import { getUser } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { checkSession, getUser } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "অনুমতি নেই" };
 
@@ -13,9 +12,27 @@ export default async function NoAccessPage() {
   const user = await getUser();
   if (!user) redirect("/login");
   if (user.aal !== "aal2") redirect("/login/mfa");
-  const supabase = await createClient();
-  const { data: role } = await supabase.rpc("current_staff_role");
-  if (role) redirect("/");
+  // The database's check (it also approves the session when the IP list is on).
+  const session = await checkSession();
+  if (session.state === "ok" || session.state === "locked") redirect("/");
+  if (session.state === "expired" || session.state === "signed_out") redirect(`/auth/end?reason=${session.state}`);
+
+  if (session.state === "not_approved")
+    return (
+      <AuthShell title="এখান থেকে ঢোকা যাচ্ছে না">
+        <div className="flex flex-col gap-3 text-[15px] leading-relaxed">
+          <p>
+            প্যানেল শুধু প্রতিষ্ঠানের অনুমোদিত ইন্টারনেট সংযোগ থেকে খোলে, আর এই সেশনটি অনুমোদন করা যায়নি। অফিসের সংযোগ থেকে আবার চেষ্টা
+            করুন। সবার বেলায় এমন হলে সুপার অ্যাডমিন বা ডেভেলপারকে জানান (সার্ভারের গোপন key বসানো আছে কিনা দেখতে হবে)।
+          </p>
+          <form action={signOut}>
+            <button type="submit" className={btn.secondary}>
+              লগআউট
+            </button>
+          </form>
+        </div>
+      </AuthShell>
+    );
 
   return (
     <AuthShell title="এখনো অনুমতি নেই">

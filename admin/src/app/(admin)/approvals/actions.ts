@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireRole, requireStaff } from "@/lib/auth";
-import { BULK_APPROVE_MAX } from "@/lib/approval-inbox";
+import { BULK_APPROVE_MAX, isOwnReceipt } from "@/lib/approval-inbox";
 import { feeActionError } from "@/lib/fee-errors";
 import { bnNumber, taka } from "@/lib/format";
 import { parseAmount } from "@/lib/money";
@@ -125,7 +125,9 @@ export async function bulkApprove(ids: string[]): Promise<BulkApproveState> {
     const why =
       item.requestedBy === me.id
         ? "নিজের অনুরোধ"
-        : item.questionOpen
+        : isOwnReceipt(item, me.id)
+          ? "নিজের কাটা রসিদ"
+          : item.questionOpen
           ? "প্রশ্নের উত্তর বাকি"
           : item.flags.length > 0
             ? "সতর্কতা আছে, আলাদা করে দেখুন"

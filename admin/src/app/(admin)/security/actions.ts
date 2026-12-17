@@ -20,3 +20,20 @@ export async function signOutEverywhere(userId: string, name: string): Promise<S
   revalidatePath("/security");
   return { done: `${name}-কে সব ডিভাইস থেকে বের করা হয়েছে।` };
 }
+
+export type CheckState = { message?: string; done?: string } | undefined;
+
+// Run the nightly check of the books now (at most once a minute).
+export async function checkIntegrityNow(): Promise<CheckState> {
+  await requireRole(CAN.manageStaff);
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("check_integrity_now");
+  if (error) {
+    if (error.message.includes("too_soon")) return { message: "এক মিনিটের মধ্যে আবার যাচাই করা যায় না। একটু পরে চাপুন।" };
+    return { message: "যাচাই করা যায়নি। আবার চেষ্টা করুন।" };
+  }
+  revalidatePath("/security");
+  revalidatePath("/");
+  const ok = (data as { ok?: boolean } | null)?.ok;
+  return { done: ok ? "যাচাই শেষ: সব মিলেছে।" : "যাচাই শেষ: গরমিল পাওয়া গেছে। নিচে দেখুন।" };
+}

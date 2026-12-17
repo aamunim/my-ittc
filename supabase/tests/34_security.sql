@@ -143,6 +143,11 @@ select tests.throws($$select public.add_allowed_ip('203.0.113.10/32', 'Again')$$
 select public.add_allowed_ip('198.51.100.0/28', 'Lab');
 select tests.throws($$select public.set_ip_lock(true, '192.0.2.1')$$, 'would_lock_out', 'cannot switch on from an address not listed');
 select public.set_ip_lock(true, '203.0.113.10');
+-- With the list on, the panel's server approves the session (35_money_safety tests this).
+select public.staff_session_check('203.0.113.10', 'test');
+reset role;
+select public.approve_session(md5('00000000-0000-0000-0000-0000000000a1' || 'session')::uuid, '00000000-0000-0000-0000-0000000000a1', '203.0.113.10');
+set role authenticated;
 select tests.throws($$select public.remove_allowed_ip((select id from public.ip_allowlist where label = 'Office'), '203.0.113.10')$$,
   'would_lock_out', 'cannot remove the entry that lets oneself in');
 select public.remove_allowed_ip((select id from public.ip_allowlist where label = 'Lab'), '203.0.113.10');

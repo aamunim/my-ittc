@@ -1,6 +1,7 @@
 import { requestInfo } from "@/lib/auth-events";
 import { ipInList } from "@/lib/security";
-import { IpListForm, SessionSettingsForm } from "./security-form";
+import { shortTime } from "@/lib/money-safety";
+import { IpListForm, MoneyLimitsForm, SessionSettingsForm } from "./security-form";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { loadStaff } from "@/app/(admin)/staff/load";
@@ -111,7 +112,7 @@ export default async function SettingsPage({
     supabase
       .from("app_settings")
       .select(
-        "idle_lock_cashier_min, idle_lock_other_min, max_session_hours, step_up_enabled, ip_lock_enabled",
+        "idle_lock_cashier_min, idle_lock_other_min, max_session_hours, step_up_enabled, ip_lock_enabled, daily_refund_approve_limit, daily_cancel_approve_limit, large_discount_alert, office_start, office_end",
       )
       .single(),
     supabase
@@ -445,6 +446,18 @@ export default async function SettingsPage({
                     idleOther: security.idle_lock_other_min,
                     hours: security.max_session_hours,
                     stepUp: security.step_up_enabled,
+                  }}
+                />
+              </Card>
+              <Card className="flex flex-col gap-3 p-5">
+                <h3 className="font-semibold">টাকার সীমা আর অফিস সময়</h3>
+                <MoneyLimitsForm
+                  s={{
+                    refundLimit: security.daily_refund_approve_limit,
+                    cancelLimit: security.daily_cancel_approve_limit,
+                    largeDiscount: security.large_discount_alert,
+                    officeStart: shortTime(security.office_start),
+                    officeEnd: shortTime(security.office_end),
                   }}
                 />
               </Card>

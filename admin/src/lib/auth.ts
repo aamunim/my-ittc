@@ -3,6 +3,8 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requestInfo } from "@/lib/auth-events";
+import { ipInList } from "@/lib/security";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { StaffRole } from "@/lib/roles";
 
@@ -23,17 +25,41 @@ export type Staff = SignedInUser & {
 };
 
 export type SessionState =
-  | { state: "ok"; role: StaffRole; idle_minutes: number; expires_at: string }
+  | { state: "ok"; role: StaffRole; idle_minutes: number; expires_at: string; ip_ok?: boolean; session_id?: string }
   | { state: "locked"; role: StaffRole }
-  | { state: "expired" | "signed_out" | "not_staff" };
+  | { state: "expired" | "signed_out" | "not_staff" }
+  // The IP list is on and this session could not be approved (from an address not on the list,
+  // or the server's key is missing).
+  | { state: "not_approved" };
 
-/** The database's check of this session (and it keeps the session fresh). */
+/**
+ * The database's check of this session (and it keeps the session fresh). With the IP list on,
+ * a new session is approved here: this request came through the proxy's IP gate. A session
+ * that signed in straight against Supabase from elsewhere never comes here, so it gets no data.
+ */
 export async function checkSession(): Promise<SessionState> {
   const supabase = await createClient();
   const { ip, userAgent } = await requestInfo();
   const { data, error } = await supabase.rpc("staff_session_check", { p_ip: ip, p_user_agent: userAgent });
   if (error) throw new Error(`staff_session_check: ${error.message}`);
-  return data as unknown as SessionState;
+  const session = data as unknown as SessionState;
+  if (session.state === "ok" && session.ip_ok === false && session.session_id) {
+    const user = await getUser();
+    const admin = createAdminClient();
+    if (!user || !admin) {
+      console.error("approve_session: SUPABASE_SERVICE_ROLE_KEY is not set");
+      return { state: "not_approved" };
+    }
+    const { data: approved, error: approveError } = await admin.rpc("approve_session", {
+      p_session: session.session_id,
+      p_user: user.id,
+      p_ip: ip,
+      p_emergency: ipInList(ip, process.env.EMERGENCY_ALLOWED_IPS),
+    });
+    if (approveError) console.error("approve_session:", approveError.message);
+    if (approveError || !approved) return { state: "not_approved" };
+  }
+  return session;
 }
 
 /** The page being opened, as the proxy passed it on (for coming back after the lock screen). */
@@ -71,6 +97,7 @@ export const requireStaff = cache(async (): Promise<Staff> => {
   if (session.state !== "ok") {
     if (session.state === "locked") redirect(`/lock?next=${encodeURIComponent(await currentPath())}`);
     if (session.state === "not_staff") redirect("/no-access");
+    if (session.state === "not_approved") redirect("/no-access?reason=ip");
     redirect(`/auth/end?reason=${session.state}`);
   }
   const role = session.role;

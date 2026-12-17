@@ -182,3 +182,14 @@ export function kindFilter(raw: unknown): ApprovalKind | "flagged" | null {
 
 // Most requests approved together in one go.
 export const BULK_APPROVE_MAX = 50;
+
+// A refund or cancel of a receipt this person took themselves: someone else must approve it.
+export function isOwnReceipt(
+  item: { kind: string; receipt: { receivedBy: string | null } | null },
+  userId: string,
+): boolean {
+  return (item.kind === "refund" || item.kind === "cancel_receipt") && !!item.receipt?.receivedBy && item.receipt.receivedBy === userId;
+}
+
+export const OWN_RECEIPT_NOTE =
+  "এই রসিদ আপনি নিজে কেটেছেন, তাই এর বাতিল বা ফেরতের অনুমোদন আপনি দিতে পারবেন না। অন্য একজন অনুমোদন দেবেন।";

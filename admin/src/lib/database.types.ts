@@ -82,6 +82,11 @@ export type Database = {
           ip_lock_enabled: boolean;
           security_updated_at: string | null;
           security_updated_by: string | null;
+          daily_refund_approve_limit: number | null;
+          daily_cancel_approve_limit: number | null;
+          large_discount_alert: number | null;
+          office_start: string;
+          office_end: string;
           partial_payment_enabled: boolean;
           receipt_footer: string | null;
           receipt_prefix: string;
@@ -466,6 +471,19 @@ export type Database = {
           kind: string;
           user_agent: string | null;
           user_id: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      integrity_checks: {
+        Row: {
+          counts: Json;
+          id: number;
+          ok: boolean;
+          problems: Json;
+          run_at: string;
+          run_by: string | null;
         };
         Insert: never;
         Update: never;
@@ -2088,6 +2106,23 @@ export type Database = {
       lock_my_session: { Args: Record<PropertyKey, never>; Returns: undefined };
       unlock_my_session: { Args: Record<PropertyKey, never>; Returns: boolean };
       sign_out_staff: { Args: { p_user: string }; Returns: undefined };
+      save_money_limits: {
+        Args: {
+          p_refund_limit: number | null;
+          p_cancel_limit: number | null;
+          p_large_discount: number | null;
+          p_office_start: string;
+          p_office_end: string;
+        };
+        Returns: undefined;
+      };
+      approve_session: {
+        Args: { p_session: string; p_user: string; p_ip?: string | null; p_emergency?: boolean };
+        Returns: boolean;
+      };
+      run_integrity_check: { Args: { p_by?: string | null }; Returns: Json };
+      check_integrity_now: { Args: Record<PropertyKey, never>; Returns: Json };
+      suspicious_activity: { Args: Record<PropertyKey, never>; Returns: Json };
       save_security_settings: { Args: { p_idle_cashier: number; p_idle_other: number; p_max_hours: number; p_step_up: boolean }; Returns: undefined };
       add_allowed_ip: { Args: { p_cidr: string; p_label: string }; Returns: string };
       remove_allowed_ip: { Args: { p_id: string; p_current_ip: string | null }; Returns: undefined };

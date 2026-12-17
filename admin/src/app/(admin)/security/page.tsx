@@ -6,6 +6,7 @@ import { CAN, ROLE_NAMES } from "@/lib/roles";
 import { AUTH_EVENT_NAMES, deviceName } from "@/lib/security";
 import { createClient } from "@/lib/supabase/server";
 import { loadStaff } from "../staff/load";
+import { IntegrityCard, type IntegrityRun } from "./integrity";
 import { SignOutButton } from "./sign-out-button";
 
 export const metadata = { title: "নিরাপত্তা" };
@@ -37,12 +38,14 @@ export default async function SecurityPage({ searchParams }: PageProps<"/securit
   const kinds = FILTERS[filter].kinds;
   if (kinds) events = events.in("kind", [...kinds]);
   if (who) events = events.eq("user_id", who);
-  const [overview, log, staff, settings] = await Promise.all([
+  const [overview, log, staff, settings, integrity] = await Promise.all([
     supabase.rpc("security_overview"),
     events,
     loadStaff(),
     supabase.from("app_settings").select("ip_lock_enabled, step_up_enabled, max_session_hours").single(),
+    supabase.from("integrity_checks").select("run_at, run_by, ok, counts, problems").order("run_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
+  if (integrity.error) throw new Error(integrity.error.message);
   if (overview.error) throw new Error(overview.error.message);
   if (log.error) throw new Error(log.error.message);
   if (settings.error) throw new Error(settings.error.message);
@@ -92,6 +95,8 @@ export default async function SecurityPage({ searchParams }: PageProps<"/securit
           নিয়ম বদলান
         </Link>
       </p>
+
+      <IntegrityCard run={integrity.data as IntegrityRun | null} names={names} />
 
       <section className="flex flex-col gap-2">
         <h2 className="text-base font-semibold">স্টাফ</h2>
