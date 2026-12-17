@@ -108,3 +108,45 @@ data class ErrorBody(val error: ErrorDetail)
 
 @Serializable
 data class ErrorDetail(val code: String, val message: String = "", @SerialName("retry_after") val retryAfter: Int? = null)
+
+/** Paying online: open [checkoutUrl] in the browser, then ask about [tranId]. */
+@Serializable
+data class PayStarted(@SerialName("checkout_url") val checkoutUrl: String, @SerialName("tran_id") val tranId: String)
+
+/** One online payment. status: started, paid, failed or cancelled. */
+@Serializable
+data class Payment(
+    @SerialName("tran_id") val tranId: String,
+    val amount: Double = 0.0,
+    val charge: Double = 0.0,
+    val status: String = "started",
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("finished_at") val finishedAt: String? = null,
+    @SerialName("receipt_no") val receiptNo: String? = null,
+)
+
+@Serializable
+data class PaymentAnswer(val payment: Payment)
+
+@Serializable
+data class Payments(val payments: List<Payment> = emptyList())
+
+@Serializable
+data class ReceiptLine(val label: String? = null, @SerialName("fee_head") val feeHead: String? = null, val amount: Double = 0.0)
+
+/** kind: payment or refund. */
+@Serializable
+data class Receipt(
+    val id: String,
+    @SerialName("receipt_no") val receiptNo: String,
+    val kind: String = "payment",
+    val amount: Double = 0.0,
+    val method: String? = null,
+    @SerialName("received_at") val receivedAt: String? = null,
+    val cancelled: Boolean = false,
+    @SerialName("verify_url") val verifyUrl: String? = null,
+    val lines: List<ReceiptLine> = emptyList(),
+)
+
+@Serializable
+data class Receipts(val receipts: List<Receipt> = emptyList())

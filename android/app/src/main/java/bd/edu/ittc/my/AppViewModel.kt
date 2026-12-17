@@ -4,8 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.ApiException
+import bd.edu.ittc.my.api.NO_NETWORK
 import bd.edu.ittc.my.api.Fees
 import bd.edu.ittc.my.api.Login
+import bd.edu.ittc.my.api.Payment
+import bd.edu.ittc.my.api.Receipt
 import bd.edu.ittc.my.api.Student
 import bd.edu.ittc.my.session.Auth
 import bd.edu.ittc.my.session.SignedOut
@@ -14,6 +17,11 @@ import bd.edu.ittc.my.util.normalizePhone
 import bd.edu.ittc.my.util.readCode
 import bd.edu.ittc.my.util.readRoll
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +31,19 @@ import kotlinx.coroutines.launch
 
 /** Which screen, and what it shows. */
 enum class Page { Dashboard, Fees }
+
+/** Where a payment stands on the result screen. */
+enum class Phase {
+    /** The payment page is open in the browser. */
+    Waiting,
+    /** Back from it: asking the server. */
+    Checking,
+    Paid,
+    /** Failed or cancelled: no money was taken. */
+    Failed,
+    /** Not confirmed after about two minutes. */
+    Pending,
+}
 
 sealed interface Screen {
     data object Starting : Screen
@@ -56,6 +77,29 @@ sealed interface Screen {
         val busy: Boolean = false,
         val error: String? = null,
         val back: Home? = null,
+    ) : Screen
+    /** Choosing what to pay; [home] is where Back goes. */
+    data class Pay(
+        val home: Home,
+        val fees: Fees,
+        val choice: Int = 0,
+        val other: String = "",
+        val busy: Boolean = false,
+        val error: String? = null,
+    ) : Screen
+    data class PayResult(
+        val home: Home,
+        val tranId: String,
+        val phase: Phase,
+        val payment: Payment? = null,
+        val error: String? = null,
+    ) : Screen
+    data class ReceiptList(
+        val home: Home,
+        val receipts: List<Receipt>? = null,
+        val pending: List<Payment> = emptyList(),
+        val loading: Boolean = true,
+        val error: String? = null,
     ) : Screen
     data class Code(
         val phone: String,
@@ -94,6 +138,14 @@ class AppViewModel(
     private var students: List<Student> = emptyList()
     private var login: Login = Login()
     private var countdown: Job? = null
+    private var checking: Job? = null
+    private var payOpenedAt = 0L
+    /** A payment the app was opened for (myittc://payment?tran=...) before it was signed in. */
+    private var returnedTran: String? = null
+    private val _links = Channel<String>(Channel.BUFFERED)
+
+    /** Pages to open in the browser (a Custom Tab): the payment page, a receipt's check page. */
+    val links: Flow<String> = _links.receiveAsFlow()
 
     init {
         start()
@@ -340,8 +392,14 @@ class AppViewModel(
     }
 
     fun open(student: Student) {
-        _screen.value = Screen.Home(student = student, canSwitch = students.size > 1, canChangePassword = login.password)
+        val home = Screen.Home(student = student, canSwitch = students.size > 1, canChangePassword = login.password)
+        _screen.value = home
         loadFees()
+        returnedTran?.let { tran ->
+            returnedTran = null
+            _screen.value = Screen.PayResult(home, tran, Phase.Checking)
+            checkPayment()
+        }
     }
 
     fun showPage(page: Page) = _screen.update { if (it is Screen.Home) it.copy(page = page, notice = null) else it }
@@ -372,13 +430,202 @@ class AppViewModel(
         }
     }
 
-    /** Back from the pay page (myittc://payment?tran=...): show the fees again. */
-    fun onPaymentReturn() {
-        if (_screen.value is Screen.Home) loadFees()
+    // Paying online.
+
+    fun openPay() {
+        val home = _screen.value as? Screen.Home ?: return
+        val fees = home.fees ?: return
+        if (payOptions(fees).isEmpty()) return
+        _screen.value = Screen.Pay(home = home.copy(page = Page.Fees, notice = null), fees = fees)
+    }
+
+    fun onPayChoice(index: Int) = _screen.update { if (it is Screen.Pay) it.copy(choice = index, error = null) else it }
+
+    fun onOtherAmount(value: String) = _screen.update { if (it is Screen.Pay) it.copy(other = value.take(12), error = null) else it }
+
+    /** The amount the current choice pays, or null while "another amount" is not a valid one. */
+    fun chosenAmount(s: Screen.Pay): Double? {
+        val option = payOptions(s.fees).getOrNull(s.choice) ?: return null
+        return if (option.other) readAmount(s.other, s.fees.totals.payable) else option.amount
+    }
+
+    fun startPay() {
+        val s = _screen.value as? Screen.Pay ?: return
+        if (s.busy) return
+        val option = payOptions(s.fees).getOrNull(s.choice) ?: return
+        val amount = chosenAmount(s)
+        if (amount == null) {
+            _screen.value = s.copy(error = "Enter an amount from Tk 1 to ${bd.edu.ittc.my.util.taka(s.fees.totals.payable)}.")
+            return
+        }
+        _screen.value = s.copy(busy = true, error = null)
+        viewModelScope.launch {
+            try {
+                val started = auth.call { api.pay(it, s.home.student.id, amount, option.installmentId) }
+                payOpenedAt = System.currentTimeMillis()
+                _screen.value = Screen.PayResult(s.home, started.tranId, Phase.Waiting)
+                _links.send(started.checkoutUrl)
+            } catch (_: SignedOut) {
+                _screen.value = signInScreen()
+            } catch (e: ApiException) {
+                _screen.update { if (it is Screen.Pay) it.copy(busy = false, error = e.message) else it }
+            }
+        }
+    }
+
+    fun closePay() {
+        val s = _screen.value as? Screen.Pay ?: return
+        if (!s.busy) _screen.value = s.home
+    }
+
+    /** Back in the app while the payment page was open (the student closed the tab). */
+    fun onResumed() {
+        val s = _screen.value as? Screen.PayResult ?: return
+        if (s.phase == Phase.Waiting && System.currentTimeMillis() - payOpenedAt > 1500) checkPayment()
+    }
+
+    /** Back from the pay page by its link (myittc://payment?tran=...). */
+    fun onPaymentReturn(link: String) {
+        val tran = link.ifEmpty { null }
+        when (val s = _screen.value) {
+            is Screen.PayResult -> if (tran == null || tran == s.tranId) {
+                if (s.phase != Phase.Paid && s.phase != Phase.Checking) checkPayment()
+            } else {
+                _screen.value = Screen.PayResult(s.home, tran, Phase.Checking)
+                checkPayment()
+            }
+            is Screen.Home -> if (tran != null) {
+                _screen.value = Screen.PayResult(s.copy(notice = null), tran, Phase.Checking)
+                checkPayment()
+            } else {
+                loadFees()
+            }
+            is Screen.Pay, is Screen.ReceiptList -> if (tran != null) {
+                val home = if (s is Screen.Pay) s.home else (s as Screen.ReceiptList).home
+                _screen.value = Screen.PayResult(home, tran, Phase.Checking)
+                checkPayment()
+            }
+            // Not signed in yet (the app was started by the link): check once a student is open.
+            else -> if (tran != null) returnedTran = tran
+        }
+    }
+
+    /**
+     * Asks the server about the payment every 3 seconds for about two minutes. Only the server
+     * knows: it hears from the gateway. The app never decides a payment went through.
+     */
+    fun checkPayment() {
+        val s = _screen.value as? Screen.PayResult ?: return
+        checking?.cancel()
+        _screen.value = s.copy(phase = Phase.Checking, error = null)
+        checking = viewModelScope.launch {
+            var last: Payment? = s.payment
+            repeat(40) { round ->
+                if (round > 0) delay(3000)
+                val now = _screen.value as? Screen.PayResult ?: return@launch
+                if (now.tranId != s.tranId) return@launch
+                try {
+                    val p = auth.call { api.payment(it, s.tranId) }
+                    last = p
+                    val phase = when (p.status) {
+                        "paid" -> Phase.Paid
+                        "failed", "cancelled" -> Phase.Failed
+                        else -> null
+                    }
+                    if (phase != null) {
+                        _screen.update { if (it is Screen.PayResult && it.tranId == s.tranId) it.copy(phase = phase, payment = p) else it }
+                        return@launch
+                    }
+                    _screen.update { if (it is Screen.PayResult && it.tranId == s.tranId) it.copy(payment = p) else it }
+                } catch (_: SignedOut) {
+                    _screen.value = signInScreen()
+                    return@launch
+                } catch (e: ApiException) {
+                    if (e.code != NO_NETWORK) {
+                        _screen.update {
+                            if (it is Screen.PayResult && it.tranId == s.tranId) it.copy(phase = Phase.Pending, payment = last, error = e.message) else it
+                        }
+                        return@launch
+                    }
+                }
+            }
+            _screen.update { if (it is Screen.PayResult && it.tranId == s.tranId) it.copy(phase = Phase.Pending, payment = last) else it }
+        }
+    }
+
+    /** Leave the result: back to the dashboard, with the fees fresh. */
+    fun closeResult() {
+        val s = _screen.value as? Screen.PayResult ?: return
+        checking?.cancel()
+        _screen.value = s.home.copy(page = Page.Dashboard)
+        loadFees()
+    }
+
+    /** After a failed payment: the pay screen again, with fresh fees. */
+    fun payAgain() {
+        val s = _screen.value as? Screen.PayResult ?: return
+        checking?.cancel()
+        _screen.value = s.home.copy(page = Page.Fees)
+        loadFees()
+    }
+
+    // Receipts.
+
+    fun openReceipts() {
+        val home = when (val s = _screen.value) {
+            is Screen.Home -> s.copy(notice = null)
+            is Screen.PayResult -> { checking?.cancel(); loadFeesLater = true; s.home.copy(page = Page.Dashboard) }
+            else -> return
+        }
+        _screen.value = Screen.ReceiptList(home)
+        loadReceipts()
+    }
+
+    private var loadFeesLater = false
+
+    fun loadReceipts() {
+        val s = _screen.value as? Screen.ReceiptList ?: return
+        _screen.value = s.copy(loading = true, error = null)
+        viewModelScope.launch {
+            try {
+                val id = s.home.student.id
+                // Both at once; a failure of either ends here (coroutineScope rethrows it).
+                val (list, payments) = coroutineScope {
+                    val receipts = async { auth.call { api.receipts(it, id) } }
+                    val payments = async { auth.call { api.payments(it, id) } }
+                    receipts.await().receipts to payments.await().payments
+                }
+                // Online payments the gateway has not confirmed yet, from the last day.
+                val since = java.time.Instant.now().minusSeconds(24 * 3600)
+                val pending = payments.filter { p ->
+                    p.status == "started" && runCatching { java.time.OffsetDateTime.parse(p.createdAt).toInstant().isAfter(since) }.getOrDefault(false)
+                }
+                _screen.update { if (it is Screen.ReceiptList) it.copy(receipts = list, pending = pending, loading = false) else it }
+            } catch (_: SignedOut) {
+                _screen.value = signInScreen()
+            } catch (e: ApiException) {
+                _screen.update { if (it is Screen.ReceiptList) it.copy(loading = false, error = e.message) else it }
+            }
+        }
+    }
+
+    fun closeReceipts() {
+        val s = _screen.value as? Screen.ReceiptList ?: return
+        _screen.value = s.home
+        if (loadFeesLater || s.home.fees == null) {
+            loadFeesLater = false
+            loadFees()
+        }
+    }
+
+    /** A receipt's public check page, in the browser. */
+    fun openLink(url: String) {
+        if (url.startsWith("https://")) _links.trySend(url)
     }
 
     fun signOut() {
         countdown?.cancel()
+        checking?.cancel()
         students = emptyList()
         viewModelScope.launch {
             auth.signOut()

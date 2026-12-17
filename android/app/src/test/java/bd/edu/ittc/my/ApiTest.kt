@@ -70,7 +70,39 @@ class ApiTest {
         assertTrue(old.login.otp)
     }
 
-    @Test fun errorsCarryTheApisBanglaMessage() = runTest {
+    @Test fun payingAndReceipts() = runTest {
+        answer(200, """{"checkout_url":"https://pay.invalid/c/1","tran_id":"ITTC1"}""")
+        val started = api.pay("a1", "s1", 2000.0, "i2")
+        assertEquals("ITTC1", started.tranId)
+        val pay = server.takeRequest()
+        assertEquals("/functions/v1/app-api/v1/students/s1/pay", pay.url.encodedPath)
+        val body = pay.body!!.utf8()
+        assertTrue(body.contains("\"amount\":2000"))
+        assertTrue(body.contains("\"installment_id\":\"i2\""))
+
+        answer(200, """{"checkout_url":"https://pay.invalid/c/2","tran_id":"ITTC2"}""")
+        api.pay("a1", "s1", 1000.5, null)
+        val second = server.takeRequest().body!!.utf8()
+        assertTrue(second.contains("1000.5"))
+        assertTrue(!second.contains("installment_id"))
+
+        answer(200, """{"payment":{"tran_id":"ITTC1","amount":2000,"charge":31,"status":"paid","receipt_no":"R-1"}}""")
+        val p = api.payment("a1", "ITTC1")
+        assertEquals("paid", p.status)
+        assertEquals("R-1", p.receiptNo)
+        assertEquals("/functions/v1/app-api/v1/payments/ITTC1", server.takeRequest().url.encodedPath)
+
+        answer(200, """{"receipts":[{"id":"r1","receipt_no":"R-1","kind":"payment","amount":2000,"method":"online",
+            "received_at":"2027-02-05T10:24:00+06:00","cancelled":false,"verify_url":null,
+            "lines":[{"label":"Installment 2","fee_head":"Tuition fee","amount":2000}]}]}""")
+        val r = api.receipts("a1", "s1").receipts.single()
+        assertEquals("R-1", r.receiptNo)
+        assertNull(r.verifyUrl)
+        assertEquals("Tuition fee", r.lines.single().feeHead)
+        assertEquals("/functions/v1/app-api/v1/students/s1/receipts", server.takeRequest().url.encodedPath)
+    }
+
+    @Test fun errorsHaveEnglishText() = runTest {
         answer(429, """{"error":{"code":"too_many_requests","message":"অনেকবার চেষ্টা হয়েছে।","retry_after":60}}""")
         try {
             api.requestCode("01711000001")

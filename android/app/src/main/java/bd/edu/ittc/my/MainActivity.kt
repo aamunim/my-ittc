@@ -7,12 +7,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.browser.customtabs.CustomTabColorSchemeParams
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.runtime.getValue
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.getValue
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import bd.edu.ittc.my.ui.App
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels {
@@ -28,19 +34,49 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Opened by the link itself (the app was not running): start() loads the fees anyway.
+        // Opened by the pay page's link while the app was not running: check that payment once
+        // signed in.
+        if (savedInstanceState == null) paymentLink(intent)?.let(vm::onPaymentReturn)
         setContent {
             val screen by vm.screen.collectAsStateWithLifecycle()
             App(vm, screen, onUpdate = ::openStore)
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { vm.links.collect(::openInTab) }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        // myittc://payment?tran=... from the pay page: the payment's result shows on the fees.
-        // singleTask: the link comes back to this activity, under the browser tab, not a new copy.
-        if (intent.data?.scheme == "myittc" && intent.data?.host == "payment") vm.onPaymentReturn()
+        // myittc://payment?tran=... from the pay page. singleTask: the link comes back to this
+        // activity (closing the payment tab over it), not to a new copy.
+        paymentLink(intent)?.let(vm::onPaymentReturn)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.onResumed()
+    }
+
+    /** The tran id of myittc://payment?tran=..., "" when it has none, or null for any other intent. */
+    private fun paymentLink(intent: Intent?): String? {
+        val data = intent?.data ?: return null
+        if (data.scheme != "myittc" || data.host != "payment") return null
+        return data.getQueryParameter("tran")?.takeIf { Regex("^[A-Za-z0-9_-]{1,64}$").matches(it) } ?: ""
+    }
+
+    /** The payment page and receipts' check pages: a Custom Tab (the browser), never a WebView. */
+    private fun openInTab(url: String) {
+        val tab = CustomTabsIntent.Builder()
+            .setDefaultColorSchemeParams(CustomTabColorSchemeParams.Builder().setToolbarColor(0xFF4338CA.toInt()).build())
+            .setShowTitle(true)
+            .build()
+        try {
+            tab.launchUrl(this, url.toUri())
+        } catch (_: ActivityNotFoundException) {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+        }
     }
 
     private fun openStore() {
