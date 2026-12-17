@@ -4,7 +4,7 @@ import { InstitutionHeader } from "@/components/institution-header";
 import { Notice } from "@/components/ui";
 import { taka } from "@/lib/format";
 import { getInstitution } from "@/lib/institution-load";
-import { PAY_TOKEN, PAY_TRAN, toPayInfo, toPayResult } from "@/lib/pay";
+import { PAY_TOKEN, PAY_TRAN, appReturnUrl, toPayInfo, toPayResult } from "@/lib/pay";
 import { createClient } from "@/lib/supabase/server";
 import { PayForm } from "./pay-form";
 
@@ -31,6 +31,12 @@ export default async function PayPage({ params, searchParams }: PageProps<"/pay/
       <div className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-line bg-card p-5 sm:p-6">
         <InstitutionHeader institution={institution} compact />
         <h1 className="text-xl font-bold">অনলাইনে ফি জমা</h1>
+        {result?.fromApp && typeof tran === "string" ? (
+          // Paid from the MY ITTC app: back into the app, which then shows the result itself.
+          <a href={appReturnUrl(tran)} className="inline-flex h-11 items-center justify-center rounded-xl bg-accent font-semibold text-white hover:bg-accent-dark">
+            MY ITTC অ্যাপে ফিরে যান
+          </a>
+        ) : null}
         {result?.status === "paid" ? (
           <>
             <Notice tone="ok">

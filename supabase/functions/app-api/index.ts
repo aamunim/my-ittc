@@ -7,6 +7,15 @@
 //   POST /v1/auth/refresh           { refresh_token } -> { session }
 //   POST /v1/auth/logout            (signed in)      -> {}
 //   GET  /v1/me                     (signed in)      -> { students }
+//   GET  /v1/students/<id>/fees     (signed in)      -> { student, totals, installments, due_now, online }
+//   GET  /v1/students/<id>/receipts (signed in)      -> { receipts }
+//   GET  /v1/students/<id>/payments (signed in)      -> { payments }   online attempts, 90 days
+//   POST /v1/students/<id>/pay      (signed in) { amount, installment_id? } -> { checkout_url, tran_id }
+//   GET  /v1/payments/<tran_id>     (signed in)      -> { payment }
+// A student who is not the signed-in person's (their own, or their child's) is not_found.
+// Paying: the app opens checkout_url in the browser. The gateway brings the student back to the
+// pay page, which has a button back to the app (myittc://payment?tran=<tran_id>); the app then
+// asks /v1/payments/<tran_id>. The payment counts only once the gateway confirms it to us.
 // "Signed in" means the Authorization: Bearer <access_token> header from the session. The
 // database is asked with that token, so its row security decides what each student sees.
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase; the
@@ -15,16 +24,20 @@
 import {
   API_VERSION,
   bearer,
+  dbError,
   e164,
   fail,
   ipHash,
   normalizePhone,
   ok,
+  idRoute,
   readCode,
   readJson,
+  readPay,
   routeOf,
   toSession,
 } from "../_shared/app_api.ts";
+import { chosenGateway, type Opened, openOrFail, START_ERRORS } from "../_shared/checkout.ts";
 import { type Base, readBase, rpc } from "../_shared/sslcommerz.ts";
 
 type Env = Base & { anonKey: string };
@@ -125,6 +138,67 @@ async function me(e: Env, token: string): Promise<Response> {
   return ok({ students: res.data });
 }
 
+// A signed-in database call: its data, or the error to answer with.
+async function userData(e: Env, token: string, fn: string, args: Record<string, unknown>): Promise<{ data: unknown } | { fail: Response }> {
+  const res = await asUser(e, token, fn, args);
+  if (res.status === 401) return { fail: fail("unauthorized") };
+  if (res.status < 300) return { data: res.data };
+  const code = dbError(res.data);
+  if (code === "not_found") return { fail: fail("not_found") };
+  console.error(fn, res.status, code ?? "error");
+  return { fail: fail("unavailable") };
+}
+
+async function pay(e: Env, token: string, studentId: string, body: Record<string, unknown>): Promise<Response> {
+  const want = readPay(body);
+  if (!want) return fail("invalid_amount");
+  const link = await userData(e, token, "app_pay_token", { p_student_id: studentId });
+  if ("fail" in link) return link.fail;
+  if (typeof link.data !== "string") return fail("unavailable");
+  const gateway = await chosenGateway(e);
+  if (!gateway) return fail("online_disabled");
+
+  const opened = await rpc<Opened>(e, "online_payment_start", {
+    p_token: link.data,
+    p_amount: want.amount,
+    p_installment_id: want.installmentId,
+    p_source: "app",
+  });
+  if (opened.error || !opened.data) {
+    const code = START_ERRORS.find((k) => opened.error === k);
+    if (code === "link_not_found" || code === "student_archived") return fail("not_found");
+    if (code) return fail(code);
+    console.error("online_payment_start", opened.error);
+    return fail("unavailable");
+  }
+  const page = await openOrFail(e, gateway.raw, opened.data, link.data);
+  if ("error" in page) return fail("gateway_error");
+  return ok({ checkout_url: page.url, tran_id: opened.data.tran_id });
+}
+
+async function idRoutes(e: Env, req: Request, route: NonNullable<ReturnType<typeof idRoute>>): Promise<Response> {
+  const token = bearer(req.headers.get("Authorization"));
+  if (!token) return fail("unauthorized");
+  if (route.kind === "payment") {
+    if (req.method !== "GET") return fail("method_not_allowed");
+    const r = await userData(e, token, "app_payment", { p_tran_id: route.tranId });
+    if ("fail" in r) return r.fail;
+    return r.data ? ok({ payment: r.data }) : fail("not_found");
+  }
+  if (route.part === "pay") {
+    if (req.method !== "POST") return fail("method_not_allowed");
+    const text = await req.text();
+    const body = text.length <= 4096 ? readJson(text) : null;
+    return body ? await pay(e, token, route.studentId, body) : fail("invalid_request");
+  }
+  if (req.method !== "GET") return fail("method_not_allowed");
+  const fn = { fees: "app_fees", receipts: "app_receipts", payments: "app_payments" }[route.part];
+  const r = await userData(e, token, fn, { p_student_id: route.studentId });
+  if ("fail" in r) return r.fail;
+  if (route.part === "fees") return r.data && typeof r.data === "object" ? ok(r.data) : fail("unavailable");
+  return Array.isArray(r.data) ? ok({ [route.part]: r.data }) : fail("unavailable");
+}
+
 Deno.serve(async (req) => {
   const e = env();
   if (!e) return fail("unavailable");
@@ -158,6 +232,8 @@ Deno.serve(async (req) => {
       if (route === "/v1/auth/otp/verify") return await otpVerify(e, body);
       return await refresh(e, body);
     }
+    const withId = idRoute(route);
+    if (withId) return await idRoutes(e, req, withId);
     return fail("not_found");
   } catch (err) {
     console.error("app-api", route, err instanceof Error ? err.message : "error");

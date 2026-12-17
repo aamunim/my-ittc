@@ -99,6 +99,7 @@ Google reset a lost upload key, but it takes days).
   `MY_ITTC_UPLOAD_STORE_PASSWORD`, `MY_ITTC_UPLOAD_KEY_ALIAS`, `MY_ITTC_UPLOAD_KEY_PASSWORD`.
 - Gradle properties `-PversionCode` and `-PversionName` set the version.
 - `MY_ITTC_API_URL` (environment) goes into `BuildConfig`. The app talks only to that API ([docs/app-api.md](app-api.md)); it has no Supabase URL or key.
+- The app opens `myittc://payment?tran=…` (the pay page's way back after paying online).
 - R8 on for release, so `app/build/outputs/mapping/release/mapping.txt` exists.
 
 **Admin panel (`admin/`).** `package.json` scripts `lint`, `typecheck`,
