@@ -14,7 +14,7 @@ export const isSettingSection = (v: unknown): v is SettingSection => typeof v ==
 
 export type SetupInput = {
   institution: Pick<Institution, "logo" | "address" | "phone">;
-  gateway: { enabled: boolean; store_id_hint: string | null; has_password: boolean };
+  gateway: { enabled: boolean; gateway?: "sslcommerz" | "moneybag"; store_id_hint: string | null; has_password: boolean; moneybag_key_hint?: string | null };
   sms: { enabled: boolean };
   // When a super admin said the institute's own email server is set in Supabase; null: not yet.
   smtpConfirmedAt: string | null;
@@ -35,7 +35,7 @@ export function sectionReady(input: SetupInput): Record<SettingSection, boolean>
   return {
     institution: Boolean(input.institution.logo && input.institution.address && input.institution.phone),
     receipt: input.hasDefaultTemplate,
-    gateway: g.enabled && Boolean(g.store_id_hint) && g.has_password,
+    gateway: g.enabled && (g.gateway === "moneybag" ? Boolean(g.moneybag_key_hint) : Boolean(g.store_id_hint) && g.has_password),
     sms: input.sms.enabled,
     email: Boolean(input.smtpConfirmedAt),
     security: input.hasKey && mfa !== null && mfa.withMfa >= mfa.active,

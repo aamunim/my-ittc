@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type PayInfo, chooseAmount, gatewayCharge, toPayInfo, toPayResult } from "@/lib/pay";
+import { type PayInfo, chooseAmount, gatewayCharge, isGatewayPage, toPayInfo, toPayResult } from "@/lib/pay";
 
 const info: PayInfo = {
   student_name: "Test S.",
@@ -7,6 +7,8 @@ const info: PayInfo = {
   payable: 5000,
   partial_allowed: false,
   enabled: true,
+  gateway: "sslcommerz",
+  test_mode: false,
   charge_percent: 0,
   installments: [
     { id: "i1", label: "কিস্তি ১", due_on: "2026-12-05", due: 3000 },
@@ -49,5 +51,21 @@ describe("gateway charge", () => {
     expect(gatewayCharge(4900, 2)).toBe(100); // exactly 100
     expect(gatewayCharge(1000, 0)).toBe(0);
     expect(gatewayCharge(0, 2)).toBe(0);
+  });
+});
+
+describe("gateways", () => {
+  it("reads which gateway and whether it is a test", () => {
+    expect(toPayInfo({ ...info, gateway: "moneybag", test_mode: true })).toMatchObject({ gateway: "moneybag", test_mode: true });
+    expect(toPayInfo({ ...info, gateway: "other" })?.gateway).toBe("sslcommerz");
+  });
+  it("sends the student only to a gateway's own page", () => {
+    expect(isGatewayPage("https://sandbox.sslcommerz.com/EasyCheckOut/x")).toBe(true);
+    expect(isGatewayPage("https://sandbox.moneybag.com.bd/checkout/x")).toBe(true);
+    expect(isGatewayPage("https://moneybag.com.bd/x")).toBe(true);
+    expect(isGatewayPage("http://sandbox.moneybag.com.bd/x")).toBe(false);
+    expect(isGatewayPage("https://evilmoneybag.com.bd/x")).toBe(false);
+    expect(isGatewayPage("https://moneybag.com.bd.evil.com/x")).toBe(false);
+    expect(isGatewayPage("not a url")).toBe(false);
   });
 });

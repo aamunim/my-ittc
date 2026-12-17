@@ -11,7 +11,8 @@ import { PayForm } from "./pay-form";
 export const metadata: Metadata = { title: "অনলাইনে ফি জমা", robots: { index: false } };
 
 // Public: the link staff send a student. Shows a masked name and what is owed; pays through
-// SSLCommerz. After paying, SSLCommerz brings the student back here with ?tran=.
+// the gateway chosen in Settings (SSLCommerz or Moneybag), which brings the student back here
+// with ?tran= after paying.
 export default async function PayPage({ params, searchParams }: PageProps<"/pay/[token]">) {
   const { token } = await params;
   const tran = (await searchParams).tran;
@@ -70,7 +71,10 @@ export default async function PayPage({ params, searchParams }: PageProps<"/pay/
                   <div className="text-2xl font-bold">{taka(info.payable)}</div>
                 </div>
                 {result?.status === "paid" ? null : info.enabled ? (
-                  <PayForm token={token} info={info} />
+                  <>
+                    {info.test_mode ? <Notice tone="warn">পরীক্ষামূলক মোড: আসল টাকা কাটবে না।</Notice> : null}
+                    <PayForm token={token} info={info} />
+                  </>
                 ) : (
                   <Notice tone="warn">অনলাইনে টাকা দেওয়া এখন বন্ধ আছে। অফিসে টাকা দিন।</Notice>
                 )}

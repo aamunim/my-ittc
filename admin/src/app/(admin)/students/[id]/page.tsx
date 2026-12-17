@@ -25,6 +25,7 @@ import { revokeCard } from "./card-actions";
 import { type CardRow, CardPanel } from "./card-panel";
 import { MoreMenu, type MoreLink } from "./more-menu";
 import { PayLink } from "./pay-link";
+import { OnlineRecheck } from "./online-recheck";
 import {
   type InstallmentCardData,
   type RailStep,
@@ -114,7 +115,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
       supabase.from("fee_heads").select("id, name_bn"),
       supabase
         .from("online_payments")
-        .select("id, created_at, amount, status, card_type, note, risk_level, receipt_id, receipts(receipt_no)")
+        .select("id, tran_id, gateway, created_at, amount, status, card_type, note, risk_level, receipt_id, receipts(receipt_no)")
         .eq("student_id", id)
         .order("created_at", { ascending: false })
         .limit(10),
@@ -537,6 +538,8 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                           {o.card_type ? <span className="text-muted"> · {o.card_type}</span> : null}
                           {o.risk_level === 1 ? <Badge tone="warn">ঝুঁকিপূর্ণ</Badge> : null}
                           {o.note ? <div className="text-[13px] text-muted">{o.note}</div> : null}
+                          {o.gateway === "moneybag" ? <span className="text-[12px] text-muted">Moneybag</span> : null}
+                          {o.gateway === "moneybag" && o.status !== "paid" && canPay ? <OnlineRecheck tranId={o.tran_id} studentId={s.id} /> : null}
                         </td>
                       </tr>
                     ))}

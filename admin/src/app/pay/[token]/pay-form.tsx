@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { SubmitButton } from "@/components/submit-button";
 import { Notice, inputClass } from "@/components/ui";
 import { bnDate, taka } from "@/lib/format";
-import { type PayInfo, gatewayCharge } from "@/lib/pay";
+import { GATEWAY_NAMES, type PayInfo, gatewayCharge } from "@/lib/pay";
 import { type PayState, startOnlinePayment } from "./actions";
 
 const option = "flex cursor-pointer items-start gap-2.5 rounded-xl border border-line p-3 has-[:checked]:border-accent has-[:checked]:bg-accent-soft";
@@ -58,7 +58,7 @@ export function PayForm({ token, info }: { token: string; info: PayInfo }) {
       <SubmitButton pendingText="পেমেন্টের পাতা খুলছে…" className="mt-2 inline-flex h-12 items-center justify-center rounded-xl bg-accent px-4 font-semibold text-white hover:bg-accent-dark disabled:opacity-60">
         {amount > 0 ? `${taka(amount + charge)} দিন →` : "দিন →"}
       </SubmitButton>
-      <p className="text-center text-[13px] text-muted">বিকাশ, নগদ, কার্ড বা ব্যাংক: SSLCommerz-এর নিরাপদ পাতায়</p>
+      <p className="text-center text-[13px] text-muted">বিকাশ, নগদ, কার্ড বা ব্যাংক: {GATEWAY_NAMES[info.gateway]}-এর নিরাপদ পাতায়</p>
     </form>
   );
 }
