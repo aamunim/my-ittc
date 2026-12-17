@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 val app = application as MyIttcApp
-                return AppViewModel(app.api, app.auth, BuildConfig.VERSION_CODE) as T
+                return AppViewModel(app.api, app.auth, BuildConfig.VERSION_CODE, app.brand) as T
             }
         }
     }

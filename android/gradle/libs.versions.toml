@@ -6,6 +6,7 @@ activity-compose = "1.10.1"
 lifecycle = "2.9.2"
 core-ktx = "1.16.0"
 browser = "1.8.0"
+zxing = "3.5.3"
 sms-api = "18.2.0"
 serialization = "1.9.0"
 okhttp = "5.1.0"
@@ -18,6 +19,7 @@ androidx-activity-compose = { module = "androidx.activity:activity-compose", ver
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-browser = { module = "androidx.browser:browser", version.ref = "browser" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bd.edu.ittc.my.AppViewModel
@@ -53,18 +54,36 @@ import bd.edu.ittc.my.util.maskPhone
 import bd.edu.ittc.my.util.passwordChecks
 import bd.edu.ittc.my.util.passwordStrength
 
-/** The sign-in pages: the gradient top with the logo, and a white sheet over it. */
+/**
+ * The sign-in pages: the gradient top with the institute's logo and full name and the MY ITTC
+ * wordmark, and a white sheet over it with the page's title and form.
+ */
 @Composable
 private fun SignInFrame(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
     val c = MaterialTheme.colorScheme
+    val name = LocalBrand.current.name
     Column(Modifier.fillMaxSize().background(c.surface).verticalScroll(rememberScrollState()).imePadding()) {
         GradientBox(Modifier.fillMaxWidth()) {
-            Column(Modifier.statusBarsPadding().padding(start = 22.dp, end = 22.dp, top = 28.dp, bottom = 46.dp)) {
-                Logo()
+            Column(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 30.dp, bottom = 48.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Logo(78)
+                if (name != null) {
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        name,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 Spacer(Modifier.height(18.dp))
-                Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)
+                Wordmark()
                 Spacer(Modifier.height(4.dp))
-                Text(subtitle, color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
+                Text("STUDENT PORTAL", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, letterSpacing = 2.5.sp, fontWeight = FontWeight.Medium)
             }
         }
         Column(
@@ -72,11 +91,16 @@ private fun SignInFrame(title: String, subtitle: String, content: @Composable Co
                 .offset(y = (-22).dp)
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .background(c.surface)
-                .padding(horizontal = 20.dp, vertical = 24.dp)
+                .padding(horizontal = 20.dp, vertical = 22.dp)
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
-            content = content,
-        )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, color = c.onSurface)
+                Text(subtitle, fontSize = 13.5.sp, color = c.onSurfaceVariant)
+            }
+            content()
+        }
     }
 }
 

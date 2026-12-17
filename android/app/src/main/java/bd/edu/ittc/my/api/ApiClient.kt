@@ -35,6 +35,8 @@ class ApiClient(
 
     suspend fun config(): AppConfig = get("/v1/config", null)
 
+    suspend fun institution(): InstitutionProfile = get<InstitutionAnswer>("/v1/institution", null).institution
+
     suspend fun requestCode(phone: String): OtpSent =
         post("/v1/auth/otp/request", null, obj("phone" to phone))
 

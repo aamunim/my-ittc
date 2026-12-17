@@ -65,7 +65,7 @@ Answers:
 {
   "api_version": 1,
   "min_version": 1,
-  "institution": { "name_bn": "...", "name_en": "..." },
+  "institution": { "name_bn": "...", "name_en": "...", "profile_hash": "<md5>" },
   "modules": { "fees": true, "academic": false },
   "login": { "password": false, "otp": true }
 }
@@ -78,6 +78,17 @@ If the app's own version code is below `min_version`, it asks the student to upd
 - `otp`: the SMS code. Always on while `password` is off. While `password` is on, the office chooses whether the SMS code stays as a second way in ("forgot password").
 
 Turning a way off also ends what the sessions made through it can see: their `/v1/me` answers `not_registered`, and the app goes back to its sign-in screen.
+
+`institution.profile_hash` changes whenever the office changes the institute's profile (Settings → Institution: names, address, phone, web, receipt footer, logo). Keep the profile from `/v1/institution` and fetch it again only when the hash changes.
+
+### `GET /v1/institution`
+The institute's profile, public (the same as on printed receipts and the receipt check page):
+
+```json
+{ "institution": { "name_bn": "...", "name_en": "...", "address": "...", "phone": "...", "web": "...", "receipt_footer": "...", "logo": "data:image/png;base64,..." } }
+```
+
+`logo` is a data: URL (PNG, JPEG or SVG, up to about 200 KB), or null. Any field but `name_bn` may be null.
 
 ### `POST /v1/auth/otp/request`
 - Body: `{ "phone": "01XXXXXXXXX" }`. Any common form works, including `+880` and Bangla digits.

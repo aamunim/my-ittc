@@ -70,6 +70,17 @@ class ApiTest {
         assertTrue(old.login.otp)
     }
 
+    @Test fun theInstitute() = runTest {
+        answer(200, """{"login":{"password":true,"otp":true},"institution":{"name_bn":"টেস্ট","name_en":"Test Institute","profile_hash":"h1"}}""")
+        assertEquals("h1", api.config().institution.profileHash)
+        server.takeRequest()
+        answer(200, """{"institution":{"name_bn":"টেস্ট","name_en":"Test Institute","address":"Somewhere","logo":null,"new":1}}""")
+        val p = api.institution()
+        assertEquals("Somewhere", p.address)
+        assertNull(p.logo)
+        assertEquals("/functions/v1/app-api/v1/institution", server.takeRequest().url.encodedPath)
+    }
+
     @Test fun payingAndReceipts() = runTest {
         answer(200, """{"checkout_url":"https://pay.invalid/c/1","tran_id":"ITTC1"}""")
         val started = api.pay("a1", "s1", 2000.0, "i2")
