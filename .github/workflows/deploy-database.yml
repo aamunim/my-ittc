@@ -1,6 +1,7 @@
 name: Deploy database
 
-# Applies new migrations (and Edge Functions, once there are any) to a Supabase project.
+# Applies new migrations and Edge Functions to a Supabase project, and the Auth settings the
+# student app needs (.github/scripts/auth-setup.sh).
 #   - Every push to main that touches them goes to staging.
 #   - Production only by hand, and only from main: Actions -> Deploy database -> Run workflow ->
 #     production.
@@ -120,3 +121,11 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: supabase functions deploy --remote="$SUPABASE_PROJECT_REF" --use-api --yes
+
+      # Phone sign-in for the student app: Send SMS hook, its secret, code expiry, rate limits.
+      # Only these Auth fields are changed (supabase/README.md, "Student app API").
+      - name: Auth settings for the student app
+        if: steps.setup.outputs.ready == 'true' && hashFiles('supabase/functions/auth-sms-hook/index.ts') != ''
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: bash .github/scripts/auth-setup.sh

@@ -1,0 +1,146 @@
+// The student app's API (app-api): what the function and its tests share. Pure functions here
+// are unit tested (app_api_test.ts).
+//
+// The app only ever talks to this API, never to the database or to Supabase Auth itself. The API
+// is versioned in its path (/v1/...), answers JSON, and reports errors as
+// { "error": { "code": "...", "message": "<Bangla, for the screen>" } } with a fitting status.
+
+export const API_VERSION = 1;
+
+// Errors the app may see, with what to show the student.
+export const ERRORS: Record<string, { status: number; message: string }> = {
+  invalid_request: { status: 400, message: "অনুরোধটা ঠিক নেই। অ্যাপটা হালনাগাদ করুন।" },
+  invalid_phone: { status: 400, message: "বাংলাদেশি মোবাইল নম্বর দিন, যেমন 01XXXXXXXXX।" },
+  invalid_code: { status: 400, message: "কোডটা ঠিক নেই বা মেয়াদ শেষ। আবার কোড চান।" },
+  too_many_requests: { status: 429, message: "অনেকবার চেষ্টা হয়েছে। একটু পরে আবার চেষ্টা করুন।" },
+  not_registered: { status: 403, message: "এই নম্বরে কোনো ছাত্র পাওয়া যায়নি। অফিসে যে নম্বর দিয়েছেন সেটা দিন।" },
+  unauthorized: { status: 401, message: "আবার লগইন করুন।" },
+  not_found: { status: 404, message: "পাওয়া যায়নি।" },
+  method_not_allowed: { status: 405, message: "অনুরোধটা ঠিক নেই।" },
+  unavailable: { status: 503, message: "সার্ভারে সমস্যা হচ্ছে। একটু পরে আবার চেষ্টা করুন।" },
+  failed: { status: 500, message: "কিছু একটা ভুল হয়েছে। একটু পরে আবার চেষ্টা করুন।" },
+};
+
+const HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+
+export function ok(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: HEADERS });
+}
+
+export function fail(code: string, extra?: Record<string, unknown>): Response {
+  const e = ERRORS[code] ?? ERRORS.failed;
+  const headers: Record<string, string> = { ...HEADERS };
+  if (typeof extra?.retry_after === "number") headers["Retry-After"] = String(extra.retry_after);
+  return new Response(JSON.stringify({ error: { code: ERRORS[code] ? code : "failed", message: e.message, ...extra } }), {
+    status: e.status,
+    headers,
+  });
+}
+
+// The path after the function's name: "/functions/v1/app-api/v1/me" -> "/v1/me".
+export function routeOf(pathname: string): string {
+  const at = pathname.indexOf("/app-api");
+  const rest = at < 0 ? pathname : pathname.slice(at + "/app-api".length);
+  return ("/" + rest.replace(/^\/+/, "")).replace(/\/+$/, "") || "/";
+}
+
+const bnDigits = (s: string) => s.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d)));
+
+// A Bangladeshi mobile number as the office keeps it (01XXXXXXXXX), or null. Same rule as the
+// database's normalize_bd_phone().
+export function normalizePhone(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const d = bnDigits(raw).replace(/[^0-9]/g, "");
+  return /^(88)?01[3-9][0-9]{8}$/.test(d) ? `0${d.slice(-10)}` : null;
+}
+
+// As Supabase Auth wants it.
+export const e164 = (phone: string) => `+88${phone}`;
+
+// A sign-in code: six digits (Bangla digits are fine).
+export function readCode(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const c = bnDigits(raw).replace(/\s/g, "");
+  return /^[0-9]{6}$/.test(c) ? c : null;
+}
+
+export function readJson(text: string): Record<string, unknown> | null {
+  try {
+    const v = JSON.parse(text);
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function bearer(header: string | null): string | null {
+  const m = /^Bearer\s+([A-Za-z0-9._-]{20,4096})$/.exec(header ?? "");
+  return m ? m[1] : null;
+}
+
+export type Session = { access_token: string; refresh_token: string; expires_in: number; expires_at: number; token_type: "bearer" };
+
+// Supabase Auth's session answer, as the app gets it (nothing else from Auth goes to the app).
+export function toSession(raw: unknown, nowSeconds: number): Session | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const access = typeof r.access_token === "string" ? r.access_token : "";
+  const refresh = typeof r.refresh_token === "string" ? r.refresh_token : "";
+  const expiresIn = typeof r.expires_in === "number" && r.expires_in > 0 ? Math.floor(r.expires_in) : 3600;
+  if (!access || !refresh) return null;
+  const expiresAt = typeof r.expires_at === "number" ? Math.floor(r.expires_at) : nowSeconds + expiresIn;
+  return { access_token: access, refresh_token: refresh, expires_in: expiresIn, expires_at: expiresAt, token_type: "bearer" };
+}
+
+// The caller's IP, hashed: the rate limit needs to tell callers apart, not to know who they are.
+export async function ipHash(forwardedFor: string | null): Promise<string | null> {
+  const ip = (forwardedFor ?? "").split(",")[0].trim();
+  if (!ip || ip.length > 64) return null;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`my-ittc-app:${ip}`));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// --- Supabase Auth's Send SMS hook (auth-sms-hook) -------------------------------------------
+
+// Standard Webhooks, as Supabase Auth signs its hooks: the secret is "v1,whsec_<base64>", the
+// signature header a space-separated list of "v1,<base64 HMAC-SHA256 of id.timestamp.body>".
+// At most 5 minutes old.
+export async function hookSigned(
+  secret: string,
+  id: string,
+  timestamp: string,
+  body: string,
+  signatures: string,
+  nowSeconds: number,
+): Promise<boolean> {
+  const b64 = secret.replace(/^v1,/, "").replace(/^whsec_/, "");
+  if (!b64 || !id || !/^\d{9,12}$/.test(timestamp)) return false;
+  if (Math.abs(nowSeconds - Number(timestamp)) > 300) return false;
+  let keyBytes: Uint8Array<ArrayBuffer>;
+  try {
+    keyBytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  } catch {
+    return false;
+  }
+  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${id}.${timestamp}.${body}`)));
+  const expected = btoa(String.fromCharCode(...mac));
+  return signatures.split(" ").some((s) => {
+    const got = s.startsWith("v1,") ? s.slice(3) : "";
+    if (got.length !== expected.length) return false;
+    let diff = 0;
+    for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ expected.charCodeAt(i);
+    return diff === 0;
+  });
+}
+
+// The hook's payload: whom to send which code.
+export function readHook(raw: Record<string, unknown> | null): { phone: string; otp: string } | null {
+  const user = (raw?.user ?? {}) as Record<string, unknown>;
+  const sms = (raw?.sms ?? {}) as Record<string, unknown>;
+  const phone = normalizePhone(user.phone);
+  const otp = typeof sms.otp === "string" && /^[0-9]{4,10}$/.test(sms.otp) ? sms.otp : null;
+  return phone && otp ? { phone, otp } : null;
+}
+
+export const otpMessage = (otp: string) => `MY ITTC লগইন কোড: ${otp}। কাউকে বলবেন না। ৫ মিনিট পর্যন্ত চলবে।`;

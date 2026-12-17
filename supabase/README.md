@@ -52,6 +52,7 @@ migrations and the tests that check them.
 | `20270111090000_receipt_series` | Receipt number series. `receipt_series` (one open at a time; closed ones are kept, never deleted) with `receipt_series_counters`; `next_receipt_no()` takes the next number of the open series (`PREFIX-YEAR-000123` when it restarts each year, else `PREFIX-50001`, or bare numbers without a prefix), and the `receipts_number` trigger records each receipt's `series_id`, `serial_year` and `serial_no` (a receipt can only have a number given this way). `start_receipt_series()` (super admin, fresh code, a reason) starts a new series; its start must be above every number of the same shape already given (`series_start_too_low`). The old prefix and counters became closed series; `app_settings.receipt_prefix` is no longer changed. `receipt_series_overview()` and `receipt_gaps()` feed the register; the nightly check also reports missing numbers (`gaps`). `reissue_receipt()` corrects a wrong payment receipt: a super admin cancels and reissues in one step, or anyone who takes payments reissues one already cancelled; the new receipt's `replaces_id` points to the wrong one. |
 | `20270112090000_receipt_design` | Receipt designs may use paper `a4l` (A4 landscape, office and student copies side by side); `save_receipt_template()` accepts it. `receipt_prints` logs each print of a receipt (append-only); `log_receipt_print()` (any staff) adds one, skipping a repeat by the same person within 5 seconds, and returns the count, so the first print is the original and later ones are marked as duplicates. |
 | `20270113090000_moneybag` | Moneybag as a second online gateway. `app_settings.online_gateway` (`sslcommerz` or `moneybag`) chooses which takes new payments, `moneybag_live` its mode. `save_payment_gateway()` (super admin) saves the choice and both gateways' settings; the Moneybag API key and webhook secret go to Vault and are never read back (`gateway_settings_status()` shows the key's last characters). `gateway_config()` now gives the edge functions both gateways' settings. `online_payments` keeps its `gateway`, Moneybag's `gateway_session_id` and `gateway_txn_id` (`online_payment_opened()`, `online_payment_seen()`, `online_payment_gateway_ids()`: service role only). `online_payment_start()` records the gateway and enforces Moneybag's 10 to 5,00,000 taka; `online_payment_finish()` names the gateway on the receipt. `online_payment_recheck_allowed()` lets cashier and up ask Moneybag again. |
+| `20270114090000_app_api` | The student app's API, part one: signing in. `app_otp_requests` (service only) counts code asks, SMS and tries. `app_otp_check()`, `app_otp_verify_check()` and `app_otp_sms_allowed()` (service role) give codes only to numbers on file, and not too often. `app_me()` returns the signed-in person's students (self or as guardian, from `my_student_ids()`). `app_config()` returns the oldest app version still served (`app_settings.app_min_version`) and which modules are on. |
 
 ## Rules the schema keeps
 
@@ -182,6 +183,26 @@ A super admin can choose **Moneybag** instead of SSLCommerz on the same Settings
 Sandbox test: save the sandbox API key on Settings, choose Moneybag and sandbox, switch payments on, open a student's pay link and pay on the Moneybag sandbox page. The receipt appears on the student's page.
 
 Unit tests for the shared code: `deno test supabase/functions/_shared/`.
+
+## Student app API
+
+The app talks only to the `app-api` edge function (routes and rules: [docs/app-api.md](../docs/app-api.md)). It holds no database address or key. Students sign in with their phone (or a guardian's) and a code sent by SMS. `app-api` asks Supabase Auth for the code and checks it; the database is asked with the student's own token, so the existing row security decides what they see.
+
+- `app_otp_check()` (service role) gives a code only to a number on file. Unknown numbers get the same answer, so the app does not reveal whose number is on file. Limits:
+  - one code a minute and five an hour per number
+  - twenty asks an hour per IP (hashed)
+- `app_otp_verify_check()` allows eight code tries per number in 15 minutes. Supabase Auth sees every app user as coming from the edge function, so its own per-IP limit cannot guard one number.
+- `auth-sms-hook` is Supabase Auth's **Send SMS hook**. It sends the code through the SMS provider set on the panel (Settings → SMS, the same as dues SMS; the provider is used even while dues SMS is switched off). It checks the hook's signature and asks `app_otp_sms_allowed()`: numbers on file only, at most six SMS an hour each. Supabase's public key can ask Auth for a code without the app, so the hook checks this again.
+
+**Deploy database** sets Supabase Auth up for this by itself, after deploying the functions (`.github/scripts/auth-setup.sh`, with the `SUPABASE_ACCESS_TOKEN` the workflow already has). It changes only these Auth settings and leaves the rest alone:
+- Phone sign-in on, with the codes sent by the **Send SMS hook** at `https://<project-ref>.supabase.co/functions/v1/auth-sms-hook`.
+- The hook's signing secret: made once by the workflow, put in Auth and in the edge function secret `SEND_SMS_HOOK_SECRET`, and never printed. It is made again only if either is missing. To replace it, delete `SEND_SMS_HOOK_SECRET` under **Edge Functions → Secrets** and run the deploy.
+- SMS code expiry of 300 seconds; the code's SMS says five minutes.
+- Rate limits raised to at least: SMS sent 200 an hour (whole project); sign-ins and code checks 600, token refreshes 1800, each per 5 minutes per IP. Every app user reaches Auth from the edge function, so its per-IP limits must be high; our own limits above apply per number. A higher value set in the dashboard is kept.
+
+The access token stays a GitHub secret. The admin panel never gets it: it can change anything in the project.
+
+By hand, only if wanted: for testing without SMS, **Authentication → Sign In / Providers → Phone → Test phone numbers and OTPs**, e.g. a test student's number with a fixed code. Only use numbers of test students.
 
 ## Dues SMS
 

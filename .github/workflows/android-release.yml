@@ -9,7 +9,7 @@ name: Android release
 # Secrets in the "production" environment (see docs/ci-cd.md):
 #   ANDROID_UPLOAD_KEYSTORE_BASE64, ANDROID_UPLOAD_STORE_PASSWORD,
 #   ANDROID_UPLOAD_KEY_ALIAS, ANDROID_UPLOAD_KEY_PASSWORD,
-#   GOOGLE_SERVICES_JSON, PLAY_SERVICE_ACCOUNT_JSON, SUPABASE_URL, SUPABASE_ANON_KEY
+#   GOOGLE_SERVICES_JSON, PLAY_SERVICE_ACCOUNT_JSON, APP_API_URL
 
 on:
   workflow_dispatch:
@@ -59,8 +59,7 @@ jobs:
           ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          APP_API_URL: ${{ secrets.APP_API_URL }}
         run: |
           # Only main is built with the signing key. This catches a wrong "Use workflow from"
           # choice; the production environment's deployment-branch rule enforces it.
@@ -74,7 +73,7 @@ jobs:
             exit 1
           fi
           needed=(ANDROID_UPLOAD_KEYSTORE_BASE64 ANDROID_UPLOAD_STORE_PASSWORD ANDROID_UPLOAD_KEY_ALIAS
-                  ANDROID_UPLOAD_KEY_PASSWORD GOOGLE_SERVICES_JSON SUPABASE_URL SUPABASE_ANON_KEY)
+                  ANDROID_UPLOAD_KEY_PASSWORD GOOGLE_SERVICES_JSON APP_API_URL)
           [[ "$UPLOAD" == "true" ]] && needed+=(PLAY_SERVICE_ACCOUNT_JSON)
           missing=()
           for name in "${needed[@]}"; do
@@ -109,8 +108,8 @@ jobs:
           MY_ITTC_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
           MY_ITTC_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           MY_ITTC_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
-          MY_ITTC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          MY_ITTC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          # The app talks only to the API (no database address or key in the app).
+          MY_ITTC_API_URL: ${{ secrets.APP_API_URL }}
           RUN_NUMBER: ${{ github.run_number }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
