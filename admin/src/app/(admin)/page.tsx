@@ -57,7 +57,7 @@ function Sparkline({ values }: { values: number[] }) {
   return (
     <svg viewBox={`0 0 ${w} ${h + 12}`} className="absolute top-5.5 right-5.5 hidden h-14 w-[170px] sm:block" role="img" aria-label="গত ৭ দিনের আদায়ের রেখা">
       <polyline fill="none" stroke="#ffffffcc" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" points={pts.map((p) => p.join(",")).join(" ")} />
-      {last ? <circle cx={last[0]} cy={last[1]} r="4" fill="#f2a600" stroke="#0a4f6e" strokeWidth="2" /> : null}
+      {last ? <circle cx={last[0]} cy={last[1]} r="4" fill="#f2a600" stroke="#4338ca" strokeWidth="2" /> : null}
       <text x="4" y={h + 10} fill="#ffffffaa" fontSize="10">
         গত ৭ দিন
       </text>
@@ -145,7 +145,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
             </Link>
           ) : null}
           {can(staff.role, "takePayment") ? (
-            <Link href="/counter" className={`${btn.primary} rounded-xl shadow-[0_6px_14px_#0b6e9933]`}>
+            <Link href="/counter" className={`${btn.primary} rounded-xl shadow-[0_6px_14px_#4f46e533]`}>
               <Icon name="money" className="size-4" /> টাকা নিন
             </Link>
           ) : null}
@@ -175,7 +175,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       ) : null}
 
       <section aria-label="সারাংশ" className="grid gap-4.5 lg:grid-cols-[1.35fr_1fr]">
-        <div className="relative overflow-hidden rounded-[22px] bg-linear-135 from-accent via-[#0a4f6e] to-[#123645] px-6 py-5.5 text-white">
+        <div className="relative overflow-hidden rounded-[22px] bg-linear-135 from-accent via-[#4338ca] to-[#312e81] px-6 py-5.5 text-white">
           <span aria-hidden className="pointer-events-none absolute -right-2 -bottom-16 text-[240px] leading-none font-bold text-white/6">
             ৳
           </span>

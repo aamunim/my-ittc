@@ -139,7 +139,7 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="flex min-w-0 flex-col gap-4">
         {/* Progress */}
-        <section className="flex flex-wrap items-center gap-5 rounded-[22px] bg-linear-150 from-nav to-[#123645] p-5 text-white">
+        <section className="flex flex-wrap items-center gap-5 rounded-[22px] bg-linear-150 from-nav to-[#312e81] p-5 text-white">
           <Ring done={sum.checked} total={sum.total} />
           <div className="min-w-0 flex-1">
             <div className="text-[13px] text-nav-muted">{isToday ? "আজকের রসিদ" : "সেদিনের রসিদ"}</div>

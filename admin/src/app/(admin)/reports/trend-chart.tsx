@@ -59,8 +59,8 @@ export function TrendChart({ cur, prev }: { cur: Point[]; prev: Point[] }) {
         >
           <defs>
             <linearGradient id="trend-fill" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0" stopColor="#0b6e99" stopOpacity="0.18" />
-              <stop offset="1" stopColor="#0b6e99" stopOpacity="0" />
+              <stop offset="0" stopColor="#4f46e5" stopOpacity="0.18" />
+              <stop offset="1" stopColor="#4f46e5" stopOpacity="0" />
             </linearGradient>
           </defs>
           {ticks.map((t) => (
@@ -85,13 +85,13 @@ export function TrendChart({ cur, prev }: { cur: Point[]; prev: Point[] }) {
           ))}
           {prev.length > 0 ? <path d={line(prev)} fill="none" stroke="#9aa8b3" strokeWidth="2" strokeDasharray="5 5" /> : null}
           {n > 1 ? <path d={area} fill="url(#trend-fill)" /> : null}
-          <path d={line(cur)} fill="none" stroke="#0b6e99" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-          {n === 1 ? <circle cx={x(0)} cy={y(cur[0].value)} r="5" fill="#0b6e99" /> : null}
+          <path d={line(cur)} fill="none" stroke="#4f46e5" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+          {n === 1 ? <circle cx={x(0)} cy={y(cur[0].value)} r="5" fill="#4f46e5" /> : null}
           {at !== null ? (
             <g>
               <line x1={x(at)} x2={x(at)} y1={PAD.t} y2={y(0)} stroke="#13202b" strokeOpacity="0.25" />
               {prev[at] ? <circle cx={x(at)} cy={y(prev[at].value)} r="4.5" fill="#fff" stroke="#9aa8b3" strokeWidth="2" /> : null}
-              <circle cx={x(at)} cy={y(cur[at].value)} r="5" fill="#fff" stroke="#0b6e99" strokeWidth="2.5" />
+              <circle cx={x(at)} cy={y(cur[at].value)} r="5" fill="#fff" stroke="#4f46e5" strokeWidth="2.5" />
             </g>
           ) : null}
         </svg>

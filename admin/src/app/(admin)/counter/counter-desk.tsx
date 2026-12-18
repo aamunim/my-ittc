@@ -199,7 +199,7 @@ function Desk({
                   onClick={() => setAmount((prev) => money(clickInstallment(balances, order.indexOf(i), parseAmount(prev))))}
                   className={`relative rounded-2xl border-[1.5px] px-3 py-2.5 text-left transition ${
                     c === "full"
-                      ? "border-accent bg-accent-soft shadow-[0_0_0_3px_#0b6e9922]"
+                      ? "border-accent bg-accent-soft shadow-[0_0_0_3px_#4f46e522]"
                       : c === "part"
                         ? "border-accent border-dashed"
                         : it.overdue
@@ -246,7 +246,7 @@ function Desk({
           <input type="hidden" name="request_id" value={rid} />
           <input type="hidden" name="method" value={method} />
           <input type="hidden" name="auto_next" value={autoNext ? "1" : ""} />
-          <div className="bg-linear-135 from-accent via-[#0a4f6e] to-[#123645] px-4.5 pt-4 pb-4.5 text-white">
+          <div className="bg-linear-135 from-accent via-[#4338ca] to-[#312e81] px-4.5 pt-4 pb-4.5 text-white">
             <label htmlFor="counter-amount" className="text-[13px] opacity-85">
               নেওয়া হবে (যত টাকা নেবেন, এখানে লিখুন)
             </label>

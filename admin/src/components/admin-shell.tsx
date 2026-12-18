@@ -1,49 +1,41 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { signOut } from "@/app/login/actions";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { Toaster } from "@/components/toast";
 import { CommandPalette } from "@/components/command-palette";
 import { Icon } from "@/components/icons";
 import { ScanListener } from "@/components/scan/scan-listener";
-import { type NavGroup, isActive } from "@/lib/nav-items";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Toaster } from "@/components/toast";
+import { DOCK_COOKIE, DOCK_MAX, type NavGroup, type NavItem, currentItem, dockCookie, isActive, togglePin } from "@/lib/nav-items";
 
 export type Till = { today: number; ratio: number | null };
 
 const bn = (n: number) => new Intl.NumberFormat("bn-BD").format(n);
 const takaText = (n: number) => `৳${bn(Math.round(n))}`;
 
-function TillRing({ ratio }: { ratio: number | null }) {
-  const r = 15;
-  const c = 2 * Math.PI * r;
-  const filled = Math.min(1, Math.max(0, ratio ?? 0));
-  return (
-    <svg viewBox="0 0 36 36" className="size-9.5 shrink-0" aria-hidden>
-      <circle cx="18" cy="18" r={r} fill="none" stroke="#ffffff22" strokeWidth="4" />
-      <circle
-        cx="18"
-        cy="18"
-        r={r}
-        fill="none"
-        stroke="#f2a600"
-        strokeWidth="4"
-        strokeLinecap="round"
-        strokeDasharray={c}
-        strokeDashoffset={c * (1 - filled)}
-        transform="rotate(-90 18 18)"
-      />
-    </svg>
-  );
-}
-
 function initial(name: string): string {
   return [...name.trim()][0] ?? "?";
 }
 
-// The sidebar ("রসিদের ফিতা"), the phone's bottom bar, and Ctrl K search, around every admin page.
+// Soft colours for the launcher's tiles, by position in a group.
+const TINTS = [
+  "bg-[#eef0ff] text-[#4f46e5] dark:bg-[#4f46e5]/20 dark:text-[#a5b4fc]",
+  "bg-[#e6f7f1] text-[#0f766e] dark:bg-[#0f766e]/25 dark:text-[#5eead4]",
+  "bg-[#fff2e2] text-[#b45309] dark:bg-[#b45309]/25 dark:text-[#fcd34d]",
+  "bg-[#fdeaf3] text-[#be185d] dark:bg-[#be185d]/25 dark:text-[#f9a8d4]",
+  "bg-[#e8f4ff] text-[#1d4ed8] dark:bg-[#1d4ed8]/25 dark:text-[#93c5fd]",
+  "bg-[#f1ecff] text-[#7c3aed] dark:bg-[#7c3aed]/25 dark:text-[#c4b5fd]",
+];
+
+function saveDock(hrefs: string[]) {
+  document.cookie = `${DOCK_COOKIE}=${dockCookie(hrefs)}; path=/; max-age=31536000; samesite=lax`;
+}
+
+// The bar on top, the floating dock at the bottom, the launcher with every page, and Ctrl K
+// search, around every admin page.
 export function AdminShell({
   groups,
   pendingApprovals,
@@ -51,7 +43,7 @@ export function AdminShell({
   roleName,
   institution,
   till,
-  collapsedAtStart,
+  dockAtStart,
   children,
 }: {
   groups: NavGroup[];
@@ -60,21 +52,31 @@ export function AdminShell({
   roleName: string;
   institution: string;
   till: Till | null;
-  collapsedAtStart: boolean;
+  dockAtStart: string[];
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const [mini, setMini] = useState(collapsedAtStart);
+  const router = useRouter();
+  const items = useMemo(() => groups.flatMap((g) => g.items), [groups]);
+  const [pins, setPins] = useState(dockAtStart);
   const [palette, setPalette] = useState(false);
-  // The "more" sheet belongs to the page it was opened on, so moving to another page closes it.
-  const [moreOn, setMoreOn] = useState<string | null>(null);
-  const more = moreOn === pathname;
-  const items = groups.flatMap((g) => g.items);
+  // The launcher and the account menu belong to the page they were opened on: moving on closes them.
+  const [launcherOn, setLauncherOn] = useState<string | null>(null);
+  const [meOn, setMeOn] = useState<string | null>(null);
+  const launcher = launcherOn === pathname;
+  const me = meOn === pathname;
+
+  const byHref = useMemo(() => new Map(items.map((i) => [i.href, i])), [items]);
+  const docked = pins.map((h) => byHref.get(h)).filter((i): i is NavItem => i !== undefined);
+  const here = currentItem(pathname, items);
+  // The page you are on stays in the dock while you are there, even when it is not pinned.
+  const visiting = here && !pins.includes(here.href) ? here : null;
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setLauncherOn(null);
         setPalette((p) => !p);
       }
     }
@@ -82,206 +84,277 @@ export function AdminShell({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  function toggleMini() {
-    const next = !mini;
-    setMini(next);
-    document.cookie = `nav=${next ? "mini" : "full"}; path=/; max-age=31536000; samesite=lax`;
+  function pin(href: string) {
+    const next = togglePin(pins, href);
+    setPins(next);
+    saveDock(next);
   }
 
-  const badge = (href: string) =>
-    href === "/approvals" && pendingApprovals > 0 ? (
-      <span className="rounded-full bg-[#f47230] px-1.5 text-[11px] leading-[18px] font-bold text-white">
-        {bn(pendingApprovals)}
-        <span className="sr-only">টি অপেক্ষমাণ</span>
-      </span>
-    ) : null;
+  const waiting = (href: string) => href === "/approvals" && pendingApprovals > 0;
+  const label = (item: NavItem) => (waiting(item.href) ? `${item.label}, ${bn(pendingApprovals)}টি অপেক্ষমাণ` : item.label);
 
-  const tabs = ["/", "/counter", "/students", "/approvals"].map((h) => items.find((i) => i.href === h)).filter((i) => i !== undefined);
+  const dockItem = (item: NavItem, extra = "") => {
+    const on = here?.href === item.href;
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        aria-current={on ? "page" : undefined}
+        aria-label={label(item)}
+        className={`dock-item group relative grid shrink-0 place-items-center ${on ? "dock-on" : ""} ${extra}`}
+      >
+        <Icon name={item.icon} className="size-5.5 md:size-6" />
+        <span className="dock-tip" aria-hidden>
+          {item.label}
+        </span>
+        <span className="text-[10.5px] leading-none md:hidden">{item.label.replace(" মোড", "")}</span>
+        {waiting(item.href) ? (
+          <span className="absolute -top-1 -right-1 min-w-5 rounded-full bg-[#ef4444] px-1.5 text-center text-[11px] leading-5 font-bold text-white ring-2 ring-[#16143a]">
+            {bn(pendingApprovals)}
+          </span>
+        ) : null}
+      </Link>
+    );
+  };
 
   return (
-    <div className="flex min-h-screen">
+    <div className="min-h-screen">
       <ScanListener />
-      <aside
-        aria-label="অ্যাডমিন মেনু"
-        className={`ribbon sticky top-0 hidden h-screen shrink-0 flex-col py-4 pl-3.5 text-nav-ink transition-[width] duration-200 md:flex print:hidden ${mini ? "w-21" : "w-62"}`}
-      >
-        <button
-          type="button"
-          onClick={toggleMini}
-          title={mini ? "মেনু বড় করুন" : "মেনু ছোট করুন"}
-          aria-label={mini ? "মেনু বড় করুন" : "মেনু ছোট করুন"}
-          className="absolute top-5.5 -right-3 z-10 grid size-6 place-items-center rounded-full border border-line bg-card text-ink shadow-sm hover:text-accent"
-        >
-          <Icon name={mini ? "expand" : "collapse"} className="size-3.5" />
-        </button>
 
-        <div className={`flex items-center gap-2.5 pr-4 ${mini ? "justify-center pr-5" : "pl-1"}`}>
-          <span className="grid size-9.5 shrink-0 place-items-center rounded-xl bg-linear-135 from-[#2fb4d8] to-accent text-lg font-bold text-white shadow-lg">
-            {initial(institution)}
-          </span>
-          {mini ? null : (
-            <div className="min-w-0 leading-tight">
-              <div className="truncate text-[15px] font-bold text-white">{institution}</div>
-              <div className="text-xs text-nav-muted">অ্যাডমিন প্যানেল</div>
-            </div>
-          )}
-        </div>
+      {/* The bar on top: who and where, search, today's till, light or dark, account. */}
+      <header className="topbar sticky top-0 z-40 print:hidden">
+        <div className="mx-auto flex h-15 max-w-[1320px] items-center gap-3 px-4 sm:px-8">
+          <Link href="/" className="flex min-w-0 items-center gap-2.5" aria-label="ড্যাশবোর্ড">
+            <span className="grid size-9.5 shrink-0 place-items-center rounded-xl bg-linear-135 from-[#4f46e5] to-[#7c3aed] text-lg font-bold text-white shadow-[0_6px_16px_-4px_#6366f199]">
+              {initial(institution)}
+            </span>
+            <span className="hidden min-w-0 leading-tight sm:block">
+              <span className="block truncate text-[15px] font-bold">{institution}</span>
+              <span className="block text-xs text-muted">অ্যাডমিন প্যানেল</span>
+            </span>
+          </Link>
 
-        {till ? (
-          <div
-            title={`আজকের আদায় ${takaText(till.today)}${till.ratio === null ? "" : `, গড় দিনের ${bn(Math.round(till.ratio * 100))}%`}`}
-            className={`mt-3.5 flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/6 px-3 py-2.5 ${mini ? "mr-5 justify-center px-0" : "mr-4.5 ml-1"}`}
+          <button
+            type="button"
+            onClick={() => setPalette(true)}
+            className="mx-auto flex h-10 w-full max-w-[460px] min-w-0 items-center gap-2.5 rounded-xl border border-line bg-page px-3.5 text-sm text-muted hover:border-accent/40"
           >
-            <TillRing ratio={till.ratio} />
-            {mini ? null : (
-              <div className="min-w-0 leading-tight">
-                <div className="text-[11.5px] text-nav-muted">আজকের ক্যাশবাক্স</div>
-                <div className="text-base font-bold text-white">{takaText(till.today)}</div>
-                {till.ratio !== null ? <div className="text-[11.5px] text-nav-muted">গড় দিনের {bn(Math.round(till.ratio * 100))}%</div> : null}
-              </div>
-            )}
-          </div>
-        ) : null}
+            <Icon name="search" className="size-4.5 shrink-0" />
+            <span className="truncate">ছাত্র, রসিদ নম্বর বা পাতা খুঁজুন…</span>
+            <kbd className="ml-auto hidden rounded-md border border-line bg-card px-1.5 font-mono text-[11px] sm:block">Ctrl K</kbd>
+          </button>
 
+          {till ? (
+            <span
+              title={till.ratio === null ? undefined : `গড় দিনের ${bn(Math.round(till.ratio * 100))}%`}
+              className="hidden shrink-0 items-center gap-2 rounded-full border border-ok-line bg-ok-soft px-3 py-1.5 text-[13px] text-ok lg:flex"
+            >
+              <span className="size-2 rounded-full bg-current" aria-hidden />
+              আজকের ক্যাশবাক্স <b className="font-bold">{takaText(till.today)}</b>
+            </span>
+          ) : null}
+
+          <ThemeToggle className="grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-card text-muted hover:text-accent" />
+
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setMeOn(me ? null : pathname)}
+              aria-expanded={me}
+              aria-haspopup="menu"
+              aria-label={`${staffName}, ${roleName}`}
+              className="flex items-center gap-2 rounded-xl p-1 hover:bg-page"
+            >
+              <span className="grid size-9 place-items-center rounded-full bg-accent-soft font-bold text-accent">{initial(staffName)}</span>
+              <span className="hidden max-w-36 text-left leading-tight xl:block">
+                <span className="block truncate text-[13.5px] font-semibold">{staffName}</span>
+                <span className="block truncate text-xs text-muted">{roleName}</span>
+              </span>
+            </button>
+            {me ? (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setMeOn(null)} aria-hidden />
+                <div role="menu" className="pop-in absolute top-12 right-0 z-50 w-60 rounded-2xl border border-line bg-card p-2 shadow-2xl">
+                  <div className="px-3 py-2 leading-tight">
+                    <div className="truncate font-semibold">{staffName}</div>
+                    <div className="truncate text-xs text-muted">{roleName}</div>
+                  </div>
+                  <Link role="menuitem" href="/account/password" className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-page">
+                    <Icon name="lock" className="size-4.5 text-muted" /> পাসওয়ার্ড বদলান
+                  </Link>
+                  <form action={signOut}>
+                    <button role="menuitem" type="submit" className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-bad hover:bg-bad-soft">
+                      <Icon name="logout" className="size-4.5" /> লগআউট
+                    </button>
+                  </form>
+                </div>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-[1240px] min-w-0 flex-col gap-6 px-4 pt-6 pb-32 sm:px-8 sm:pt-7 print:p-0">{children}</main>
+
+      {/* The dock: pinned pages, the page you are on, and the launcher. */}
+      <nav aria-label="অ্যাডমিন মেনু" className="dock fixed z-40 print:hidden">
+        {docked.map((item, i) => dockItem(item, i >= 4 ? "max-md:hidden" : ""))}
+        {visiting ? dockItem(visiting, "dock-visiting max-md:hidden") : null}
+        <span className="dock-sep max-md:hidden" aria-hidden />
         <button
           type="button"
-          onClick={() => setPalette(true)}
-          className={`mt-2 flex items-center gap-2 rounded-[10px] border border-white/8 bg-black/15 px-2.5 py-2 text-[13px] text-nav-muted hover:text-white ${mini ? "mr-5 justify-center" : "mr-4.5 ml-1"}`}
-          title="খুঁজুন (Ctrl K)"
+          onClick={() => setLauncherOn(launcher ? null : pathname)}
+          aria-expanded={launcher}
+          aria-label="সব পাতা"
+          className="dock-item dock-all group relative grid shrink-0 place-items-center"
         >
-          <Icon name="search" className="size-4" />
-          {mini ? null : (
-            <>
-              খুঁজুন, যেকোনো পাতায়
-              <kbd className="ml-auto rounded border border-white/15 px-1 font-mono text-[10.5px]">Ctrl K</kbd>
-            </>
-          )}
-        </button>
-
-        <nav className="mt-1.5 min-h-0 flex-1 overflow-y-auto overflow-x-hidden pt-2 [scrollbar-width:none]">
-          {groups.map((g) => (
-            <div key={g.label}>
-              {mini ? <div className="mx-auto my-2 mr-6 h-px bg-white/10" /> : <div className="px-2 pt-2 pb-1 text-[11.5px] tracking-wide text-nav-muted">{g.label}</div>}
-              <ul>
-                {g.items.map((item) => {
-                  const on = isActive(pathname, item.href);
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        aria-current={on ? "page" : undefined}
-                        title={mini ? item.label : undefined}
-                        aria-label={mini ? (item.href === "/approvals" && pendingApprovals > 0 ? `${item.label}, ${bn(pendingApprovals)}টি অপেক্ষমাণ` : item.label) : undefined}
-                        className={`nav-tab relative my-px flex items-center gap-2.75 rounded-l-xl py-1.5 text-[14.5px] ${mini ? "justify-center pr-3" : "pr-3 pl-2.5"} ${
-                          on ? "bg-page font-semibold text-ink" : "text-nav-ink hover:bg-white/6"
-                        }`}
-                      >
-                        <Icon name={item.icon} className={`size-4.75 shrink-0 ${on ? "text-accent" : "opacity-85"}`} />
-                        {mini ? null : <span className="truncate">{item.label}</span>}
-                        {mini ? (
-                          pendingApprovals > 0 && item.href === "/approvals" ? (
-                            <span className="absolute top-0.5 right-3.5 size-2 rounded-full bg-[#f47230]">
-                              <span className="sr-only">{bn(pendingApprovals)}টি অপেক্ষমাণ</span>
-                            </span>
-                          ) : null
-                        ) : (
-                          <span className="mr-2 ml-auto">{badge(item.href)}</span>
-                        )}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </nav>
-
-        <div className={`mt-2 flex items-center gap-2.5 rounded-2xl bg-white/5 p-2.5 ${mini ? "mr-5 flex-col" : "mr-4.5 ml-1"}`}>
-          <span className="grid size-8.5 shrink-0 place-items-center rounded-full bg-[#f2a600] font-bold text-[#3a2800]" title={mini ? `${staffName} · ${roleName}` : undefined}>
-            {initial(staffName)}
+          <Icon name="apps" className="size-5.5 md:size-6" />
+          <span className="dock-tip" aria-hidden>
+            সব পাতা
           </span>
-          {mini ? null : (
-            <div className="min-w-0 leading-tight">
-              <div className="truncate text-[13.5px] font-semibold text-white">{staffName}</div>
-              <div className="truncate text-xs text-nav-muted">{roleName}</div>
-            </div>
-          )}
-          <ThemeToggle className={`grid size-8 place-items-center rounded-lg text-nav-muted hover:bg-white/10 hover:text-white ${mini ? "" : "ml-auto"}`} />
-          <form action={signOut}>
-            <button type="submit" title="লগআউট" aria-label="লগআউট" className="grid size-8 place-items-center rounded-lg text-nav-muted hover:bg-white/10 hover:text-white">
-              <Icon name="logout" className="size-4.5" />
-            </button>
-          </form>
-        </div>
-      </aside>
-
-      <main className="mx-auto flex w-full max-w-[1240px] min-w-0 flex-col gap-6 px-4 pt-6 pb-24 sm:px-8 sm:pt-7 md:pb-10 print:p-0">{children}</main>
-
-      {/* Phone: four buttons and "আরও" for the rest. */}
-      <nav aria-label="অ্যাডমিন মেনু" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-card/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden print:hidden">
-        {tabs.map((t) => {
-          const on = isActive(pathname, t.href);
-          return (
-            <Link key={t.href} href={t.href} aria-current={on ? "page" : undefined} className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11.5px] ${on ? "text-accent" : "text-muted"}`}>
-              <Icon name={t.icon} className="size-5.5" />
-              {t.label.replace(" মোড", "")}
-              {t.href === "/approvals" && pendingApprovals > 0 ? <span className="absolute top-1.5 right-[calc(50%-16px)] size-2 rounded-full bg-[#f47230]" /> : null}
-            </Link>
-          );
-        })}
-        <button type="button" onClick={() => setMoreOn(pathname)} className="flex flex-1 flex-col items-center gap-0.5 py-2 text-[11.5px] text-muted">
-          <Icon name="more" className="size-5.5" />
-          আরও
+          <span className="text-[10.5px] leading-none md:hidden">সব</span>
         </button>
       </nav>
 
-      {more ? (
-        <div className="fixed inset-0 z-50 bg-nav/40 md:hidden" onClick={() => setMoreOn(null)}>
-          <div className="ribbon-flat absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-3xl p-4 pb-8 text-nav-ink" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-3 flex items-center justify-between">
-              <div className="leading-tight">
-                <div className="font-semibold text-white">{staffName}</div>
-                <div className="truncate text-xs text-nav-muted">{roleName}</div>
-              </div>
-              <button type="button" onClick={() => setMoreOn(null)} aria-label="বন্ধ করুন" className="grid size-9 place-items-center rounded-full bg-white/10">
-                <Icon name="x" className="size-4.5" />
-              </button>
-            </div>
-            <button type="button" onClick={() => { setMoreOn(null); setPalette(true); }} className="mb-2 flex w-full items-center gap-2 rounded-xl bg-black/20 px-3 py-2.5 text-sm text-nav-muted">
-              <Icon name="search" className="size-4" /> খুঁজুন
-            </button>
-            {groups.map((g) => (
-              <div key={g.label}>
-                <div className="px-1 pt-3 pb-1 text-[11.5px] text-nav-muted">{g.label}</div>
-                <div className="grid grid-cols-3 gap-2">
-                  {g.items.map((item) => (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className={`flex flex-col items-center gap-1 rounded-2xl px-1 py-3 text-center text-[12.5px] ${isActive(pathname, item.href) ? "bg-page text-ink" : "bg-white/6"}`}
-                    >
-                      <Icon name={item.icon} className="size-5.5" />
-                      {item.label}
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            ))}
-            <ThemeToggle
-              withLabel
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 py-2.5 text-sm"
-            />
-            <form action={signOut} className="mt-2">
-              <button type="submit" className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 py-2.5 text-sm">
-                <Icon name="logout" className="size-4" /> লগআউট
-              </button>
-            </form>
-          </div>
-        </div>
+      {launcher ? (
+        <Launcher
+          groups={groups}
+          pins={pins}
+          pathname={pathname}
+          pendingApprovals={pendingApprovals}
+          onPin={pin}
+          onGo={(href) => {
+            setLauncherOn(null);
+            router.push(href);
+          }}
+          onSearch={() => {
+            setLauncherOn(null);
+            setPalette(true);
+          }}
+          onClose={() => setLauncherOn(null)}
+        />
       ) : null}
 
       {palette ? <CommandPalette items={items} onClose={() => setPalette(false)} /> : null}
       <Toaster />
+    </div>
+  );
+}
+
+// Every page as an app icon, in groups, with a filter box and a pin on each.
+function Launcher({
+  groups,
+  pins,
+  pathname,
+  pendingApprovals,
+  onPin,
+  onGo,
+  onSearch,
+  onClose,
+}: {
+  groups: NavGroup[];
+  pins: string[];
+  pathname: string;
+  pendingApprovals: number;
+  onPin: (href: string) => void;
+  onGo: (href: string) => void;
+  onSearch: () => void;
+  onClose: () => void;
+}) {
+  const [q, setQ] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const t = q.trim().toLowerCase();
+  const shown = groups
+    .map((g) => ({ ...g, items: t ? g.items.filter((i) => i.label.toLowerCase().includes(t)) : g.items }))
+    .filter((g) => g.items.length > 0);
+  const first = shown[0]?.items[0];
+  const full = pins.length >= DOCK_MAX;
+
+  return (
+    <div className="launcher-bg fixed inset-0 z-50 flex items-end justify-center p-3 pb-24 sm:items-center sm:pb-28 print:hidden" onMouseDown={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="সব পাতা"
+        className="pop-in max-h-[78vh] w-full max-w-[880px] overflow-y-auto rounded-[26px] border border-white/40 bg-card/95 p-5 shadow-2xl sm:p-6 dark:border-white/10"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-2.5 rounded-2xl border border-line bg-page px-4 focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/15">
+          <Icon name="search" className="size-5 shrink-0 text-muted" />
+          <input
+            ref={input}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && first) onGo(first.href);
+            }}
+            placeholder="পাতার নাম লিখুন…"
+            aria-label="পাতা খুঁজুন"
+            className="h-12 min-w-0 flex-1 bg-transparent text-[15px] outline-none focus-visible:outline-none"
+          />
+          <kbd className="rounded-md border border-line bg-card px-1.5 font-mono text-[11px] text-muted">Esc</kbd>
+        </div>
+
+        {shown.map((g) => (
+          <section key={g.label} className="mt-5">
+            <h2 className="mb-2 px-1 text-xs font-bold tracking-wide text-muted">{g.label}</h2>
+            <ul className="grid grid-cols-3 gap-1.5 sm:grid-cols-5 md:grid-cols-6">
+              {g.items.map((item, i) => {
+                const pinned = pins.includes(item.href);
+                const on = isActive(pathname, item.href);
+                return (
+                  <li key={item.href} className="group relative">
+                    <button
+                      type="button"
+                      onClick={() => onGo(item.href)}
+                      aria-current={on ? "page" : undefined}
+                      className={`flex w-full flex-col items-center gap-1.5 rounded-2xl px-1 py-3 text-center text-[13px] leading-tight transition hover:-translate-y-0.5 hover:bg-page ${on ? "bg-accent-soft font-semibold" : ""}`}
+                    >
+                      <span className={`relative grid size-13 place-items-center rounded-2xl ${TINTS[i % TINTS.length]}`}>
+                        <Icon name={item.icon} className="size-6" />
+                        {item.href === "/approvals" && pendingApprovals > 0 ? (
+                          <span className="absolute -top-1 -right-1 min-w-5 rounded-full bg-[#ef4444] px-1.5 text-[11px] leading-5 font-bold text-white">
+                            {bn(pendingApprovals)}
+                          </span>
+                        ) : null}
+                      </span>
+                      {item.label}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onPin(item.href)}
+                      disabled={!pinned && full}
+                      aria-pressed={pinned}
+                      aria-label={pinned ? `${item.label} ডক থেকে সরান` : `${item.label} ডকে রাখুন`}
+                      title={pinned ? "ডক থেকে সরান" : full ? `ডকে সর্বোচ্চ ${bn(DOCK_MAX)}টি পাতা` : "ডকে রাখুন"}
+                      className={`absolute top-1 right-1 grid size-7 place-items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-30 ${
+                        pinned ? "bg-accent text-white" : "text-muted opacity-60 group-hover:opacity-100 hover:bg-card hover:text-accent focus-visible:opacity-100"
+                      }`}
+                    >
+                      <Icon name="pin" className="size-3.5" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+
+        {shown.length === 0 ? (
+          <button type="button" onClick={onSearch} className="mt-6 w-full rounded-2xl border border-dashed border-line py-6 text-sm text-muted hover:text-accent">
+            “{q.trim()}” নামে কোনো পাতা নেই। ছাত্র বা রসিদ খুঁজতে এখানে চাপুন।
+          </button>
+        ) : null}
+
+        <p className="mt-5 text-center text-xs text-muted">📌 চাপলে পাতাটা নিচের ডকে থাকে (সর্বোচ্চ {bn(DOCK_MAX)}টি) · Ctrl K দিয়ে ছাত্র বা রসিদও খোঁজা যায়</p>
+      </div>
     </div>
   );
 }

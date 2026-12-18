@@ -7,7 +7,7 @@ import { requireStaff } from "@/lib/auth";
 import { tillSummary } from "@/lib/dashboard";
 import { loadDailyCollections } from "@/lib/dashboard-load";
 import { getInstitution } from "@/lib/institution-load";
-import { navFor } from "@/lib/nav-items";
+import { DOCK_COOKIE, dockFrom, navFor } from "@/lib/nav-items";
 import { ROLE_NAMES, can } from "@/lib/roles";
 
 export default async function AdminLayout({ children }: LayoutProps<"/">) {
@@ -24,17 +24,19 @@ export default async function AdminLayout({ children }: LayoutProps<"/">) {
     const s = tillSummary(days);
     till = { today: s.today, ratio: s.ratio };
   }
+  const groups = navFor(staff.role);
+  const dock = dockFrom(jar.get(DOCK_COOKIE)?.value, groups.flatMap((g) => g.items)).map((i) => i.href);
   return (
     <StepUpProvider>
       <IdleLock idleMinutes={staff.idleMinutes} />
       <AdminShell
-        groups={navFor(staff.role)}
+        groups={groups}
         pendingApprovals={pendingApprovals}
         staffName={staff.fullName}
         roleName={ROLE_NAMES[staff.role]}
         institution={institution.name_bn}
         till={till}
-        collapsedAtStart={jar.get("nav")?.value === "mini"}
+        dockAtStart={dock}
       >
         {children}
       </AdminShell>

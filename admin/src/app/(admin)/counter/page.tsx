@@ -85,7 +85,7 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
       <div className="grid items-start gap-4 xl:grid-cols-[250px_minmax(0,1fr)_350px] xl:[grid-template-areas:'left_head_pay''left_inst_pay''left_rest_pay']">
         {/* Below xl the till and the "again" list go to the end, under the student. */}
         <div className="contents xl:flex xl:flex-col xl:gap-3.5 xl:[grid-area:left] xl:row-span-3">
-          <form action="/counter" role="search" className="order-first flex xl:order-none items-center gap-2 rounded-2xl border-2 border-accent bg-card px-3 shadow-[0_6px_18px_#0b6e9922]">
+          <form action="/counter" role="search" className="order-first flex xl:order-none items-center gap-2 rounded-2xl border-2 border-accent bg-card px-3 shadow-[0_6px_18px_#4f46e522]">
             <Icon name="search" className="size-5 shrink-0 text-accent" />
             <input
               id="counter-search"
@@ -101,7 +101,7 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
           </form>
 
           <div className="order-last grid gap-3.5 sm:grid-cols-2 xl:order-none xl:grid-cols-1">
-            <div className="rounded-[20px] bg-linear-160 from-nav to-[#123645] px-4 py-3.5 text-white">
+            <div className="rounded-[20px] bg-linear-160 from-nav to-[#312e81] px-4 py-3.5 text-white">
               <div className="text-[13px] text-nav-muted">আজ আমার কাউন্টারে</div>
               <div className="text-[26px] leading-tight font-bold">{taka(tally.total)}</div>
               <ul className="mt-1.5 text-[12.5px] text-nav-ink">

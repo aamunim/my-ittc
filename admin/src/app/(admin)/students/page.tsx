@@ -284,7 +284,7 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
                     <Link
                       href={listHref(p, { peek: peeked ? "" : s.id })}
                       scroll={false}
-                      className={`block rounded-[18px] border bg-card p-3 text-center transition hover:-translate-y-0.5 hover:shadow-md ${peeked ? "border-accent shadow-[0_0_0_3px_#0b6e9922]" : "border-line"}`}
+                      className={`block rounded-[18px] border bg-card p-3 text-center transition hover:-translate-y-0.5 hover:shadow-md ${peeked ? "border-accent shadow-[0_0_0_3px_#4f46e522]" : "border-line"}`}
                     >
                       {url ? (
                         // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link
