@@ -17,6 +17,7 @@ export const metadata: Metadata = { title: "ব্যাচ" };
 export const maxDuration = 60;
 
 type Money = { fee: number; paid: number; due: number; overdue: number };
+type PlanTag = { id: string; name: string; own: boolean };
 
 function Tile({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "ok" | "bad" }) {
   const color = tone === "bad" ? "text-bad" : tone === "ok" ? "text-ok" : "text-ink";
@@ -36,7 +37,7 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
   const b = await loadBatch(supabase, id);
   const fees = can(staff.role, "editFees");
 
-  const [students, overview, recent, logins, appSettings] = await Promise.all([
+  const [students, overview, recent, logins, appSettings, planRows] = await Promise.all([
     supabase
       .from("students")
       .select("id, student_code, full_name, status")
@@ -52,7 +53,9 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
       .limit(8),
     supabase.rpc("staff_batch_app_logins", { p_batch_id: b.id }),
     supabase.from("app_settings").select("app_password_login").maybeSingle(),
+    supabase.from("student_list").select("id, plans").eq("batch_id", b.id).neq("status", "archived"),
   ]);
+  if (planRows.error) throw new Error(planRows.error.message);
   if (logins.error) throw new Error(logins.error.message);
   if (students.error) throw new Error(students.error.message);
   if (overview.error) throw new Error(overview.error.message);
@@ -80,6 +83,23 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
       });
     }
   }
+
+  // Who is on which plan: one chip per shared plan, one for all own plans, one for none.
+  const plansOf = new Map((planRows.data ?? []).map((r) => [r.id, (Array.isArray(r.plans) ? r.plans : []) as PlanTag[]]));
+  const chipsBy = new Map<string, { name: string; count: number }>();
+  let ownCount = 0;
+  let noneCount = 0;
+  for (const s of list) {
+    const ps = plansOf.get(s.id) ?? [];
+    if (ps.length === 0) noneCount++;
+    if (ps.some((x) => x.own)) ownCount++;
+    for (const x of ps.filter((y) => !y.own)) {
+      const c = chipsBy.get(x.id) ?? { name: x.name, count: 0 };
+      c.count++;
+      chipsBy.set(x.id, c);
+    }
+  }
+  const planChips = [...chipsBy.values()].sort((x, y) => y.count - x.count || x.name.localeCompare(y.name));
 
   const t = addUp(((overview.data ?? []) as OverviewRow[]).filter((r) => r.batch_id === b.id));
   const rows = list
@@ -141,6 +161,31 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
         <Progress pct={pct} tone={batchTone(t)} />
       </Card>
 
+      {list.length > 0 ? (
+        <Card className="flex flex-col gap-2 p-5">
+          <h2 className="font-semibold">ফি প্ল্যান</h2>
+          <div className="flex flex-wrap gap-2 text-sm">
+            {planChips.map((c) => (
+              <span key={c.name} className="rounded-full border border-line bg-page px-3 py-1">
+                {c.name} <b className="tabular-nums">{bnNumber(c.count)}</b>
+              </span>
+            ))}
+            {ownCount > 0 ? (
+              <span className="rounded-full bg-accent-soft px-3 py-1 text-accent">
+                নিজস্ব প্ল্যান <b className="tabular-nums">{bnNumber(ownCount)}</b>
+              </span>
+            ) : null}
+            {noneCount > 0 ? (
+              <Link href={`/students?batch=${b.id}&plan=none`} className="rounded-full bg-warn-soft px-3 py-1 text-warn hover:underline">
+                প্ল্যান নেই <b className="tabular-nums">{bnNumber(noneCount)}</b> →
+              </Link>
+            ) : (
+              <span className="rounded-full bg-ok-soft px-3 py-1 text-ok">✓ সবার প্ল্যান আছে</span>
+            )}
+          </div>
+        </Card>
+      ) : null}
+
       <section className="flex flex-col gap-2">
         <h2 className="font-semibold">স্টুডেন্ট ({bnNumber(rows.length)})</h2>
         {rows.length === 0 ? (
@@ -161,6 +206,7 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
               <tr>
                 <th>স্টুডেন্ট</th>
                 <th className="hidden sm:table-cell">অবস্থা</th>
+                <th className="hidden lg:table-cell">প্ল্যান</th>
                 <th className="hidden text-right! md:table-cell">ফি</th>
                 <th className="min-w-24">আদায়</th>
                 <th className="text-right!">বাকি</th>
@@ -179,6 +225,28 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
                     <Badge tone={r.status === "active" ? "ok" : r.status === "dropped" ? "warn" : "accent"}>
                       {STUDENT_STATUS_NAMES[r.status]}
                     </Badge>
+                  </td>
+                  <td className="hidden lg:table-cell">
+                    {(plansOf.get(r.id) ?? []).length === 0 ? (
+                      fees ? (
+                        <Link href={`/students/${r.id}/plan`} className="text-xs text-warn hover:underline">
+                          প্ল্যান নেই · দিন
+                        </Link>
+                      ) : (
+                        <span className="text-xs text-warn">প্ল্যান নেই</span>
+                      )
+                    ) : (
+                      <div className="flex flex-wrap gap-1">
+                        {(plansOf.get(r.id) ?? []).map((x) => (
+                          <span
+                            key={x.id}
+                            className={`rounded-full px-2 py-0.5 text-xs ${x.own ? "bg-accent-soft text-accent" : "bg-page text-ink"}`}
+                          >
+                            {x.own ? "নিজস্ব" : x.name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </td>
                   <td className="hidden text-right whitespace-nowrap tabular-nums md:table-cell">{taka(r.m.fee)}</td>
                   <td>

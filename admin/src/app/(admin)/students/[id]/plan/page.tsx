@@ -12,9 +12,10 @@ import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "প্ল্যান দিন" };
 
-export default async function StudentPlanPage({ params }: PageProps<"/students/[id]/plan">) {
+export default async function StudentPlanPage({ params, searchParams }: PageProps<"/students/[id]/plan">) {
   await requireRole(CAN.editFees);
   const { id } = await params;
+  const failed = (await searchParams).failed === "1";
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const supabase = await createClient();
   const { data: s, error } = await supabase
@@ -26,7 +27,12 @@ export default async function StudentPlanPage({ params }: PageProps<"/students/[
   if (!s) notFound();
   const back = `/students/${s.id}`;
 
-  const header = <PageHeader title="প্ল্যান দিন" subtitle={`${s.student_code} · ${s.full_name}`} />;
+  const header = (
+    <>
+      <PageHeader title="প্ল্যান দিন" subtitle={`${s.student_code} · ${s.full_name}`} />
+      {failed ? <Notice tone="warn">স্টুডেন্ট যোগ হয়েছে, কিন্তু বাছাই করা প্ল্যান দেওয়া যায়নি। এখান থেকে আবার দিন।</Notice> : null}
+    </>
+  );
   const stop = (text: string) => (
     <>
       {header}
@@ -46,12 +52,19 @@ export default async function StudentPlanPage({ params }: PageProps<"/students/[
   if (given.error) throw new Error(given.error.message);
   const has = new Set((given.data ?? []).map((g) => g.fee_plan_id));
   const open = plans.filter((p) => !has.has(p.id));
-  if (open.length === 0)
-    return stop(
-      plans.length
-        ? `${s.courses?.name ?? "এই কোর্স"}-এর সব চালু প্ল্যান এই স্টুডেন্টকে আগেই দেওয়া হয়েছে।`
-        : `${s.courses?.name ?? "এই কোর্স"}-এর কোনো চালু প্ল্যান নেই। ফি সেটআপে প্ল্যান বানান।`,
+  const own = (
+    <Link href={`/students/${s.id}/plan/own`} className={btn.link}>
+      নিজস্ব প্ল্যান বানান (শুধু এই স্টুডেন্টের জন্য) →
+    </Link>
+  );
+  if (open.length === 0 && plans.length > 0)
+    return (
+      <>
+        {stop(`${s.courses?.name ?? "এই কোর্স"}-এর সব চালু প্ল্যান এই স্টুডেন্টকে আগেই দেওয়া হয়েছে।`)}
+        {own}
+      </>
     );
+  if (open.length === 0) return stop(`${s.courses?.name ?? "এই কোর্স"}-এর কোনো চালু প্ল্যান নেই। ফি সেটআপে প্ল্যান বানান।`);
 
   const today = todayDhaka();
   return (
@@ -66,6 +79,7 @@ export default async function StudentPlanPage({ params }: PageProps<"/students/[
           cancelHref={back}
         />
       </Card>
+      <div>{own}</div>
     </>
   );
 }

@@ -14,6 +14,7 @@ export async function PlansTab({ editable, course, status, q }: { editable: bool
     .select(
       "id, name, active, activated_at, course_id, courses(name), fee_plan_installments(seq, label, due_offset_days, due_on, fee_plan_items(amount))",
     )
+    .is("student_id", null)
     .order("active", { ascending: false })
     .order("name");
   if (course) query = query.eq("course_id", course);

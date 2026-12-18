@@ -18,6 +18,7 @@ export const APPROVAL_KIND_NAMES: Record<Enums["approval_kind"], string> = {
   refund: "রিফান্ড",
   cancel_receipt: "রিসিট বাতিল",
   reverse_entry: "এন্ট্রি বাতিল",
+  student_plan: "নিজস্ব প্ল্যান",
 };
 
 export const STUDENT_STATUS_NAMES: Record<Enums["student_status"], string> = {

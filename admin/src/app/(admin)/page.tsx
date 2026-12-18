@@ -72,7 +72,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const denied = (await searchParams).denied === "1";
   const supabase = await createClient();
 
-  const [dash, dues, recent, approvals, lateFees, days, flags] = await Promise.all([
+  const [dash, dues, recent, approvals, lateFees, days, flags, noPlan] = await Promise.all([
     supabase.rpc("staff_dashboard"),
     supabase.rpc("staff_batch_dues"),
     supabase
@@ -96,6 +96,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       .limit(200),
     loadDailyCollections(),
     can(staff.role, "approve") ? supabase.rpc("suspicious_activity") : null,
+    // Active students with no fee plan yet: nothing will be charged to them until they get one.
+    can(staff.role, "editFees")
+      ? supabase.from("student_list").select("id", { count: "exact", head: true }).eq("status", "active").eq("has_plan", false)
+      : null,
   ]);
   for (const r of [dash, dues, recent, approvals, lateFees]) {
     if (r.error) throw new Error(r.error.message);
@@ -153,6 +157,14 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       </header>
 
       {denied ? <Notice tone="warn">ওই পাতাটি আপনার রোলের জন্য নয়।</Notice> : null}
+      {noPlan?.count ? (
+        <Notice tone="warn">
+          {bnNumber(noPlan.count)} জন সক্রিয় স্টুডেন্টের কোনো ফি প্ল্যান নেই। প্ল্যান না দিলে তাদের কোর্স ফির কিস্তি বসবে না।{" "}
+          <Link href="/students?plan=none" className={btn.link}>
+            তালিকা দেখুন →
+          </Link>
+        </Notice>
+      ) : null}
       {redFlags ? <RedFlags s={redFlags} canSeeChecks={staff.role === "super_admin"} /> : null}
       {late.length > 0 ? (
         <details className="rounded-xl border border-line bg-card px-4 py-3 text-[15px]">

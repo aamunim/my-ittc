@@ -39,6 +39,7 @@ export async function loadPlan(supabase: Client, id: string, heads: HeadRow[]) {
       "id, name, course_id, active, activated_at, courses(name), fee_plan_installments(seq, label, due_offset_days, due_on, fee_plan_items(fee_head_id, amount))",
     )
     .eq("id", id)
+    .is("student_id", null)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!plan) return null;
@@ -72,6 +73,7 @@ export async function loadPlanOptions(supabase: Client, courseId: string) {
     .select("id, name, fee_plan_installments(seq, label, due_offset_days, due_on, fee_plan_items(amount))")
     .eq("course_id", courseId)
     .eq("active", true)
+    .is("student_id", null)
     .order("name");
   if (error) throw new Error(error.message);
   return (data ?? [])

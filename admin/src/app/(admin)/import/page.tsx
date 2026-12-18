@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { EmptyState, PageHeader, Table } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
 import { bnDateTime, bnNumber, taka } from "@/lib/format";
-import type { BatchRef, CourseRef, ExistingStudent } from "@/lib/import";
+import type { BatchRef, CourseRef, ExistingStudent, PlanRef } from "@/lib/import";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { ImportWizard } from "./import-wizard";
@@ -29,9 +29,10 @@ export default async function ImportPage() {
   const { data: opening, error: headError } = await supabase.from("fee_heads").select("id").eq("code", "OPENING").maybeSingle();
   if (headError) throw new Error(headError.message);
 
-  const [courses, batches, students, openingRows, history] = await Promise.all([
+  const [courses, batches, plans, students, openingRows, history] = await Promise.all([
     supabase.from("courses").select("id, name, code").order("name"),
     supabase.from("batches").select("id, name, course_id").order("name"),
+    supabase.from("fee_plans").select("id, name, course_id").eq("active", true).is("student_id", null).order("name"),
     all((from, to) =>
       supabase
         .from("students")
@@ -44,7 +45,7 @@ export default async function ImportPage() {
       : Promise.resolve([] as { student_id: string }[]),
     supabase.from("import_batches").select("id, file_name, counts, created_at, created_by").order("created_at", { ascending: false }).limit(20),
   ]);
-  for (const r of [courses, batches, history]) if (r.error) throw new Error(r.error.message);
+  for (const r of [courses, batches, plans, history]) if (r.error) throw new Error(r.error.message);
 
   const withOpening = new Set(openingRows.map((r) => r.student_id));
   const existing: Record<string, ExistingStudent> = {};
@@ -74,6 +75,7 @@ export default async function ImportPage() {
       <ImportWizard
         courses={(courses.data ?? []) as CourseRef[]}
         batches={(batches.data ?? []) as BatchRef[]}
+        plans={(plans.data ?? []) as PlanRef[]}
         existing={existing}
         requestId={crypto.randomUUID()}
       />
@@ -102,6 +104,7 @@ export default async function ImportPage() {
                       নতুন {bnNumber(c.created ?? 0)} · বদল {bnNumber(c.updated ?? 0)} · একই {bnNumber(c.unchanged ?? 0)} · বাদ{" "}
                       {bnNumber(c.skipped ?? 0)}
                       {c.opening_count ? ` · ${bnNumber(c.opening_count)} জনের বাকি ${taka(c.opening_total ?? 0)}` : ""}
+                      {c.plans_given ? ` · ${bnNumber(c.plans_given)} জনকে প্ল্যান` : ""}
                     </td>
                   </tr>
                 );

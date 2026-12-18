@@ -63,7 +63,7 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
     .order("student_code")
     .range((p.page - 1) * PAGE_SIZE, p.page * PAGE_SIZE - 1);
 
-  const [list, active, completed, dropped, archived, overdueCount, noPhotoCount] = await Promise.all([
+  const [list, active, completed, dropped, archived, overdueCount, noPhotoCount, noPlanCount] = await Promise.all([
     listQuery,
     count("active"),
     count("completed"),
@@ -71,6 +71,7 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
     count("archived"),
     applyListFilters(supabase.from("student_list").select("id", { count: "exact", head: true }), { ...p, money: "overdue" }),
     applyListFilters(supabase.from("student_list").select("id", { count: "exact", head: true }), { ...p, noPhoto: true }),
+    applyListFilters(supabase.from("student_list").select("id", { count: "exact", head: true }), { ...p, noPlan: true }),
   ]);
   // A page past the end (an old link, or students moved since): PostgREST answers 416.
   if (list.status === 416 && p.page > 1) redirect(listHref(p, { page: 1 }));
@@ -104,7 +105,7 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
   let bulkOptions: BulkOptions = { batches: [], plans: [], heads: [] };
   if (rights.edit || rights.fees) {
     const [plans, heads] = await Promise.all([
-      supabase.from("fee_plans").select("id, name, course_id").eq("active", true).order("name"),
+      supabase.from("fee_plans").select("id, name, course_id").eq("active", true).is("student_id", null).order("name"),
       supabase.from("fee_heads").select("id, name_bn").eq("active", true).order("sort_order"),
     ]);
     bulkOptions = {
@@ -165,6 +166,7 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
         {p.status ? <input type="hidden" name="status" value={p.status} /> : null}
         {p.money ? <input type="hidden" name="money" value={p.money} /> : null}
         {p.noPhoto ? <input type="hidden" name="photo" value="none" /> : null}
+        {p.noPlan ? <input type="hidden" name="plan" value="none" /> : null}
         {p.view !== "table" ? <input type="hidden" name="view" value={p.view} /> : null}
         <label className="flex h-11 min-w-60 flex-1 items-center gap-2 rounded-xl border border-field bg-card px-3 focus-within:border-accent">
           <Icon name="search" className="size-4.5 shrink-0 text-muted" />
@@ -226,8 +228,11 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
         <Link href={listHref(p, { noPhoto: !p.noPhoto })} className={chip(p.noPhoto)}>
           ছবি নেই <b>{bnNumber(noPhotoCount.count ?? 0)}</b>
         </Link>
+        <Link href={listHref(p, { noPlan: !p.noPlan })} className={chip(p.noPlan)}>
+          প্ল্যান নেই <b>{bnNumber(noPlanCount.count ?? 0)}</b>
+        </Link>
         {hasFilters(p) ? (
-          <Link href={listHref({ ...p, q: "", course: "", batch: "", money: "", noPhoto: false, blood: "" }, { page: 1 })} className="px-2 text-[13px] text-accent hover:underline">
+          <Link href={listHref({ ...p, q: "", course: "", batch: "", money: "", noPhoto: false, noPlan: false, blood: "" }, { page: 1 })} className="px-2 text-[13px] text-accent hover:underline">
             ফিল্টার মুছুন
           </Link>
         ) : null}

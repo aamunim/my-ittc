@@ -28,6 +28,8 @@ export type PlanErrors = {
   courseId?: string;
   rows?: Record<number, string>;
   form?: string;
+  reason?: string; // a student's own plan only
+  start?: string;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

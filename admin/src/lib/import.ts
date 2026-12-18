@@ -19,6 +19,7 @@ export const IMPORT_FIELDS = [
   "paid",
   "guardian_name",
   "guardian_phone",
+  "fee_plan",
 ] as const;
 export type ImportField = (typeof IMPORT_FIELDS)[number];
 export type Mapping = Record<ImportField, number | null>;
@@ -35,6 +36,7 @@ export const FIELD_LABELS: Record<ImportField, string> = {
   paid: "জমা",
   guardian_name: "অভিভাবকের নাম",
   guardian_phone: "অভিভাবকের ফোন",
+  fee_plan: "ফি প্ল্যান",
 };
 
 export const REQUIRED_FIELDS: ImportField[] = ["student_code", "full_name"];
@@ -53,6 +55,7 @@ const ALIASES: Record<ImportField, string[]> = {
   paid: ["paid", "totalpaid", "paidamount", "deposit", "জমা", "পরিশোধ", "মোটজমা"],
   guardian_name: ["guardian", "guardianname", "father", "fathername", "fathersname", "অভিভাবক", "অভিভাবকেরনাম", "পিতারনাম"],
   guardian_phone: ["guardianphone", "guardianmobile", "guardiancontact", "fatherphone", "fathermobile", "অভিভাবকেরফোন", "অভিভাবকেরমোবাইল"],
+  fee_plan: ["plan", "feeplan", "planname", "paymentplan", "প্ল্যান", "ফিপ্ল্যান", "প্ল্যানেরনাম"],
 };
 
 function squash(s: string): string {
@@ -194,6 +197,8 @@ export function toCsv(rows: (string | number)[][]): string {
 
 export type CourseRef = { id: string; name: string; code: string | null };
 export type BatchRef = { id: string; name: string; course_id: string };
+// A course's shared, active plan; a row's plan is found by name within its course.
+export type PlanRef = { id: string; name: string; course_id: string };
 export type ExistingStudent = {
   id: string;
   full_name: string;
@@ -218,6 +223,7 @@ export type ImportPayload = {
   batch_id: string;
   admitted_on: string;
   opening_due: number | null;
+  fee_plan_id: string;
 };
 
 export type RowStatus = "new" | "update" | "same" | "problem";
@@ -247,6 +253,7 @@ export function checkRows({
   mapping,
   courses,
   batches,
+  plans = [],
   existing,
   firstRowNo = 2,
 }: {
@@ -254,6 +261,7 @@ export function checkRows({
   mapping: Mapping;
   courses: CourseRef[];
   batches: BatchRef[];
+  plans?: PlanRef[];
   existing: Map<string, ExistingStudent>;
   firstRowNo?: number;
 }): PreviewRow[] {
@@ -305,6 +313,18 @@ export function checkRows({
         const b = batches.find((x) => x.course_id === courseForBatch && key(x.name) === key(batchText));
         if (b) batchId = b.id;
         else problems.push(`ব্যাচ "${batchText}" এই কোর্সে নেই। কোর্স ও ব্যাচ পাতায় আগে বানান।`);
+      }
+    }
+
+    // The plan is looked up in the row's course (or the student's course when the row gives none).
+    const planText = cellText(get("fee_plan"));
+    let plan: PlanRef | undefined;
+    if (planText) {
+      if (!courseForBatch) {
+        if (!courseText) problems.push(`প্ল্যান "${planText}" আছে, কিন্তু কোর্স নেই।`);
+      } else {
+        plan = plans.find((x) => x.course_id === courseForBatch && key(x.name) === key(planText));
+        if (!plan) problems.push(`প্ল্যান "${planText}" এই কোর্সে নেই (বা বন্ধ)। ফি পাতায় নাম মিলিয়ে দেখুন।`);
       }
     }
 
@@ -360,7 +380,9 @@ export function checkRows({
       batch_id: batchId,
       admitted_on: admitted || "",
       opening_due: due,
+      fee_plan_id: plan?.id ?? "",
     };
+    if (plan) notes.push(`প্ল্যান: ${plan.name} (আগে থেকে থাকলে আবার বসবে না)`);
 
     let status: RowStatus = "new";
     if (old) {
@@ -383,7 +405,7 @@ export function checkRows({
         changes.push(`ব্যাচ: ${(old.batch_id && batchName.get(old.batch_id)) || "—"} → ${batchName.get(batchId)}`);
       }
       notes.unshift(...changes);
-      status = changes.length || due !== null ? "update" : "same";
+      status = changes.length || due !== null || plan ? "update" : "same";
       if (!changes.length && due !== null) notes.unshift("শুধু পুরনো বাকি বসবে।");
     }
     out.push({ rowNo, ...shown, due, status, problems, notes, payload, raw });

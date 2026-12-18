@@ -76,7 +76,7 @@ export default async function CoursesPage() {
   const [courses, batches, plans, overview, campuses] = await Promise.all([
     supabase.from("courses").select("id, name, active").order("active", { ascending: false }).order("name"),
     supabase.from("batches").select("id, name, course_id, active").order("active", { ascending: false }).order("name"),
-    supabase.from("fee_plans").select("course_id").eq("active", true),
+    supabase.from("fee_plans").select("course_id").eq("active", true).is("student_id", null),
     supabase.rpc("course_overview"),
     supabase.from("campuses").select("id, name, active").order("created_at"),
   ]);

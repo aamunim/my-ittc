@@ -24,7 +24,7 @@ export async function LateTab({ editable, settingsEditable }: { editable: boolea
       .from("late_fee_exemptions")
       .select("id, student_id, fee_plan_id, course_id, discount_rule_id, reason, created_at")
       .order("created_at"),
-    supabase.from("fee_plans").select("id, name, active, course_id").order("name"),
+    supabase.from("fee_plans").select("id, name, active, course_id").is("student_id", null).order("name"),
     supabase.from("courses").select("id, name, active").order("name"),
     supabase.from("discount_rules").select("id, name, active").order("sort_order").order("name"),
   ]);

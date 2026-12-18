@@ -9,6 +9,8 @@ const MESSAGES: Record<string, string> = {
   fee_plan_inactive: "প্ল্যানটি বন্ধ করা আছে। আগে চালু করুন।",
   fee_plan_course_mismatch: "প্ল্যানটি এই কোর্সের নয়।",
   fee_plan_already_assigned: "এই প্ল্যান আগেই দেওয়া হয়েছে।",
+  fee_plan_changed: "অনুরোধের পর প্ল্যানটি বদলে গেছে। নতুন করে বানিয়ে আবার পাঠান।",
+  student_course_required: "এই স্টুডেন্টের কোর্স দেওয়া নেই। আগে কোর্স দিন।",
   fee_plan_empty: "প্ল্যানে কোনো টাকা নেই।",
   fee_head_inactive: "প্ল্যানের একটি ফি হেড বন্ধ করা আছে। ফি সেটআপে চালু করুন।",
   fee_head_not_found: "ফি হেডটি পাওয়া যায়নি বা বন্ধ করা আছে।",

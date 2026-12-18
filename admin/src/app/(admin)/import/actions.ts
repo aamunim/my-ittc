@@ -8,10 +8,10 @@ import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TEXT_KEYS = ["student_code", "full_name", "phone", "guardian_name", "guardian_phone", "course_id", "batch_id", "admitted_on"] as const;
+const TEXT_KEYS = ["student_code", "full_name", "phone", "guardian_name", "guardian_phone", "course_id", "batch_id", "admitted_on", "fee_plan_id"] as const;
 
 export type ImportResult =
-  | { ok: true; created: number; updated: number; unchanged: number; skipped: number; openingCount: number; openingTotal: number }
+  | { ok: true; created: number; updated: number; unchanged: number; skipped: number; openingCount: number; openingTotal: number; plansGiven: number }
   | { ok: false; message: string };
 
 // Only the shape is checked here; the browser checked the rows and the database checks them
@@ -27,6 +27,7 @@ function cleanRow(x: unknown): ImportPayload | null {
     out[k] = v.trim();
   }
   if ((out.course_id && !UUID.test(out.course_id as string)) || (out.batch_id && !UUID.test(out.batch_id as string))) return null;
+  if (out.fee_plan_id && !UUID.test(out.fee_plan_id as string)) return null;
   if (out.admitted_on && !/^\d{4}-\d{2}-\d{2}$/.test(out.admitted_on as string)) return null;
   const due = r.opening_due;
   if (due !== null && (typeof due !== "number" || !Number.isFinite(due) || due <= 0)) return null;
@@ -84,5 +85,6 @@ export async function commitImport(input: {
     skipped: d.skipped ?? 0,
     openingCount: d.opening_count ?? 0,
     openingTotal: Number(d.opening_total ?? 0),
+    plansGiven: d.plans_given ?? 0,
   };
 }

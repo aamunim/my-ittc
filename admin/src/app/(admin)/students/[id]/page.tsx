@@ -61,6 +61,8 @@ const ONLINE_STATUS = {
 
 const DONE: Record<string, string> = {
   plan: "প্ল্যান দেওয়া হয়েছে।",
+  own: "নিজস্ব প্ল্যান দেওয়া হয়েছে।",
+  own_pending: "নিজস্ব প্ল্যানটি মূল প্ল্যানের চেয়ে অনেক কম, তাই অনুমোদনে গেছে। অনুমোদন হলে কিস্তি বসবে।",
   charge: "চার্জ যোগ হয়েছে।",
   discount: "ডিসকাউন্ট দেওয়া হয়েছে।",
   discount_pending: "ডিসকাউন্টের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে বাকি কমবে।",
@@ -245,7 +247,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   // The "আরও" menu: jobs used now and then.
   const more: MoreLink[] = [];
   if (can(staff.role, "editFees") && live) {
-    more.push({ href: `/students/${s.id}/plan`, label: "প্ল্যান দিন" }, { href: `/students/${s.id}/charge`, label: "চার্জ যোগ" });
+    more.push({ href: `/students/${s.id}/plan`, label: "প্ল্যান দিন" }, { href: `/students/${s.id}/plan/own`, label: "নিজস্ব প্ল্যান" }, { href: `/students/${s.id}/charge`, label: "চার্জ যোগ" });
   }
   more.push({ href: `/students/${s.id}/statement`, label: "হিসাব বিবরণী প্রিন্ট" });
   if (can(staff.role, "approve") && live) more.push({ href: `/sms?student=${s.id}`, label: "বকেয়ার SMS পাঠান" });

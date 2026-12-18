@@ -282,7 +282,8 @@ export async function exemptStudent(formData: FormData): Promise<void> {
 // Fee plans
 // ---------------------------------------------------------------------------
 
-export type PlanState = { errors?: PlanErrors; draft?: PlanDraft } | undefined;
+// `own` carries the reason and start date typed on a student's own-plan page.
+export type PlanState = { errors?: PlanErrors; draft?: PlanDraft; own?: { reason: string; start: string } } | undefined;
 
 // `id` null makes a new plan. The editor sends the whole plan as JSON in "draft".
 export async function savePlan(id: string | null, _prev: PlanState, formData: FormData): Promise<PlanState> {

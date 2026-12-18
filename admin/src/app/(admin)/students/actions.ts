@@ -21,10 +21,16 @@ function typed(formData: FormData): Record<string, string> {
   return values;
 }
 
+// A new student, and with them the fee plan chosen on the form: one of the course's plans, an
+// own plan (made next, on its own page) or none for now.
 export async function createStudent(_prev: StudentFormState, formData: FormData): Promise<StudentFormState> {
   await requireRole(CAN.editStudents);
   const parsed = parseStudentForm(formData, { upperCaseCode: true });
-  if (!parsed.ok) return { errors: parsed.errors, values: typed(formData) };
+  const plan = String(formData.get("fee_plan") ?? "");
+  const planErrors = plan && plan !== "own" && !UUID.test(plan) ? { fee_plan: "প্ল্যানটি ঠিক নেই।" } : null;
+  if (planErrors && parsed.ok) return { errors: planErrors, values: typed(formData) };
+  if (!parsed.ok) return { errors: { ...parsed.errors, ...planErrors }, values: typed(formData) };
+  if (plan && !parsed.value.course_id) return { errors: { fee_plan: "প্ল্যান দিতে আগে কোর্স বাছুন।" }, values: typed(formData) };
 
   const supabase = await createClient();
   const { data, error } = await supabase.from("students").insert(parsed.value).select("id").single();
@@ -35,6 +41,13 @@ export async function createStudent(_prev: StudentFormState, formData: FormData)
       : { message: e.message, values: typed(formData) };
   }
   revalidatePath("/students");
+  if (plan === "own") redirect(`/students/${data.id}/plan/own?new=1`);
+  if (plan) {
+    const { error: planError } = await supabase.rpc("assign_fee_plan", { p_student_id: data.id, p_fee_plan_id: plan });
+    // The student is saved either way; without the plan, its page says so and offers it again.
+    if (planError) redirect(`/students/${data.id}/plan?failed=1`);
+    redirect(`/students/${data.id}?tab=installments&done=plan`);
+  }
   redirect(`/students/${data.id}`);
 }
 
