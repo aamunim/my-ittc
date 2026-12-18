@@ -17,6 +17,7 @@ export type ListParams = {
   status: Status | "" | "all";
   money: "" | "due" | "overdue";
   noPhoto: boolean;
+  noPlan: boolean;
   blood: string;
   sort: Sort;
   view: "table" | "cards";
@@ -39,6 +40,7 @@ export function readListParams(raw: Raw): ListParams {
     status: status === "all" ? "all" : Object.hasOwn(STUDENT_STATUS_NAMES, status) && status !== "active" ? (status as Status) : "",
     money: money === "due" || money === "overdue" ? money : "",
     noPhoto: one(raw.photo) === "none",
+    noPlan: one(raw.plan) === "none",
     blood: (BLOOD_GROUPS as readonly string[]).includes(blood) ? blood : "",
     sort: Object.hasOwn(SORTS, sort) ? (sort as Sort) : "code",
     view: one(raw.view) === "cards" ? "cards" : "table",
@@ -59,6 +61,7 @@ export function listHref(p: ListParams, change: Partial<ListParams> = {}, path =
   if (n.status) sp.set("status", n.status);
   if (n.money) sp.set("money", n.money);
   if (n.noPhoto) sp.set("photo", "none");
+  if (n.noPlan) sp.set("plan", "none");
   if (n.blood) sp.set("blood", n.blood);
   if (n.sort !== "code") sp.set("sort", n.sort);
   if (n.view !== "table") sp.set("view", n.view);
@@ -69,7 +72,7 @@ export function listHref(p: ListParams, change: Partial<ListParams> = {}, path =
 }
 
 export function hasFilters(p: ListParams): boolean {
-  return Boolean(p.q || p.course || p.batch || p.money || p.noPhoto || p.blood);
+  return Boolean(p.q || p.course || p.batch || p.money || p.noPhoto || p.noPlan || p.blood);
 }
 
 // wa.me wants the number with the country code and no plus.

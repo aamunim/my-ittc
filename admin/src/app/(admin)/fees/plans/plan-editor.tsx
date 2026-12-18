@@ -15,6 +15,9 @@ export type HeadOption = { id: string; code: string; name: string; active: boole
 export type CourseOption = { id: string; name: string };
 // "new" for a plan not saved yet; else the saved plan's state.
 export type PlanEditState = "new" | "active" | "draft" | "off";
+// A plan for one student only, started from one of the course's plans: no name or course to
+// pick, but a reason and a start date, and the difference from the base plan is shown.
+export type OwnPlanOptions = { baseName: string; baseTotal: number; defaultStart: string; cancelHref: string };
 
 // The plan editor. The whole plan travels as JSON in one hidden field, so the server checks
 // and saves it in one go. After a failed save the editor comes back with what was typed.
@@ -26,6 +29,7 @@ export function PlanEditor({
   studentsWithPlan,
   today,
   state,
+  own,
 }: {
   action: (prev: PlanState, formData: FormData) => Promise<PlanState>;
   initial: PlanDraft;
@@ -34,6 +38,7 @@ export function PlanEditor({
   studentsWithPlan: number;
   today: string;
   state: PlanEditState;
+  own?: OwnPlanOptions;
 }) {
   const [result, formAction] = useActionState(action, undefined);
   const attempt = useResponseKey(result);
@@ -49,6 +54,8 @@ export function PlanEditor({
       studentsWithPlan={studentsWithPlan}
       today={today}
       state={state}
+      own={own}
+      ownValues={result?.own}
     />
   );
 }
@@ -62,6 +69,8 @@ function EditorFields({
   studentsWithPlan,
   today,
   state,
+  own,
+  ownValues,
 }: {
   formAction: (formData: FormData) => void;
   initial: PlanDraft;
@@ -71,6 +80,8 @@ function EditorFields({
   studentsWithPlan: number;
   today: string;
   state: PlanEditState;
+  own?: OwnPlanOptions;
+  ownValues?: { reason: string; start: string };
 }) {
   const [draft, setDraft] = useState<PlanDraft>(initial);
   const headName = new Map(heads.map((h) => [h.id, h.name]));
@@ -152,19 +163,32 @@ function EditorFields({
       {errors.form ? <Notice tone="bad">{errors.form}</Notice> : null}
 
       <div className="grid gap-4 rounded-2xl border border-line bg-card p-5 md:grid-cols-3">
-        <Field label="প্ল্যানের নাম" hint="যেমন নিয়মিত, এককালীন" error={errors.name}>
-          <input value={draft.name} onChange={(e) => set({ name: e.target.value })} maxLength={120} className={inputClass} />
-        </Field>
-        <Field label="কোর্স" error={errors.courseId}>
-          <select value={draft.courseId} onChange={(e) => set({ courseId: e.target.value })} className={inputClass}>
-            <option value="">— কোর্স বাছুন —</option>
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {own ? (
+          <>
+            <Field label="কারণ" hint="যেমন বৃত্তি, শুধু পরীক্ষা, আগের চুক্তি" error={errors.reason}>
+              <input name="reason" defaultValue={ownValues?.reason ?? ""} maxLength={300} required className={inputClass} />
+            </Field>
+            <Field label="কিস্তি গোনা শুরু" hint="ভর্তির পর কত দিন, এই তারিখ থেকে গোনা হবে" error={errors.start}>
+              <input type="date" name="start_on" defaultValue={ownValues?.start ?? own.defaultStart} className={inputClass} />
+            </Field>
+          </>
+        ) : (
+          <>
+            <Field label="প্ল্যানের নাম" hint="যেমন নিয়মিত, এককালীন" error={errors.name}>
+              <input value={draft.name} onChange={(e) => set({ name: e.target.value })} maxLength={120} className={inputClass} />
+            </Field>
+            <Field label="কোর্স" error={errors.courseId}>
+              <select value={draft.courseId} onChange={(e) => set({ courseId: e.target.value })} className={inputClass}>
+                <option value="">— কোর্স বাছুন —</option>
+                {courses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </>
+        )}
         <fieldset className="flex flex-col gap-1.5 text-sm">
           <legend className="pb-1.5 font-medium">কিস্তির তারিখ ঠিক হবে</legend>
           <label className="flex min-h-8 items-center gap-2 text-[15px]">
@@ -390,8 +414,21 @@ function EditorFields({
         </section>
       </div>
 
+      {own ? (
+        <Notice tone={grand < own.baseTotal ? "warn" : "info"}>
+          মূল প্ল্যান ({own.baseName}) {taka(own.baseTotal)} · এই স্টুডেন্টের প্ল্যান <b>{taka(grand)}</b>
+          {grand < own.baseTotal
+            ? ` · ${taka(Math.round((own.baseTotal - grand) * 100) / 100)} কম। ছাড়ের সীমার বেশি কম হলে প্ল্যানটি অনুমোদনে যাবে, অনুমোদনের পর বসবে।`
+            : grand > own.baseTotal
+              ? ` · ${taka(Math.round((grand - own.baseTotal) * 100) / 100)} বেশি।`
+              : " · সমান।"}
+        </Notice>
+      ) : null}
+
       <div className="flex flex-wrap gap-2">
-        {state === "new" ? (
+        {own ? (
+          <SubmitButton>প্ল্যান দিন</SubmitButton>
+        ) : state === "new" ? (
           <>
             <SubmitButton name="as" value="activate">
               সেভ ও চালু করুন
@@ -412,7 +449,7 @@ function EditorFields({
         ) : (
           <SubmitButton>সেভ করুন</SubmitButton>
         )}
-        <Link href="/fees?tab=plans" className={btn.secondary}>
+        <Link href={own?.cancelHref ?? "/fees?tab=plans"} className={btn.secondary}>
           বাতিল
         </Link>
       </div>

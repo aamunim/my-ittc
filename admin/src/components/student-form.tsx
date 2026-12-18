@@ -5,11 +5,14 @@ import { useActionState, useState } from "react";
 import type { StudentFormState } from "@/app/(admin)/students/actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Notice, btn, inputClass } from "@/components/ui";
+import { bnNumber, taka } from "@/lib/format";
 import { STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { BLOOD_GROUPS } from "@/lib/student-form";
 
 export type CourseOption = { id: string; name: string };
 export type BatchOption = { id: string; name: string; course_id: string };
+/** A course's plan, for choosing one when adding a student. */
+export type PlanChoice = { id: string; name: string; course_id: string; total: number; installments: number };
 
 export type StudentDefaults = {
   student_code?: string;
@@ -22,6 +25,7 @@ export type StudentDefaults = {
   admitted_on?: string | null;
   blood_group?: string | null;
   status?: string;
+  fee_plan?: string;
 };
 
 export function StudentForm({
@@ -32,10 +36,13 @@ export function StudentForm({
   showStatus = false,
   cancelHref,
   submitLabel,
+  plans,
 }: {
   action: (prev: StudentFormState, formData: FormData) => Promise<StudentFormState>;
   courses: CourseOption[];
   batches: BatchOption[];
+  /** New students only: the plans to choose from (each course's own). */
+  plans?: PlanChoice[];
   defaults?: StudentDefaults;
   showStatus?: boolean;
   cancelHref: string;
@@ -63,6 +70,7 @@ export function StudentForm({
         courses={courses}
         batches={batches}
         showStatus={showStatus}
+        plans={plans}
       />
       <div className="flex flex-wrap gap-3 sm:col-span-2">
         <SubmitButton pendingText="সেভ হচ্ছে…">{submitLabel}</SubmitButton>
@@ -80,15 +88,20 @@ function StudentFields({
   courses,
   batches,
   showStatus,
+  plans,
 }: {
   defaults: StudentDefaults;
   errors: NonNullable<NonNullable<StudentFormState>["errors"]>;
   courses: CourseOption[];
   batches: BatchOption[];
   showStatus: boolean;
+  plans?: PlanChoice[];
 }) {
   const [courseId, setCourseId] = useState(defaults.course_id ?? "");
   const courseBatches = batches.filter((b) => b.course_id === courseId);
+  const coursePlans = (plans ?? []).filter((p) => p.course_id === courseId);
+  const planDefault =
+    defaults.fee_plan === "own" || coursePlans.some((p) => p.id === defaults.fee_plan) ? (defaults.fee_plan ?? "") : "";
 
   return (
     <>
@@ -160,6 +173,27 @@ function StudentFields({
           ))}
         </select>
       </Field>
+      {plans ? (
+        <Field
+          label="ফি প্ল্যান"
+          hint={
+            courseId
+              ? "এই কোর্সের প্ল্যান। একই ব্যাচে একেকজনকে একেক প্ল্যান দেওয়া যায়।"
+              : "আগে কোর্স বাছুন।"
+          }
+          error={e.fee_plan}
+        >
+          <select key={courseId} name="fee_plan" defaultValue={planDefault} disabled={!courseId} className={inputClass}>
+            <option value="">— পরে দেব —</option>
+            {coursePlans.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {taka(p.total)} · {bnNumber(p.installments)} কিস্তি
+              </option>
+            ))}
+            <option value="own">নিজস্ব প্ল্যান… (শুধু এই স্টুডেন্টের জন্য)</option>
+          </select>
+        </Field>
+      ) : null}
       {showStatus ? (
         <Field label="অবস্থা" error={e.status}>
           <select name="status" defaultValue={defaults.status ?? "active"} className={inputClass}>

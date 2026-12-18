@@ -1,8 +1,8 @@
 import "server-only";
 import { type ApprovalStats, approvalFlags, approvalStats, balanceAfter, type Flag, monthStartDhaka } from "@/lib/approval-inbox";
 import { approvalReport, type HistoryParams, historyRange, type ReportRow } from "@/lib/approval-history";
-import { countsAsDirectReduction, discountTarget } from "@/lib/approvals";
-import { todayDhaka } from "@/lib/format";
+import { countsAsDirectReduction, discountTarget, planOf } from "@/lib/approvals";
+import { taka, todayDhaka } from "@/lib/format";
 import { ENTRY_KIND_NAMES } from "@/lib/labels";
 import { addDays } from "@/lib/money";
 import type { Database } from "@/lib/database.types";
@@ -188,6 +188,9 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
     } else if (r.kind === "reverse_entry" && r.entry_id) {
       const e = entry.get(r.entry_id);
       if (e) detail = `${e.is_reversal ? "উল্টানো " : ""}${ENTRY_KIND_NAMES[e.kind]}: ${head.get(e.fee_head_id) ?? "—"}`;
+    } else if (r.kind === "student_plan") {
+      const p = planOf(r.payload);
+      detail = p.total !== null && p.baseTotal !== null ? `নিজস্ব প্ল্যান ${taka(p.total)} (মূল প্ল্যান ${taka(p.baseTotal)})` : "নিজস্ব প্ল্যান";
     }
     const value = Number(r.amount ?? r.receipts?.amount ?? 0);
     const receipt = r.receipts
@@ -240,6 +243,7 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
           : balanceAfter(r.kind, value, bal, {
               entrySigned: e?.signed_amount ?? null,
               receiptKind: receipt?.kind,
+              planTotal: r.kind === "student_plan" ? planOf(r.payload).total : null,
             }),
       flags:
         bal === null || !sums

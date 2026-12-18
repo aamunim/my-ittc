@@ -15,6 +15,8 @@ describe("list params", () => {
     expect(listHref(p, { money: "due" })).toBe("/students?q=a&money=due");
     expect(listHref(p, { page: 5 })).toBe(`/students?q=a&page=5&peek=${C}`);
     expect(listHref(readListParams({}), {}, "/students/export")).toBe("/students/export");
+    expect(listHref(readListParams({ plan: "none" }))).toBe("/students?plan=none");
+    expect(readListParams({ plan: "x" }).noPlan).toBe(false);
   });
 });
 

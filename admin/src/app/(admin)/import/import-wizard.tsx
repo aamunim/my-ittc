@@ -8,6 +8,7 @@ import {
   type BatchRef,
   type Cell,
   type CourseRef,
+  type PlanRef,
   type ExistingStudent,
   FIELD_LABELS,
   IMPORT_FIELDS,
@@ -107,11 +108,13 @@ async function readFile(file: File): Promise<Sheet> {
 export function ImportWizard({
   courses,
   batches,
+  plans,
   existing,
   requestId,
 }: {
   courses: CourseRef[];
   batches: BatchRef[];
+  plans: PlanRef[];
   existing: Record<string, ExistingStudent>;
   requestId: string;
 }) {
@@ -128,8 +131,8 @@ export function ImportWizard({
   const existingMap = useMemo(() => new Map(Object.entries(existing)), [existing]);
   const preview = useMemo<PreviewRow[] | null>(() => {
     if (!sheet || !mapping || REQUIRED_FIELDS.some((f) => mapping[f] === null)) return null;
-    return checkRows({ rows: sheet.rows, mapping, courses, batches, existing: existingMap, firstRowNo: sheet.firstRowNo });
-  }, [sheet, mapping, courses, batches, existingMap]);
+    return checkRows({ rows: sheet.rows, mapping, courses, batches, plans, existing: existingMap, firstRowNo: sheet.firstRowNo });
+  }, [sheet, mapping, courses, batches, plans, existingMap]);
   const sum = preview ? summarize(preview) : null;
   const toSend = preview?.filter((r) => r.payload) ?? [];
   const problems = preview?.filter((r) => r.status === "problem") ?? [];
@@ -226,6 +229,7 @@ export function ImportWizard({
           {result.openingCount
             ? ` ${bnNumber(result.openingCount)} জনের মোট ${taka(result.openingTotal)} বাকি "পূর্বের হিসাব" কিস্তিতে বসেছে (শেষ তারিখ আজ)।`
             : ""}
+          {result.plansGiven ? ` ${bnNumber(result.plansGiven)} জনকে ফি প্ল্যান দেওয়া হয়েছে।` : ""}
           {result.skipped ? ` সমস্যার ${bnNumber(result.skipped)}টি সারি বাদ গেছে।` : ""}
         </SuccessNotice>
         <div className="flex flex-wrap gap-2">
@@ -434,7 +438,7 @@ export function ImportWizard({
                                   {FIELD_LABELS[f]}
                                   <input
                                     defaultValue={r.raw[col] ?? ""}
-                                    list={f === "course" ? "import-courses" : f === "batch" ? "import-batches" : undefined}
+                                    list={f === "course" ? "import-courses" : f === "batch" ? "import-batches" : f === "fee_plan" ? "import-plans" : undefined}
                                     onBlur={(e) => {
                                       if (e.target.value !== (r.raw[col] ?? "")) setCell(r.rowNo, col, e.target.value);
                                     }}
@@ -471,6 +475,11 @@ export function ImportWizard({
           <datalist id="import-batches">
             {batches.map((b) => (
               <option key={b.id} value={b.name} />
+            ))}
+          </datalist>
+          <datalist id="import-plans">
+            {[...new Set(plans.map((p) => p.name))].map((n) => (
+              <option key={n} value={n} />
             ))}
           </datalist>
           {result && !result.ok ? <Notice tone="bad">{result.message}</Notice> : null}

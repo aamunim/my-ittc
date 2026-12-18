@@ -130,4 +130,30 @@ describe("checkRows", () => {
     const r = checkRows({ rows: [["Z-1", "Z", 12000, "7,500"]], mapping: m, courses, batches, existing: new Map() });
     expect(r[0].due).toBe(4500);
   });
+  it("finds a plan by name within the row's course or the student's course", () => {
+    const m = autoMap(["ID", "Name", "Course", "Plan"]);
+    const plans = [
+      { id: "p1", name: "Full Course", course_id: C1 },
+      { id: "p9", name: "Exam Only", course_id: "other" },
+    ];
+    const r = checkRows({
+      rows: [
+        ["P-1", "One", "Computer Office", "full course"],
+        ["P-2", "Two", "Computer Office", "Exam Only"],
+        ["P-3", "Three", "", "Full Course"],
+        ["ITTC-1", "", "", "Full Course"],
+      ],
+      mapping: m,
+      courses,
+      batches,
+      plans,
+      existing: new Map(existing),
+    });
+    expect(m.fee_plan).toBe(3);
+    expect(r[0].payload?.fee_plan_id).toBe("p1");
+    expect(r[1].problems[0]).toContain("Exam Only");
+    expect(r[2].problems[0]).toContain("কোর্স নেই");
+    expect(r[3]).toMatchObject({ status: "update" });
+    expect(r[3].payload?.fee_plan_id).toBe("p1");
+  });
 });

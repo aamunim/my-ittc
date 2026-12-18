@@ -3,7 +3,7 @@
 // database still decides what is allowed; nothing here blocks a decision.
 import { bnNumber, taka } from "@/lib/format";
 
-export type ApprovalKind = "discount" | "refund" | "cancel_receipt" | "reverse_entry";
+export type ApprovalKind = "discount" | "refund" | "cancel_receipt" | "reverse_entry" | "student_plan";
 
 // Discounts that bring the total off a student's fee to this share or more get a warning.
 export const DISCOUNT_SHARE_ALERT = 0.25;
@@ -54,6 +54,12 @@ export function approvalFlags(i: FlagInput): Flag[] {
       });
     }
   }
+  if (i.kind === "student_plan" && i.recentDirect > 0) {
+    flags.push({
+      tone: "warn",
+      text: `গত ৩০ দিনে অনুমোদন ছাড়াই আগে ${taka(i.recentDirect)} ছাড় বা চার্জ বাতিল হয়েছে।`,
+    });
+  }
   if (i.kind === "refund" && i.value > i.paid) {
     flags.push({
       tone: "bad",
@@ -85,9 +91,11 @@ export function balanceAfter(
   kind: ApprovalKind,
   value: number,
   balance: number,
-  extra: { entrySigned?: number | null; receiptKind?: string | null } = {},
+  extra: { entrySigned?: number | null; receiptKind?: string | null; planTotal?: number | null } = {},
 ): number | null {
   if (kind === "discount") return balance - value;
+  // A student's own plan: its charges are added once approved.
+  if (kind === "student_plan") return typeof extra.planTotal === "number" ? balance + extra.planTotal : null;
   if (kind === "refund") return balance + value;
   if (kind === "cancel_receipt") return extra.receiptKind === "refund" ? balance - value : balance + value;
   if (extra.entrySigned === null || extra.entrySigned === undefined) return null;
@@ -173,7 +181,7 @@ export function addNote(current: string, chip: string): string {
   return `${t.replace(/[।.]$/, "")}। ${chip}`;
 }
 
-export const KIND_FILTERS = ["discount", "refund", "cancel_receipt", "reverse_entry"] as const;
+export const KIND_FILTERS = ["discount", "refund", "cancel_receipt", "reverse_entry", "student_plan"] as const;
 
 export function kindFilter(raw: unknown): ApprovalKind | "flagged" | null {
   if (raw === "flagged") return "flagged";

@@ -45,6 +45,13 @@ export function discountTarget(payload: unknown): { installmentId: string | null
   return { installmentId: str(p.installment_id), feeHeadId: str(p.fee_head_id) };
 }
 
+// What a student's own plan request carries: its total and the total of the plan it came from.
+export function planOf(payload: unknown): { planId: string | null; total: number | null; baseTotal: number | null } {
+  const p = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+  return { planId: typeof p.plan_id === "string" ? p.plan_id : null, total: num(p.total), baseTotal: num(p.base_total) };
+}
+
 // Ways money can be handed back. Online payments are refunded through the gateway, not here.
 export const REFUND_METHODS = ["cash", "bkash", "nagad", "rocket", "bank", "card", "other"] as const;
 export type RefundMethod = (typeof REFUND_METHODS)[number];

@@ -827,6 +827,7 @@ export type Database = {
           created_by: string | null;
           id: string;
           name: string;
+          student_id: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -1873,10 +1874,12 @@ export type Database = {
           fee: number;
           full_name: string;
           id: string;
+          has_plan: boolean;
           overdue: boolean;
           paid: number;
           phone: string | null;
           photo_path: string | null;
+          plans: Json;
           status: Database["public"]["Enums"]["student_status"];
           student_code: string;
         };
@@ -2388,6 +2391,17 @@ export type Database = {
         };
         Returns: undefined;
       };
+      save_student_plan: {
+        Args: {
+          p_base_plan_id: string;
+          p_client_request_id?: string;
+          p_installments: Json;
+          p_reason: string;
+          p_start_on?: string;
+          p_student_id: string;
+        };
+        Returns: Json;
+      };
       save_fee_plan: {
         Args: {
           p_course_id: string;
@@ -2454,7 +2468,7 @@ export type Database = {
       };
     };
     Enums: {
-      approval_kind: "discount" | "refund" | "cancel_receipt" | "reverse_entry";
+      approval_kind: "discount" | "refund" | "cancel_receipt" | "reverse_entry" | "student_plan";
       approval_status: "pending" | "approved" | "rejected" | "withdrawn";
       entry_kind: "charge" | "discount" | "payment" | "refund";
       gateway_charge_payer: "institute" | "student";
@@ -2601,7 +2615,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      approval_kind: ["discount", "refund", "cancel_receipt", "reverse_entry"],
+      approval_kind: ["discount", "refund", "cancel_receipt", "reverse_entry", "student_plan"],
       approval_status: ["pending", "approved", "rejected", "withdrawn"],
       entry_kind: ["charge", "discount", "payment", "refund"],
       gateway_charge_payer: ["institute", "student"],

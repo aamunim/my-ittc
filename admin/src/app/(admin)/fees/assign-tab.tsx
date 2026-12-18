@@ -66,7 +66,7 @@ export async function AssignTab({ editable, course, batch }: { editable: boolean
   const [batches, list, plans, gaps, ruleRows] = await Promise.all([
     supabase.from("batches").select("id, name, active").eq("course_id", course).order("name"),
     students,
-    supabase.from("fee_plans").select("id, name, active, activated_at").eq("course_id", course).order("name"),
+    supabase.from("fee_plans").select("id, name, active, activated_at").eq("course_id", course).is("student_id", null).order("name"),
     supabase.from("fee_plan_gaps").select("student_id").eq("course_id", course).eq("gap", "other_course"),
     supabase.from("discount_rules").select("id, name").eq("active", true).order("sort_order").order("name"),
   ]);

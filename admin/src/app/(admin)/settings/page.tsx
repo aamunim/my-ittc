@@ -108,7 +108,8 @@ export default async function SettingsPage({
     supabase
       .from("fee_plans")
       .select("id", { count: "exact", head: true })
-      .eq("active", true),
+      .eq("active", true)
+      .is("student_id", null),
     supabase.from("id_card_design").select("updated_by").maybeSingle(),
     loadStaff(),
     supabase

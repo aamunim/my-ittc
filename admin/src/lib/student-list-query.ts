@@ -22,6 +22,7 @@ export function applyListFilters<T>(query: T, p: ListParams, withStatus = true):
   if (p.money === "due") q = q.gt("balance", 0);
   if (p.money === "overdue") q = q.eq("overdue", true);
   if (p.noPhoto) q = q.is("photo_path", null);
+  if (p.noPlan) q = q.eq("has_plan", false);
   if (p.blood) q = q.eq("blood_group", p.blood);
   if (withStatus) {
     if (p.status === "") q = q.eq("status", "active");

@@ -10,6 +10,7 @@ export const KIND_LOOK = {
   refund: { mark: "↩", cls: "bg-warn-soft text-warn" },
   cancel_receipt: { mark: "✕", cls: "bg-bad-soft text-bad" },
   reverse_entry: { mark: "⇄", cls: "bg-page text-muted" },
+  student_plan: { mark: "৳", cls: "bg-accent-soft text-accent" },
 } as const;
 
 const WAIT_CLS = {

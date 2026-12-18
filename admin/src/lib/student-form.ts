@@ -19,7 +19,7 @@ export type StudentInput = {
   status: StudentStatus;
 };
 
-export type StudentErrors = Partial<Record<keyof StudentInput, string>>;
+export type StudentErrors = Partial<Record<keyof StudentInput | "fee_plan", string>>;
 
 function text(formData: FormData, name: string): string {
   return String(formData.get(name) ?? "").trim();

@@ -11,7 +11,7 @@ const SHOW_STUDENTS = 12;
 export async function OverviewTab() {
   const supabase = await createClient();
   const [plans, stats, gaps, courses, fixed] = await Promise.all([
-    supabase.from("fee_plans").select("id, name, active, course_id, courses(name)"),
+    supabase.from("fee_plans").select("id, name, active, course_id, courses(name)").is("student_id", null),
     supabase.from("fee_plan_stats").select("fee_plan_id, students, billed, paid, balance, overdue"),
     supabase.from("fee_plan_gaps").select("student_id, student_code, full_name, course_id, gap").order("full_name").limit(GAP_LIMIT),
     supabase.from("courses").select("id, name, active").order("name"),
