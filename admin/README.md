@@ -136,5 +136,9 @@ a request it lets through is still refused by row level security if the role may
    environment the staging project's values and its own address.
 6. **Firewall:** if the plan offers rate limiting, limit requests per visitor to `/login` and
    `/forgot-password` (see Known trade-offs).
+7. **Region:** `admin/vercel.json` runs the panel's server in Singapore (`sin1`), next to the
+   Supabase project (Southeast Asia). Every page asks the database several things; with the
+   server on another continent each question costs a few hundred milliseconds. If the Supabase
+   project ever moves, change the region there to match.
 
 Then set the Supabase URL configuration and email templates above to the same address.
