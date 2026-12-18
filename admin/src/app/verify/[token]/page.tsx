@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AuthShell } from "@/components/auth-shell";
+import { PlainShell } from "@/components/auth-shell";
 import { InstitutionHeader } from "@/components/institution-header";
 import { Notice } from "@/components/ui";
 import { bnDate, taka } from "@/lib/format";
@@ -21,7 +21,7 @@ export default async function VerifyPage({ params }: PageProps<"/verify/[token]"
   const institution = await getInstitution();
 
   return (
-    <AuthShell title="রসিদ যাচাই">
+    <PlainShell title="রসিদ যাচাই">
       <div className="mb-4 rounded-lg border border-line p-3">
         <InstitutionHeader institution={institution} compact />
       </div>
@@ -52,6 +52,6 @@ export default async function VerifyPage({ params }: PageProps<"/verify/[token]"
           </dl>
         </div>
       )}
-    </AuthShell>
+    </PlainShell>
   );
 }

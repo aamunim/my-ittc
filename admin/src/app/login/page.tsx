@@ -21,7 +21,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const user = await getUser();
   if (user) redirect(user.aal === "aal2" ? next : `/login/mfa?next=${encodeURIComponent(next)}`);
   return (
-    <AuthShell title="লগইন">
+    <AuthShell title="আবার স্বাগতম" subtitle="প্যানেলে ঢুকতে আপনার ইমেইল আর পাসওয়ার্ড দিন">
       {params.error === "link" ? (
         <div className="mb-4">
           <Notice tone="warn">লিংকটি আর কাজ করছে না (মেয়াদ শেষ বা আগে ব্যবহার হয়েছে)। আবার চেষ্টা করুন।</Notice>
