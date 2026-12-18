@@ -29,10 +29,10 @@ import java.io.ByteArrayOutputStream
 private const val W = 420
 private const val H = 595
 private const val M = 30f
-private val INK = Color.rgb(15, 23, 42)
-private val MUTED = Color.rgb(100, 116, 139)
-private val BRAND = Color.rgb(67, 56, 202)
-private val LINE = Color.rgb(226, 232, 240)
+internal val INK = Color.rgb(15, 23, 42)
+internal val MUTED = Color.rgb(100, 116, 139)
+internal val BRAND = Color.rgb(67, 56, 202)
+internal val LINE = Color.rgb(226, 232, 240)
 
 fun receiptPdf(r: Receipt, student: Student, brand: Brand, savedOn: String): ByteArray {
     val doc = PdfDocument()
@@ -45,14 +45,14 @@ fun receiptPdf(r: Receipt, student: Student, brand: Brand, savedOn: String): Byt
     return out.toByteArray()
 }
 
-private fun paint(size: Float, color: Int = INK, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+internal fun paint(size: Float, color: Int = INK, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
     textSize = size
     this.color = color
     typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
 }
 
 /** Draws [text] wrapped to [width] at (x, y); returns its height. */
-private fun Canvas.text(text: String, x: Float, y: Float, width: Float, p: TextPaint, align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL): Float {
+internal fun Canvas.text(text: String, x: Float, y: Float, width: Float, p: TextPaint, align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL): Float {
     if (text.isEmpty()) return 0f
     val layout = StaticLayout.Builder.obtain(text, 0, text.length, p, width.toInt().coerceAtLeast(1))
         .setAlignment(align)
@@ -165,7 +165,7 @@ fun drawReceipt(c: Canvas, r: Receipt, student: Student, brand: Brand, savedOn: 
 }
 
 /** The QR code as a small black-and-white bitmap (one pixel per module), or null. */
-private fun qrBitmap(text: String): Bitmap? = runCatching {
+internal fun qrBitmap(text: String): Bitmap? = runCatching {
     val m = QRCodeWriter().encode(
         text,
         BarcodeFormat.QR_CODE,

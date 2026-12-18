@@ -65,6 +65,30 @@ class ApiClient(
 
     suspend fun payments(token: String, studentId: String): Payments = get("/v1/students/$studentId/payments", token)
 
+    suspend fun profile(token: String, studentId: String): Profile =
+        get<ProfileAnswer>("/v1/students/$studentId/profile", token).profile
+
+    suspend fun idCard(token: String, studentId: String): IdCardInfo =
+        get<CardAnswer>("/v1/students/$studentId/id-card", token).card
+
+    suspend fun statement(token: String, studentId: String): Statement = get("/v1/students/$studentId/statement", token)
+
+    /** The student's photo (JPEG), or null when there is none. */
+    suspend fun photo(token: String, studentId: String): ByteArray? {
+        val builder = Request.Builder().url("$baseUrl/v1/students/$studentId/photo").get().header("Authorization", "Bearer $token")
+        val (status, bytes) = withContext(Dispatchers.IO) {
+            try {
+                http.newCall(builder.build()).execute().use { it.code to it.body.bytes() }
+            } catch (_: IOException) {
+                throw ApiException(NO_NETWORK)
+            }
+        }
+        if (status in 200..299) return bytes
+        val e = runCatching { json.decodeFromString<ErrorBody>(bytes.decodeToString()).error }.getOrNull()
+        if (e?.code == "not_found" && status == 404) return null
+        throw ApiException(e?.code ?: "failed", e?.retryAfter)
+    }
+
     /** [amount] in taka (whole paisa); [installmentId] is the installment paid first, if any. */
     suspend fun pay(token: String, studentId: String, amount: Double, installmentId: String?): PayStarted {
         val body = buildMap {

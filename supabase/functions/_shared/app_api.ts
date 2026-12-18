@@ -126,16 +126,19 @@ export function readJson(text: string): Record<string, unknown> | null {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // Routes with an id in them:
-//   /v1/students/<uuid>/(fees|receipts|payments|pay)  and  /v1/payments/<tran_id>
+//   /v1/students/<uuid>/<part>  and  /v1/payments/<tran_id>
+export const STUDENT_PARTS = ["fees", "receipts", "payments", "pay", "profile", "photo", "id-card", "statement"] as const;
+export type StudentPart = typeof STUDENT_PARTS[number];
 export type IdRoute =
-  | { kind: "student"; studentId: string; part: "fees" | "receipts" | "payments" | "pay" }
+  | { kind: "student"; studentId: string; part: StudentPart }
   | { kind: "payment"; tranId: string };
 
 export function idRoute(route: string): IdRoute | null {
-  const s = /^\/v1\/students\/([^/]+)\/(fees|receipts|payments|pay)$/.exec(route);
+  const s = /^\/v1\/students\/([^/]+)\/([a-z-]+)$/.exec(route);
   if (s) {
     const id = s[1].toLowerCase();
-    return UUID.test(id) ? { kind: "student", studentId: id, part: s[2] as "fees" } : null;
+    const part = STUDENT_PARTS.find((p) => p === s[2]);
+    return part && UUID.test(id) ? { kind: "student", studentId: id, part } : null;
   }
   const p = /^\/v1\/payments\/([A-Za-z0-9]{8,40})$/.exec(route);
   return p ? { kind: "payment", tranId: p[1] } : null;

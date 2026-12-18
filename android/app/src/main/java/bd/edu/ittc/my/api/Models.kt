@@ -121,6 +121,17 @@ data class Fees(
     val installments: List<Installment> = emptyList(),
     @SerialName("due_now") val dueNow: List<DueNow> = emptyList(),
     val online: Online = Online(),
+    /** Today in Bangladesh, by the server's clock (YYYY-MM-DD). */
+    val today: String? = null,
+    @SerialName("late_fees") val lateFees: List<LateFee> = emptyList(),
+)
+
+/** The next late fee the office's nightly run would add to an installment, from [from] on. */
+@Serializable
+data class LateFee(
+    @SerialName("installment_id") val installmentId: String,
+    val amount: Double = 0.0,
+    val from: String,
 )
 
 @Serializable
@@ -170,3 +181,67 @@ data class Receipt(
 
 @Serializable
 data class Receipts(val receipts: List<Receipt> = emptyList())
+
+/** The student as the office has them. [photo] changes when the picture does (null: none). */
+@Serializable
+data class Profile(
+    val id: String,
+    @SerialName("student_code") val studentCode: String,
+    @SerialName("full_name") val fullName: String,
+    val phone: String? = null,
+    @SerialName("guardian_name") val guardianName: String? = null,
+    @SerialName("guardian_phone") val guardianPhone: String? = null,
+    @SerialName("blood_group") val bloodGroup: String? = null,
+    @SerialName("admitted_on") val admittedOn: String? = null,
+    val status: String? = null,
+    val course: String? = null,
+    val batch: String? = null,
+    val session: String? = null,
+    val campus: String? = null,
+    val photo: String? = null,
+)
+
+@Serializable
+data class ProfileAnswer(val profile: Profile)
+
+/** The ID card the office printed. status: none, revoked, inactive or valid. */
+@Serializable
+data class IdCardInfo(
+    val status: String = "none",
+    val serial: Int? = null,
+    @SerialName("issued_on") val issuedOn: String? = null,
+    /** The printed card's QR: its public check page. Only for a card that stands. */
+    @SerialName("verify_url") val verifyUrl: String? = null,
+    /** The card design's colour, #RRGGBB, or null for the brand colour. */
+    val color: String? = null,
+    @SerialName("valid_until") val validUntil: String? = null,
+)
+
+@Serializable
+data class CardAnswer(val card: IdCardInfo)
+
+/** One line of the account statement. kind: charge, late_fee, discount, payment or refund. */
+@Serializable
+data class StatementLine(
+    val date: String? = null,
+    val kind: String = "charge",
+    val reversal: Boolean = false,
+    val installments: String? = null,
+    val heads: String? = null,
+    @SerialName("receipt_no") val receiptNo: String? = null,
+    val method: String? = null,
+    val debit: Double = 0.0,
+    val credit: Double = 0.0,
+    val balance: Double = 0.0,
+)
+
+@Serializable
+data class StatementTotals(
+    val charged: Double = 0.0,
+    val discounted: Double = 0.0,
+    val paid: Double = 0.0,
+    val balance: Double = 0.0,
+)
+
+@Serializable
+data class Statement(val totals: StatementTotals? = null, val lines: List<StatementLine> = emptyList())
