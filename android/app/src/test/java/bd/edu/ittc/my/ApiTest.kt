@@ -180,4 +180,45 @@ class ApiTest {
             assertNull(store.load())
         }
     }
+
+    @Test fun readsProfileCardStatementAndLateFees() = runTest {
+        answer(200, """{"profile":{"id":"s1","student_code":"ST-1","full_name":"Test Student","session":"2026-27","photo":"abc"}}""")
+        val p = api.profile("t", "s1")
+        assertEquals("2026-27", p.session)
+        assertEquals("abc", p.photo)
+        assertEquals("/functions/v1/app-api/v1/students/s1/profile", server.takeRequest().target)
+
+        answer(200, """{"card":{"status":"valid","serial":1,"verify_url":"https://pay.example.com/c/abc","color":"#112233"}}""")
+        val c = api.idCard("t", "s1")
+        assertEquals("valid", c.status)
+        assertEquals("https://pay.example.com/c/abc", c.verifyUrl)
+        assertEquals("/functions/v1/app-api/v1/students/s1/id-card", server.takeRequest().target)
+
+        answer(200, """{"totals":{"charged":5000,"discounted":0,"paid":3000,"balance":2000},
+            "lines":[{"date":"2027-01-01","kind":"charge","debit":5000,"credit":0,"balance":5000}]}""")
+        val st = api.statement("t", "s1")
+        assertEquals(2000.0, st.totals!!.balance, 0.0)
+        assertEquals(1, st.lines.size)
+        server.takeRequest()
+
+        answer(200, """{"student":{"id":"s1","student_code":"ST-1","full_name":"Test Student"},"today":"2027-01-10",
+            "late_fees":[{"installment_id":"i1","amount":200,"from":"2027-01-16"}]}""")
+        val f = api.fees("t", "s1")
+        assertEquals("2027-01-10", f.today)
+        assertEquals("i1", f.lateFees.single().installmentId)
+    }
+
+    @Test fun photoIsBytesOrNull() = runTest {
+        server.enqueue(MockResponse.Builder().code(200).body(okio.Buffer().write(byteArrayOf(1, 2, 3))).addHeader("Content-Type", "image/jpeg").build())
+        assertEquals(3, api.photo("t", "s1")!!.size)
+        answer(404, """{"error":{"code":"not_found","message":"x"}}""")
+        assertNull(api.photo("t", "s1"))
+        answer(401, """{"error":{"code":"unauthorized","message":"x"}}""")
+        try {
+            api.photo("t", "s1")
+            fail("expected unauthorized")
+        } catch (e: ApiException) {
+            assertEquals("unauthorized", e.code)
+        }
+    }
 }

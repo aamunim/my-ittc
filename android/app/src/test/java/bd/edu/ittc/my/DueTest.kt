@@ -1,0 +1,89 @@
+package bd.edu.ittc.my
+
+import bd.edu.ittc.my.api.Fees
+import bd.edu.ittc.my.api.Installment
+import bd.edu.ittc.my.api.LateFee
+import bd.edu.ittc.my.api.StatementLine
+import bd.edu.ittc.my.api.Student
+import bd.edu.ittc.my.api.Totals
+import bd.edu.ittc.my.receipt.cardFileName
+import bd.edu.ittc.my.receipt.statementFileName
+import bd.edu.ittc.my.receipt.statementNote
+import bd.edu.ittc.my.receipt.statementTitle
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.time.LocalDate
+
+class DueTest {
+    private val st = Student("s1", "ITTC-1", "Student Name")
+
+    private fun fees(vararg i: Installment, payable: Double = 0.0, late: List<LateFee> = emptyList()) = Fees(
+        student = st,
+        totals = Totals(charged = i.sumOf { it.charged }, balance = i.sumOf { it.balance }, payable = payable),
+        installments = i.toList(),
+        today = "2027-01-10",
+        lateFees = late,
+    )
+
+    @Test fun countdownReadsLikeASentence() {
+        val today = LocalDate.parse("2027-01-10")
+        assertEquals("due today", countdown(today, today))
+        assertEquals("due tomorrow", countdown(today, today.plusDays(1)))
+        assertEquals("due in 12 days", countdown(today, today.plusDays(12)))
+        assertEquals("1 day overdue", countdown(today, today.minusDays(1)))
+        assertEquals("5 days overdue", countdown(today, today.minusDays(5)))
+    }
+
+    @Test fun nextInstallmentWithDaysLeftAndLateFee() {
+        val f = fees(
+            Installment("i1", "Installment 1", "2027-01-01", charged = 3000.0, paid = 3000.0, status = "paid"),
+            Installment("i2", "Installment 2", "2027-01-22", charged = 2000.0, balance = 2000.0),
+            late = listOf(LateFee("i2", 200.0, "2027-01-28")),
+        )
+        val a = dueAlert(f)!!
+        assertEquals(Tone.Info, a.tone)
+        assertEquals("Next: Installment 2", a.title)
+        assertEquals("Tk 2,000 · due in 12 days (22 Jan 2027)", a.sub)
+        assertEquals("Pay by 27 Jan 2027 to avoid a Tk 200 late fee", a.lateFee)
+    }
+
+    @Test fun overdueSaysHowLongAndThatTheFeeIsComing() {
+        val f = fees(
+            Installment("i1", "Installment 1", "2027-01-01", charged = 3000.0, balance = 3000.0, status = "overdue"),
+            payable = 3000.0,
+            late = listOf(LateFee("i1", 200.0, "2027-01-07")),
+        )
+        val a = dueAlert(f)!!
+        assertEquals(Tone.Bad, a.tone)
+        assertEquals("Installment 1 is overdue", a.title)
+        assertEquals("Tk 3,000 · 9 days overdue", a.sub)
+        assertEquals("A Tk 200 late fee will be added", a.lateFee)
+    }
+
+    @Test fun dueNowAndAllPaid() {
+        val due = fees(Installment("i1", "Installment 1", "2027-01-10", charged = 1000.0, balance = 1000.0), payable = 1000.0)
+        assertEquals("Tk 1,000 is due now", dueAlert(due)!!.title)
+        assertEquals("Installment 1 · due today", dueAlert(due)!!.sub)
+        assertNull(dueAlert(due)!!.lateFee)
+        val paid = fees(Installment("i1", "Installment 1", "2027-01-01", charged = 1000.0, paid = 1000.0, status = "paid"))
+        assertEquals(Tone.Good, dueAlert(paid)!!.tone)
+        assertNull(dueAlert(fees()))
+    }
+
+    @Test fun noLateFeeWithoutTheServersDate() {
+        val f = fees(Installment("i2", "Installment 2", "2027-01-22", balance = 2000.0), late = listOf(LateFee("i2", 200.0, "2027-01-28")))
+            .copy(today = null)
+        assertNull(lateFeeNote(f, "i2"))
+    }
+
+    @Test fun statementLinesReadForPeople() {
+        assertEquals("Course fee · Installment 1", statementTitle(StatementLine(kind = "charge", heads = "Course fee", installments = "Installment 1")))
+        assertEquals("Late fee · Installment 2", statementTitle(StatementLine(kind = "late_fee", installments = "Installment 2")))
+        assertEquals("Payment · R-1", statementTitle(StatementLine(kind = "payment", receiptNo = "R-1")))
+        assertEquals("Reversed: Refund · R-2", statementTitle(StatementLine(kind = "refund", receiptNo = "R-2", reversal = true)))
+        assertEquals("bKash · Installment 1", statementNote(StatementLine(kind = "payment", method = "bkash", installments = "Installment 1")))
+        assertEquals("Statement-ITTC-0001.pdf", statementFileName("ITTC/0001"))
+        assertEquals("IDCard-ITTC-0001.png", cardFileName("ITTC 0001"))
+    }
+}

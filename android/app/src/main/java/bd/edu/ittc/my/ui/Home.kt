@@ -52,10 +52,11 @@ import androidx.compose.ui.unit.sp
 import bd.edu.ittc.my.AppViewModel
 import bd.edu.ittc.my.Page
 import bd.edu.ittc.my.Screen
+import bd.edu.ittc.my.Tone
+import bd.edu.ittc.my.dueAlert
 import bd.edu.ittc.my.api.Fees
 import bd.edu.ittc.my.api.Installment
 import bd.edu.ittc.my.util.greeting
-import bd.edu.ittc.my.util.initials
 import bd.edu.ittc.my.util.shortDate
 import bd.edu.ittc.my.util.taka
 import kotlinx.coroutines.delay
@@ -67,6 +68,9 @@ fun HomeScreen(s: Screen.Home, vm: AppViewModel) {
     when (s.page) {
         Page.Dashboard -> Dashboard(s, vm)
         Page.Fees -> FeesPage(s, vm)
+        Page.Profile -> ProfilePage(s, vm)
+        Page.IdCard -> IdCardPage(s, vm)
+        Page.Statement -> StatementPage(s, vm)
     }
 }
 
@@ -100,11 +104,15 @@ private fun Dashboard(s: Screen.Home, vm: AppViewModel) {
                     QuietButton("Try again", vm::loadFees)
                 } else {
                     if (s.error != null) ErrorText(s.error)
-                    if (fees != null) DueAlert(fees) { vm.showPage(Page.Fees) }
+                    if (fees != null) DueAlertPanel(fees) { vm.showPage(Page.Fees) }
                 }
                 SectionTitle("Modules")
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     FeesTile(fees, s.loading, Modifier.weight(1f)) { vm.showPage(Page.Fees) }
+                    SimpleTile("ID card", "🪪", "Show & scan", Modifier.weight(1f)) { vm.showPage(Page.IdCard) }
+                }
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SimpleTile("Statement", "📄", "All entries · PDF", Modifier.weight(1f)) { vm.showPage(Page.Statement) }
                     SoonTile("Academic", "🎓", Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(8.dp))
@@ -124,17 +132,20 @@ private fun Header(s: Screen.Home, vm: AppViewModel) {
     var menu by remember { mutableStateOf(false) }
     val hour = LocalTime.now(ZoneId.of("Asia/Dhaka")).hour
     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(
+        // The avatar and the name open the profile.
+        Row(
             Modifier
-                .size(46.dp)
+                .weight(1f)
                 .clip(RoundedCornerShape(15.dp))
-                .background(Color.White.copy(alpha = 0.2f))
-                .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(15.dp)),
-            contentAlignment = Alignment.Center,
-        ) { Text(initials(s.student.fullName), color = Color.White, fontWeight = FontWeight.ExtraBold) }
+                .clickable(role = Role.Button, onClickLabel = "Open profile") { vm.showPage(Page.Profile) },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+        Avatar(s.student.fullName, s.photo, 46)
         Column(Modifier.weight(1f)) {
             Text(greeting(hour), color = Color.White.copy(alpha = 0.8f), fontSize = 12.5.sp)
             Text(s.student.fullName, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, maxLines = 1)
+        }
         }
         Box {
             Box(
@@ -147,7 +158,7 @@ private fun Header(s: Screen.Home, vm: AppViewModel) {
                 contentAlignment = Alignment.Center,
             ) { Text("⋮", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (s.canSwitch) DropdownMenuItem(text = { Text("Switch student") }, onClick = { menu = false; vm.switchStudent() })
+                DropdownMenuItem(text = { Text("Profile") }, onClick = { menu = false; vm.showPage(Page.Profile) })
                 if (s.canChangePassword) DropdownMenuItem(text = { Text("Change password") }, onClick = { menu = false; vm.changePasswordFromMenu() })
                 DropdownMenuItem(text = { Text("Sign out") }, onClick = { menu = false; vm.signOut() })
             }
@@ -194,34 +205,34 @@ private fun StudentStatus(status: String?) {
     }
 }
 
-/** The most pressing thing about the fees, in one line: overdue, due now, or all paid. */
+/**
+ * The most pressing thing about the fees: overdue, due now, the next installment and how many days
+ * are left, or all paid; with the late fee that would follow, as the server's rules say.
+ */
 @Composable
-private fun DueAlert(fees: Fees, onOpen: () -> Unit) {
-    val overdue = fees.installments.filter { it.status == "overdue" }
-    val (mark, tint, title, sub) = when {
-        overdue.isNotEmpty() -> Quad(
-            "!",
-            Bad,
-            if (overdue.size == 1) "${overdue[0].label} is overdue" else "${overdue.size} installments are overdue",
-            if (overdue.size == 1) "${taka(overdue[0].balance)} · due ${shortDate(overdue[0].dueOn)}" else "${taka(overdue.sumOf { it.balance })} overdue",
-        )
-        fees.totals.payable > 0 -> Quad("৳", Warn, "${taka(fees.totals.payable)} is due now", "Tap to see your installments")
-        fees.totals.balance <= 0 && fees.installments.isNotEmpty() -> Quad("✓", Good, "All fees are paid", "Thank you!")
-        else -> return
+private fun DueAlertPanel(fees: Fees, onOpen: () -> Unit) {
+    val a = dueAlert(fees) ?: return
+    val tint = when (a.tone) {
+        Tone.Bad -> Bad
+        Tone.Warn -> Warn
+        Tone.Info -> MaterialTheme.colorScheme.primary
+        Tone.Good -> Good
     }
     Panel(onClick = onOpen, padding = 12) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Badge(mark, tint, size = 38)
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Badge(a.mark, tint, size = 38)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(a.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(a.sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (a.lateFee != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Pill("⚠ ${a.lateFee}", if (a.tone == Tone.Bad) Bad else Warn)
+                }
             }
             Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
-
-private data class Quad(val a: String, val b: Color, val c: String, val d: String)
 
 @Composable
 private fun Tile(modifier: Modifier, onClick: (() -> Unit)?, content: @Composable () -> Unit) {
@@ -257,8 +268,19 @@ private fun FeesTile(fees: Fees?, loading: Boolean, modifier: Modifier, onClick:
 }
 
 @Composable
+private fun SimpleTile(name: String, mark: String, note: String, modifier: Modifier, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Tile(modifier.fillMaxHeight().heightIn(min = 150.dp), onClick) {
+        Badge(mark, c.primary, size = 42)
+        Spacer(Modifier.height(2.dp))
+        Text(name, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+        Text(note, fontSize = 12.sp, color = c.onSurfaceVariant)
+    }
+}
+
+@Composable
 private fun SoonTile(name: String, mark: String, modifier: Modifier) {
-    Tile(modifier.fillMaxHeight().heightIn(min = 176.dp).alpha(0.55f), null) {
+    Tile(modifier.fillMaxHeight().heightIn(min = 150.dp).alpha(0.55f), null) {
         Badge(mark, MaterialTheme.colorScheme.onSurfaceVariant, size = 42)
         Spacer(Modifier.height(2.dp))
         Text(name, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)

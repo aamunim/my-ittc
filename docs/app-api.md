@@ -14,7 +14,7 @@ A domain of our own can be put in front of it later without changing the app's p
 | Path | Module | Backend |
 |---|---|---|
 | `/v1/auth/...`, `/v1/me`, `/v1/config` | Sign-in and who you are | Accounts (this repository) |
-| `/v1/students/<id>/...`, `/v1/payments/...` | Fees and payments | Accounts (this repository) |
+| `/v1/students/<id>/...`, `/v1/payments/...` | Fees and payments; the profile, ID card and statement | Accounts (this repository) |
 | `/v1/academic/...` | Academic | Later, a separate system with its own admin panel |
 
 ## Conventions
@@ -157,7 +157,9 @@ Answers `{ "students": [ ... ] }`, the same shape as in `verify`.
     { "id": "...", "label": "কিস্তি ১", "due_on": "2027-01-10", "charged": 3000, "discounted": 0, "paid": 3000, "balance": 0, "status": "paid" }
   ],
   "due_now": [ { "id": "...", "label": "কিস্তি ২", "due_on": "2027-02-10", "due": 2000 } ],
-  "online": { "enabled": true, "partial_allowed": true, "charge_percent": 0, "gateway": "moneybag", "test_mode": false }
+  "online": { "enabled": true, "partial_allowed": true, "charge_percent": 0, "gateway": "moneybag", "test_mode": false },
+  "today": "2027-01-10",
+  "late_fees": [ { "installment_id": "...", "amount": 200, "from": "2027-02-16" } ]
 }
 ```
 
@@ -166,6 +168,8 @@ Answers `{ "students": [ ... ] }`, the same shape as in `verify`.
 - `online.enabled` false: show "pay at the office" and no pay button.
 - `charge_percent` above 0: the gateway's charge is added on top of the amount, and the student pays it. Show the total before paying.
 - `test_mode`: the gateway is in its test mode and takes no real money. Show a warning.
+- `today` is the date in Bangladesh by the server's clock: count the days left from it, not from the phone's clock.
+- `late_fees`: for each installment still owing, the next late fee the office's nightly run would add, and the first day it would (`from`). The same rules as the run: the late fee setting, its grace days and second step, and the exemptions. Empty when late fees are off. A `from` on or before `today` means it is added at the next run unless the installment is paid first.
 
 #### `GET /v1/students/<id>/receipts`
 
@@ -191,6 +195,21 @@ Newest first. `kind` is `payment` or `refund`. Show a cancelled receipt struck t
   2. The gateway brings the student back to the panel's pay page. It shows the result and a button **MY ITTC অ্যাপে ফিরে যান**, which opens `myittc://payment?tran=<tran_id>`. The app registers the `myittc` scheme, host `payment`.
   3. Whether the student comes back by that link or closes the tab, the app asks `GET /v1/payments/<tran_id>`.
 - The payment counts only when the gateway confirms it to our server; the app never decides it. A receipt is made at that moment.
+
+#### `GET /v1/students/<id>/profile`
+`{ "profile": { "id", "student_code", "full_name", "phone", "guardian_name", "guardian_phone", "blood_group", "admitted_on", "status", "course", "batch", "session", "campus", "photo" } }`. Read only: the office changes the details. `photo` is null when there is no photo, else a tag that changes when the photo does; keep the photo and fetch it again only when the tag changes.
+
+#### `GET /v1/students/<id>/photo`
+The photo itself (`image/jpeg`, about 300 x 360), or `not_found` when there is none. Read from the private photo store with the student's own sign-in.
+
+#### `GET /v1/students/<id>/id-card`
+`{ "card": { "status", "serial", "issued_on", "verify_url", "color", "valid_until" } }`.
+- `status`: `none` (the office has not printed a card yet), `valid`, `inactive` (the student is not studying now) or `revoked` (the last card was cancelled and no new one yet). Show anything but `valid` as not valid.
+- `verify_url` is the printed card's QR, its public check page (`<panel>/c/<token>`); null for a cancelled card or before the panel's address is set.
+- `color` (`#RRGGBB`) and `valid_until` come from the card design on the panel; either may be null.
+
+#### `GET /v1/students/<id>/statement`
+`{ "totals": { "charged", "discounted", "paid", "balance" }, "lines": [ { "date", "kind", "reversal", "installments", "heads", "receipt_no", "method", "debit", "credit", "balance" } ] }`: the same account statement the panel prints, oldest first. Entries written together are one line (a payment by its receipt). `kind` is `charge`, `late_fee`, `discount`, `payment` or `refund`; `debit` adds to what is owed, `credit` takes off it, `balance` runs after each line. `paid` is net of refunds.
 
 #### `GET /v1/payments/<tran_id>`
 `{ "payment": { "tran_id", "student_id", "amount", "charge", "status", "created_at", "finished_at", "receipt_id", "receipt_no" } }`.

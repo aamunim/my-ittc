@@ -14,6 +14,10 @@
 //   GET  /v1/students/<id>/payments (signed in)      -> { payments }   online attempts, 90 days
 //   POST /v1/students/<id>/pay      (signed in) { amount, installment_id? } -> { checkout_url, tran_id }
 //   GET  /v1/payments/<tran_id>     (signed in)      -> { payment }
+//   GET  /v1/students/<id>/profile  (signed in)      -> { profile }   photo: a tag that changes with the picture, or null
+//   GET  /v1/students/<id>/photo    (signed in)      -> the photo itself (image/jpeg), or not_found
+//   GET  /v1/students/<id>/id-card  (signed in)      -> { card }      status none | revoked | inactive | valid
+//   GET  /v1/students/<id>/statement (signed in)     -> { totals, lines }  as the panel's account statement
 // A student the signed-in person may not see is not_found.
 // Ways in: the SMS code, and the roll number with a password (when the office turns it on).
 // /v1/config says which are open ("login": { password, otp }). A student signed in with the
@@ -303,6 +307,33 @@ async function pay(e: Env, token: string, studentId: string, body: Record<string
   return ok({ checkout_url: page.url, tran_id: opened.data.tran_id });
 }
 
+// The student's photo, from the private bucket, read with the student's own token (Storage checks
+// student_photos_read again). The path comes from the database, never from the request.
+async function photo(e: Env, token: string, studentId: string): Promise<Response> {
+  const p = await userData(e, token, "app_photo_path", { p_student_id: studentId });
+  if ("fail" in p) return p.fail;
+  const path = p.data;
+  if (typeof path !== "string" || !/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/.test(path)) return fail("not_found");
+  const res = await fetch(`${e.supabaseUrl}/storage/v1/object/authenticated/student-photos/${path}`, {
+    headers: { apikey: e.anonKey, Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (res.status === 400 || res.status === 404) {
+    await res.body?.cancel();
+    return fail("not_found");
+  }
+  if (!res.ok) {
+    await res.body?.cancel();
+    console.error("photo", res.status);
+    return fail("unavailable");
+  }
+  const bytes = await res.arrayBuffer();
+  if (bytes.byteLength > 512 * 1024) return fail("unavailable");
+  return new Response(bytes, {
+    headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store" },
+  });
+}
+
 async function idRoutes(e: Env, req: Request, route: NonNullable<ReturnType<typeof idRoute>>): Promise<Response> {
   const token = bearer(req.headers.get("Authorization"));
   if (!token) return fail("unauthorized");
@@ -319,10 +350,21 @@ async function idRoutes(e: Env, req: Request, route: NonNullable<ReturnType<type
     return body ? await pay(e, token, route.studentId, body) : fail("invalid_request");
   }
   if (req.method !== "GET") return fail("method_not_allowed");
-  const fn = { fees: "app_fees", receipts: "app_receipts", payments: "app_payments" }[route.part];
+  if (route.part === "photo") return await photo(e, token, route.studentId);
+  const fn = {
+    fees: "app_fees",
+    receipts: "app_receipts",
+    payments: "app_payments",
+    profile: "app_profile",
+    "id-card": "app_id_card",
+    statement: "app_statement",
+  }[route.part];
   const r = await userData(e, token, fn, { p_student_id: route.studentId });
   if ("fail" in r) return r.fail;
-  if (route.part === "fees") return r.data && typeof r.data === "object" ? ok(r.data) : fail("unavailable");
+  const isObject = r.data !== null && typeof r.data === "object" && !Array.isArray(r.data);
+  if (route.part === "fees" || route.part === "statement") return isObject ? ok(r.data) : fail("unavailable");
+  if (route.part === "profile") return isObject ? ok({ profile: r.data }) : fail("unavailable");
+  if (route.part === "id-card") return isObject ? ok({ card: r.data }) : fail("unavailable");
   return Array.isArray(r.data) ? ok({ [route.part]: r.data }) : fail("unavailable");
 }
 

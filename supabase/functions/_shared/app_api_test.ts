@@ -98,7 +98,11 @@ Deno.test("idRoute reads student and payment routes", () => {
   const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
   assertEquals(idRoute(`/v1/students/${id}/fees`), { kind: "student", studentId: id, part: "fees" });
   assertEquals(idRoute(`/v1/students/${id.toUpperCase()}/pay`), { kind: "student", studentId: id, part: "pay" });
+  for (const part of ["profile", "photo", "id-card", "statement"] as const) {
+    assertEquals(idRoute(`/v1/students/${id}/${part}`), { kind: "student", studentId: id, part });
+  }
   assertEquals(idRoute(`/v1/students/${id}/secrets`), null);
+  assertEquals(idRoute(`/v1/students/${id}/id-card/x`), null);
   assertEquals(idRoute("/v1/students/not-a-uuid/fees"), null);
   assertEquals(idRoute("/v1/payments/ITTC0123456789ABCDEF0123"), { kind: "payment", tranId: "ITTC0123456789ABCDEF0123" });
   assertEquals(idRoute("/v1/payments/x';--"), null);

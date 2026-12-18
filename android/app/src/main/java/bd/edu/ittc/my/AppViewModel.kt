@@ -6,6 +6,9 @@ import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.ApiException
 import bd.edu.ittc.my.api.NO_NETWORK
 import bd.edu.ittc.my.api.Fees
+import bd.edu.ittc.my.api.IdCardInfo
+import bd.edu.ittc.my.api.Profile
+import bd.edu.ittc.my.api.Statement
 import bd.edu.ittc.my.api.Institution
 import bd.edu.ittc.my.api.Login
 import bd.edu.ittc.my.brand.Brand
@@ -33,7 +36,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Which screen, and what it shows. */
-enum class Page { Dashboard, Fees }
+enum class Page { Dashboard, Fees, Profile, IdCard, Statement }
+
+/** The student's photo; [tag] is the profile's photo tag, which changes with the picture. */
+class Photo(val tag: String, val bytes: ByteArray)
 
 /** Where a payment stands on the result screen. */
 enum class Phase {
@@ -112,16 +118,25 @@ sealed interface Screen {
         val resendIn: Int = 60,
     ) : Screen
     data class Pick(val students: List<Student>) : Screen
-    /** Signed in: the dashboard, or one of its modules ([page]). The fees feed both. */
+    /**
+     * Signed in: the dashboard, or one of its pages ([page]). The fees feed the dashboard and the
+     * fees page; the profile, card and statement are fetched when their page opens
+     * ([pageLoading], [pageError]) and kept while the student stays signed in.
+     */
     data class Home(
         val student: Student,
-        val canSwitch: Boolean,
         val canChangePassword: Boolean,
         val page: Page = Page.Dashboard,
         val fees: Fees? = null,
         val loading: Boolean = true,
         val error: String? = null,
         val notice: String? = null,
+        val profile: Profile? = null,
+        val photo: Photo? = null,
+        val card: IdCardInfo? = null,
+        val statement: Statement? = null,
+        val pageLoading: Boolean = false,
+        val pageError: String? = null,
     ) : Screen
 }
 
@@ -317,7 +332,7 @@ class AppViewModel(
                 val same = back?.let { b -> done.students.firstOrNull { it.id == b.student.id } }
                 if (back != null && same != null) {
                     students = done.students
-                    _screen.value = back.copy(student = same, canSwitch = students.size > 1, notice = "Your password was changed.")
+                    _screen.value = back.copy(student = same, notice = "Your password was changed.")
                     loadFees()
                 } else {
                     showStudents(done.students)
@@ -429,7 +444,7 @@ class AppViewModel(
     }
 
     fun open(student: Student) {
-        val home = Screen.Home(student = student, canSwitch = students.size > 1, canChangePassword = login.password)
+        val home = Screen.Home(student = student, canChangePassword = login.password)
         _screen.value = home
         loadFees()
         returnedTran?.let { tran ->
@@ -439,12 +454,66 @@ class AppViewModel(
         }
     }
 
-    fun showPage(page: Page) = _screen.update { if (it is Screen.Home) it.copy(page = page, notice = null) else it }
+    fun showPage(page: Page) {
+        _screen.update { if (it is Screen.Home) it.copy(page = page, notice = null, pageError = null) else it }
+        if (page == Page.Profile || page == Page.IdCard || page == Page.Statement) loadPage()
+    }
 
     fun noticeShown() = _screen.update { if (it is Screen.Home) it.copy(notice = null) else it }
 
-    fun switchStudent() {
-        if (students.size > 1) _screen.value = Screen.Pick(students)
+    /**
+     * The open page's data: the profile always (the card and the statement PDF show it too), with
+     * the photo when it changed, and the card or the statement for their pages.
+     */
+    fun loadPage() {
+        val s = _screen.value as? Screen.Home ?: return
+        val page = s.page
+        if (page != Page.Profile && page != Page.IdCard && page != Page.Statement) return
+        val id = s.student.id
+        _screen.value = s.copy(pageLoading = true, pageError = null)
+        viewModelScope.launch {
+            try {
+                val (profile, card, statement) = coroutineScope {
+                    val p = async { auth.call { api.profile(it, id) } }
+                    val c = if (page == Page.IdCard) async { auth.call { api.idCard(it, id) } } else null
+                    val st = if (page == Page.Statement) async { auth.call { api.statement(it, id) } } else null
+                    Triple(p.await(), c?.await(), st?.await())
+                }
+                val tag = profile.photo
+                val kept = (_screen.value as? Screen.Home)?.photo
+                val photo = when {
+                    tag == null -> null
+                    kept != null && kept.tag == tag -> kept
+                    // The photo is a nicety: without it the card shows the initials.
+                    else -> try {
+                        auth.call { api.photo(it, id) }?.let { Photo(tag, it) }
+                    } catch (_: ApiException) {
+                        null
+                    }
+                }
+                _screen.update {
+                    if (it is Screen.Home && it.student.id == id) {
+                        it.copy(
+                            profile = profile,
+                            photo = photo,
+                            card = card ?: it.card,
+                            statement = statement ?: it.statement,
+                            pageLoading = false,
+                        )
+                    } else {
+                        it
+                    }
+                }
+            } catch (_: SignedOut) {
+                _screen.value = signInScreen()
+            } catch (e: ApiException) {
+                if (e.code == "not_found") {
+                    start()
+                    return@launch
+                }
+                _screen.update { if (it is Screen.Home && it.student.id == id) it.copy(pageLoading = false, pageError = e.message) else it }
+            }
+        }
     }
 
     fun loadFees() {
