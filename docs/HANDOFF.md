@@ -21,7 +21,7 @@ ITTC (একটা প্রশিক্ষণ প্রতিষ্ঠান) �
 - **ডাটাবেস:** নিজস্ব Supabase প্রজেক্ট "myittc production"।
   - deploy হয় GitHub Actions-এর **Deploy database** workflow দিয়ে।
   - production-এ চালাতে হয় হাতে, required reviewer-এর অনুমোদন লাগে।
-  - staging environment এখনো বানানো হয়নি। workflow সেটা সতর্কবার্তা দিয়ে বাদ দেয়।
+  - staging নেই, লাগবেও না (ব্যবহারকারীর সিদ্ধান্ত)। workflow শুধু production-এ চলে।
 
 ## ২. কাজের নিয়ম (ব্যবহারকারীর পছন্দ)
 
@@ -261,7 +261,6 @@ DB টেস্ট চলে `supabase/tests`-এ (pgTAP), CI-র "Database test
 - **ব্যবহারকারীর সিদ্ধান্ত বাকি:** অর্থবছর ১ জুলাই–৩০ জুন নাকি জানুয়ারি–ডিসেম্বর; অডিটর কলেজের বাইরে থেকে লগইন করবেন কিনা (তাহলে IP তালিকায় মেয়াদসহ ছাড়; নিরাপত্তার ১৯ নম্বরের সাথে করা যায়); বছর বন্ধের ফিচার এখনই নাকি পরে।
 
 ### চ. অবকাঠামো (পরে)
-- staging environment
 - Vercel-এ preview deployment বন্ধ করা
 - Vercel Hobby প্ল্যান অবাণিজ্যিক ব্যবহারের জন্য; প্রয়োজনে Pro।
 

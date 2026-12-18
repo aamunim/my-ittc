@@ -223,10 +223,19 @@ By hand, only if wanted: for testing without SMS, **Authentication → Sign In /
 
 The `sms-send` edge function (also deployed by **Deploy database**) sends queued messages through the provider set on the panel's **Settings → SMS**. The panel calls it with the staff member's own login; it sends only a batch that person queued (`sms_batch_allowed()`), at most 50 a call, and never the same message twice. The provider's URL is a template with `{api_key}`, `{to}`, `{message}`, `{sender}`; check it against the provider's own documentation before switching SMS on.
 
+## Clearing the test data before going live
+
+`scripts/clear-test-data.sql` deletes every student and everything about students (fees,
+payments, receipts, approvals, SMS, imports, cash closings, bank deposits, the audit log and
+students' sign-ins) and starts receipt numbers again; it keeps the setup and the staff. Run it
+once, by hand, in the dashboard's SQL Editor, only while nothing real is in. It is one
+transaction: if a step fails, nothing is deleted. Photos in the `student-photos` bucket are
+not touched: delete them in **Storage**.
+
 ## Applying to the Supabase project
 
-The **Deploy database** workflow applies new migrations: to staging on every push to `main`,
-to production when run by hand (see [docs/ci-cd.md](../docs/ci-cd.md)). By hand, with Supabase
+The **Deploy database** workflow applies new migrations to production when run by
+hand (see [docs/ci-cd.md](../docs/ci-cd.md)). By hand, with Supabase
 CLI v3: `supabase db push --remote=<project ref> --password <db password>` (without `--remote`
 it pushes to the local database). Never apply `tests/supabase_shim.sql` to a real project.
 
