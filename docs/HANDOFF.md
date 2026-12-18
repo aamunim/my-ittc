@@ -270,6 +270,18 @@ DB টেস্ট চলে `supabase/tests`-এ (pgTAP), CI-র "Database test
   - হোস্টিং Namecheap Stellar shared hosting (cPanel, PHP, MySQL)। প্রস্তাব: Laravel আর MySQL। প্রযুক্তি এখনো চূড়ান্ত হয়নি।
   - একাডেমিক সব তথ্য (নোটিশ, রুটিন, রেজাল্ট, কোর্সের তথ্য) থাকবে ওয়েবসাইটের ডাটাবেসে। Supabase-এ থাকবে না।
   - তথ্য বসানো হবে ওয়েবসাইটের নিজের ভেতরের লগইন থেকে (যেমন `/admin`)। MY ITTC অ্যাডমিন প্যানেলে একাডেমিক পাতা হবে না। নতুন আলাদা প্যানেলও হবে না।
+- **পাতার কাঠামো (ব্যবহারকারীর দেওয়া, বর্তমান সাইটের মতো):**
+  - Home (`/`)
+  - About Us (`/about`): History, Features, Goals, NU Affiliation, MOU & Partners, Principal's Message
+  - Admission & Academics: Admission & Fees, B.Ed Curriculum, Question Bank, E-Prospectus, Training Resources (Lesson Plans, Teaching Aids, Practice Demos)
+  - People & Community: Trainee's Profile, Alumni, Students' Reviews
+  - Research & Media: Research Centre, Publications, Blog, Gallery (ছবি ও ভিডিও), Notice Board
+  - Contact (`/contact`)
+- **"Staff only" অংশ (ওয়েবসাইটের ভেতরের লগইন) থেকে যা চালানো হবে:**
+  - Gallery, Notice Board, Trainee profiles, Blog articles
+  - Home page-এর সেকশনগুলো
+  - দরকার হলে জরুরি নতুন মেনু যোগ করা
+- **নতুন: LMS।** অ্যাপের একাডেমিক অংশ এর সাথে যুক্ত থাকবে। বিস্তারিত এখনো ঠিক হয়নি।
 - **অ্যাপের সাথে যোগ:**
   - ওয়েবসাইটের একটা গোপন server-to-server API থাকবে।
   - app-api edge function সেই API ডেকে অ্যাপকে `/v1/academic/...` দেবে।
