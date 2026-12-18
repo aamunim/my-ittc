@@ -7,7 +7,7 @@ What runs on GitHub Actions, and what has to be set up in GitHub for it to work.
 | Workflow | When | What |
 |---|---|---|
 | **Database** (`database.yml`) | Push that touches `supabase/`, and every PR | Builds a fresh database from the migrations on Postgres 16 and runs the SQL tests. On a PR it also fails if a migration that is already on `main` was edited, renamed or deleted, if a new one is badly named, or if a new one would run before an existing one. |
-| **Deploy database** (`deploy-database.yml`) | Push to `main` that touches migrations or functions → **staging**. By hand → staging, or **production** from `main` only | Runs the Database tests, shows which migrations are new (dry run), applies them with `supabase db push`, then deploys Edge Functions if there are any. A production run from another branch fails. |
+| **Deploy database** (`deploy-database.yml`) | By hand only, to **production**, from `main` only | Runs the Database tests, shows which migrations are new (dry run), applies them with `supabase db push`, then deploys Edge Functions if there are any. A run from another branch fails. |
 | **Secrets scan** (`secrets-scan.yml`) | Every push and PR | Fails if a key file is tracked (keystore, `google-services.json`, `.env`, service account JSON) or the admin panel uses a `NEXT_PUBLIC_…SERVICE_ROLE` variable, then runs gitleaks over the whole history. |
 | **Admin panel** (`admin.yml`) | Push or PR that touches `admin/` | `npm ci`, lint, type check, tests, `next build` with placeholder Supabase settings. Does nothing until `admin/package.json` exists. |
 | **Android** (`android.yml`) | Push or PR that touches `android/` | Lint, unit tests and a debug APK (kept 7 days as a download). Uses a fake `google-services.json`. Does nothing until `android/gradlew` exists. |
@@ -20,7 +20,7 @@ Dependabot opens one weekly PR that bumps the GitHub Actions above.
 
 ## Environments, variables and secrets
 
-Create two environments in **Settings → Environments**: `staging` and `production`.
+Create one environment in **Settings → Environments**: `production`. There is no staging project.
 Give `production`:
 
 - **Required reviewers** (yourself at least), so every production database deploy and every
@@ -32,7 +32,7 @@ Give `production`:
 
 Secret values go only into these GitHub screens, never into chat, issues or files.
 
-### `staging` and `production` (one Supabase project each)
+### `production` (the Supabase project)
 
 | Kind | Name | Value |
 |---|---|---|
@@ -40,12 +40,7 @@ Secret values go only into these GitHub screens, never into chat, issues or file
 | Secret | `SUPABASE_ACCESS_TOKEN` | A personal access token from supabase.com → Account → Access Tokens. Also used to set the student app's Auth settings (phone sign-in, Send SMS hook and its secret, rate limits; see `supabase/README.md`) |
 | Secret | `SUPABASE_DB_PASSWORD` | The project's database password |
 
-Staging can also be deployed by hand from a branch, to try a migration before merging. Once a
-branch's migration has reached staging, don't edit or rename it; if you must, fix staging's
-history with `supabase migration repair` (or reset staging).
-
-Until `staging` has these, pushes to `main` skip the deploy with a warning. A deploy run by
-hand fails instead, and says what is missing.
+If any of these is missing, the deploy fails and says what is missing.
 
 ### `production` only (Android release)
 

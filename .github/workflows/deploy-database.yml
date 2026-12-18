@@ -1,52 +1,36 @@
 name: Deploy database
 
-# Applies new migrations and Edge Functions to a Supabase project, and the Auth settings the
-# student app needs (.github/scripts/auth-setup.sh).
-#   - Every push to main that touches them goes to staging.
-#   - Production only by hand, and only from main: Actions -> Deploy database -> Run workflow ->
-#     production.
+# Applies new migrations and Edge Functions to the production Supabase project, and the Auth
+# settings the student app needs (.github/scripts/auth-setup.sh).
+#   - Only by hand, and only from main: Actions -> Deploy database -> Run workflow.
 #     Give the "production" environment required reviewers so someone approves each run.
 # The tests run first; nothing is applied if they fail.
 #
-# Per environment (Settings -> Environments -> staging / production):
+# In Settings -> Environments -> production:
 #   variable  SUPABASE_PROJECT_REF   the project's reference id
 #   secret    SUPABASE_ACCESS_TOKEN  a personal access token from supabase.com/dashboard/account/tokens
 #   secret    SUPABASE_DB_PASSWORD   the project's database password
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'supabase/migrations/**'
-      - 'supabase/functions/**'
-      - 'supabase/config.toml'
   workflow_dispatch:
-    inputs:
-      target:
-        description: Project to deploy to
-        type: choice
-        options: [staging, production]
-        default: staging
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-database-${{ inputs.target || 'staging' }}
+  group: deploy-database-production
   cancel-in-progress: false
 
 jobs:
-  # Production only from main. This catches a wrong "Use workflow from" choice; the production
+  # Only from main. This catches a wrong "Use workflow from" choice; the production
   # environment's deployment-branch rule (docs/ci-cd.md) is what enforces it.
   branch:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: Production only from main
-        env:
-          TARGET: ${{ inputs.target || 'staging' }}
         run: |
-          if [[ "$TARGET" == production && "$GITHUB_REF" != refs/heads/main ]]; then
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
             echo "::error::Production deploys run only from main (this run is from $GITHUB_REF)."
             exit 1
           fi
@@ -59,9 +43,8 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: ${{ inputs.target || 'staging' }}
+    environment: production
     env:
-      TARGET: ${{ inputs.target || 'staging' }}
       SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
     steps:
       - name: Check the environment is set up
@@ -82,15 +65,8 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          message="The $TARGET environment is missing: ${missing[*]} (see docs/ci-cd.md)."
-          if [[ "$GITHUB_EVENT_NAME" == "push" && "$TARGET" == "staging" ]]; then
-            # Until staging exists, pushes to main just skip the deploy.
-            echo "::warning::$message Deploy skipped."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::$message"
-            exit 1
-          fi
+          echo "::error::The production environment is missing: ${missing[*]} (see docs/ci-cd.md)."
+          exit 1
 
       - uses: actions/checkout@v7
         if: steps.setup.outputs.ready == 'true'

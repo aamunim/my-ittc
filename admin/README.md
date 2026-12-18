@@ -54,13 +54,13 @@ Keep the comment at the top of the file.
 
 ## Supabase settings the panel needs
 
-In the Supabase dashboard of each project (staging, production):
+In the Supabase dashboard of the project:
 
 - **Authentication → URL Configuration**
   - Site URL: the panel's address, e.g. `https://admin.ittc.edu.bd`.
   - Redirect URLs: `https://admin.ittc.edu.bd/auth/confirm` only. No wildcards, no preview
     domains, no localhost. Email links always go to the Site URL, so a reset asked for on a
-    development copy still opens the real panel; test emails on staging with its own Site URL.
+    development copy still opens the real panel.
 - **Authentication → Email Templates (required).** Point the links at `/auth/confirm` with a
   token hash. The default links do not reach the panel's sign-in: without this, an invited
   staff member lands on the login page with nothing set up.
@@ -132,8 +132,7 @@ a request it lets through is still refused by row level security if the role may
 4. **Settings → Domains:** add `admin.ittc.edu.bd`, then at the domain's DNS add the CNAME
    record Vercel shows.
 5. Preview deployments (every branch) would run without these variables and fail to sign
-   in: turn them off (**Settings → Git**, or **Deployment Protection**), or give the Preview
-   environment the staging project's values and its own address.
+   in: turn them off (**Settings → Git**, or **Deployment Protection**).
 6. **Firewall:** if the plan offers rate limiting, limit requests per visitor to `/login` and
    `/forgot-password` (see Known trade-offs).
 7. **Region:** `admin/vercel.json` runs the panel's server in Singapore (`sin1`), next to the
