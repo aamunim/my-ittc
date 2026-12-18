@@ -192,7 +192,7 @@ export function Kpi({
 }) {
   return (
     <div
-      className={`relative min-w-0 overflow-hidden rounded-[20px] p-4 ${dark ? "bg-linear-150 from-[#0f2c38] to-[#124a5e] text-white" : "border border-line bg-card"}`}
+      className={`relative min-w-0 overflow-hidden rounded-[20px] p-4 ${dark ? "bg-linear-150 from-[#1e1b4b] to-[#3730a3] text-white" : "border border-line bg-card"}`}
     >
       <div className={`text-[13px] ${dark ? "text-[#a9cbd9]" : "text-muted"}`}>{label}</div>
       <div className={`my-0.5 text-[25px] leading-tight font-bold ${tone === "bad" ? "text-bad" : ""}`}>{value}</div>

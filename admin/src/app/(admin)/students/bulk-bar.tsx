@@ -80,7 +80,7 @@ export function BulkBar({ options, rights }: { options: BulkOptions; rights: Bul
 
   return (
     <>
-      <div role="toolbar" aria-label="বাছাই করা স্টুডেন্টদের কাজ" className="sticky bottom-20 z-30 flex flex-wrap items-center gap-1.5 rounded-2xl bg-nav px-3.5 py-2.5 text-white shadow-[0_14px_30px_#0f273344] md:bottom-4">
+      <div role="toolbar" aria-label="বাছাই করা স্টুডেন্টদের কাজ" className="sticky bottom-20 z-30 flex flex-wrap items-center gap-1.5 rounded-2xl bg-nav px-3.5 py-2.5 text-white shadow-[0_14px_30px_#1e1b4b44] md:bottom-28">
         <b className="mr-1.5 text-[14px]">{bnNumber(ids.length)} জন বাছাই</b>
         {rights.edit ? (
           <>

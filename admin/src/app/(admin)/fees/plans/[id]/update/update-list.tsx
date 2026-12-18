@@ -122,7 +122,7 @@ export function UpdateList({
           if (!window.confirm(`${bnNumber(picked.size)} জনের কিস্তি নতুন হিসাবে বদলাবে (মোট বাকি ${changeText(total)})। চালিয়ে যাবেন?`))
             e.preventDefault();
         }}
-        className="sticky bottom-2 flex flex-col gap-2 rounded-xl border border-line bg-warn-soft px-4 py-3 shadow-sm"
+        className="sticky bottom-20 md:bottom-28 flex flex-col gap-2 rounded-xl border border-line bg-warn-soft px-4 py-3 shadow-sm"
       >
         <input type="hidden" name="ids" value={[...picked].join(",")} />
         <input type="hidden" name="mode" value={mode} />

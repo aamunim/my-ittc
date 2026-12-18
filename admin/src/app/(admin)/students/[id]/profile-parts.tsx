@@ -118,7 +118,7 @@ export function Hero({
   );
   const net = money.paid - money.refunded;
   return (
-    <section className="relative grid items-center gap-5 rounded-3xl bg-linear-135 from-[#0f2c38] via-[#124a5e] to-[#0b6e99] p-5 text-white sm:p-6 lg:grid-cols-[auto_1fr_auto]">
+    <section className="relative grid items-center gap-5 rounded-3xl bg-linear-135 from-[#1e1b4b] via-[#3730a3] to-[#4f46e5] p-5 text-white sm:p-6 lg:grid-cols-[auto_1fr_auto]">
       <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
         <span className="absolute -top-20 -right-16 size-72 rounded-full bg-white/5" />
       </span>

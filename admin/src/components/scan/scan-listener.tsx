@@ -211,7 +211,7 @@ export function ScanListener() {
       {toast ? (
         <div
           role="status"
-          className="fixed bottom-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full bg-nav px-4 py-2 text-[14px] text-white shadow-xl md:bottom-6 print:hidden"
+          className="fixed bottom-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full bg-nav px-4 py-2 text-[14px] text-white shadow-xl md:bottom-28 print:hidden"
         >
           <span className="size-2 rounded-full bg-[#3ddc84]" /> স্ক্যান: {toast}
         </div>

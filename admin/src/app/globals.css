@@ -3,21 +3,21 @@
 /* dark: follows the panel's own switch, not the computer's setting. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Colours from the approved admin mockup. */
+/* Colours: indigo and violet, as on the sign-in page and the dock (approved mockup). */
 @theme {
-  --color-page: #f5f7f9;
+  --color-page: #f5f5fb;
   --color-card: #ffffff;
-  --color-ink: #13202b;
-  --color-muted: #5b6b78;
-  --color-line: #e1e7ec;
-  --color-field: #c9d3db;
-  --color-accent: #0b6e99;
-  --color-accent-dark: #08506f;
-  --color-accent-soft: #f2f9fc;
-  --color-nav: #0f2733;
-  --color-nav-active: #1b3d4d;
-  --color-nav-ink: #dce7ee;
-  --color-nav-muted: #8fb3c4;
+  --color-ink: #1a1b2e;
+  --color-muted: #5d6079;
+  --color-line: #e6e6f0;
+  --color-field: #cfd0e2;
+  --color-accent: #4f46e5;
+  --color-accent-dark: #4338ca;
+  --color-accent-soft: #f1f0fe;
+  --color-nav: #1e1b4b;
+  --color-nav-active: #312e81;
+  --color-nav-ink: #e0e7ff;
+  --color-nav-muted: #a5b4fc;
   --color-warn: #8a3b08;
   --color-warn-soft: #fff4e8;
   --color-warn-line: #f6d3ae;
@@ -45,42 +45,115 @@ body {
   outline-offset: 2px;
 }
 
-/* The sidebar, "রসিদের ফিতা": a dark ribbon whose right edge is punched like a receipt book. */
-.ribbon,
-.ribbon-flat {
-  background:
-    radial-gradient(120% 55% at 0% 0%, #1a4a5d 0%, transparent 60%),
-    linear-gradient(180deg, var(--color-nav), #123645);
+/* The bar on top: frosted glass over the page. */
+.topbar {
+  background: color-mix(in srgb, var(--color-card) 82%, transparent);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--color-line);
 }
-.ribbon::after {
+
+/* The dock: a floating glass bar at the bottom (on a phone, a full-width bar). */
+.dock {
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 24px;
+  background: rgba(22, 20, 58, .86);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, .12);
+  box-shadow: 0 20px 50px -10px rgba(20, 18, 48, .55);
+  animation: dock-in .5s cubic-bezier(.2, .9, .3, 1.2) both;
+}
+@keyframes dock-in { from { opacity: 0; transform: translate(-50%, 30px); } }
+.dock-item {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  color: #e0e7ff;
+  background: rgba(255, 255, 255, .08);
+  transition: transform .2s cubic-bezier(.2, .9, .3, 1.3), background .2s;
+}
+.dock-item:hover,
+.dock-item:focus-visible {
+  transform: translateY(-8px) scale(1.15);
+  background: rgba(255, 255, 255, .16);
+}
+.dock-on {
+  color: #fff;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  box-shadow: 0 8px 20px -6px rgba(139, 92, 246, .8);
+}
+.dock-on:hover { background: linear-gradient(135deg, #6366f1, #8b5cf6); }
+.dock-on::after {
   content: "";
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 8px;
-  background: radial-gradient(circle at 8px 6px, var(--color-page) 3.2px, transparent 3.6px) 0 0 / 8px 12px repeat-y;
-  pointer-events: none;
+  bottom: -7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #a5b4fc;
 }
-/* The page you are on: a tab that runs into the page, with curved corners above and below. */
-.nav-tab[aria-current="page"]::before,
-.nav-tab[aria-current="page"]::after {
-  content: "";
+.dock-visiting { outline: 1.5px dashed rgba(165, 180, 252, .6); outline-offset: -3px; }
+.dock-all { background: #fff; color: #4f46e5; }
+.dock-all:hover, .dock-all:focus-visible { background: #fff; }
+.dock-sep { width: 1px; height: 34px; margin: 0 4px; background: rgba(255, 255, 255, .18); }
+.dock-tip {
   position: absolute;
-  right: 0;
-  width: 16px;
-  height: 16px;
+  bottom: 64px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: #111827;
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(4px);
   pointer-events: none;
+  transition: opacity .15s, transform .15s;
 }
-.nav-tab[aria-current="page"]::before {
-  top: -16px;
-  border-bottom-right-radius: 12px;
-  box-shadow: 6px 6px 0 6px var(--color-page);
+.dock-item:hover .dock-tip,
+.dock-item:focus-visible .dock-tip { opacity: 1; transform: none; }
+@media (max-width: 767px) {
+  .dock {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    justify-content: space-around;
+    gap: 2px;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    border-radius: 22px 22px 0 0;
+    animation: none;
+  }
+  .dock-item {
+    flex: 1;
+    max-width: 76px;
+    height: 54px;
+    gap: 3px;
+    align-content: center;
+    background: transparent;
+  }
+  .dock-item:hover, .dock-item:focus-visible { transform: none; }
+  .dock-on::after, .dock-tip { display: none; }
+  .dock-all { background: rgba(255, 255, 255, .95); }
 }
-.nav-tab[aria-current="page"]::after {
-  bottom: -16px;
-  border-top-right-radius: 12px;
-  box-shadow: 6px -6px 0 6px var(--color-page);
+
+/* The launcher with every page. */
+.launcher-bg {
+  background: rgba(15, 13, 40, .5);
+  backdrop-filter: blur(10px);
+  animation: fade-in .2s ease-out;
+}
+@keyframes fade-in { from { opacity: 0; } }
+.pop-in { animation: pop-in .3s cubic-bezier(.2, .9, .3, 1.2); }
+@keyframes pop-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) {
+  .dock, .dock-item, .dock-tip, .launcher-bg, .pop-in { animation: none !important; transition: none !important; }
+  .dock-item:hover, .dock-item:focus-visible { transform: none; }
 }
 
 /* The dashboard's recent payments, torn off a till roll. */
@@ -129,17 +202,17 @@ body {
 @media screen {
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --color-page: #0e171d;
-    --color-card: #16222b;
-    --color-ink: #e4ecf1;
-    --color-muted: #9aabb7;
-    --color-line: #26363f;
-    --color-field: #3b505e;
-    --color-accent: #2b8fbd;
-    --color-accent-dark: #4fb0dc;
-    --color-accent-soft: #12303f;
-    --color-nav: #0a1319;
-    --color-nav-active: #16303c;
+    --color-page: #0f0e1a;
+    --color-card: #181729;
+    --color-ink: #e7e7f3;
+    --color-muted: #a3a5bd;
+    --color-line: #2a2944;
+    --color-field: #3d3c5c;
+    --color-accent: #6366f1;
+    --color-accent-dark: #a5b4fc;
+    --color-accent-soft: #23214a;
+    --color-nav: #0b0a16;
+    --color-nav-active: #23214a;
     --color-warn: #f2b27a;
     --color-warn-soft: #36240f;
     --color-warn-line: #6b4520;

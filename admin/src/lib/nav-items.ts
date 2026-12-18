@@ -55,3 +55,39 @@ export function navFor(role: StaffRole): NavGroup[] {
 export function isActive(pathname: string, href: string): boolean {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
+
+// ---------------------------------------------------------------------------------------------
+// The dock: the pages a staff member pinned, kept in a cookie on this computer ("dock").
+// ---------------------------------------------------------------------------------------------
+export const DOCK_COOKIE = "dock";
+export const DOCK_MAX = 7;
+const DOCK_DEFAULT = ["/", "/counter", "/students", "/receipts", "/approvals", "/reports"];
+
+/** The pinned pages from the cookie, only those this role sees, in order, without repeats. */
+export function dockFrom(cookie: string | undefined, items: NavItem[]): NavItem[] {
+  const byHref = new Map(items.map((i) => [i.href, i]));
+  const wanted = cookie === undefined ? DOCK_DEFAULT : cookie.split(",").map((h) => decodeURIComponent(h.trim()));
+  const out: NavItem[] = [];
+  for (const href of wanted) {
+    const item = byHref.get(href);
+    if (item && !out.includes(item)) out.push(item);
+    if (out.length === DOCK_MAX) break;
+  }
+  return out;
+}
+
+/** The cookie's value for these pages. */
+export function dockCookie(hrefs: string[]): string {
+  return hrefs.slice(0, DOCK_MAX).map(encodeURIComponent).join(",");
+}
+
+/** Pin a page (to the end) or unpin it. A full dock pins nothing more. */
+export function togglePin(hrefs: string[], href: string): string[] {
+  if (hrefs.includes(href)) return hrefs.filter((h) => h !== href);
+  return hrefs.length >= DOCK_MAX ? hrefs : [...hrefs, href];
+}
+
+/** The menu item a page belongs to (the longest match), for the dock's "you are here". */
+export function currentItem(pathname: string, items: NavItem[]): NavItem | undefined {
+  return items.filter((i) => isActive(pathname, i.href)).sort((a, b) => b.href.length - a.href.length)[0];
+}

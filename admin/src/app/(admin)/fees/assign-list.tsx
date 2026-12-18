@@ -170,7 +170,7 @@ export function AssignList({
               )
                 e.preventDefault();
             }}
-            className="sticky bottom-2 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-accent-soft px-4 py-3 shadow-sm"
+            className="sticky bottom-20 md:bottom-28 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-accent-soft px-4 py-3 shadow-sm"
           >
             <input type="hidden" name="ids" value={[...picked].join(",")} />
             <input type="hidden" name="request_id" value={rid} />

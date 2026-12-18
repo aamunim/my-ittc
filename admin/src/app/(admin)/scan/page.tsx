@@ -64,7 +64,7 @@ export default async function ScanPage() {
         </div>
         <div className="flex flex-col gap-3">
           {canTake ? (
-            <Link href="/counter/papers" className="group rounded-[20px] bg-linear-160 from-nav to-[#123645] p-5 text-white">
+            <Link href="/counter/papers" className="group rounded-[20px] bg-linear-160 from-nav to-[#312e81] p-5 text-white">
               <span className="flex items-center gap-2 text-[16px] font-semibold">
                 <Icon name="receipt" className="size-5" /> রসিদের কাগজ মেলান
               </span>
