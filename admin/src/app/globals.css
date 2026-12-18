@@ -151,3 +151,179 @@ body {
     --tape: var(--color-card);
   }
 }
+
+/* ------------------------------------------------------------------------------------------
+   Sign-in pages (components/auth-shell.tsx): an animated brand side and a glass card.
+   ------------------------------------------------------------------------------------------ */
+.auth-page {
+  --auth-accent: #4f46e5;
+  --auth-violet: #7c3aed;
+}
+.auth-brand {
+  background: radial-gradient(120% 90% at 10% 10%, #4f46e5 0%, #3b1d8f 45%, #160b3d 100%);
+}
+.auth-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(60px);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+.auth-blob-1 { width: 420px; height: 420px; top: -120px; left: -80px; background: #7c3aed; opacity: .75; animation: auth-drift1 14s ease-in-out infinite; }
+.auth-blob-2 { width: 360px; height: 360px; bottom: -140px; right: -60px; background: #06b6d4; opacity: .45; animation: auth-drift2 17s ease-in-out infinite; }
+.auth-blob-3 { width: 260px; height: 260px; top: 40%; left: 55%; background: #ec4899; opacity: .35; animation: auth-drift1 20s ease-in-out infinite reverse; }
+@keyframes auth-drift1 { 50% { transform: translate(90px, 70px) scale(1.15); } }
+@keyframes auth-drift2 { 50% { transform: translate(-80px, -60px) scale(1.2); } }
+.auth-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, .06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, .06) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(circle at 50% 50%, #000 20%, transparent 70%);
+  animation: auth-pan 30s linear infinite;
+}
+@keyframes auth-pan { to { background-position: 44px 44px; } }
+.auth-spark {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0;
+  animation: auth-rise 7s linear infinite;
+}
+@keyframes auth-rise {
+  0% { opacity: 0; transform: translateY(0); }
+  15% { opacity: .9; }
+  100% { opacity: 0; transform: translateY(-320px); }
+}
+/* The logo: a white tile with a turning ring of light behind it, floating gently. */
+.auth-logo {
+  position: relative;
+  border-radius: 30%;
+  animation: auth-pop .9s cubic-bezier(.2, 1.4, .4, 1) both, auth-float 5s ease-in-out 1s infinite;
+}
+.auth-logo::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  background: conic-gradient(from 0deg, #a78bfa, #22d3ee, #f472b6, #a78bfa);
+  animation: auth-spin 6s linear infinite;
+}
+.auth-logo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #fff;
+}
+@keyframes auth-spin { to { transform: rotate(360deg); } }
+@keyframes auth-float { 50% { transform: translateY(-10px); } }
+@keyframes auth-pop { from { opacity: 0; transform: scale(.6); } }
+.auth-up {
+  opacity: 0;
+  animation: auth-up .8s cubic-bezier(.2, .8, .2, 1) forwards;
+}
+@keyframes auth-up {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: none; }
+}
+.auth-wordmark {
+  line-height: 1;
+  background: linear-gradient(90deg, #fff, #c4b5fd, #67e8f9, #fff);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: auth-shine 5s linear infinite;
+}
+@keyframes auth-shine { to { background-position: 300% 0; } }
+.auth-side { background: #f5f4ff; }
+.auth-side::before {
+  content: "";
+  position: absolute;
+  width: 520px;
+  height: 520px;
+  top: -160px;
+  right: -160px;
+  border-radius: 50%;
+  background: radial-gradient(#c7d2fe, transparent 70%);
+  pointer-events: none;
+}
+.auth-card {
+  background: rgba(255, 255, 255, .8);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, .9);
+  box-shadow: 0 30px 80px -20px rgba(67, 56, 202, .35);
+  opacity: 0;
+  animation: auth-up .9s .35s cubic-bezier(.2, .8, .2, 1) forwards;
+}
+[data-theme="dark"] .auth-side { background: #0f0d24; }
+[data-theme="dark"] .auth-side::before { background: radial-gradient(#312e81, transparent 70%); }
+[data-theme="dark"] .auth-card { background: rgba(23, 21, 48, .85); border-color: rgba(255, 255, 255, .08); }
+/* Form pieces inside the card. */
+.auth-card :is(input[type="email"], input[type="password"], input[type="text"], input[inputmode="numeric"]) {
+  border-radius: 14px;
+  border-width: 1.5px;
+  transition: border-color .25s, box-shadow .25s;
+}
+.auth-card :is(input):focus {
+  border-color: var(--auth-accent);
+  box-shadow: 0 0 0 5px rgba(99, 102, 241, .15);
+  outline: none;
+}
+.auth-card button[type="submit"].auth-go,
+.auth-go {
+  position: relative;
+  overflow: hidden;
+  height: 52px;
+  border-radius: 14px;
+  border: 0;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  background: linear-gradient(100deg, #4f46e5, #7c3aed, #4f46e5);
+  background-size: 200% 100%;
+  box-shadow: 0 12px 28px -8px rgba(99, 70, 229, .6);
+  animation: auth-btn 4s ease infinite;
+  transition: transform .2s;
+}
+.auth-go:hover:not(:disabled) { transform: translateY(-2px); }
+.auth-go::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -60%;
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .45), transparent);
+  transform: skewX(-20deg);
+  animation: auth-sweep 3.2s 1.5s infinite;
+}
+@keyframes auth-btn { 50% { background-position: 100% 0; } }
+@keyframes auth-sweep { to { left: 130%; } }
+.auth-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, .4);
+  border-top-color: #fff;
+  animation: auth-spin .8s linear infinite;
+}
+/* A wrong password: the card shakes once. */
+.auth-shake { animation: auth-shake .5s; }
+@keyframes auth-shake {
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-page *, .auth-page *::before, .auth-page *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .auth-up, .auth-card { opacity: 1; }
+}

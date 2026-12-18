@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { startEnroll, verifyCode } from "@/app/login/mfa/actions";
-import { SubmitButton } from "@/components/submit-button";
+import { AuthSubmit as SubmitButton } from "@/components/auth-fields";
 import { Field, inputClass, Notice } from "@/components/ui";
 
 function CodeInput() {
