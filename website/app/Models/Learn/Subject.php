@@ -21,7 +21,7 @@ class Subject extends Model
 
     protected function casts(): array
     {
-        return ['is_published' => 'boolean', 'position' => 'integer'];
+        return ['is_published' => 'boolean', 'position' => 'integer', 'split' => 'array'];
     }
 
     public function batches(): BelongsToMany

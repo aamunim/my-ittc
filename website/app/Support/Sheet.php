@@ -55,6 +55,47 @@ class Sheet
         return self::tidy($rows);
     }
 
+    /** An .xlsx file of these rows, or a CSV when the server cannot zip. The first row is the headings. Returns [its path, its extension]. */
+    public static function make(array $rows): array
+    {
+        $path = tempnam(sys_get_temp_dir(), 'sheet');
+        if (! class_exists(ZipArchive::class)) {
+            $out = fopen($path, 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            foreach ($rows as $row) {
+                // A name that begins like a formula stays a name.
+                fputcsv($out, array_map(fn ($c) => is_string($c) && preg_match('/^[=+\-@\t\r]/', $c) ? "'$c" : $c, $row), ',', '"', '');
+            }
+            fclose($out);
+
+            return [$path, 'csv'];
+        }
+        $xml = '';
+        foreach (array_values($rows) as $i => $row) {
+            $xml .= '<row>';
+            foreach ($row as $cell) {
+                $xml .= is_int($cell) || is_float($cell) ? "<c><v>$cell</v></c>" : '<c t="inlineStr"'.($i ? '' : ' s="1"').'><is><t xml:space="preserve">'.htmlspecialchars((string) $cell, ENT_XML1 | ENT_SUBSTITUTE).'</t></is></c>';
+            }
+            $xml .= '</row>';
+        }
+        $head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+        $main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+        $rels = 'http://schemas.openxmlformats.org/package/2006/relationships';
+        $of = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+        $type = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
+        $zip = new ZipArchive;
+        $zip->open($path, ZipArchive::OVERWRITE);
+        $zip->addFromString('[Content_Types].xml', "$head<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"$type.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"$type.worksheet+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"$type.styles+xml\"/></Types>");
+        $zip->addFromString('_rels/.rels', "$head<Relationships xmlns=\"$rels\"><Relationship Id=\"rId1\" Type=\"$of/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
+        $zip->addFromString('xl/_rels/workbook.xml.rels', "$head<Relationships xmlns=\"$rels\"><Relationship Id=\"rId1\" Type=\"$of/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"$of/styles\" Target=\"styles.xml\"/></Relationships>");
+        $zip->addFromString('xl/workbook.xml', "$head<workbook xmlns=\"$main\" xmlns:r=\"$of\"><sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+        $zip->addFromString('xl/styles.xml', "$head<styleSheet xmlns=\"$main\"><fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/></cellXfs></styleSheet>");
+        $zip->addFromString('xl/worksheets/sheet1.xml', "$head<worksheet xmlns=\"$main\"><cols><col min=\"1\" max=\"1\" width=\"14\" customWidth=\"1\"/><col min=\"2\" max=\"2\" width=\"30\" customWidth=\"1\"/><col min=\"3\" max=\"12\" width=\"18\" customWidth=\"1\"/></cols><sheetData>$xml</sheetData></worksheet>");
+        $zip->close();
+
+        return [$path, 'xlsx'];
+    }
+
     private static function excel(string $path): array
     {
         if (! class_exists(ZipArchive::class)) {

@@ -57,6 +57,7 @@ class Notice extends Model
 
         return match ($this->kind) {
             'task' => __('New assignment: :name', ['name' => $name]),
+            'result' => __('In-course marks are published: :name', ['name' => $name]),
             'quiz' => __('New quiz: :name', ['name' => $name]),
             'due' => __('Last day tomorrow: :name', ['name' => $name]),
             'marks' => __('Your marks are published: :name', ['name' => $name]),
@@ -70,7 +71,7 @@ class Notice extends Model
 
     public function icon(): string
     {
-        return ['task' => 'pen', 'quiz' => 'quiz', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar'][$this->kind] ?? 'bell';
+        return ['task' => 'pen', 'quiz' => 'quiz', 'result' => 'mark', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar'][$this->kind] ?? 'bell';
     }
 
     public function url(): string

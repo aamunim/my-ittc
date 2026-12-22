@@ -104,3 +104,4 @@ trix-editor.prose{min-height:300px;max-width:none;border:1px solid #AEC1CF;borde
   .bulk{position:fixed;left:12px;right:12px;bottom:76px;width:auto;padding:9px 12px;gap:8px}.bulk .btn{flex:1;padding-inline:8px}
 }
 .lms .qset{border:0;padding:0;margin:16px 0 0}.lms .qset legend{font-weight:700;padding:0}.choice{display:flex;gap:12px;align-items:center;margin-bottom:8px}.choice input[type=radio]{flex:none;width:20px;height:20px}.lms .check{display:flex!important;align-items:flex-start;margin:8px 0}.lms .records.ls{margin:0 0 14px;padding:0}.pad{white-space:nowrap}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:0 16px}.four .field{display:flex;flex-direction:column;justify-content:flex-end}.tbl.marks input{width:84px;margin-left:auto;text-align:right}.tbl.marks input::placeholder{color:#6b8194}.tbl.marks .tag{display:inline-block}@media(max-width:700px){.four{grid-template-columns:1fr 1fr}}

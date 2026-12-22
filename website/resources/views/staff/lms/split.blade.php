@@ -1,0 +1,1 @@
+<div class="four">@foreach (App\Support\Gradebook::SPLIT as $part => $most)<div class="field"><label for="split-{{ $part }}">{{ App\Support\Gradebook::names()[$part] }}</label><input id="split-{{ $part }}" type="number" name="split[{{ $part }}]" min="0" max="100" value="{{ old("split.$part", $split[$part] ?? 0) }}" required></div>@endforeach</div>
