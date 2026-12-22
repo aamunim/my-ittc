@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 class Album extends Model
 {
@@ -21,7 +22,19 @@ class Album extends Model
 
     public function photos(): HasMany
     {
-        return $this->hasMany(Photo::class)->orderBy('id');
+        return $this->hasMany(Photo::class)->orderBy('id')->chaperone();
+    }
+
+    /** For the home page: the pinned pictures, then some of each of the newest albums, album by album. */
+    public static function pictures(int $count): Collection
+    {
+        $albums = static::shown()->limit($count)->with('photos')->get();
+        $pinned = Photo::where('is_pinned', true)->whereHas('album', fn ($q) => $q->shown())->with('album')->latest('id')->limit($count)->get();
+        $others = $albums->flatMap(fn ($album, $at) => $album->photos->where('is_pinned', false)->values()
+            ->map(fn ($photo, $turn) => ['photo' => $photo, 'turn' => $turn, 'at' => $at]));
+
+        return $pinned->toBase()->concat($others->toBase()->sortBy([['turn', 'asc'], ['at', 'asc']])->take($count - $pinned->count())
+            ->sortBy([['at', 'asc'], ['turn', 'asc']])->pluck('photo'));
     }
 
     public function scopeShown(Builder $query): void

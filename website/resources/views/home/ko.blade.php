@@ -60,16 +60,7 @@
                 </section>
                 @break
             @case('gallery')
-                @if ($photos->isNotEmpty())
-                    <section>
-                        <h2>{{ $section['title'] }}</h2>
-                        <x-under name="gallery_text"/>
-                        <a class="mosaic n{{ $photos->count() }}" href="{{ route('gallery') }}">
-                            @foreach ($photos as $photo)<img src="{{ App\Support\Media::url($photo->path) }}" alt="{{ $photo->t('caption') ?? __('Photo of the college') }}" loading="lazy">@endforeach
-                        </a>
-                        <x-to name="gallery_button" class="go" :href="route('gallery')"/>
-                    </section>
-                @endif
+                @if ($photos->isNotEmpty())<section>@include('parts.campus', ['title' => $section['title']])</section>@endif
                 @break
             @case('app')
                 <section class="half card blue">@include('parts.app', ['title' => $section['title']])</section>

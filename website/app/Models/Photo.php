@@ -11,6 +11,13 @@ class Photo extends Model
 
     protected $guarded = [];
 
+    protected $attributes = ['is_pinned' => false];
+
+    protected function casts(): array
+    {
+        return ['is_pinned' => 'boolean'];
+    }
+
     public function album(): BelongsTo
     {
         return $this->belongsTo(Album::class);

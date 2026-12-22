@@ -163,10 +163,7 @@
             @break
         @case('gallery')
             <section class="sec"><div class="wrap">
-                <div class="over"><h2>{{ $title }}</h2><x-to name="gallery_button" class="end" :href="route('gallery')"/><x-under name="gallery_text"/></div>
-                <div class="trio n{{ min(3, $photos->count()) }}">
-                    @foreach ($photos->take(3) as $photo)<img src="{{ Media::url($photo->path) }}" alt="{{ $photo->t('caption') ?? __('Photo of the college') }}" loading="lazy">@endforeach
-                </div>
+                @include('parts.campus', ['title' => $title])
             </div></section>
             @break
         @case('app')

@@ -18,8 +18,9 @@ is no Node build. The database holds everything visitors read; staff change it f
   parts and `home` lists what can be written in each; both are read like the settings, by `$site->get()`.
   `<x-to name="...">` is a link staff can rename or, by emptying it, remove. A preview sends the unsaved
   form to `/staff/home/.../preview`, which shows it and saves nothing.
-- Reviews: `[data-reel]` in a page makes its videos open in the full-screen viewer (`parts/viewer`,
-  `site.js`). Staff bring them from YouTube at `/staff/reviews/import`: `App\Support\YouTube` reads the
+- `[data-reel]` in a page makes its videos and pictures open in the full-screen viewer (`parts/viewer`,
+  `site.js`); `<x-slider>` is such a row of cards on the home page.
+- Reviews: staff bring them from YouTube at `/staff/reviews/import`: `App\Support\YouTube` reads the
   playlist's public feed (15 videos at most, no key) or, for videos' own links, oEmbed. With "daily" on,
   `deploy/update.sh` runs `php artisan site:fetch-reviews` once a day; what it adds stays hidden until
   staff turn it on.

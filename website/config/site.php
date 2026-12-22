@@ -137,6 +137,7 @@ return [
         ],
         'gallery' => [
             'gallery_text' => ['শিরোনামের নিচের লেখা (না দিলেও চলে)', 'text', null, null],
+            'gallery_count' => ['কয়টা ছবি দেখাবে', 'count', '12'],
             'gallery_button' => ['বোতামের লেখা', 'text', 'সব ছবি', 'All photos'],
         ],
         'app' => [

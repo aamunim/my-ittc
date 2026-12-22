@@ -49,6 +49,7 @@
                             @csrf @method('PUT')
                             <input name="caption_en" value="{{ $photo->caption_en }}" placeholder="ছবির লেখা, ইংরেজি" aria-label="ছবির লেখা, ইংরেজি" maxlength="200">
                             <input name="caption" value="{{ $photo->caption }}" placeholder="ছবির লেখা, বাংলা" aria-label="ছবির লেখা, বাংলা" maxlength="200">
+                            <label class="check"><input type="checkbox" name="is_pinned" value="1" @checked($photo->is_pinned)> হোম পেজে সবার আগে</label>
                             <button class="link">সেভ</button>
                         </form>
                         <form method="post" action="{{ route('staff.photos.delete', $photo) }}" data-confirm="ছবিটা মুছে ফেলবেন?">@csrf @method('DELETE')<button class="link danger">মুছুন</button></form>
