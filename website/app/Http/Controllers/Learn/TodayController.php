@@ -8,9 +8,11 @@ use App\Models\Learn\ClassTime;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Login;
 use App\Models\Learn\Material;
+use App\Models\Learn\Paper;
 use App\Models\Learn\Progress;
 use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
+use App\Models\Learn\Task;
 use App\Support\AppApi;
 use App\Support\Learn;
 use App\Support\Local;
@@ -28,10 +30,10 @@ class TodayController extends Controller
         $subjects = Subject::of($me)->with('teachers')->withCount(['lessons' => fn ($q) => $q->open()])->get();
         $classes = ClassTime::days(ClassTime::of($me), today(), 1)->first();
         if ($me->isTeacher()) {
-            return view('learn.teacher.today', ['subjects' => $subjects, 'classes' => $classes]);
+            return view('learn.teacher.today', ['subjects' => $subjects, 'classes' => $classes, 'papers' => Paper::where('state', 'sent')->whereIn('task_id', Task::of($me)->select('id'))->count()]);
         }
 
-        return view('learn.today', ['classes' => $classes, 'next' => $me->shut('lesson') ? null : $this->next($me, $subjects), 'done' => Subject::progress($me, $subjects), 'materials' => Material::of($me)->latest('id')->limit(3)->get()]);
+        return view('learn.today', ['classes' => $classes, 'tasks' => Task::waiting($me)->limit(5)->get(), 'next' => $me->shut('lesson') ? null : $this->next($me, $subjects), 'done' => Subject::progress($me, $subjects), 'materials' => Material::of($me)->latest('id')->limit(3)->get()]);
     }
 
     public function routine(Request $request): View

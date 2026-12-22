@@ -12,6 +12,7 @@ use App\Models\Learn\File;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Material;
 use App\Models\Learn\Subject;
+use App\Models\Learn\Task;
 use App\Models\Learn\Teacher;
 use App\Support\Local;
 use App\Support\Panel;
@@ -64,8 +65,8 @@ class ContentController extends Controller
 
     public function deleteSubject(Subject $subject): RedirectResponse
     {
-        if ($subject->chapters()->exists() || $subject->materials()->exists() || ClassTime::where('subject_id', $subject->id)->exists()) {
-            return back()->with('notice', 'এই বিষয়ে পাঠ, ম্যাটেরিয়াল বা রুটিনে ক্লাস আছে। আগে সেগুলো মুছুন, বা বিষয়টা শুধু লুকিয়ে রাখুন।');
+        if ($subject->chapters()->exists() || $subject->materials()->exists() || Task::where('subject_id', $subject->id)->exists() || ClassTime::where('subject_id', $subject->id)->exists()) {
+            return back()->with('notice', 'এই বিষয়ে পাঠ, ম্যাটেরিয়াল, অ্যাসাইনমেন্ট বা রুটিনে ক্লাস আছে। আগে সেগুলো মুছুন, বা বিষয়টা শুধু লুকিয়ে রাখুন।');
         }
         $subject->delete();
         Activity::log('মুছেছেন', 'LMS বিষয়: '.$subject->t('name'));

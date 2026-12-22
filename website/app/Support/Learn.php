@@ -17,6 +17,13 @@ class Learn
 
     public const STATES = ['off' => 'বন্ধ', 'test' => 'পরীক্ষা', 'on' => 'সবার জন্য চালু'];
 
+    public const LATE = ['ok' => 'নেওয়া হবে, নম্বর কাটবে না', 'cut' => 'নেওয়া হবে, দিনে ৫% কাটবে', 'no' => 'নেওয়া হবে না'];
+
+    public const CUT = 5; // percent for each day
+
+    // The hosting takes no larger form than 28 MB.
+    public const MOST = 24;
+
     /** off, test (teachers and the listed trainees) or on. */
     public static function state(): string
     {
@@ -60,6 +67,20 @@ class Learn
         return self::raw('teachers_add') === '1';
     }
 
+    /** What happens to work handed in late: taken as it is, a part of the marks cut for each day, or not taken. */
+    public static function late(): string
+    {
+        $late = self::raw('late');
+
+        return isset(self::LATE[$late]) ? $late : 'cut';
+    }
+
+    /** At most so many MB in one submission. */
+    public static function cap(): int
+    {
+        return min(self::MOST, max(1, (int) (self::raw('cap') ?: 10)));
+    }
+
     public static function raw(string $key): ?string
     {
         return app(Site::class)->raw("learn_$key");
@@ -81,12 +102,14 @@ class Learn
     {
         return self::me()->isTeacher() ? [
             ['home', __('Today'), 'learn.today'],
+            ['pen', __('Assignments'), 'learn.work'],
             ['book', __('My subjects'), 'learn.subjects'],
             ['file', __('Materials'), 'learn.materials'],
         ] : [
             ['home', __('Today'), 'learn.today'],
             ['book', __('Subjects'), 'learn.subjects'],
             ['file', __('Materials'), 'learn.materials'],
+            ['pen', __('Assignments'), 'learn.work'],
         ];
     }
 

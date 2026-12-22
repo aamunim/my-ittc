@@ -224,7 +224,7 @@ class LearnPeopleTest extends LearnTestCase
     public function test_the_settings(): void
     {
         $this->trainee(['overdue' => 3000, 'overdue_since' => today()->subDays(20)]);
-        $this->staff()->put('/staff/lms/settings', ['state' => 'test', 'testers' => 'ITTC-0001, itTc-2', 'act' => 'limit', 'days' => 10, 'min' => 500, 'open' => ['lesson']])->assertSessionHas('ok');
+        $this->staff()->put('/staff/lms/settings', ['state' => 'test', 'testers' => 'ITTC-0001, itTc-2', 'act' => 'limit', 'days' => 10, 'late' => 'cut', 'cap' => 10, 'min' => 500, 'open' => ['lesson']])->assertSessionHas('ok');
         $this->app->forgetScopedInstances();
         $this->assertSame('test', Learn::state());
         $this->assertSame(['ITTC-0001', 'ITTC-2'], Learn::testers());
