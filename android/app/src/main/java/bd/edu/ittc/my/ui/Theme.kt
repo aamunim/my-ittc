@@ -103,6 +103,18 @@ fun MyIttcTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, typography = Type, content = content)
 }
 
+/** Dark clock and battery signs over the LMS's white pages, also when the phone is in dark mode. */
+@Composable
+fun DarkStatusIcons() {
+    val view = LocalView.current
+    val dark = isSystemInDarkTheme()
+    DisposableEffect(view, dark) {
+        val bars = (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.isAppearanceLightStatusBars = true
+        onDispose { bars?.isAppearanceLightStatusBars = !dark }
+    }
+}
+
 /** White clock and battery signs while a blue page is on screen. */
 @Composable
 fun LightStatusIcons() {

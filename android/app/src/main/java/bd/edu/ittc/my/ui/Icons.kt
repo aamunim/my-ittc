@@ -28,6 +28,7 @@ object AppIcons {
     val Person = icon("person", "M8 8 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 M4 21 C5.5 15 18.5 15 20 21")
     val Receipt = icon("receipt", "M5 3 H19 V21 L16 19 L14 21 L12 19 L10 21 L8 19 L5 21 Z M9 8 H15 M9 12 H15")
     val Document = icon("document", "M6 3 H14 L19 8 V21 H6 Z M14 3 V8 H19 M9 13 H16 M9 17 H16")
+    val Book = icon("book", "M12 6 C9.5 4 6 3.7 3 4 V19 C6 18.7 9.5 19 12 21 C14.5 19 18 18.7 21 19 V4 C18 3.7 14.5 4 12 6 Z M12 6 V21")
     val Phone = icon("phone", "M5 3 H9 L11 8 L8 10 C9.5 13 11 14.5 14 16 L16 13 L21 15 V19 C21 20 20 21 19 21 C10 21 3 14 3 5 C3 4 4 3 5 3 Z")
     val Lock = icon("lock", "M5 13 Q5 11 7 11 H17 Q19 11 19 13 V19 Q19 21 17 21 H7 Q5 21 5 19 Z M8 11 V8 a4 4 0 0 1 8 0 V11")
     val Eye = icon("eye", "M2 12 C5 6 8.5 5 12 5 C15.5 5 19 6 22 12 C19 18 15.5 19 12 19 C8.5 19 5 18 2 12 Z M9 12 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0")

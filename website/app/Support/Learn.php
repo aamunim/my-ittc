@@ -103,6 +103,12 @@ class Learn
         return request()->attributes->get('learner');
     }
 
+    /** Shown inside the MY ITTC app? Then the app has its own frame around the page. */
+    public static function inApp(): bool
+    {
+        return str_contains((string) request()->userAgent(), 'MyIttcApp/');
+    }
+
     /** The menu: [icon, name, route]. */
     public static function menu(): array
     {

@@ -81,6 +81,7 @@ private fun Screens(vm: AppViewModel, screen: Screen, onUpdate: () -> Unit) {
                 is Screen.NewPassword -> NewPasswordScreen(screen, vm)
                 is Screen.Code -> CodeScreen(screen, vm)
                 is Screen.Pick -> PickScreen(screen.students, vm)
+                Screen.Teacher -> TeacherScreen(vm)
                 is Screen.Home -> HomeScreen(screen, vm)
                 is Screen.Pay -> PayScreen(screen, vm)
                 is Screen.PayResult -> PayResultScreen(screen, vm)

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the app may lend to another app: a file from the LMS to open, and the camera's picture. -->
+<paths>
+    <files-path name="learn" path="learn/" />
+    <cache-path name="shots" path="shots/" />
+</paths>

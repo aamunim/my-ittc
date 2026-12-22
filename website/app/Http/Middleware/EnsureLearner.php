@@ -99,6 +99,10 @@ class EnsureLearner
     /** Asks MY ITTC about the trainee and their fees: may they stay? Null when it cannot say. */
     private function ask(Login $login, Student $me): ?bool
     {
+        if ($login->is_app && $login->expires_at->lt(now()->addMinutes(2))) {
+            // Only the app can renew it, and does so when it is opened. A form being filled in is not lost.
+            return $login->checked_at->lt(now()->subHours(12)) ? false : null;
+        }
         if ($login->expires_at->lt(now()->addMinutes(2))) {
             $answer = $this->api->call('POST', '/auth/refresh', ['refresh_token' => $login->refresh_token]);
             if (! $answer->successful()) {

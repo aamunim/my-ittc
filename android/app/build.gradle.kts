@@ -17,6 +17,11 @@ val apiUrl: String = (System.getenv("MY_ITTC_API_URL") ?: localProps.getProperty
     ?: "https://api.invalid/functions/v1/app-api").trimEnd('/')
 require(apiUrl.startsWith("https://")) { "MY_ITTC_API_URL must be an https:// address" }
 
+// The college's website, whose LMS the app shows. A public address, so it stands here.
+val siteUrl: String = (System.getenv("MY_ITTC_SITE_URL") ?: localProps.getProperty("my.ittc.site.url")
+    ?: "https://ittc.edu.bd/ittc-web").trimEnd('/')
+require(siteUrl.startsWith("https://")) { "MY_ITTC_SITE_URL must be an https:// address" }
+
 // Release signing from the environment only (CI writes the keystore; see docs/ci-cd.md).
 val uploadStore: String? = System.getenv("MY_ITTC_UPLOAD_STORE_FILE")
 
@@ -31,6 +36,7 @@ android {
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = (findProperty("versionName") as String?) ?: "0.1.0"
         buildConfigField("String", "API_URL", "\"$apiUrl\"")
+        buildConfigField("String", "SITE_URL", "\"$siteUrl\"")
     }
 
     // The app is in Bangla (and English for the system's own text): drop the other languages the

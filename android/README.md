@@ -16,6 +16,8 @@ Needs JDK 17 or newer and the Android SDK (platform 36).
 The API address comes from `MY_ITTC_API_URL` in the environment (CI), or from
 `my.ittc.api.url=https://<project-ref>.supabase.co/functions/v1/app-api` in `local.properties`
 (git-ignored). Without either, the app is built against a placeholder that answers nothing.
+The college's website, whose LMS the app shows, is `https://ittc.edu.bd/ittc-web`; `MY_ITTC_SITE_URL`
+(or `my.ittc.site.url`) names another. **Change the default in `app/build.gradle.kts` if the website moves.**
 Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 
 ## Layout
@@ -29,6 +31,7 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 | `.../session/SnapshotStore.kt` | The last dashboard and ID card, encrypted the same way: shown at once on the next start, also without a network |
 | `.../brand/` | The institute's name, logo and address (from `/v1/institution`), kept on the phone |
 | `.../receipt/` | Receipts as PDF (A5, with a QR code to the receipt check page) and saving them to Downloads |
+| `.../learn/`, `.../ui/Learn.kt` | The LMS: the website's pages in a WebView, opened with the app's sign-in (`POST /learn/app`); which links stay in it; files kept on the phone; the teachers' way in |
 | `.../PayOptions.kt` | The pay screen's choices, a typed amount, and the gateway charge as the server works it out |
 | `.../ui/` | The screens: `SignIn.kt`, `Home.kt` (dashboard and fees), `Pay.kt` (pay, result, receipts), `Kit.kt` (shared pieces), `Theme.kt` |
 | `.../util/Format.kt` | Taka, dates; reading roll numbers, phone numbers and codes (Bangla digits too); password rules |
@@ -37,6 +40,8 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 - The kept copy is removed on sign-out. Nothing is paid from it: paying opens only after the server
   has answered.
 - HTTPS only.
+- The LMS's WebView shows only `/learn` pages of the college's website. Everything else opens in the
+  browser, and paying is always the app's own fees page. Signing out removes its cookies and files.
 - Paying online: the payment page opens in a Custom Tab (never a WebView). `myittc://payment?tran=…`
   brings the student back from it; closing the tab works too. The app then asks the API about that
   payment every 3 seconds for about two minutes. Only the server, told by the gateway, decides

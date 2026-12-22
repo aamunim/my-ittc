@@ -450,5 +450,7 @@
     "Your question has an answer: :name": "আপনার প্রশ্নের উত্তর এসেছে: :name",
     "Your question is sent.": "আপনার প্রশ্ন পাঠানো হয়েছে।",
     "Your teacher will still see it.": "শিক্ষক নাম দেখবেন।",
-    ":n more asks this|:n more ask this": "আরও :n জনের একই প্রশ্ন"
+    ":n more asks this|:n more ask this": "আরও :n জনের একই প্রশ্ন",
+    "On this phone": "এই ফোনে রাখা",
+    "A trainee? Go to the app's own sign-in page": "প্রশিক্ষণার্থী? অ্যাপের নিজের লগইন পাতায় যান"
 }

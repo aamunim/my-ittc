@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.edu.ittc.my.AppViewModel
 import bd.edu.ittc.my.Screen
 import bd.edu.ittc.my.sms.SmsCodeListener
@@ -72,6 +74,7 @@ import bd.edu.ittc.my.util.passwordStrength
 private fun SignInFrame(
     title: String,
     subtitle: String?,
+    teachers: (() -> Unit)? = null,
     below: @Composable ColumnScope.() -> Unit,
     form: @Composable ColumnScope.() -> Unit,
 ) {
@@ -125,6 +128,16 @@ private fun SignInFrame(
                     .padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) { below() }
+            if (teachers != null) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "A teacher? Open the LMS",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = teachers).padding(horizontal = 18.dp, vertical = 13.dp),
+                )
+            }
             Spacer(Modifier.height(28.dp))
         }
     }
@@ -204,9 +217,11 @@ private fun WayTabs(passwordOn: Boolean, onPassword: () -> Unit, onCode: () -> U
 
 @Composable
 fun PasswordScreen(s: Screen.Password, vm: AppViewModel) {
+    val learn by vm.learnOpen.collectAsStateWithLifecycle()
     SignInFrame(
         "Student entry",
         null,
+        teachers = if (learn) vm::openTeacher else null,
         below = {
             TicketButton(if (s.busy) "Signing in…" else "Sign in", vm::passwordLogin, busy = s.busy)
             SmallPrint(
@@ -246,9 +261,11 @@ fun PasswordScreen(s: Screen.Password, vm: AppViewModel) {
 
 @Composable
 fun PhoneScreen(s: Screen.Phone, vm: AppViewModel) {
+    val learn by vm.learnOpen.collectAsStateWithLifecycle()
     SignInFrame(
         "Student entry",
         "Use the mobile number you gave the office.",
+        teachers = if (learn) vm::openTeacher else null,
         below = {
             TicketButton(if (s.busy) "Sending…" else "Send code", vm::requestCode, busy = s.busy)
             SmallPrint("We will send a 6-digit code to this number by SMS.")

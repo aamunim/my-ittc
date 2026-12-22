@@ -1,4 +1,4 @@
-@php $bangla = App\Support\Local::bangla(); @endphp
+@php $bangla = App\Support\Local::bangla(); $app = App\Support\Learn::inApp(); @endphp
 <!doctype html>
 <html lang="{{ app()->getLocale() }}">
 <head>
@@ -12,7 +12,7 @@
     <link rel="preload" href="{{ asset($bangla ? 'fonts/anek-bangla.woff2' : 'fonts/anek-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ asset('css/learn.css') }}?v={{ filemtime(public_path('css/learn.css')) }}">
 </head>
-<body>
+<body @class(['app' => $app, 'dock' => $app && isset($me) && ! $me->isTeacher()])>
 <header class="top">
     <a class="brand" href="{{ route('learn.today') }}"><img src="{{ asset('img/logo.png') }}" alt="" width="44" height="41"><span>ITTC Learn<small>{{ isset($me) ? ($me->isTeacher() ? __('For teachers') : __('For trainees')) : $site->get('name') }}</small></span></a>
     @isset($me)
@@ -44,6 +44,7 @@
     @if ($errors->any())<div class="bad" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
     @yield('content')
 </main>
+@if ($app)<p class="tongue"><a class="lang" href="{{ $site->otherLanguage() }}" lang="{{ $bangla ? 'en' : 'bn' }}">{{ $bangla ? 'English' : 'বাংলা' }}</a></p>@endif
 <footer class="foot"><a href="{{ route('home') }}">{{ $site->get('name') }}</a>@if ($phone = $site->get('phone'))<a href="tel:+{{ $site::dial($phone) }}">{{ $phone }}</a>@endif</footer>
 <script src="{{ asset('js/learn.js') }}?v={{ filemtime(public_path('js/learn.js')) }}" defer></script>
 @stack('scripts')
