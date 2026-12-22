@@ -146,4 +146,63 @@ class LearnWorkTest extends LearnTestCase
         $this->app->forgetScopedInstances();
         $this->assertSame(['no', 12], [Learn::late(), Learn::cap()]);
     }
+
+    public function test_a_teacher_marks_sends_back_and_publishes(): void
+    {
+        $task = $this->task(['due_on' => today()->subDays(2)]);
+        $url = "/learn/work/$task->id";
+        $this->as($this->me)->post($url, $this->pages('1.jpg', '2.pdf'));
+        $paper = Paper::sole();
+        [$one, $two] = $paper->files->modelKeys();
+        $mark = "/learn/work/paper/$paper->id";
+        $form = ['sent' => $paper->sent_at->timestamp, 'marks' => [8, 4], 'comment' => 'ভালো', 'do' => 'save', 'pins' => json_encode([
+            ['f' => $one, 'p' => 0, 'x' => 0.25, 'y' => 0.5, 'k' => 'ok', 't' => ''], ['f' => $two, 'p' => 1, 'x' => 0.7, 'y' => 0.1, 'k' => 'c', 't' => '<b>look</b>'],
+            ['f' => 999, 'p' => 1, 'x' => 0.7, 'y' => 0.1, 'k' => 'ok'], ['f' => $one, 'p' => 0, 'x' => 5, 'y' => 0.1, 'k' => 'ok'],
+        ])];
+        $this->post($mark, $form)->assertNotFound();
+        $this->as($this->teacher)->get($mark)->assertOk()->assertSee('10% is cut')->assertHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
+        $this->post($mark, ['marks' => [8, 9]] + $form)->assertSessionHasErrors('marks.1');
+        $this->post($mark, ['marks' => [8]] + $form)->assertSessionHasErrors('marks.1');
+        $voice = UploadedFile::fake()->createWithContent('voice.webm', "\x1A\x45\xDF\xA3sound");
+        $this->post($mark, ['voice' => $voice] + $form)->assertSessionHasNoErrors()->assertRedirect($url);
+        $paper->refresh();
+        $this->assertSame([10.8, 10, 'draft', 2], [$paper->score, $paper->cut, $paper->state, count($paper->pins)]);
+
+        // Nothing is seen until it is published.
+        $this->as($this->me)->get($url)->assertDontSee('10.8')->assertDontSee('ভালো')->assertDontSee('look')->assertSee('when the teacher publishes');
+        $this->get("$mark/voice")->assertNotFound();
+        $this->post("$url/publish")->assertNotFound();
+        $this->as($this->teacher)->get($url)->assertSee('1 mark is ready');
+        $this->post("$url/publish")->assertSessionHas('ok');
+        $this->as($this->me)->get($url)->assertOk()->assertSee('10.8')->assertSee('ভালো')->assertSee('look')->assertDontSee('<b>look</b>', false);
+        $this->get('/learn/work')->assertSee('10.8 / 15');
+        $this->get("$mark/voice")->assertOk()->assertHeader('Content-Type', 'audio/webm');
+        $this->post($url, $this->pages('9.pdf'))->assertSessionHas('notice');
+
+        // The fee rule closes the marks, not the pages.
+        $this->fee('limit', ['submit']);
+        $this->me->update(['overdue' => 3000, 'overdue_since' => today()->subDays(20)]);
+        $this->get($url)->assertOk()->assertDontSee('10.8')->assertDontSee('ভালো');
+        $this->get("$mark/voice")->assertNotFound();
+        $this->get('/learn/work')->assertDontSee('10.8');
+        $this->me->update(['overdue' => 0]);
+
+        // A changed mark leaves a trace.
+        $this->as($this->teacher)->post($mark, ['marks' => [9, 5]] + $form)->assertRedirect($url);
+        $this->assertDatabaseHas('learn_mark_changes', ['student_id' => $this->me->id, 'was' => '10.8', 'now' => '12.6', 'who' => $this->teacher->name]);
+
+        $this->post("/learn/work/edit/$task->id", ['title' => 'x', 'subject_id' => $this->subject->id, 'due_on' => today()->toDateString(), 'is_published' => 1])->assertSessionHasNoErrors();
+        $this->assertSame([14.0, 0], [$paper->refresh()->score, $paper->cut]);
+
+        // Sent back: the trainee sees why, does it again, and the marking starts anew.
+        $this->post($mark, ['do' => 'back', 'comment' => ''] + $form)->assertSessionHasErrors('comment');
+        $this->post($mark, ['do' => 'back', 'comment' => 'আবার করুন'] + $form)->assertSessionHas('ok');
+        $this->as($this->me)->get($url)->assertSee('আবার করুন')->assertSee('look');
+        $this->travel(1)->minutes();
+        $this->post($url, $this->pages('3.pdf'))->assertSessionHas('ok');
+        $paper->refresh();
+        $this->assertSame(['sent', null, null, null, 1], [$paper->state, $paper->score, $paper->comment, $paper->voice_id, File::count()]);
+        $this->as($this->teacher)->post($mark, $form)->assertRedirect($mark)->assertSessionHas('notice');
+        $this->assertSame('sent', $paper->refresh()->state);
+    }
 }

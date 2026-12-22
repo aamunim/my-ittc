@@ -8,9 +8,10 @@
     <div class="two">
         <div class="stk">
             <section>
+                @if ($drafts = $papers->where('state', 'draft')->count())<form class="fee okay" method="post" action="{{ route('learn.task.publish', $task->id) }}">@csrf<b class="grow">{{ trans_choice(':n mark is ready.|:n marks are ready.', $drafts, ['n' => Local::digits($drafts)]) }}</b><button class="btn sm">{{ __('Publish') }}</button></form>@endif
                 <h2>{{ __('Papers') }} ({{ Local::digits($papers->count()) }})</h2>
                 @if ($papers->isEmpty())<p>{{ __('No papers yet.') }}</p>@else
-                    <ul class="ls">@foreach ($papers as $p)<li><a href="{{ route('learn.paper', $p->id) }}"><span class="grow"><b>{{ $p->student->name }}</b><small>{{ collect([$p->sentAt(), $p->late(), $p->times > 1 ? __('Done again') : null])->filter()->join(', ') }}</small></span><span class="tag {{ $p->mark()[1] }}">{{ $p->mark()[0] }}</span></a></li>@endforeach</ul>
+                    <ul class="ls">@foreach ($papers as $p)<li><a href="{{ route('learn.paper', $p->id) }}"><span class="grow"><b>{{ $p->student->name }}</b><small>{{ collect([$p->sentAt(), $p->late(), $p->times > 1 ? __('Done again') : null])->filter()->join(', ') }}</small></span>@if ($p->score !== null)<b>{{ $p->outOf() }}</b>@endif<span class="tag {{ $p->mark()[1] }}">{{ $p->mark()[0] }}</span></a></li>@endforeach</ul>
                 @endif
             </section>
             @if ($missing->isNotEmpty())

@@ -39,15 +39,19 @@ boxes.forEach(async (box) => {
       leaf.task = page.render({ canvasContext: canvas.getContext('2d'), viewport });
       try {
         await leaf.task.promise;
-        if (turn === leaf.turn && leaf.near) leaf.replaceChildren(canvas);
+        if (turn === leaf.turn && leaf.near) {
+          leaf.querySelector('canvas')?.remove();
+          leaf.prepend(canvas);
+        }
       } catch (e) {
         if (e.name !== 'RenderingCancelledException') throw e;
       }
     };
+    box.dispatchEvent(new CustomEvent('pages')); // learn-mark.js puts its marks on them
     const near = new IntersectionObserver((seen) => seen.forEach(({ target, isIntersecting }) => {
       target.near = isIntersecting;
       if (isIntersecting) draw(target);
-      else target.replaceChildren();
+      else target.querySelector('canvas')?.remove();
     }), { rootMargin: '900px 0px' });
     pages.forEach((p) => near.observe(p));
 

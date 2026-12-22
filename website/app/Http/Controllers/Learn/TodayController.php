@@ -30,7 +30,9 @@ class TodayController extends Controller
         $subjects = Subject::of($me)->with('teachers')->withCount(['lessons' => fn ($q) => $q->open()])->get();
         $classes = ClassTime::days(ClassTime::of($me), today(), 1)->first();
         if ($me->isTeacher()) {
-            return view('learn.teacher.today', ['subjects' => $subjects, 'classes' => $classes, 'papers' => Paper::where('state', 'sent')->whereIn('task_id', Task::of($me)->select('id'))->count()]);
+            $papers = Paper::seenBy($me)->where('state', 'sent')->orderBy('sent_at');
+
+            return view('learn.teacher.today', ['first' => $papers->value('id'), 'subjects' => $subjects, 'classes' => $classes, 'papers' => $papers->count()]);
         }
 
         return view('learn.today', ['classes' => $classes, 'tasks' => Task::waiting($me)->limit(5)->get(), 'next' => $me->shut('lesson') ? null : $this->next($me, $subjects), 'done' => Subject::progress($me, $subjects), 'materials' => Material::of($me)->latest('id')->limit(3)->get()]);

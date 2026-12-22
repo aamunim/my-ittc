@@ -29,7 +29,7 @@ class WorkController extends Controller
     {
         $me = Learn::me();
         if ($me->isTeacher()) {
-            return view('learn.teacher.work', ['tasks' => Task::of($me)->with('subject', 'batch')->withCount(['papers', 'papers as new_count' => fn ($q) => $q->where('state', 'sent')])->latest('due_on')->latest('id')->paginate(30)]);
+            return view('learn.teacher.work', ['tasks' => Task::of($me)->with('subject', 'batch')->withCount(Task::counts())->latest('due_on')->latest('id')->paginate(30)]);
         }
 
         return view('learn.work', ['waiting' => $waiting = Task::waiting($me)->get(), 'rest' => Task::withMine($me)->whereKeyNot($waiting->modelKeys())->latest('due_on')->latest('id')->paginate(30)]);
@@ -46,7 +46,7 @@ class WorkController extends Controller
         }
         $task = Task::withMine($me)->with('subject.teachers', 'file')->findOrFail($id);
 
-        return view('learn.task', ['task' => $task, 'mine' => $task->mine()?->load('files'), 'cap' => Learn::cap()]);
+        return view('learn.task', ['task' => $task, 'mine' => $task->mine()?->load('files', 'voice', 'teacher'), 'cap' => Learn::cap()]);
     }
 
     /** A trainee's pages. They take the place of what was handed in before. */
@@ -71,8 +71,8 @@ class WorkController extends Controller
             if ($paper->times && ! $task->takes($paper)) {
                 return $files;
             }
-            $old = $paper->files()->get()->all();
-            $paper->update(['state' => 'sent', 'sent_at' => now(), 'times' => $paper->times + 1]);
+            $old = $paper->files()->get()->push($paper->voice)->filter()->all();
+            $paper->update(['state' => 'sent', 'sent_at' => now(), 'times' => $paper->times + 1, 'marks' => null, 'pins' => null, 'comment' => null, 'voice_id' => null]);
             $paper->files()->sync(collect($files)->mapWithKeys(fn ($f, $i) => [$f->id => ['position' => $i]]));
 
             return $old;
@@ -93,20 +93,7 @@ class WorkController extends Controller
     /** A page of a paper: for its trainee, and for the subject's teachers. */
     public function page(int $id, int $file): BinaryFileResponse
     {
-        return $this->paper($id)->files()->findOrFail($file)->send();
-    }
-
-    /** A paper as the teacher reads it. */
-    public function read(int $id): View
-    {
-        return view('learn.teacher.paper', ['paper' => $this->paper($id)->load('files', 'student', 'task.subject')]);
-    }
-
-    private function paper(int $id): Paper
-    {
-        $me = Learn::me();
-
-        return Paper::whereHas('task', fn ($q) => $q->whereIn('id', Task::of($me)->select('id')))->when(! $me->isTeacher(), fn ($q) => $q->where('student_id', $me->id))->findOrFail($id);
+        return Paper::seenBy(Learn::me())->findOrFail($id)->files()->findOrFail($file)->send();
     }
 
     public function edit(Request $request, ?int $id = null): View|RedirectResponse

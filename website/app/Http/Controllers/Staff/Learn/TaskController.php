@@ -23,7 +23,7 @@ class TaskController extends Controller
     {
         return view('staff.lms.tasks', [
             'tasks' => Task::with('subject.teachers', 'batch')->when($request->integer('subject'), fn ($q, $id) => $q->where('subject_id', $id))
-                ->withCount(['papers', 'papers as new_count' => fn ($q) => $q->where('state', 'sent')])->latest('due_on')->latest('id')->paginate(30)->withQueryString(),
+                ->withCount(Task::counts())->latest('due_on')->latest('id')->paginate(30)->withQueryString(),
             'subjects' => Subject::orderBy('position')->get(),
         ]);
     }
