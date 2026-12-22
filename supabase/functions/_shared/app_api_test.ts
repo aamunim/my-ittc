@@ -10,6 +10,7 @@ import {
   ipHash,
   newPasswordProblem,
   normalizePhone,
+  pickStudent,
   readCode,
   readHook,
   readJson,
@@ -173,4 +174,13 @@ Deno.test("every sign-in error has a Bangla message", () => {
   for (const code of ["otp_login_off", "password_login_off", "invalid_login", "account_locked", "wrong_password", "weak_password", "same_password", "password_change_required"]) {
     assert(ERRORS[code]?.message, code);
   }
+});
+
+Deno.test("the student /v1/home answers for", () => {
+  const two = [{ id: "a1" }, { id: "b2" }];
+  assertEquals(pickStudent(two, "B2"), "b2");
+  assertEquals(pickStudent(two, "c3"), null);
+  assertEquals(pickStudent(two, null), null);
+  assertEquals(pickStudent([{ id: "a1" }], "c3"), "a1");
+  assertEquals(pickStudent([], null), null);
 });

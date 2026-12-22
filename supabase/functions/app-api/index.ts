@@ -9,6 +9,8 @@
 //   POST /v1/auth/refresh           { refresh_token } -> { session }
 //   POST /v1/auth/logout            (signed in)      -> {}
 //   GET  /v1/me                     (signed in)      -> { students }
+//   GET  /v1/home?student=<id>      (signed in)      -> { config, students, student_id, fees, profile, card }
+//                                     what the app needs on opening, in one request
 //   GET  /v1/students/<id>/fees     (signed in)      -> { student, totals, installments, due_now, online }
 //   GET  /v1/students/<id>/receipts (signed in)      -> { receipts }
 //   GET  /v1/students/<id>/payments (signed in)      -> { payments }   online attempts, 90 days
@@ -41,6 +43,7 @@ import {
   normalizePhone,
   ok,
   idRoute,
+  pickStudent,
   newPasswordProblem,
   readCode,
   readJson,
@@ -256,17 +259,59 @@ async function refresh(e: Env, body: Record<string, unknown>): Promise<Response>
   return session ? ok({ session }) : fail("unauthorized");
 }
 
-async function me(e: Env, token: string): Promise<Response> {
+type Mine = { students: { id?: unknown }[] } | { fail: Response };
+
+async function myStudents(e: Env, token: string): Promise<Mine> {
   const res = await asUser(e, token, "app_me", {});
-  if (res.status === 401 || res.status === 403) return fail("unauthorized");
-  if (res.status >= 300 || !Array.isArray(res.data)) return fail("unavailable");
+  if (res.status === 401 || res.status === 403) return { fail: fail("unauthorized") };
+  if (res.status >= 300 || !Array.isArray(res.data)) return { fail: fail("unavailable") };
   if (res.data.length === 0) {
     const state = await asUser(e, token, "app_login_state", {});
     const s = state.data as { kind?: string; must_change?: boolean } | null;
-    if (s?.kind === "password" && s.must_change === true) return fail("password_change_required");
-    return fail("not_registered");
+    if (s?.kind === "password" && s.must_change === true) return { fail: fail("password_change_required") };
+    return { fail: fail("not_registered") };
   }
-  return ok({ students: res.data });
+  return { students: res.data };
+}
+
+async function me(e: Env, token: string): Promise<Response> {
+  const mine = await myStudents(e, token);
+  return "fail" in mine ? mine.fail : ok({ students: mine.students });
+}
+
+async function config(e: Env): Promise<Record<string, unknown> | null> {
+  const c = await rpc<Record<string, unknown>>(e, "app_config", {});
+  return c.data ? { api_version: API_VERSION, ...c.data } : null;
+}
+
+const isRecord = (v: unknown) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+// Everything the app shows on opening, asked of the database side by side. Each call is made with
+// the student's token, as on the single routes. The profile and card are a head start: without
+// them the app still opens.
+async function home(e: Env, token: string, wanted: string | null): Promise<Response> {
+  const [conf, mine] = await Promise.all([config(e), myStudents(e, token)]);
+  if ("fail" in mine) return mine.fail;
+  if (!conf) return fail("unavailable");
+  const id = pickStudent(mine.students, wanted);
+  if (!id) return ok({ config: conf, students: mine.students, student_id: null, fees: null, profile: null, card: null });
+  const args = { p_student_id: id };
+  const [fees, profile, card] = await Promise.all([
+    userData(e, token, "app_fees", args),
+    userData(e, token, "app_profile", args),
+    userData(e, token, "app_id_card", args),
+  ]);
+  // Never "not_found" here: to the app that means a server without this route.
+  if ("fail" in fees) return fees.fail.status === 401 ? fees.fail : fail("unavailable");
+  if (!isRecord(fees.data)) return fail("unavailable");
+  return ok({
+    config: conf,
+    students: mine.students,
+    student_id: id,
+    fees: fees.data,
+    profile: "data" in profile && isRecord(profile.data) ? profile.data : null,
+    card: "data" in card && isRecord(card.data) ? card.data : null,
+  });
 }
 
 // A signed-in database call: its data, or the error to answer with.
@@ -377,8 +422,8 @@ Deno.serve(async (req) => {
     if (route === "/v1/health") return ok({ ok: true, api_version: API_VERSION });
     if (route === "/v1/config") {
       if (method !== "GET") return fail("method_not_allowed");
-      const c = await rpc<Record<string, unknown>>(e, "app_config", {});
-      return c.data ? ok({ api_version: API_VERSION, ...c.data }) : fail("unavailable");
+      const c = await config(e);
+      return c ? ok(c) : fail("unavailable");
     }
     if (route === "/v1/institution") {
       if (method !== "GET") return fail("method_not_allowed");
@@ -390,6 +435,11 @@ Deno.serve(async (req) => {
       if (method !== "GET") return fail("method_not_allowed");
       const token = bearer(req.headers.get("Authorization"));
       return token ? await me(e, token) : fail("unauthorized");
+    }
+    if (route === "/v1/home") {
+      if (method !== "GET") return fail("method_not_allowed");
+      const token = bearer(req.headers.get("Authorization"));
+      return token ? await home(e, token, new URL(req.url).searchParams.get("student")) : fail("unauthorized");
     }
     if (route === "/v1/auth/logout") {
       if (method !== "POST") return fail("method_not_allowed");

@@ -74,12 +74,32 @@ class OfflineStartTest {
         assertTrue(vm.screen.value is Screen.Home)
     }
 
-    @Test fun theServersAnswerReplacesTheCopy() = runBlocking {
+    @Test fun oneRequestReplacesTheCopy() = runBlocking {
+        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        serve { path ->
+            asked += path
+            when (path) {
+                "/v1/home" -> 200 to """{"config":{"min_version":1,"login":{"password":true,"otp":false}},"students":[{"id":"s1","student_code":"R-1","full_name":"Test Student"}],"student_id":"s1","fees":{"student":{"id":"s1","student_code":"R-1","full_name":"Test Student"},"totals":{"payable":0}},"profile":null,"card":{"status":"valid"}}"""
+                else -> 503 to """{"error":{"code":"unavailable"}}"""
+            }
+        }
+        val offline = MemorySnapshotStore(kept)
+        val vm = vm(MemorySessionStore(session), offline)
+
+        val home = withTimeout(5000) { vm.screen.first { it is Screen.Home && !it.stale && !it.loading } as Screen.Home }
+        assertEquals("valid", home.card!!.status)
+        assertEquals(0.0, offline.load()!!.fees!!.totals.payable, 0.0)
+        // Nothing else was asked: not the config, the students or the fees on their own.
+        assertEquals(listOf("/v1/home"), asked.filter { it != "/v1/institution" })
+    }
+
+    @Test fun aServerWithoutHomeIsAskedPartByPart() = runBlocking {
         serve { path ->
             when (path) {
                 "/v1/config" -> 200 to """{"min_version":1,"login":{"password":true,"otp":false}}"""
                 "/v1/me" -> 200 to """{"students":[{"id":"s1","student_code":"R-1","full_name":"Test Student"}]}"""
                 "/v1/students/s1/fees" -> 200 to """{"student":{"id":"s1","student_code":"R-1","full_name":"Test Student"},"totals":{"payable":0}}"""
+                "/v1/home" -> 404 to """{"error":{"code":"not_found"}}"""
                 else -> 503 to """{"error":{"code":"unavailable"}}"""
             }
         }
@@ -88,6 +108,15 @@ class OfflineStartTest {
 
         withTimeout(5000) { vm.screen.first { it is Screen.Home && !it.stale && !it.loading } }
         assertEquals(0.0, offline.load()!!.fees!!.totals.payable, 0.0)
+    }
+
+    @Test fun aCopyWithoutFeesStopsWaitingWhenTheServerIsDown() = runBlocking {
+        serve(down)
+        val vm = vm(MemorySessionStore(session), MemorySnapshotStore(kept.copy(fees = null)))
+
+        val home = withTimeout(5000) { vm.screen.first { it is Screen.Home && !it.loading } as Screen.Home }
+        assertNull(home.fees)
+        assertTrue(home.error != null)
     }
 
     @Test fun signingOutRemovesTheCopy() = runBlocking {

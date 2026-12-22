@@ -81,6 +81,15 @@ Turning a way off also ends what the sessions made through it can see: their `/v
 
 `institution.profile_hash` changes whenever the office changes the institute's profile (Settings → Institution: names, address, phone, web, receipt footer, logo). Keep the profile from `/v1/institution` and fetch it again only when the hash changes.
 
+### `GET /v1/home?student=<id>` (signed in)
+What the app shows on opening, in one request:
+
+```json
+{ "config": { ... }, "students": [ { ... } ], "student_id": "...", "fees": { ... }, "profile": { ... }, "card": { ... } }
+```
+
+`config` is as `/v1/config`, `students` as `/v1/me`, `fees` as the fees route, `profile` and `card` as theirs (without the outer key). `student` is optional. The answer is for that student if the signed-in person may see them, else for their only student; with several and none asked for, `student_id` and the three after it are null. `profile` or `card` may be null if it could not be read. Errors are as for `/v1/me`; this route never answers `not_found`, so an app can take `not_found` to mean a server that does not have it yet and use the single routes.
+
 ### `GET /v1/institution`
 The institute's profile, public (the same as on printed receipts and the receipt check page):
 
