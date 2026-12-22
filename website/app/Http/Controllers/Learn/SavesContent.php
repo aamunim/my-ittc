@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Http\Controllers\Learn;
+
+use App\Models\Learn\Chapter;
+use App\Models\Learn\File;
+use App\Models\Learn\Lesson;
+use App\Models\Learn\Material;
+use App\Models\Learn\Subject;
+use App\Support\Video;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/** Saves lessons and materials: for staff, and for teachers when the settings let them. */
+trait SavesContent
+{
+    protected function saveLesson(Request $request, Subject $subject, Lesson $lesson): Lesson
+    {
+        $data = $request->validate([
+            'title' => 'required_without:title_en|nullable|string|max:200', 'title_en' => 'nullable|string|max:200',
+            'chapter' => ['nullable', Rule::exists('learn_chapters', 'id')->where('subject_id', $subject->id)],
+            'new_chapter' => 'required_without:chapter|nullable|string|max:200', 'new_chapter_en' => 'nullable|string|max:200',
+            'kind' => ['required', Rule::in(array_keys(Lesson::KINDS))],
+            'link' => 'required_if:kind,video|nullable|string|max:500', 'file' => 'nullable|file',
+            'body' => 'nullable|string|max:20000', 'length' => 'nullable|integer|min:1|max:2000', 'opens_on' => 'nullable|date',
+        ], [
+            'title.required_without' => __('Please write the title.'), 'new_chapter.required_without' => __('Please choose a chapter, or write a new one.'),
+            'link.required_if' => __('Please give the YouTube link of the video.'),
+        ]);
+        if ($data['kind'] === 'video' && ! Video::id($data['link'])) {
+            $this->refuse('link', __('This is not a link of a YouTube video. For example https://youtu.be/…'));
+        }
+        if ($data['kind'] === 'file' && ! $request->hasFile('file') && ! $lesson->file_id) {
+            $this->refuse('file', __('Please choose the PDF.'));
+        }
+        if ($data['kind'] === 'text' && blank($data['body'] ?? null)) {
+            $this->refuse('body', __('Please write the lesson.'));
+        }
+        $old = null;
+        if ($data['kind'] === 'file' && $request->hasFile('file')) {
+            $old = $lesson->file;
+            $lesson->file_id = File::keep($request->file('file'), ['pdf'])->id;
+        }
+        $chapter = filled($data['new_chapter'] ?? null)
+            ? $subject->chapters()->create(['title' => $data['new_chapter'], 'title_en' => $data['new_chapter_en'] ?? null, 'position' => 1 + (int) $subject->chapters()->max('position')])
+            : Chapter::find($data['chapter']);
+        if ($lesson->chapter_id !== $chapter->id) {
+            $lesson->position = 1 + (int) $chapter->lessons()->max('position');
+        }
+        $lesson->fill(['title' => $data['title'] ?? ''] + Arr::only($data, ['title_en', 'kind', 'body', 'length', 'opens_on']) + ['chapter_id' => $chapter->id]);
+        $lesson->link = $data['kind'] === 'video' ? $data['link'] : null;
+        $lesson->save();
+        $old?->delete();
+
+        return $lesson;
+    }
+
+    /** One material from its form. Several files at once make several, named after the files. */
+    protected function saveMaterial(Request $request, Subject $subject, Material $material): int
+    {
+        $data = $request->validate([
+            'title' => 'nullable|string|max:200', 'title_en' => 'nullable|string|max:200',
+            'lesson' => 'nullable|integer', 'what' => ['required', Rule::in(['file', 'note', 'link'])],
+            'files' => 'nullable|array|max:20', 'files.*' => 'file', 'pdf' => 'nullable|file',
+            'link' => 'required_if:what,link|nullable|string|max:500|url:https,http', 'body' => 'required_if:what,note|nullable|string|max:60000',
+        ], ['link.required_if' => __('Please give the link.'), 'body.required_if' => __('Please write the note.'), 'files.max' => __('At most 20 files at once.')]);
+        $lesson = filled($data['lesson'] ?? null) ? $subject->lessons()->where('learn_lessons.id', $data['lesson'])->firstOrFail()->id : null;
+        $common = ['subject_id' => $subject->id, 'lesson_id' => $lesson, 'is_downloadable' => $request->boolean('is_downloadable')];
+        $title = ['title' => $data['title'] ?? '', 'title_en' => $data['title_en'] ?? null];
+        $named = filled($data['title'] ?? null) || filled($data['title_en'] ?? null);
+
+        if ($data['what'] !== 'file') {
+            $named || $this->refuse('title', __('Please write the title.'));
+            $old = [$material->file, $material->source];
+            $material->fill($common + $title + ['kind' => $data['what'], 'link' => $data['what'] === 'link' ? $data['link'] : null, 'body' => $data['what'] === 'note' ? $data['body'] : null, 'file_id' => null, 'original_id' => null])->save();
+            array_map(fn ($file) => $file?->delete(), $old);
+
+            return 1;
+        }
+
+        $types = [...File::DOCUMENTS, ...File::PICTURES, ...array_diff(File::SOUNDS, ['webm'])];
+        $files = File::keepAll($request->file('files', []), $types, 'files');
+        if ($request->hasFile('pdf')) {
+            array_push($files, ...File::keepAll([$request->file('pdf')], ['pdf'], 'pdf', $files));
+        }
+        if (! $files) {
+            ($material->file_id || $material->original_id) || $this->refuse('files', __('Please choose a file.'));
+            $named || $this->refuse('title', __('Please write the title.'));
+            $material->fill($common + $title)->save();
+
+            return 1;
+        }
+
+        // A PowerPoint or Word file cannot be shown on a page: its PDF is, when that came along.
+        $office = collect($files)->filter(fn ($f) => in_array(Material::kindOf($f->ext), ['slides', 'word']));
+        $pdfs = collect($files)->where('ext', 'pdf');
+        $sets = [];
+        foreach ($office as $file) {
+            $pdf = $office->count() === 1 && $pdfs->count() === 1 ? $pdfs->first() : $pdfs->first(fn ($p) => mb_strtolower($p->name) === mb_strtolower($file->name));
+            $pdfs = $pdfs->reject(fn ($p) => $p->is($pdf));
+            $sets[] = ['kind' => Material::kindOf($file->ext), 'original_id' => $file->id, 'file_id' => $pdf?->id, 'name' => $file->name];
+        }
+        foreach ([...$pdfs, ...collect($files)->filter(fn ($f) => in_array(Material::kindOf($f->ext), ['audio', 'picture']))] as $file) {
+            // The PDF copy added later to a PowerPoint that is there.
+            $copy = $material->original_id && count($files) === 1 && $file->ext === 'pdf';
+            $sets[] = $copy ? ['kind' => $material->kind, 'original_id' => $material->original_id, 'file_id' => $file->id, 'name' => $file->name]
+                : ['kind' => Material::kindOf($file->ext), 'original_id' => null, 'file_id' => $file->id, 'name' => $file->name];
+        }
+        if ($material->exists && count($sets) > 1) {
+            array_map(fn ($f) => $f->delete(), $files);
+            $this->refuse('files', __('Choose one file here, with its PDF copy if it is a PowerPoint or Word file.'));
+        }
+        foreach ($sets as $i => $set) {
+            $name = $set['name'];
+            unset($set['name']);
+            $one = $i ? new Material : $material;
+            $old = array_filter([$one->file, $one->source], fn ($f) => $f && ! in_array($f->id, [$set['file_id'], $set['original_id']]));
+            $one->fill($common + ($named && count($sets) === 1 ? $title : ['title' => mb_substr($name, 0, 200), 'title_en' => null]) + $set + ['link' => null, 'body' => null])->save();
+            array_map(fn ($file) => $file->delete(), $old);
+        }
+
+        return count($sets);
+    }
+
+    protected function refuse(string $field, string $why): never
+    {
+        throw ValidationException::withMessages([$field => $why]);
+    }
+}

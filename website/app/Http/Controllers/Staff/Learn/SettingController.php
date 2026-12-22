@@ -55,6 +55,7 @@ class SettingController extends Controller
         Learn::save('state', $data['state']);
         Learn::save('testers', $data['testers'] ?? null);
         Learn::save('fee', json_encode(['act' => $data['act'], 'days' => (int) $data['days'], 'min' => (int) $data['min'], 'open' => array_values($data['open'] ?? [])]));
+        Learn::save('teachers_add', $request->boolean('teachers_add') ? '1' : null);
         Activity::log('বদলেছেন', 'LMS সেটিং'.($was !== $data['state'] ? ': '.Learn::STATES[$data['state']] : ''));
 
         return back()->with('ok', 'সেভ হয়েছে।');

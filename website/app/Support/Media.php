@@ -16,10 +16,10 @@ class Media
     }
 
     /**
-     * Saves a picture as WebP, no larger than needed. Drawing it anew drops everything else in the
-     * file, such as where a phone took it.
+     * A picture as WebP, no larger than needed. Drawing it anew drops everything else in the file,
+     * such as where a phone took it.
      */
-    public static function image(string $file, int $max = 2000): string
+    public static function webp(string $file, int $max = 2000): string
     {
         $size = @getimagesize($file);
         if (! $size || ! in_array($size[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
@@ -46,8 +46,14 @@ class Media
         }
         ob_start();
         imagewebp($to, null, 82);
+
+        return ob_get_clean();
+    }
+
+    public static function image(string $file, int $max = 2000): string
+    {
         $path = 'images/'.Str::lower(Str::random(24)).'.webp';
-        Storage::disk('public')->put($path, ob_get_clean());
+        Storage::disk('public')->put($path, self::webp($file, $max));
 
         return $path;
     }

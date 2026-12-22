@@ -3,20 +3,43 @@
 namespace App\Http\Controllers\Learn;
 
 use App\Http\Controllers\Controller;
+use App\Models\Learn\Lesson;
 use App\Models\Learn\Login;
+use App\Models\Learn\Material;
+use App\Models\Learn\Progress;
+use App\Models\Learn\Student;
+use App\Models\Learn\Subject;
 use App\Support\AppApi;
 use App\Support\Learn;
 use App\Support\Local;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class TodayController extends Controller
 {
     public function show(): View
     {
-        return view(Learn::me()->isTeacher() ? 'learn.teacher.today' : 'learn.today');
+        $me = Learn::me();
+        $subjects = Subject::of($me)->with('teachers')->withCount(['lessons' => fn ($q) => $q->open()])->get();
+        if ($me->isTeacher()) {
+            return view('learn.teacher.today', ['subjects' => $subjects]);
+        }
+
+        return view('learn.today', ['next' => $me->shut('lesson') ? null : $this->next($me, $subjects), 'done' => Subject::progress($me, $subjects), 'materials' => Material::of($me)->latest('id')->limit(3)->get()]);
+    }
+
+    /** Where to go on: the lesson last opened and not finished, or the first that is not. */
+    private function next(Student $me, Collection $subjects): ?Lesson
+    {
+        $left = fn () => Lesson::open()->with('chapter.subject')->whereHas('chapter', fn ($q) => $q->whereIn('subject_id', $subjects->modelKeys()))
+            ->whereDoesntHave('progress', fn ($q) => $q->where('student_id', $me->id)->whereNotNull('done_at'));
+        $last = Progress::where('student_id', $me->id)->whereNotNull('opened_at')->whereNull('done_at')->whereIn('lesson_id', $left()->select('learn_lessons.id'))->latest('opened_at')->first();
+
+        return $last ? $left()->find($last->lesson_id) : $left()->join('learn_chapters as c', 'c.id', '=', 'learn_lessons.chapter_id')->join('learn_subjects as s', 's.id', '=', 'c.subject_id')
+            ->orderBy('s.position')->orderBy('s.id')->orderBy('c.position')->orderBy('c.id')->orderBy('learn_lessons.position')->orderBy('learn_lessons.id')->first('learn_lessons.*');
     }
 
     /** Opens the gateway's page for what is overdue, as the app does. */

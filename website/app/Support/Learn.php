@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Learn\Student;
 use App\Models\Learn\Teacher;
 use Carbon\CarbonInterface;
+use Illuminate\Support\HtmlString;
 
 /** The LMS's settings, and who is signed in to it. */
 class Learn
@@ -53,6 +54,12 @@ class Learn
         ];
     }
 
+    /** May teachers add lessons and materials to their own subjects? */
+    public static function teachersAdd(): bool
+    {
+        return self::raw('teachers_add') === '1';
+    }
+
     public static function raw(string $key): ?string
     {
         return app(Site::class)->raw("learn_$key");
@@ -74,8 +81,12 @@ class Learn
     {
         return self::me()->isTeacher() ? [
             ['home', __('Today'), 'learn.today'],
+            ['book', __('My subjects'), 'learn.subjects'],
+            ['file', __('Materials'), 'learn.materials'],
         ] : [
             ['home', __('Today'), 'learn.today'],
+            ['book', __('Subjects'), 'learn.subjects'],
+            ['file', __('Materials'), 'learn.materials'],
         ];
     }
 
@@ -89,5 +100,19 @@ class Learn
     public static function day(CarbonInterface|int $day): string
     {
         return __(['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][is_int($day) ? $day : $day->dayOfWeek]);
+    }
+
+    /** Plain text as it was typed: its paragraphs, lines that begin with a dash as a list, and links. */
+    public static function text(?string $text): HtmlString
+    {
+        $html = '';
+        foreach (preg_split('/\R{2,}/u', trim((string) $text)) as $part) {
+            $lines = preg_split('/\R/u', $part);
+            $list = $lines && collect($lines)->every(fn ($l) => preg_match('/^\s*[-•*]\s+/u', $l));
+            $lines = array_map(fn ($l) => preg_replace('~https://[^\s<]+[^\s<.,;:!?)।]~u', '<a href="$0" target="_blank" rel="noopener noreferrer">$0</a>', e($list ? preg_replace('/^\s*[-•*]\s+/u', '', $l) : $l)), $lines);
+            $html .= $part === '' ? '' : ($list ? '<ul><li>'.implode('</li><li>', $lines).'</li></ul>' : '<p>'.implode('<br>', $lines).'</p>');
+        }
+
+        return new HtmlString($html);
     }
 }

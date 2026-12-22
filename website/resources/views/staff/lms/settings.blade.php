@@ -36,6 +36,10 @@
             </div>
             <p class="note">সেভ করা নিয়মে এখন {{ Local::digits($caught) }} জন পড়ছেন, {{ Local::digits($count) }} জনের মধ্যে। কাউকে আলাদা ছাড় দিতে <a href="{{ route('staff.lms.students') }}">প্রশিক্ষণার্থী</a> পাতায় "ছাড় দিন" চাপুন।</p>
         </fieldset>
+        <fieldset>
+            <legend>শিক্ষক</legend>
+            <label class="check"><input type="checkbox" name="teachers_add" value="1" @checked(old('act') ? old('teachers_add') : Learn::teachersAdd())> শিক্ষক নিজেও নিজের বিষয়ে পাঠ ও ম্যাটেরিয়াল যোগ করতে পারবেন</label>
+        </fieldset>
         <div class="save"><button class="btn">সেভ করুন</button></div>
     </form>
 @endsection
