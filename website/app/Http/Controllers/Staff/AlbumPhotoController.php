@@ -47,10 +47,9 @@ class AlbumPhotoController extends Controller
     public function destroy(Photo $photo): RedirectResponse
     {
         $photo->delete();
-        Media::delete($photo->path);
-        Activity::log('ছবি মুছেছেন', $photo->album->t('title'));
+        Activity::log('ছবি ট্র্যাশে রেখেছেন', (string) $photo->album?->t('title'));
 
-        return back()->with('ok', 'ছবিটা মোছা হয়েছে।');
+        return back()->with('ok', 'ছবিটা ট্র্যাশে রাখা হয়েছে।')->with('undo', ["photo-$photo->id"]);
     }
 
     private function tryTo(callable $save): string

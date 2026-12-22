@@ -9,6 +9,7 @@ use App\Support\Html;
 use App\Support\Local;
 use App\Support\Media;
 use App\Support\Panel;
+use App\Support\Trash;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -124,13 +125,13 @@ class RecordController extends Controller
         $spec = Panel::spec($kind);
         $record = Panel::query($kind)->findOrFail($id);
         abort_if($kind === 'page' && $record->is_system, 403);
-        $this->remove($kind, $record);
-        Activity::log('মুছেছেন', $spec['one'].': '.$record->t($spec['title']));
+        $record->delete();
+        Activity::log('ট্র্যাশে রেখেছেন', $spec['one'].': '.$record->t($spec['title']));
 
-        return redirect()->route('staff.records.index', $kind)->with('ok', 'মোছা হয়েছে।');
+        return redirect()->route('staff.records.index', $kind)->with('ok', 'ট্র্যাশে রাখা হয়েছে।')->with('undo', [Trash::name($kind, $record)]);
     }
 
-    /** Puts the ticked records on the site, takes them off it, or deletes them. One switch of the list comes here too. */
+    /** Puts the ticked records on the site, takes them off it, or puts them in the trash. One switch of the list comes here too. */
     public function bulk(Request $request, string $kind): RedirectResponse|JsonResponse
     {
         $spec = Panel::spec($kind);
@@ -141,12 +142,12 @@ class RecordController extends Controller
             // The pages that came with the site stay.
             [$own, $records] = $records->partition(fn ($r) => $kind === 'page' && $r->is_system);
             $kept = $own->count();
-            $records->each(fn ($r) => $this->remove($kind, $r));
+            $records->each->delete();
         } else {
             $records->each->update(['is_published' => $data['do'] === 'on']);
         }
 
-        [$done, $did] = ['on' => ['সাইটে চালু হয়েছে', 'সাইটে চালু করেছেন'], 'off' => ['সাইট থেকে সরানো হয়েছে', 'সাইট থেকে সরিয়েছেন'], 'delete' => ['মোছা হয়েছে', 'মুছেছেন']][$data['do']];
+        [$done, $did] = ['on' => ['সাইটে চালু হয়েছে', 'সাইটে চালু করেছেন'], 'off' => ['সাইট থেকে সরানো হয়েছে', 'সাইট থেকে সরিয়েছেন'], 'delete' => ['ট্র্যাশে রাখা হয়েছে', 'ট্র্যাশে রেখেছেন']][$data['do']];
         $count = Local::digits($records->count()).'টা';
         if ($records->isNotEmpty()) {
             Activity::log($did, $spec['one'].': '.($records->count() === 1 ? $records->first()->t($spec['title']) : $count));
@@ -157,14 +158,8 @@ class RecordController extends Controller
             return response()->json(['message' => "{$done}।"]);
         }
 
-        return back()->with($records->isEmpty() ? 'notice' : 'ok', trim(($records->isEmpty() ? '' : "$count {$done}। ").($kept ? 'সাইটের নিজের '.Local::digits($kept).'টা পাতা মোছা যায় না, শুধু বন্ধ রাখা যায়।' : ($records->isEmpty() ? 'এগুলো আগেই মোছা হয়েছে।' : ''))));
-    }
-
-    private function remove(string $kind, Model $record): void
-    {
-        $files = $kind === 'album' ? $record->photos->pluck('path')->all() : [$record->image, $record->photo, $record->file];
-        $record->delete();
-        array_map(Media::delete(...), $files);
+        return back()->with($records->isEmpty() ? 'notice' : 'ok', trim(($records->isEmpty() ? '' : "$count {$done}। ").($kept ? 'সাইটের নিজের '.Local::digits($kept).'টা পাতা মোছা যায় না, শুধু বন্ধ রাখা যায়।' : ($records->isEmpty() ? 'এগুলো আগেই মোছা হয়েছে।' : ''))))
+            ->with('undo', $data['do'] === 'delete' ? $records->map(fn ($r) => Trash::name($kind, $r))->values()->all() : null);
     }
 
     /** The fields of this record's form: a page that came with the site keeps its place. */
@@ -217,7 +212,8 @@ class RecordController extends Controller
         if (isset($rules['url'])) {
             $rules['url'] = ['required', ...array_slice(Panel::PLACE, 1)];
         }
-        $data = $request->validate($rules, array_fill_keys(['url.regex', 'link.regex'], 'https:// দিয়ে শুরু করুন, অথবা এই সাইটের পাতা হলে / দিয়ে।'), array_map(fn ($f) => $f[0], $fields));
+        $data = $request->validate($rules, array_fill_keys(['url.regex', 'link.regex'], 'https:// দিয়ে শুরু করুন, অথবা এই সাইটের পাতা হলে / দিয়ে।')
+            + ['slug.unique' => 'এই ঠিকানায় একটা পাতা আছে। তালিকায় না পেলে ট্র্যাশে দেখুন: সেখান থেকে ফেরানো বা একেবারে মোছা যায়।'], array_map(fn ($f) => $f[0], $fields));
 
         // The Bangla column of a title is never null.
         $title = Panel::spec($kind)['title'];

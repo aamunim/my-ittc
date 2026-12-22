@@ -9,6 +9,7 @@ use App\Models\Link;
 use App\Models\Message;
 use App\Models\Page;
 use App\Models\Person;
+use App\Models\Photo;
 use App\Support\Site;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -219,6 +220,8 @@ class StaffTest extends TestCase
         $this->put("/staff/photos/$photo->id", ['caption' => 'লেখা']);
         $this->get("/gallery/$album->id")->assertSee('লেখা');
         $this->delete("/staff/content/album/$album->id");
+        $this->get("/gallery/$album->id")->assertNotFound();
+        $this->delete('/staff/trash', ['names' => ["album-$album->id"]]);
         $this->assertSame([], Storage::disk('public')->allFiles());
     }
 
@@ -399,18 +402,21 @@ class StaffTest extends TestCase
         $this->postJson('/staff/content/notice/bulk', ['do' => 'on', 'ids' => [$blog->id]])->assertNotFound();
         $bulk('drop', [$on->id])->assertSessionHasErrors('do');
         $this->post('/staff/content/notice/bulk', ['do' => 'delete'])->assertSessionHasErrors('ids');
-        $bulk('delete', [$on->id, $off->id])->assertSessionHas('ok', '২টা মোছা হয়েছে।');
+        $bulk('delete', [$on->id, $off->id])->assertSessionHas('ok', '২টা ট্র্যাশে রাখা হয়েছে।');
         $this->assertSame(0, Item::where('type', 'notice')->count());
         $bulk('delete', [$on->id])->assertSessionHas('notice', 'এগুলো আগেই মোছা হয়েছে।');
 
-        // Files go with their records; the site's own pages stay.
+        // Files go with their records, for good only from the trash; the site's own pages stay.
         $this->post('/staff/content/blog', ['title' => 'x', 'published_on' => '2026-12-01', 'image' => UploadedFile::fake()->image('a.jpg')])->assertSessionHasNoErrors();
         $this->assertCount(1, Storage::disk('public')->allFiles());
-        $bulk('delete', [Item::max('id')], 'blog');
+        $image = Item::max('id');
+        $bulk('delete', [$image], 'blog')->assertSessionHas('undo', ["blog-$image"]);
+        $this->assertCount(1, Storage::disk('public')->allFiles());
+        $this->delete('/staff/trash', ['names' => ["blog-$image"]]);
         $this->assertSame([], Storage::disk('public')->allFiles());
         $page = Page::firstWhere('slug', 'history');
         $added = Page::create(['title' => 'নিজের', 'slug' => 'own']);
-        $bulk('delete', [$page->id, $added->id], 'page')->assertSessionHas('ok', '১টা মোছা হয়েছে। সাইটের নিজের ১টা পাতা মোছা যায় না, শুধু বন্ধ রাখা যায়।');
+        $bulk('delete', [$page->id, $added->id], 'page')->assertSessionHas('ok', '১টা ট্র্যাশে রাখা হয়েছে। সাইটের নিজের ১টা পাতা মোছা যায় না, শুধু বন্ধ রাখা যায়।');
         $this->assertTrue($page->exists());
         $this->assertNull(Page::find($added->id));
     }
@@ -432,6 +438,7 @@ class StaffTest extends TestCase
 
         $this->put("/staff/messages/$message->id", ['answered' => 1])->assertSessionHasNoErrors();
         $this->get('/staff')->assertDontSee('উত্তর বাকি');
+        $this->assertSame('নমুনা স্টাফ', $message->refresh()->answered_by);
         $this->put("/staff/messages/$message->id", ['answered' => 0]);
         $this->assertNull($message->refresh()->answered_at);
     }
@@ -447,7 +454,7 @@ class StaffTest extends TestCase
         $see("প\u{09DC}ার", "/staff/content/notice/$notice->id", 'নোটিশ');
         $see('rules', "/staff/content/notice/$notice->id");
         $see('বাগান', "/staff/content/album/$album->id");
-        $see('হোস্টেল', '/staff/messages?q=');
+        $see('হোস্টেল', '/staff/messages/'.Message::max('id'));
         $see('EIIN', '/staff/settings#f-eiin');
         $see('139150', '/staff/settings#f-eiin');
         $see('ডিজাইন', '/staff/design');
@@ -455,5 +462,86 @@ class StaffTest extends TestCase
         $see('', 'নতুন নোটিশ');
         $this->get('/staff/search?q=rules')->assertSee('<html', false)->assertSee("/staff/content/notice/$notice->id");
         $this->get('/staff/messages?q='.urlencode('হোস্টেল'))->assertSee('দর্শনার্থী');
+    }
+
+    public function test_what_is_deleted_waits_in_the_trash(): void
+    {
+        $this->signedIn();
+        $this->get('/staff/trash')->assertOk()->assertSee('ট্র্যাশ খালি');
+        $notice = Item::create(['type' => 'notice', 'title' => 'নোটিশ এক', 'published_on' => '2026-12-01']);
+        $page = Page::create(['title' => 'নিজের পাতা', 'slug' => 'own']);
+        $album = Album::create(['title' => 'অ্যালবাম এক']);
+        [$a, $b] = [$album->photos()->create(['path' => 'images/a.webp']), $album->photos()->create(['path' => 'images/b.webp'])];
+        Storage::disk('public')->put('images/a.webp', 'a');
+        Storage::disk('public')->put('images/b.webp', 'b');
+        $message = Message::create(['name' => 'দর্শনার্থী', 'contact' => '01XXXXXXXXX', 'body' => 'x']);
+
+        $this->delete("/staff/content/notice/$notice->id")->assertSessionHas('undo', ["notice-$notice->id"]);
+        $this->get('/staff/content/notice')->assertSee('ফেরান')->assertDontSee('নোটিশ এক');
+        $this->get("/notices/$notice->id")->assertNotFound();
+        $this->post('/staff/trash/restore', ['names' => ["notice-$notice->id"]])->assertSessionHas('ok', '১টা ফেরানো হয়েছে।');
+        $this->get('/staff/content/notice')->assertSee('নোটিশ এক');
+        $this->post('/staff/trash/restore', ['names' => ["notice-$notice->id", 'nothing-1', 'x', 'notice-1 or 1']])->assertSessionHas('notice');
+
+        // A name says its kind: a notice is not found as a blog post, nor anything that is not deleted.
+        $this->delete('/staff/trash', ['names' => ["notice-$notice->id"]])->assertSessionHas('notice');
+        $this->delete("/staff/content/notice/$notice->id");
+        $this->delete('/staff/trash', ['names' => ["blog-$notice->id"]])->assertSessionHas('notice');
+        $this->assertNotNull(Item::withTrashed()->find($notice->id));
+
+        // Its address stays taken, and the form says where to look.
+        $this->delete("/staff/content/page/$page->id");
+        $this->get('/own')->assertNotFound();
+        $this->post('/staff/content/page', ['title' => 'x', 'slug' => 'own'])->assertSessionHasErrors(['slug' => 'এই ঠিকানায় একটা পাতা আছে। তালিকায় না পেলে ট্র্যাশে দেখুন: সেখান থেকে ফেরানো বা একেবারে মোছা যায়।']);
+
+        // A picture by itself, then with its album.
+        $this->delete("/staff/photos/$a->id");
+        $this->delete("/staff/messages/$message->id")->assertRedirect('/staff/messages');
+        $this->get("/staff/messages/$message->id")->assertNotFound();
+        $this->get('/staff/trash')->assertSee('অ্যালবাম: অ্যালবাম এক')->assertSee('দর্শনার্থী')->assertSee('নিজের পাতা')->assertSee('আর ৩০ দিন থাকবে');
+        $this->delete("/staff/content/album/$album->id");
+        $this->get('/staff/trash')->assertDontSee('অ্যালবাম: অ্যালবাম এক')->assertSee('অ্যালবাম এক');
+        $this->post('/staff/trash/restore', ['names' => ["album-$album->id"]]);
+        $this->assertSame([$b->id], $album->photos()->pluck('id')->all());
+        $this->delete("/staff/content/album/$album->id");
+
+        $this->travel(29)->days();
+        $this->artisan('site:empty-trash')->expectsOutput('Deleted for good: 0');
+        $this->travel(2)->days();
+        $this->artisan('site:empty-trash')->expectsOutput('Deleted for good: 4');
+        $this->assertSame([], Storage::disk('public')->allFiles());
+        $this->assertSame([0, 0, 0], [Album::withTrashed()->count(), Photo::withTrashed()->count(), Message::withTrashed()->count()]);
+    }
+
+    public function test_messages_are_read_and_answered(): void
+    {
+        $this->signedIn();
+        $phone = Message::create(['name' => 'এক', 'contact' => '+880 1700-000000', 'body' => 'প্রথম প্রশ্ন']);
+        $email = Message::create(['name' => 'দুই', 'contact' => 'visitor@example.com', 'body' => 'দ্বিতীয় প্রশ্ন']);
+        $this->assertSame(['8801700000000', null, null, 'visitor@example.com'], [$phone->phone(), $phone->email(), $email->phone(), $email->email()]);
+        $this->assertSame('8801700000000', (new Message(['contact' => 'ফোন ০১৭০০ ০০০ ০০০']))->phone());
+        $this->assertNull((new Message(['contact' => '02-55000000']))->phone());
+
+        $this->get('/staff/messages')->assertOk()->assertSee('class="new"', false);
+        $this->assertNull($phone->refresh()->seen_at);
+        $this->get("/staff/messages/$phone->id")->assertSee('https://wa.me/8801700000000', false)->assertSee('tel:+8801700000000', false)->assertDontSee('mailto:')->assertSee('ভর্তি ও ফি');
+        $this->assertNotNull($phone->refresh()->seen_at);
+        $this->get("/staff/messages/$email->id")->assertSee('mailto:visitor@example.com', false)->assertDontSee('wa.me');
+
+        $this->put("/staff/messages/$phone->id", ['note' => 'আবার ফোন', 'answered' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(['আবার ফোন', true], [$phone->refresh()->note, $phone->answered_at !== null]);
+        $this->put("/staff/messages/$phone->id", ['note' => ''])->assertSessionHas('ok', 'নোট সেভ হয়েছে।');
+        $this->assertSame([null, true], [$phone->refresh()->note, $phone->answered_at !== null]);
+        $this->get('/staff/messages?show=waiting')->assertSee('দ্বিতীয় প্রশ্ন')->assertDontSee('প্রথম প্রশ্ন');
+        $this->get('/staff/messages?show=done')->assertSee('প্রথম প্রশ্ন')->assertDontSee('দ্বিতীয় প্রশ্ন');
+
+        $this->get('/staff/messages/replies')->assertOk()->assertSee('প্রসপেক্টাস');
+        $this->put('/staff/messages/replies', ['replies' => [['title' => 'ক', 'text' => '']]])->assertSessionHasErrors();
+        $this->put('/staff/messages/replies', ['replies' => [['title' => 'ক্লাস', 'text' => 'শুক্রবার'], ['title' => '', 'text' => '']]])->assertSessionHasNoErrors();
+        $this->app->forgetScopedInstances();
+        $this->get("/staff/messages/$email->id")->assertSee('ক্লাস')->assertDontSee('ভর্তি ও ফি');
+        $this->put('/staff/messages/replies', ['replies' => [['title' => '', 'text' => '']]])->assertSessionHasNoErrors();
+        $this->app->forgetScopedInstances();
+        $this->get("/staff/messages/$email->id")->assertDontSee('data-ready', false);
     }
 }

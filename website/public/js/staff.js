@@ -132,7 +132,7 @@
   if (bulk) {
     const bar = document.querySelector('.bulk');
     const all = document.querySelector('[data-all]');
-    const ticks = [...document.querySelectorAll('input[name="ids[]"]')];
+    const ticks = [...document.querySelectorAll('input[form=bulk][type=checkbox]')];
     const count = () => {
       const n = ticks.filter((t) => t.checked).length;
       bar.hidden = !n;
@@ -166,6 +166,28 @@
       else count();
     });
     addEventListener('pageshow', count);
+  }
+
+  // Deleting the ticked ones from the trash for good: the same ticks, sent with another form.
+  document.querySelector('[data-wipe]')?.addEventListener('click', (e) => {
+    if (!confirm(e.target.dataset.wipe)) return;
+    const wipe = document.getElementById('wipe');
+    document.querySelectorAll('input[form=bulk]:checked').forEach((t) => t.setAttribute('form', wipe.id));
+    wipe.submit();
+  });
+
+  // The answer to a message goes along to WhatsApp or the mail program.
+  const reply = document.querySelector('[data-reply]');
+  if (reply) {
+    const links = [...document.querySelectorAll('a[data-text]')].map((a) => [a, a.getAttribute('href')]);
+    const fill = () => links.forEach(([a, href]) => (a.href = href + (reply.value ? a.dataset.text + encodeURIComponent(reply.value) : '')));
+    reply.addEventListener('input', fill);
+    document.querySelector('[data-ready]')?.addEventListener('change', (e) => {
+      if (!e.target.value) return;
+      reply.value = e.target.value;
+      fill();
+    });
+    addEventListener('pageshow', fill);
   }
 
   // Unsaved work: asked before it is lost; and typing counts as work, so it is not signed out.

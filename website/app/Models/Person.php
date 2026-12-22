@@ -5,10 +5,11 @@ namespace App\Models;
 use App\Support\Video;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Person extends Model
 {
-    use Bilingual;
+    use Bilingual, SoftDeletes;
 
     protected $table = 'people';
 

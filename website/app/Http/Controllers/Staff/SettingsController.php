@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\SiteController;
 use App\Http\Middleware\PageLanguage;
 use App\Models\Activity;
-use App\Models\Message;
 use App\Support\Media;
 use App\Support\Panel;
 use App\Support\Site;
@@ -211,33 +210,6 @@ class SettingsController extends Controller
         }
 
         return $changed;
-    }
-
-    /** The messages, those without an answer first; or only those with the words searched for. */
-    public function messages(Request $request): View
-    {
-        $words = mb_substr(trim((string) $request->string('q')), 0, 80);
-        $messages = Message::when($words !== '', fn ($q) => Panel::like($q, ['name', 'contact', 'body'], $words))
-            ->orderByRaw('answered_at is not null')->latest('id')->paginate(30)->withQueryString();
-
-        return view('staff.messages', ['messages' => $messages, 'words' => $words]);
-    }
-
-    /** Marks a message as answered, or as waiting again. */
-    public function answerMessage(Request $request, Message $message): RedirectResponse
-    {
-        $answered = $request->boolean('answered');
-        $message->update(['answered_at' => $answered ? now() : null]);
-
-        return back()->with('ok', $answered ? 'বার্তাটা শেষ হিসেবে রাখা হয়েছে।' : 'বার্তাটা আবার অপেক্ষায় রাখা হয়েছে।');
-    }
-
-    public function deleteMessage(Message $message): RedirectResponse
-    {
-        $message->delete();
-        Activity::log('মুছেছেন', 'যোগাযোগের একটা বার্তা');
-
-        return back()->with('ok', 'বার্তাটা মোছা হয়েছে।');
     }
 
     public function activity(): View

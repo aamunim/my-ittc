@@ -3,11 +3,13 @@
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\Staff\AlbumPhotoController;
+use App\Http\Controllers\Staff\InboxController;
 use App\Http\Controllers\Staff\LoginController;
 use App\Http\Controllers\Staff\RecordController;
 use App\Http\Controllers\Staff\ReviewImportController;
 use App\Http\Controllers\Staff\SettingsController;
 use App\Http\Controllers\Staff\StartController;
+use App\Http\Controllers\Staff\TrashController;
 use Illuminate\Support\Facades\Route;
 
 // Staff only
@@ -35,9 +37,17 @@ Route::middleware('web')->prefix('staff')->group(function () {
         });
         Route::get('settings', [SettingsController::class, 'settings'])->name('settings');
         Route::put('settings', [SettingsController::class, 'saveSettings']);
-        Route::get('messages', [SettingsController::class, 'messages'])->name('messages');
-        Route::put('messages/{message}', [SettingsController::class, 'answerMessage'])->name('messages.answer');
-        Route::delete('messages/{message}', [SettingsController::class, 'deleteMessage'])->name('messages.delete');
+        Route::controller(InboxController::class)->prefix('messages')->group(function () {
+            Route::get('/', 'index')->name('messages');
+            Route::get('replies', 'replies')->name('replies');
+            Route::put('replies', 'saveReplies');
+            Route::get('{message}', 'show')->whereNumber('message')->name('message');
+            Route::put('{message}', 'update')->whereNumber('message');
+            Route::delete('{message}', 'destroy')->whereNumber('message');
+        });
+        Route::get('trash', [TrashController::class, 'index'])->name('trash');
+        Route::post('trash/restore', [TrashController::class, 'restore'])->name('trash.restore');
+        Route::delete('trash', [TrashController::class, 'destroy']);
         Route::get('activity', [SettingsController::class, 'activity'])->name('activity');
 
         Route::get('reviews/import', [ReviewImportController::class, 'show'])->name('reviews.import');

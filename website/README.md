@@ -24,6 +24,8 @@ is no Node build. The database holds everything visitors read; staff change it f
   playlist's public feed (15 videos at most, no key) or, for videos' own links, oEmbed. With "daily" on,
   `deploy/update.sh` runs `php artisan site:fetch-reviews` once a day; what it adds stays hidden until
   staff turn it on.
+- What staff delete is soft-deleted and listed in Staff only → ট্র্যাশ (`App\Support\Trash`). Its files stay
+  until it is deleted for good: by staff, or after 30 days by `php artisan site:empty-trash`, once a day.
 - `php artisan site:import-old` copies the old website's pictures, question papers, prospectus,
   videos and reviews. The deploy runs it; each thing comes once.
 - Text staff write is cleaned by `App\Support\Html` and stored with `site:/` for the site's address, so
