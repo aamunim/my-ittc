@@ -64,26 +64,31 @@ private fun SignInFrame(title: String, subtitle: String, content: @Composable Co
     val name = LocalBrand.current.name
     Column(Modifier.fillMaxSize().background(c.surface).verticalScroll(rememberScrollState()).imePadding()) {
         GradientBox(Modifier.fillMaxWidth()) {
+            // The logo's red, in the corner.
+            Box(Modifier.align(Alignment.TopEnd).offset(x = 48.dp, y = (-40).dp).size(150.dp).clip(CircleShape).background(Red.copy(alpha = 0.4f)))
             Column(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 30.dp, bottom = 48.dp),
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 52.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Logo(78)
-                if (name != null) {
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        name,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                Spacer(Modifier.height(18.dp))
-                Wordmark()
-                Spacer(Modifier.height(4.dp))
-                Text("STUDENT PORTAL", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, letterSpacing = 2.5.sp, fontWeight = FontWeight.Medium)
+                Logo(92)
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    name ?: "MY ITTC",
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 18.sp,
+                    lineHeight = 23.sp,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "MY ITTC · STUDENT PORTAL",
+                    color = Color.White,
+                    fontSize = 10.5.sp,
+                    letterSpacing = 1.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.15f)).padding(horizontal = 14.dp, vertical = 5.dp),
+                )
             }
         }
         Column(
@@ -127,12 +132,13 @@ private fun WayTabs(passwordOn: Boolean, onPassword: () -> Unit, onCode: () -> U
 
 @Composable
 fun PasswordScreen(s: Screen.Password, vm: AppViewModel) {
-    SignInFrame("Welcome back", "Sign in to see your fees and pay online.") {
+    SignInFrame("Welcome back 👋", "Sign in to see your fees and pay online.") {
         if (s.otpToo) WayTabs(passwordOn = true, onPassword = {}, onCode = vm::useCode, enabled = !s.busy)
         Field(
             value = s.roll,
             onChange = vm::onRollChange,
             label = "Roll number",
+            icon = AppIcons.Person,
             placeholder = "e.g. ITTC-25-0042",
             enabled = !s.busy,
             isError = s.error != null,
@@ -144,11 +150,13 @@ fun PasswordScreen(s: Screen.Password, vm: AppViewModel) {
             ),
         )
         SecretField(s.password, vm::onPasswordChange, "Password", !s.busy, s.error != null, ImeAction.Done, vm::passwordLogin)
+        if (s.otpToo) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                LinkButton("Forgot password? Use an SMS code", vm::useCode, enabled = !s.busy)
+            }
+        }
         ErrorText(s.error)
         GradientButton(if (s.busy) "Signing in…" else "Sign in", vm::passwordLogin, busy = s.busy)
-        if (s.otpToo) {
-            LinkButton("Forgot password? Sign in with an SMS code", vm::useCode, Modifier.fillMaxWidth(), enabled = !s.busy)
-        }
         Tip(
             if (s.otpToo) {
                 "Your roll number and first password come from the office. 5 wrong tries lock sign-in for 15 minutes."
@@ -167,6 +175,7 @@ fun PhoneScreen(s: Screen.Phone, vm: AppViewModel) {
             value = s.phone,
             onChange = vm::onPhoneChange,
             label = "Mobile number",
+            icon = AppIcons.Phone,
             placeholder = "01XXXXXXXXX",
             enabled = !s.busy,
             isError = s.error != null,

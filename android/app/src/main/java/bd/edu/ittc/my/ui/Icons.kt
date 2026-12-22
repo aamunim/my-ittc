@@ -1,0 +1,35 @@
+package bd.edu.ittc.my.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+
+// The app's line icons (24 x 24, one stroke width), tinted where they are shown.
+
+private fun icon(name: String, path: String): ImageVector =
+    ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        .addPath(
+            pathData = addPathNodes(path),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
+        .build()
+
+object AppIcons {
+    val Home = icon("home", "M3 11 L12 3 L21 11 M5 10 V20 H19 V10")
+    val Card = icon("card", "M3 7 Q3 5 5 5 H19 Q21 5 21 7 V17 Q21 19 19 19 H5 Q3 19 3 17 Z M3 10 H21")
+    val IdCard = icon("id", "M3 6 Q3 4 5 4 H19 Q21 4 21 6 V18 Q21 20 19 20 H5 Q3 20 3 18 Z M7 10 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0 M6 16 C7 13.5 11 13.5 12 16 M14 9 H18 M14 13 H18")
+    val Person = icon("person", "M8 8 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 M4 21 C5.5 15 18.5 15 20 21")
+    val Receipt = icon("receipt", "M5 3 H19 V21 L16 19 L14 21 L12 19 L10 21 L8 19 L5 21 Z M9 8 H15 M9 12 H15")
+    val Document = icon("document", "M6 3 H14 L19 8 V21 H6 Z M14 3 V8 H19 M9 13 H16 M9 17 H16")
+    val Phone = icon("phone", "M5 3 H9 L11 8 L8 10 C9.5 13 11 14.5 14 16 L16 13 L21 15 V19 C21 20 20 21 19 21 C10 21 3 14 3 5 C3 4 4 3 5 3 Z")
+    val Lock = icon("lock", "M5 13 Q5 11 7 11 H17 Q19 11 19 13 V19 Q19 21 17 21 H7 Q5 21 5 19 Z M8 11 V8 a4 4 0 0 1 8 0 V11")
+    val Eye = icon("eye", "M2 12 C5 6 8.5 5 12 5 C15.5 5 19 6 22 12 C19 18 15.5 19 12 19 C8.5 19 5 18 2 12 Z M9 12 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0")
+    val EyeOff = icon("eyeOff", "M2 12 C5 6 8.5 5 12 5 C15.5 5 19 6 22 12 C19 18 15.5 19 12 19 C8.5 19 5 18 2 12 Z M4 4 L20 20")
+}

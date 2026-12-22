@@ -2,6 +2,7 @@ package bd.edu.ittc.my.session
 
 import android.content.Context
 import bd.edu.ittc.my.api.Fees
+import bd.edu.ittc.my.api.Helpline
 import bd.edu.ittc.my.api.IdCardInfo
 import bd.edu.ittc.my.api.Login
 import bd.edu.ittc.my.api.Profile
@@ -26,6 +27,7 @@ data class Snapshot(
     val feesAt: Long = 0,
     val profile: Profile? = null,
     val card: IdCardInfo? = null,
+    val helplines: List<Helpline> = emptyList(),
     val photoTag: String? = null,
     /** The photo, base64. */
     val photo: String? = null,

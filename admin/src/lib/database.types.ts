@@ -39,6 +39,12 @@ export type Database = {
         };
         Relationships: [];
       };
+      app_helplines: {
+        Row: { active: boolean; created_at: string; id: string; name: string | null; phone: string; sort_order: number; title: string };
+        Insert: { active?: boolean; created_at?: string; id?: string; name?: string | null; phone: string; sort_order?: number; title: string };
+        Update: { active?: boolean; created_at?: string; id?: string; name?: string | null; phone?: string; sort_order?: number; title?: string };
+        Relationships: [];
+      };
       app_settings: {
         Row: {
           discount_approval_threshold: number;
@@ -2424,6 +2430,7 @@ export type Database = {
           students_due: number;
         }[];
       };
+      app_helplines: { Args: Record<PropertyKey, never>; Returns: Json };
       app_login_overview: { Args: Record<PropertyKey, never>; Returns: Json };
       staff_app_login: { Args: { p_student_id: string }; Returns: Json };
       staff_app_login_enable: { Args: { p_student_id: string; p_enabled: boolean }; Returns: undefined };
