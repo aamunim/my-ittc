@@ -1,11 +1,15 @@
 <?php
 
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\Learn\LoginController as LearnLoginController;
+use App\Http\Controllers\Learn\TodayController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\Staff\AlbumPhotoController;
 use App\Http\Controllers\Staff\DraftController;
 use App\Http\Controllers\Staff\FileController;
 use App\Http\Controllers\Staff\InboxController;
+use App\Http\Controllers\Staff\Learn\PeopleController as LearnPeopleController;
+use App\Http\Controllers\Staff\Learn\SettingController as LearnSettingController;
 use App\Http\Controllers\Staff\LoginController;
 use App\Http\Controllers\Staff\PeopleImportController;
 use App\Http\Controllers\Staff\RecordController;
@@ -74,6 +78,19 @@ Route::middleware('web')->prefix('staff')->group(function () {
         Route::post('photos/{photo}/picture', [AlbumPhotoController::class, 'replace'])->name('photos.replace');
         Route::delete('photos/{photo}', [AlbumPhotoController::class, 'destroy'])->name('photos.delete');
 
+        Route::prefix('lms')->name('lms.')->group(function () {
+            Route::get('/', [LearnSettingController::class, 'home'])->name('home');
+            Route::get('settings', [LearnSettingController::class, 'show'])->name('settings');
+            Route::put('settings', [LearnSettingController::class, 'save']);
+            Route::get('trainees', [LearnPeopleController::class, 'students'])->name('students');
+            Route::post('trainees/fetch', [LearnPeopleController::class, 'fetch'])->name('students.fetch');
+            Route::put('trainees/{student}', [LearnPeopleController::class, 'exempt'])->name('students.exempt');
+            Route::get('teachers', [LearnPeopleController::class, 'teachers'])->name('teachers');
+            Route::post('teachers', [LearnPeopleController::class, 'addTeacher']);
+            Route::put('teachers/{teacher}', [LearnPeopleController::class, 'saveTeacher'])->name('teachers.save');
+            Route::post('teachers/{teacher}/password', [LearnPeopleController::class, 'newPassword'])->name('teachers.password');
+        });
+
         Route::prefix('content/{kind}/import')->whereIn('kind', ['trainee', 'alumni'])->controller(PeopleImportController::class)->group(function () {
             Route::get('/', 'show')->name('people.import');
             Route::post('/', 'read');
@@ -95,6 +112,30 @@ Route::middleware('web')->prefix('staff')->group(function () {
 
 Route::get('sitemap.xml', [SiteController::class, 'sitemap'])->name('sitemap');
 Route::get('robots.txt', [SiteController::class, 'robots']);
+
+// The LMS, in both languages as the public pages are
+$learn = function () {
+    Route::controller(LearnLoginController::class)->group(function () {
+        Route::get('login', 'show')->name('login');
+        Route::post('login', 'password');
+        Route::post('login/send', 'sendCode')->name('code.send');
+        Route::get('login/code', 'showCode')->name('code');
+        Route::post('login/code', 'code');
+        Route::get('login/password', 'showPassword')->name('password');
+        Route::post('login/password', 'savePassword');
+        Route::post('logout', 'logout')->name('logout');
+    });
+    Route::middleware('learn')->group(function () {
+        Route::get('/', [TodayController::class, 'show'])->name('today');
+    });
+    Route::middleware('learn:student')->group(function () {
+        Route::post('pay', [TodayController::class, 'pay'])->middleware('throttle:30,10')->name('pay');
+    });
+};
+Route::middleware('web')->group(function () use ($learn) {
+    Route::prefix('bn/learn')->name('bn.learn.')->group($learn);
+    Route::prefix('learn')->name('learn.')->group($learn);
+});
 
 $public = function () {
     // The form needs a session; the other public pages set no cookie.

@@ -177,6 +177,10 @@
     wipe.submit();
   });
 
+  // A list that changes with its select, and what is asked before it is done.
+  document.addEventListener('change', (e) => e.target.matches('[data-go]') && e.target.form.submit());
+  document.addEventListener('submit', (e) => e.target.dataset.ask && !confirm(e.target.dataset.ask) && e.preventDefault());
+
   // The answer to a message goes along to WhatsApp or the mail program.
   const reply = document.querySelector('[data-reply]');
   if (reply) {

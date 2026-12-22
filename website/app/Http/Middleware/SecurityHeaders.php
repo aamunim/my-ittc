@@ -26,10 +26,11 @@ class SecurityHeaders
         $headers->set('X-Frame-Options', 'DENY');
         $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-        if ($request->is('staff', 'staff/*')) {
+        $private = $request->is('staff', 'staff/*', 'learn', 'learn/*', 'bn/learn', 'bn/learn/*');
+        if ($private) {
             $headers->set('Cache-Control', 'no-store, private');
         }
-        if ($request->is('staff', 'staff/*') || ! config('site.indexable')) {
+        if ($private || ! config('site.indexable')) {
             $headers->set('X-Robots-Tag', 'noindex, nofollow');
         }
 
