@@ -58,6 +58,18 @@ class StaffAuth
         return $this->http($token)->get('/rest/v1/staff', ['select' => 'full_name', 'user_id' => "eq.$id"])->json('0.full_name');
     }
 
+    /** Every row of a table the staff member may read; they come a thousand at a time. */
+    public function rows(string $token, string $table, array $query): array
+    {
+        $rows = [];
+        do {
+            $page = $this->http($token)->get("/rest/v1/$table", $query + ['limit' => 1000, 'offset' => count($rows)])->throw()->json();
+            $rows = [...$rows, ...$page];
+        } while (count($page) === 1000);
+
+        return $rows;
+    }
+
     public function signOut(string $token): void
     {
         rescue(fn () => $this->http($token)->post('/auth/v1/logout?scope=local'), report: false);

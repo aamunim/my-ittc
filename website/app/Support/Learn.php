@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Learn\Student;
+use App\Models\Learn\Teacher;
+use Carbon\CarbonInterface;
+
+/** The LMS's settings, and who is signed in to it. */
+class Learn
+{
+    // What it does when a fee is overdue, and the parts that "limit" can leave open.
+    public const ACTS = ['none' => 'কিছুই হবে না', 'remind' => 'শুধু মনে করিয়ে দেবে', 'limit' => 'কিছু অংশ বন্ধ থাকবে', 'lock' => 'পুরো LMS বন্ধ'];
+
+    public const PARTS = ['lesson' => 'পাঠ আর কোর্স ম্যাটেরিয়াল', 'submit' => 'অ্যাসাইনমেন্ট জমা', 'quiz' => 'কুইজ', 'result' => 'নম্বর ও ফল'];
+
+    public const STATES = ['off' => 'বন্ধ', 'test' => 'পরীক্ষা', 'on' => 'সবার জন্য চালু'];
+
+    /** off, test (teachers and the listed trainees) or on. */
+    public static function state(): string
+    {
+        $state = self::raw('state');
+
+        return isset(self::STATES[$state]) ? $state : 'off';
+    }
+
+    /** May this one come in now? */
+    public static function lets(Student|Teacher $who): bool
+    {
+        return match (self::state()) {
+            'on' => true,
+            'test' => $who->isTeacher() || in_array(mb_strtoupper($who->code), self::testers()),
+            default => false,
+        };
+    }
+
+    /** The roll numbers that may try it before it opens. */
+    public static function testers(): array
+    {
+        return array_values(array_unique(array_filter(preg_split('/[\s,;]+/u', mb_strtoupper(Local::latin(self::raw('testers')))))));
+    }
+
+    /** The rule for overdue fees: act, days, min and the parts left open. */
+    public static function fee(): array
+    {
+        $rule = json_decode((string) self::raw('fee'), true) ?: [];
+
+        return [
+            'act' => isset(self::ACTS[$rule['act'] ?? '']) ? $rule['act'] : 'remind',
+            'days' => (int) ($rule['days'] ?? 15),
+            'min' => (int) ($rule['min'] ?? 1000),
+            'open' => array_values(array_intersect(array_keys(self::PARTS), $rule['open'] ?? ['lesson', 'submit'])),
+        ];
+    }
+
+    public static function raw(string $key): ?string
+    {
+        return app(Site::class)->raw("learn_$key");
+    }
+
+    public static function save(string $key, ?string $value): void
+    {
+        app(Site::class)->save("learn_$key", $value);
+    }
+
+    /** The one signed in to the LMS: set by EnsureLearner. */
+    public static function me(): Student|Teacher|null
+    {
+        return request()->attributes->get('learner');
+    }
+
+    /** The menu: [icon, name, route]. */
+    public static function menu(): array
+    {
+        return self::me()->isTeacher() ? [
+            ['home', __('Today'), 'learn.today'],
+        ] : [
+            ['home', __('Today'), 'learn.today'],
+        ];
+    }
+
+    /** Is this the menu's page now, or one below it? */
+    public static function here(string $route): bool
+    {
+        return $route === 'learn.today' ? url()->current() === route($route) : str_starts_with(url()->current().'/', route($route).'/');
+    }
+
+    /** Sunday, or রবিবার. */
+    public static function day(CarbonInterface|int $day): string
+    {
+        return __(['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][is_int($day) ? $day : $day->dayOfWeek]);
+    }
+}

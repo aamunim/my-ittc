@@ -1,0 +1,70 @@
+<?php
+
+namespace App\Models\Learn;
+
+use App\Support\Learn;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class Student extends Model
+{
+    protected $table = 'learn_students';
+
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return ['is_active' => 'boolean', 'is_exempt' => 'boolean', 'overdue' => 'integer', 'overdue_since' => 'immutable_date', 'fees_at' => 'datetime', 'seen_at' => 'datetime'];
+    }
+
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(Batch::class);
+    }
+
+    public function isTeacher(): bool
+    {
+        return false;
+    }
+
+    public function called(): string
+    {
+        return $this->name;
+    }
+
+    /** For how many days the oldest unpaid instalment has been late. */
+    public function lateDays(): int
+    {
+        return $this->overdue_since ? max(0, (int) $this->overdue_since->diffInDays(CarbonImmutable::today())) : 0;
+    }
+
+    /** What the fee rule does to this trainee now: none, remind, limit or lock. */
+    public function feeAct(): string
+    {
+        $rule = Learn::fee();
+        $caught = ! $this->is_exempt && $this->overdue > 0 && $this->overdue >= $rule['min'] && $this->lateDays() >= $rule['days'];
+
+        return $caught ? $rule['act'] : 'none';
+    }
+
+    /** Is this part of the LMS closed until the fee is paid? */
+    public function shut(string $part): bool
+    {
+        return match ($this->feeAct()) {
+            'lock' => true,
+            'limit' => ! in_array($part, Learn::fee()['open']),
+            default => false,
+        };
+    }
+
+    /** What MY ITTC says about the fees: every instalment past its date, up to the whole balance. */
+    public function setFees(iterable $installments, float|int|null $balance = null): void
+    {
+        $late = collect($installments)->filter(fn ($i) => ($i['status'] ?? '') === 'overdue' && (float) ($i['balance'] ?? 0) > 0);
+        $sum = $late->sum(fn ($i) => (float) $i['balance']);
+        $this->overdue = (int) ceil(max(0, $balance === null ? $sum : min($sum, $balance)));
+        $this->overdue_since = $this->overdue ? $late->min('due_on') : null;
+        $this->fees_at = now();
+    }
+}

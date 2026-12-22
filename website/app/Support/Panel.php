@@ -114,6 +114,14 @@ class Panel
             ['star', 'রিভিউ', route('staff.records.index', 'review')],
             ['people', 'প্রশিক্ষণার্থী', array_map($list, array_diff(array_keys(config('site.people')), ['review']))],
             ['picture', ...$list('album')],
+            null,
+            ['school', 'LMS', [
+                ['সারকথা', route('staff.lms.home')],
+                ['প্রশিক্ষণার্থী', route('staff.lms.students')],
+                ['শিক্ষক', route('staff.lms.teachers')],
+                ['LMS সেটিং', route('staff.lms.settings')],
+            ]],
+            null,
             ['folder', 'ফাইলের লাইব্রেরি', route('staff.files')],
             null,
             ['calendar', 'ক্যালেন্ডার', route('staff.calendar')],
@@ -130,7 +138,7 @@ class Panel
     {
         $now = url()->current();
 
-        return $now === $url || ($url !== route('staff.dashboard') && str_starts_with($now, "$url/"))
+        return $now === $url || (! in_array($url, [route('staff.dashboard'), route('staff.lms.home')]) && str_starts_with($now, "$url/"))
             || ($url === route('staff.records.index', 'review') && $now === route('staff.reviews.import'));
     }
 }

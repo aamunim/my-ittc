@@ -1,0 +1,243 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Learn\Batch;
+use App\Models\Learn\Login;
+use App\Models\Learn\Student;
+use App\Models\Learn\Teacher;
+use App\Support\Learn;
+use Illuminate\Http\Client\Request as Sent;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+
+class LearnPeopleTest extends LearnTestCase
+{
+    private function api(array $answers): void
+    {
+        Http::fake(collect($answers)->mapWithKeys(fn ($a, $path) => ["https://accounts.test/functions/v1/app-api/v1$path" => $a])->all());
+    }
+
+    public function test_it_is_closed_until_staff_open_it(): void
+    {
+        $this->setting('state', null);
+        $this->get('/learn/login')->assertOk()->assertSee('not open yet')->assertDontSee('name="password"', false);
+        $this->post('/learn/login', ['who' => 'X', 'password' => 'y'])->assertNotFound();
+        $this->as($this->trainee())->get('/learn')->assertRedirect('/learn/login')->assertSessionMissing('learn');
+        $this->as($this->teacher())->get('/learn')->assertRedirect('/learn/login');
+    }
+
+    public function test_a_trainee_signs_in_with_the_apps_password(): void
+    {
+        $this->api([
+            '/config' => Http::response(['login' => ['password' => true, 'otp' => false]]),
+            '/auth/password/login' => Http::response(['session' => $this->tokens(), 'must_change_password' => false, 'students' => $this->home()['students']]),
+            '/home*' => Http::response($this->home(3000, 20)),
+        ]);
+        $this->get('/learn/login')->assertOk()->assertHeader('X-Robots-Tag')->assertDontSee('by SMS');
+        $this->get('/learn')->assertRedirect('/learn/login');
+        $this->post('/learn/login', ['who' => ' ittc-০০০১ ', 'password' => 'secret-pass'])->assertRedirect('/learn');
+        Http::assertSent(fn (Sent $r) => str_ends_with($r->url(), '/login') && $r['roll'] === 'ITTC-0001' && $r->header('X-Forwarded-For') === ['127.0.0.1']);
+
+        $student = Student::sole();
+        $this->assertSame(['ITTC-0001', 3000, 20, 'B.Ed, 2026'], [$student->code, $student->overdue, $student->lateDays(), $student->batch->label()]);
+        $this->assertStringNotContainsString('a2', Login::sole()->getRawOriginal('access_token'));
+        $this->get('/learn')->assertOk()->assertSee('Test')->assertSee('3,000')->assertHeader('Cache-Control', 'no-store, private');
+        $this->get('/bn/learn')->assertOk()->assertSee('৩,০০০')->assertSee('এখনই দিন');
+    }
+
+    public function test_the_offices_password_is_changed_first(): void
+    {
+        $this->api([
+            '/auth/password/login' => Http::response(['session' => $this->tokens('first'), 'must_change_password' => true, 'students' => []]),
+            '/auth/password/change' => Http::sequence()->push(['error' => ['code' => 'wrong_password', 'message' => 'x']], 400)
+                ->push(['session' => $this->tokens(), 'students' => $this->home()['students']]),
+            '/home*' => Http::response($this->home()),
+        ]);
+        $this->post('/learn/login', ['who' => 'ITTC-0001', 'password' => 'from-office'])->assertRedirect('/learn/login/password');
+        $this->get('/learn')->assertRedirect('/learn/login');
+        $new = ['new' => 'my-own-pass', 'new_confirmation' => 'my-own-pass'];
+        $this->post('/learn/login/password', ['current' => 'nope'] + $new)->assertSessionHasErrors('current');
+        $this->post('/learn/login/password', ['current' => 'from-office'] + $new)->assertRedirect('/learn')->assertSessionMissing('learn_new');
+        Http::assertSent(fn (Sent $r) => str_ends_with($r->url(), '/change') && $r->hasHeader('Authorization', 'Bearer first'));
+        $this->get('/learn')->assertOk();
+    }
+
+    public function test_wrong_tries_run_out(): void
+    {
+        $this->api(['/auth/password/login' => Http::response(['error' => ['code' => 'invalid_login', 'message' => 'x']], 401)]);
+        foreach (range(1, 5) as $_) {
+            $this->post('/learn/login', ['who' => 'ITTC-0001', 'password' => 'bad'])->assertSessionHasErrors(['who' => 'The number or the password is wrong.']);
+        }
+        $this->post('/learn/login', ['who' => 'ITTC-0001', 'password' => 'bad'])->assertSessionHasErrors('who');
+        Http::assertSentCount(5);
+    }
+
+    public function test_a_code_by_sms(): void
+    {
+        $this->api([
+            '/config' => Http::response(['login' => ['password' => true, 'otp' => true]]),
+            '/auth/otp/request' => Http::response(['ok' => true]),
+            '/auth/otp/verify' => Http::sequence()->push(['error' => ['code' => 'invalid_code', 'message' => 'x']], 400)->push(['session' => $this->tokens(), 'students' => $this->home()['students']]),
+            '/home*' => Http::response($this->home()),
+        ]);
+        $this->get('/learn/login')->assertSee('by SMS');
+        $this->post('/learn/login/send', ['phone' => '12345'])->assertSessionHasErrors('phone');
+        $this->post('/learn/login/send', ['phone' => '+880 1700-000000'])->assertRedirect('/learn/login/code');
+        $this->get('/learn/login/code')->assertOk()->assertSee('01700000000');
+        $this->post('/learn/login/code', ['code' => '111111'])->assertSessionHasErrors('code');
+        $this->post('/learn/login/code', ['code' => '১২৩৪৫৬'])->assertRedirect('/learn');
+        Http::assertSent(fn (Sent $r) => str_ends_with($r->url(), '/verify') && $r['code'] === '123456' && $r['phone'] === '01700000000');
+    }
+
+    public function test_only_the_listed_rolls_come_in_while_it_is_tried(): void
+    {
+        $this->setting('state', 'test');
+        $this->api([
+            '/auth/password/login' => Http::response(['session' => $this->tokens(), 'must_change_password' => false, 'students' => $this->home()['students']]),
+            '/auth/logout' => Http::response(['ok' => true]), '/home*' => Http::response($this->home()),
+        ]);
+        $in = ['who' => 'ITTC-0001', 'password' => 'secret-pass'];
+        $this->post('/learn/login', $in)->assertSessionHasErrors('who')->assertSessionMissing('learn');
+        $this->setting('testers', "ITTC-0009\nittc-0001");
+        $this->post('/learn/login', $in)->assertRedirect('/learn');
+        $this->as($this->teacher())->get('/learn')->assertOk();
+    }
+
+    public function test_what_an_overdue_fee_closes(): void
+    {
+        $me = $this->trainee(['overdue' => 3000, 'overdue_since' => today()->subDays(20)]);
+        foreach (['none' => [false, false], 'remind' => [false, false], 'limit' => [false, true], 'lock' => [true, true]] as $act => [$lesson, $quiz]) {
+            $this->fee($act);
+            $this->assertSame([$act, $lesson, $quiz], [$me->feeAct(), $me->shut('lesson'), $me->shut('quiz')]);
+        }
+        $this->as($me)->get('/learn')->assertOk()->assertSee('Closed until the fee is paid');
+        $this->assertSame('none', (clone $me)->fill(['is_exempt' => true])->feeAct());
+        $this->fee('lock', days: 21);
+        $this->assertSame('none', $me->feeAct());
+        $this->fee('lock', min: 3001);
+        $this->assertSame('none', $me->feeAct());
+    }
+
+    public function test_a_payment_opens_it_by_itself(): void
+    {
+        $this->fee('lock');
+        $me = $this->trainee(['overdue' => 3000, 'overdue_since' => today()->subDays(20)]);
+        $this->api(['/auth/refresh' => Http::response(['session' => $this->tokens('fresh')]), '/home*' => Http::response($this->home())]);
+        $this->as($me)->get('/learn')->assertSee('Closed until');
+        Http::assertNothingSent();
+        $this->travel(61)->minutes();
+        $this->get('/learn')->assertOk()->assertDontSee('Closed until');
+        Http::assertSent(fn (Sent $r) => str_contains($r->url(), '/home?student='.self::ID) && $r->hasHeader('Authorization', 'Bearer fresh'));
+        $this->assertSame('r2', Login::sole()->refresh_token);
+    }
+
+    public function test_an_ended_account_goes_out_and_a_silent_my_ittc_does_not(): void
+    {
+        $me = $this->trainee();
+        $this->api(['/home*' => Http::sequence()->push('', 503)->push(['error' => ['code' => 'unauthorized', 'message' => 'x']], 401)]);
+        $this->as($me, ['checked_at' => now()->subHour()])->get('/learn')->assertOk();
+        $this->get('/learn')->assertRedirect('/learn/login')->assertSessionMissing('learn');
+        $this->assertSame(0, Login::count());
+        $this->as($me)->assertSame(1, Login::count());
+        $me->update(['is_active' => false]);
+        $this->get('/learn')->assertRedirect('/learn/login');
+    }
+
+    public function test_paying_opens_the_gateways_page(): void
+    {
+        $me = $this->trainee(['overdue' => 3000, 'overdue_since' => today()->subDays(20)]);
+        $this->api([
+            '/students/*/fees' => Http::sequence()->push($this->home(2500, 20)['fees'])->push(['online' => ['partial_allowed' => false]] + $this->home(2500, 20)['fees']),
+            '/students/*/pay' => Http::sequence()->push(['checkout_url' => 'https://pay.test/x', 'tran_id' => 't'])->push(['error' => ['code' => 'online_disabled', 'message' => 'x']], 409),
+        ]);
+        $this->as($me)->post('/learn/pay')->assertOk()->assertSee('https://pay.test/x', false)->assertSee('2,500');
+        Http::assertSent(fn (Sent $r) => str_ends_with($r->url(), '/pay') && $r['amount'] === 2500);
+        $this->post('/learn/pay')->assertRedirect()->assertSessionHas('notice', 'Paying online is off now. Please pay at the office.');
+        Http::assertSent(fn (Sent $r) => str_ends_with($r->url(), '/pay') && $r['amount'] === 7500);
+        $this->as($this->teacher())->post('/learn/pay')->assertNotFound();
+    }
+
+    public function test_a_teacher_signs_in_with_a_password_of_their_own(): void
+    {
+        $this->staff()->post('/staff/lms/teachers', ['name' => 'নমুনা শিক্ষক', 'phone' => '1234'])->assertSessionHasErrors('phone');
+        $this->staff()->post('/staff/lms/teachers', ['name' => 'নমুনা শিক্ষক', 'name_en' => 'Sample Teacher', 'phone' => '০১৭০০০০০০০০'])->assertSessionHas('login');
+        [, $phone, $first] = session('login');
+        $this->assertSame('01700000000', $phone);
+        $this->staff()->get('/staff/lms/teachers')->assertOk()->assertSee('নমুনা শিক্ষক');
+        $this->staff()->post('/staff/lms/teachers', ['name' => 'আরেকজন', 'phone' => $phone])->assertSessionHasErrors('phone');
+
+        $this->post('/learn/login', ['who' => $phone, 'password' => 'wrong'])->assertSessionHasErrors('who');
+        Http::assertNothingSent();
+        $this->post('/learn/login', ['who' => '+8801700000000', 'password' => $first])->assertRedirect('/learn/login/password');
+        $this->post('/learn/login/password', ['current' => $first, 'new' => '01700000000', 'new_confirmation' => '01700000000'])->assertSessionHasErrors('new');
+        $this->post('/learn/login/password', ['current' => $first, 'new' => 'my-own-pass', 'new_confirmation' => 'my-own-pass'])->assertRedirect('/learn');
+        $this->get('/learn')->assertOk()->assertSee('Sample Teacher');
+
+        // A new first password ends the logins made with the old one.
+        $teacher = Teacher::sole();
+        $this->staff()->post("/staff/lms/teachers/$teacher->id/password")->assertSessionHas('login', fn ($login) => Hash::check($login[2], $teacher->refresh()->password));
+        $this->get('/learn')->assertRedirect('/learn/login');
+        $this->assertTrue($teacher->refresh()->must_change);
+        $this->staff()->put("/staff/lms/teachers/$teacher->id", ['name' => 'নমুনা', 'phone' => $phone])->assertSessionHasNoErrors();
+        $this->post('/learn/login', ['who' => $phone, 'password' => 'my-own-pass'])->assertSessionHasErrors('who');
+    }
+
+    public function test_signing_out(): void
+    {
+        $this->api(['/auth/logout' => Http::response(['ok' => true])]);
+        $this->as($this->trainee())->post('/learn/logout')->assertRedirect('/learn/login')->assertSessionMissing('learn');
+        $this->assertSame(0, Login::count());
+        $this->get('/learn')->assertRedirect('/learn/login');
+    }
+
+    public function test_staff_fetch_everyone_from_my_ittc(): void
+    {
+        $gone = $this->trainee(['ittc_id' => '22222222-2222-4222-8222-222222222222', 'code' => 'OLD']);
+        $exempt = $this->trainee(['is_exempt' => true]);
+        $one = fn ($id, $code, $status = 'active') => ['id' => $id, 'student_code' => $code, 'full_name' => "Trainee $code", 'status' => $status, 'courses' => ['name' => 'B.Ed'], 'batches' => ['name' => '2026']];
+        Http::fake([
+            'accounts.test/rest/v1/students?*' => Http::response([$one(self::ID, 'ITTC-0001'), $one('33333333-3333-4333-8333-333333333333', 'ITTC-0002', 'archived')]),
+            'accounts.test/rest/v1/installment_balances?*' => Http::response([['installment_id' => 'i', 'student_id' => self::ID, 'due_on' => today()->subDays(30)->toDateString(), 'balance' => 4000, 'status' => 'overdue']]),
+            'accounts.test/rest/v1/student_balances?*' => Http::response([['student_id' => self::ID, 'balance' => 3500]]),
+        ]);
+        $this->staff()->post('/staff/lms/trainees/fetch')->assertSessionHas('ok');
+        Http::assertSent(fn (Sent $r) => $r->hasHeader('Authorization', 'Bearer staff-token'));
+        $this->assertFalse($gone->refresh()->is_active);
+        $exempt->refresh();
+        $this->assertSame([3500, 30, true], [$exempt->overdue, $exempt->lateDays(), $exempt->is_exempt]);
+        $this->assertSame(1, Batch::count());
+        $this->staff()->get('/staff/lms/trainees?q=০০০১')->assertOk()->assertSee('Trainee ITTC-0001')->assertSee('৩,৫০০')->assertDontSee('Trainee ITTC-0002');
+        $this->staff()->put("/staff/lms/trainees/$exempt->id", ['exempt' => 0])->assertSessionHas('ok');
+        $this->assertFalse($exempt->refresh()->is_exempt);
+    }
+
+    public function test_an_empty_or_failing_answer_puts_nobody_out(): void
+    {
+        $me = $this->trainee();
+        Http::fake(['*/students?*' => Http::sequence()->push([])->push('', 500), '*' => Http::response([])]);
+        $this->staff()->post('/staff/lms/trainees/fetch')->assertSessionHas('notice');
+        $this->staff()->post('/staff/lms/trainees/fetch')->assertSessionHas('notice');
+        $this->assertTrue($me->refresh()->is_active);
+    }
+
+    public function test_the_settings(): void
+    {
+        $this->trainee(['overdue' => 3000, 'overdue_since' => today()->subDays(20)]);
+        $this->staff()->put('/staff/lms/settings', ['state' => 'test', 'testers' => 'ITTC-0001, itTc-2', 'act' => 'limit', 'days' => 10, 'min' => 500, 'open' => ['lesson']])->assertSessionHas('ok');
+        $this->app->forgetScopedInstances();
+        $this->assertSame('test', Learn::state());
+        $this->assertSame(['ITTC-0001', 'ITTC-2'], Learn::testers());
+        $this->assertSame(['act' => 'limit', 'days' => 10, 'min' => 500, 'open' => ['lesson']], Learn::fee());
+        $this->staff()->get('/staff/lms/settings')->assertOk()->assertSee('এখন ১ জন পড়ছেন');
+        $this->staff()->get('/staff/lms')->assertOk()->assertSee('LMS এখন পরীক্ষায়');
+        $this->staff()->put('/staff/lms/settings', ['state' => 'open', 'act' => 'x', 'days' => -1, 'min' => 1])->assertSessionHasErrors(['state', 'act', 'days']);
+    }
+
+    public function test_the_public_menu_has_it_only_when_it_is_open(): void
+    {
+        $this->get('/')->assertSee('/learn"', false);
+        $this->setting('state', 'test');
+        $this->get('/')->assertDontSee('/learn"', false);
+    }
+}

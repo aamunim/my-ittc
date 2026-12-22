@@ -1,0 +1,49 @@
+@php $bangla = App\Support\Local::bangla(); @endphp
+<!doctype html>
+<html lang="{{ app()->getLocale() }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>@yield('title') | ITTC Learn</title>
+    <meta name="theme-color" content="#FFFFFF">
+    <link rel="icon" href="{{ asset('img/icon.png') }}">
+    @stack('head')
+    <link rel="preload" href="{{ asset($bangla ? 'fonts/anek-bangla.woff2' : 'fonts/anek-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="{{ asset('css/learn.css') }}?v={{ filemtime(public_path('css/learn.css')) }}">
+</head>
+<body>
+<header class="top">
+    <a class="brand" href="{{ route('learn.today') }}"><img src="{{ asset('img/logo.png') }}" alt="" width="44" height="41"><span>ITTC Learn<small>{{ isset($me) ? ($me->isTeacher() ? __('For teachers') : __('For trainees')) : $site->get('name') }}</small></span></a>
+    @isset($me)
+        <nav class="nav" aria-label="{{ __('Menu') }}">
+            @foreach (App\Support\Learn::menu() as [$icon, $label, $to])
+                <a href="{{ route($to) }}" @if (App\Support\Learn::here($to)) aria-current="page" @endif>{{ $label }}</a>
+            @endforeach
+        </nav>
+    @else
+        <span class="grow"></span>
+    @endisset
+    <a class="lang" href="{{ $site->otherLanguage() }}" lang="{{ $bangla ? 'en' : 'bn' }}">{{ $bangla ? 'English' : 'বাংলা' }}</a>
+    @isset($me)
+        <details class="who">
+            <summary class="av" aria-label="{{ __('Your account') }}">{{ mb_strtoupper(mb_substr($me->called(), 0, 1)) }}</summary>
+            <div>
+                <b>{{ $me->called() }}</b>
+                <small>{{ $me->isTeacher() ? __('Teacher') : __('Roll').' '.$me->code }}</small>
+                @unless ($me->isTeacher())<small>{{ $me->batch?->label() }}</small>@endunless
+                <form method="post" action="{{ route('learn.logout') }}">@csrf<button class="btn line sm">{{ __('Sign out') }}</button></form>
+            </div>
+        </details>
+    @endisset
+</header>
+<main class="pg">
+    @if (session('notice'))<p class="say" role="status">{{ session('notice') }}</p>@endif
+    @if (session('ok'))<p class="say ok-say" role="status">{{ session('ok') }}</p>@endif
+    @if ($errors->any())<div class="bad" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
+    @yield('content')
+</main>
+<footer class="foot"><a href="{{ route('home') }}">{{ $site->get('name') }}</a>@if ($phone = $site->get('phone'))<a href="tel:+{{ $site::dial($phone) }}">{{ $phone }}</a>@endif</footer>
+@stack('scripts')
+</body>
+</html>

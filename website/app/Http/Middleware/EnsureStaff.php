@@ -25,6 +25,9 @@ class EnsureStaff
         if (! $staff) {
             return $this->out($request);
         }
+        if ($staff['checked_at'] <= time() - 7200) {
+            return $this->out($request, 'locked');
+        }
         if ($staff['checked_at'] <= time() - 60) {
             try {
                 if ($staff['expires_at'] <= time() + 120) {

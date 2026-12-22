@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureLearner;
 use App\Http\Middleware\EnsureStaff;
 use App\Http\Middleware\PageLanguage;
 use App\Http\Middleware\SecurityHeaders;
@@ -19,13 +20,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(PageLanguage::class);
         $middleware->append(SecurityHeaders::class);
-        $middleware->alias(['staff' => EnsureStaff::class]);
+        $middleware->alias(['staff' => EnsureStaff::class, 'learn' => EnsureLearner::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // A form left open too long: back to it, with what was typed.
         $exceptions->render(function (HttpException $e, $request) {
             if ($e->getPrevious() instanceof TokenMismatchException && ! $request->expectsJson()) {
-                return back()->withInput($request->except('password', 'code', '_token'))
+                return back()->withInput($request->except('password', 'current', 'new', 'code', '_token'))
                     ->withErrors(__('This page was open for too long. Please send it again.'));
             }
         });

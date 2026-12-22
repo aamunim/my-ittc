@@ -14,6 +14,7 @@
     @foreach ($site->links(urgent: false) as $link)
         <a href="{{ $link->href() }}">{{ $link->t('label') }}</a>
     @endforeach
+    @if (App\Support\Learn::state() === 'on')<a href="{{ route('learn.today') }}">{{ __('LMS') }}</a>@endif
     @if ($site->design === 'ga')<a class="staff" href="{{ route('staff.login') }}" rel="nofollow">Staff only</a>@endif
     <a class="cta" href="{{ route('page', 'admission') }}">{{ __('Admission details') }}</a>
 </nav>
