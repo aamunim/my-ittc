@@ -12,6 +12,7 @@ use App\Models\Learn\Notice;
 use App\Models\Learn\Paper;
 use App\Models\Learn\Progress;
 use App\Models\Learn\Question;
+use App\Models\Learn\Quiz;
 use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Task;
@@ -40,7 +41,7 @@ class TodayController extends Controller
 
         Notice::remind($me);
 
-        return view('learn.today', ['classes' => $classes, 'tasks' => Task::waiting($me)->limit(5)->get(), 'next' => $me->shut('lesson') ? null : $this->next($me, $subjects), 'done' => Subject::progress($me, $subjects), 'materials' => Material::of($me)->latest('id')->limit(3)->get()]);
+        return view('learn.today', ['classes' => $classes, 'quizzes' => $me->shut('quiz') ? collect() : Quiz::waiting($me)->limit(3)->get(), 'tasks' => Task::waiting($me)->limit(5)->get(), 'next' => $me->shut('lesson') ? null : $this->next($me, $subjects), 'done' => Subject::progress($me, $subjects), 'materials' => Material::of($me)->latest('id')->limit(3)->get()]);
     }
 
     public function routine(Request $request): View

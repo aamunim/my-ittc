@@ -44,6 +44,11 @@ class Subject extends Model
         return $this->hasManyThrough(Lesson::class, Chapter::class)->orderBy('learn_chapters.position')->orderBy('learn_chapters.id')->orderBy('learn_lessons.position')->orderBy('learn_lessons.id');
     }
 
+    public function bank(): HasMany
+    {
+        return $this->hasMany(BankQuestion::class);
+    }
+
     public function materials(): HasMany
     {
         return $this->hasMany(Material::class);

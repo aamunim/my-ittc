@@ -5,6 +5,7 @@ use App\Http\Controllers\Learn\AppController as LearnAppController;
 use App\Http\Controllers\Learn\LoginController as LearnLoginController;
 use App\Http\Controllers\Learn\MarkController;
 use App\Http\Controllers\Learn\QuestionController;
+use App\Http\Controllers\Learn\QuizController;
 use App\Http\Controllers\Learn\SubjectController;
 use App\Http\Controllers\Learn\TodayController;
 use App\Http\Controllers\Learn\WorkController;
@@ -16,6 +17,7 @@ use App\Http\Controllers\Staff\InboxController;
 use App\Http\Controllers\Staff\Learn\ContentController as LearnContentController;
 use App\Http\Controllers\Staff\Learn\PeopleController as LearnPeopleController;
 use App\Http\Controllers\Staff\Learn\QuestionController as StaffQuestionController;
+use App\Http\Controllers\Staff\Learn\QuizController as StaffQuizController;
 use App\Http\Controllers\Staff\Learn\RoutineController;
 use App\Http\Controllers\Staff\Learn\SettingController as LearnSettingController;
 use App\Http\Controllers\Staff\Learn\TaskController;
@@ -94,6 +96,16 @@ Route::middleware('web')->prefix('staff')->group(function () {
             Route::get('trainees', [LearnPeopleController::class, 'students'])->name('students');
             Route::post('trainees/fetch', [LearnPeopleController::class, 'fetch'])->name('students.fetch');
             Route::put('trainees/{student}', [LearnPeopleController::class, 'exempt'])->name('students.exempt');
+            Route::controller(StaffQuizController::class)->group(function () {
+                Route::get('quizzes', 'index')->name('quizzes');
+                Route::get('quiz/{quiz?}', 'edit')->whereNumber('quiz')->name('quiz');
+                Route::post('quiz/{quiz?}', 'save')->whereNumber('quiz');
+                Route::delete('quiz/{quiz}', 'delete')->name('quiz.delete');
+                Route::get('bank', 'bank')->name('bank');
+                Route::get('bank/{subject}/{question?}', 'question')->name('bank.question');
+                Route::post('bank/{subject}/{question?}', 'saveQuestion');
+                Route::delete('bank/{subject}/{question}', 'deleteQuestion')->name('bank.delete');
+            });
             Route::controller(StaffQuestionController::class)->group(function () {
                 Route::get('questions', 'index')->name('questions');
                 Route::delete('questions/{question}', 'delete')->name('question.delete');
@@ -161,7 +173,7 @@ Route::get('sitemap.xml', [SiteController::class, 'sitemap'])->name('sitemap');
 Route::get('robots.txt', [SiteController::class, 'robots']);
 
 // The app's own calls: no session
-Route::controller(LearnAppController::class)->prefix('learn/app')->middleware('throttle:120,1')->group(function () {
+Route::controller(LearnAppController::class)->prefix('learn/app')->middleware('throttle:learn-app')->group(function () {
     Route::get('/', 'state');
     Route::post('/', 'enter');
 });
@@ -195,8 +207,12 @@ $learn = function () {
         Route::controller(QuestionController::class)->prefix('questions')->whereNumber('id')->group(function () {
             Route::get('/', 'index')->name('questions');
             Route::get('{id}', 'show')->name('question');
-            Route::post('{id}', 'answer')->middleware('throttle:30,10')->name('answer');
+            Route::post('{id}', 'answer')->middleware('throttle:learn')->name('answer');
             Route::get('answer/{id}/voice', 'voice')->name('answer.voice');
+        });
+        Route::controller(QuizController::class)->whereNumber('id')->group(function () {
+            Route::get('quizzes', 'index')->name('quizzes');
+            Route::get('quizzes/{id}', 'show')->name('quiz');
         });
         Route::controller(WorkController::class)->whereNumber(['id', 'file'])->group(function () {
             Route::get('work', 'index')->name('work');
@@ -207,9 +223,15 @@ $learn = function () {
         Route::get('work/paper/{id}/voice', [MarkController::class, 'voice'])->whereNumber('id')->name('paper.voice');
     });
     Route::middleware('learn:student')->group(function () {
+        Route::controller(QuizController::class)->prefix('quizzes')->whereNumber(['id', 'subject'])->group(function () {
+            Route::post('{id}/start', 'start')->middleware('throttle:learn')->name('quiz.start');
+            Route::post('practice/{subject}', 'practise')->middleware('throttle:learn')->name('practise');
+            Route::get('practice/{id}', 'practice')->name('practice');
+            Route::post('answers/{id}', 'answer')->middleware('throttle:learn-quiz')->name('answers');
+        });
         Route::controller(QuestionController::class)->prefix('questions')->whereNumber('id')->group(function () {
             Route::get('ask', 'ask')->name('ask');
-            Route::post('ask', 'ask')->middleware('throttle:10,10');
+            Route::post('ask', 'ask')->middleware('throttle:learn');
             Route::post('{id}/same', 'same')->name('question.same');
             Route::delete('{id}/mine', 'withdraw')->name('question.withdraw');
         });
@@ -218,10 +240,17 @@ $learn = function () {
             Route::put('subjects/lesson/{id}/note', 'note')->name('lesson.note');
             Route::post('materials/{id}/star', 'star')->name('material.star');
         });
-        Route::post('work/{id}', [WorkController::class, 'submit'])->whereNumber('id')->middleware('throttle:20,10')->name('task.submit');
-        Route::post('pay', [TodayController::class, 'pay'])->middleware('throttle:30,10')->name('pay');
+        Route::post('work/{id}', [WorkController::class, 'submit'])->whereNumber('id')->middleware('throttle:learn')->name('task.submit');
+        Route::post('pay', [TodayController::class, 'pay'])->middleware('throttle:learn')->name('pay');
     });
     Route::middleware('learn:teacher')->group(function () {
+        Route::controller(QuizController::class)->prefix('quizzes')->whereNumber(['id', 'subject'])->group(function () {
+            Route::match(['get', 'post'], 'edit/{id?}', 'edit')->name('quiz.edit');
+            Route::delete('{id}', 'delete')->name('quiz.delete');
+            Route::get('bank', 'bank')->name('bank');
+            Route::match(['get', 'post'], 'bank/{subject}/{id?}', 'question')->name('bank.edit');
+            Route::delete('bank/{subject}/{id}', 'dropQuestion')->name('bank.delete');
+        });
         Route::controller(QuestionController::class)->prefix('questions/{id}')->whereNumber(['id', 'answer'])->group(function () {
             Route::post('pin', 'pin')->name('question.pin');
             Route::post('best/{answer}', 'best')->name('answer.best');

@@ -1,0 +1,3 @@
+@php $fresh = ! old('_token'); @endphp
+@if ($subject->chapters->isNotEmpty())<label class="fld"><span>{{ __('Chapter') }}</span><select name="chapter_id"><option value="">{{ __('None') }}</option>@foreach ($subject->chapters as $c)<option value="{{ $c->id }}" @selected((int) old('chapter_id', $question->chapter_id) === $c->id)>{{ $c->t('title') }}</option>@endforeach</select></label>@endif
+<label class="ck check"><input type="checkbox" name="in_practice" value="1" @checked($fresh ? $question->in_practice : old('in_practice'))><span>{{ __('Use it for practice too. Trainees then see its answer before a quiz.') }}</span></label>

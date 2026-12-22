@@ -22,7 +22,7 @@
                     @endif
                 </section>
                 <section><h2>{{ __('Due soon') }}</h2>
-                    @if ($tasks->isEmpty())<p>{{ __('Nothing is waiting. Well done.') }}</p>@else<ul class="ls">@foreach ($tasks as $t)@include('learn.parts.task')@endforeach</ul>@endif
+                    @if ($tasks->isEmpty() && $quizzes->isEmpty())<p>{{ __('Nothing is waiting. Well done.') }}</p>@else<ul class="ls">@foreach ($quizzes as $z)@include('learn.parts.quiz')@endforeach @foreach ($tasks as $t)@include('learn.parts.task')@endforeach</ul>@endif
                 </section>
             </div>
             <div class="stk">
