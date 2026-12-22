@@ -7,6 +7,15 @@
  */
 export const SMS_PROVIDERS = [
   {
+    key: "bulksmsdhaka",
+    name: "Bulk SMS Dhaka",
+    url: "https://bulksmsdhaka.net/api/sendtext?apikey={api_key}&callerID={sender}&number={to}&message={message}",
+    method: "GET",
+    // Only an accepted message has an id; refusals also answer HTTP 200.
+    success: '"message_id"',
+    countryCode: false,
+  },
+  {
     key: "bulksmsbd",
     name: "BulkSMSBD",
     url: "http://bulksmsbd.net/api/smsapi?api_key={api_key}&type=text&number={to}&senderid={sender}&message={message}",
