@@ -235,13 +235,14 @@ class StaffTest extends TestCase
         $this->app->forgetScopedInstances();
         $this->get('/')->assertSee('class="kho', false);
 
-        $sections = collect(config('site.sections'))->keys()->mapWithKeys(fn ($k, $i) => [$k => ['title' => '', 'position' => 20 - $i, 'show' => 1]])->all();
+        $sections = collect(config('site.sections'))->keys()->mapWithKeys(fn ($k, $i) => [$k => ['position' => 20 - $i, 'show' => 1]])->all();
         $this->put('/staff/home', ['sections' => $sections])->assertSessionHasNoErrors();
         $this->app->forgetScopedInstances();
         $this->assertSame('faq', array_key_first(app(Site::class)->sections()));
 
         $all = collect(config('site.settings'))->collapse()->map(fn ($f) => $f[2])->all();
-        $this->put('/staff/settings', ['fee_semester' => 20000, 'phone' => ''] + $all)->assertSessionHasNoErrors();
+        $this->put('/staff/settings', ['phone' => ''] + $all)->assertSessionHasNoErrors();
+        $this->put('/staff/home/fees', ['fee_admission' => 5000, 'fee_semester' => 20000])->assertSessionHasNoErrors();
         $this->app->forgetScopedInstances();
         $this->get('/bn/admission')->assertSee('৳৪৫,০০০')->assertDontSee('ফোন:');
         $this->put('/staff/settings', ['facebook' => 'javascript:x'] + $all)->assertSessionHasErrors('facebook');
@@ -265,19 +266,62 @@ class StaffTest extends TestCase
     {
         $this->signedIn();
         $form = [];
-        foreach (collect(config('site.settings'))->collapse() as $key => $f) {
+        foreach (collect(config('site.home.hero')) as $key => $f) {
             $form[$key] = $f[2];
             if (array_key_exists(3, $f)) {
                 $form["{$key}_en"] = $f[3];
             }
         }
-        $this->put('/staff/settings', $form)->assertSessionHas('ok', 'কিছু বদলানো হয়নি।');
-        $this->put('/staff/settings', ['admission_title' => 'ভর্তি চলছে'] + $form)->assertSessionHasNoErrors();
+        $this->put('/staff/home/hero', $form)->assertSessionHas('ok', 'কিছু বদলানো হয়নি।');
+        $this->put('/staff/home/hero', ['admission_title' => 'ভর্তি চলছে'] + $form)->assertSessionHasNoErrors();
         $this->app->forgetScopedInstances();
         $this->get('/admission')->assertSee('B.Ed. admission 2027 is open');
         $this->get('/bn/admission')->assertSee('ভর্তি চলছে');
-        $this->put('/staff/settings', ['admission_title' => 'ভর্তি চলছে', 'admission_title_en' => ''] + $form);
+        $this->put('/staff/home/hero', ['admission_title' => 'ভর্তি চলছে', 'admission_title_en' => ''] + $form);
         $this->app->forgetScopedInstances();
         $this->get('/admission')->assertSee('ভর্তি চলছে');
+    }
+
+    public function test_every_home_section_is_edited_and_previewed(): void
+    {
+        $this->signedIn();
+        app(Site::class)->save('design', 'ga');
+        $this->app->forgetScopedInstances();
+        $this->get('/staff/home/other')->assertNotFound();
+        foreach (config('site.home') as $section => $fields) {
+            $this->get("/staff/home/$section")->assertOk();
+            $form = collect($fields)->map(fn ($f) => $f[2])->all() + collect($fields)->filter(fn ($f) => array_key_exists(3, $f))->mapWithKeys(fn ($f, $k) => ["{$k}_en" => $f[3]])->all();
+            $titles = ['section_title' => config("site.sections.$section.0"), 'section_title_en' => config("site.sections.$section.1")];
+            $this->put("/staff/home/$section", $form + $titles)->assertSessionHasNoErrors()->assertSessionHas('ok', 'কিছু বদলানো হয়নি।');
+            $this->app->forgetScopedInstances();
+        }
+        $this->assertNull(app(Site::class)->raw('sections'));
+
+        $form = ['section_title' => 'ঘোষণা', 'section_title_en' => 'Announcements', 'notices_count' => 1, 'notices_text_en' => 'From the office', 'notices_button' => '', 'notices_button_en' => ''];
+        Item::create(['type' => 'notice', 'title_en' => 'Second', 'title' => '', 'published_on' => today()->subDay()]);
+        Item::create(['type' => 'notice', 'title_en' => 'First', 'title' => '', 'published_on' => today()]);
+        $this->put('/staff/home/notices/preview', $form)->assertOk()->assertSee('Announcements')->assertSee('From the office')->assertDontSee('All notices');
+        $this->put('/staff/home/notices/preview?lang=bn', $form)->assertOk()->assertSee('ঘোষণা');
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSee('All notices')->assertDontSee('Announcements');
+        $this->put('/staff/home/notices', $form)->assertSessionHasNoErrors();
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSee('Announcements')->assertSee('First')->assertDontSee('Second')->assertDontSee('All notices');
+
+        // Moving the sections keeps their names; the preview saves nothing.
+        $order = ['sections' => ['notices' => ['position' => 9, 'show' => 0], 'faq' => ['position' => 1, 'show' => 1]]];
+        $this->put('/staff/home/preview', $order)->assertOk()->assertDontSee('Announcements');
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSee('Announcements');
+        $this->put('/staff/home', $order)->assertSessionHasNoErrors();
+        $this->app->forgetScopedInstances();
+        $sections = app(Site::class)->sections();
+        $this->assertSame(['faq', 'Announcements', false], [array_key_first($sections), $sections['notices']['en'], $sections['notices']['show']]);
+
+        $this->put('/staff/home/notices', ['notices_count' => 0] + $form)->assertSessionHasErrors('notices_count');
+        $this->put('/staff/home/resources', ['resource_1_url' => 'javascript:x'])->assertSessionHasErrors('resource_1_url');
+        $this->put('/staff/home/resources', ['resource_1' => 'খাতা', 'resource_1_en' => 'Notebook', 'resource_1_url' => '/faq'])->assertSessionHasNoErrors();
+        $this->app->forgetScopedInstances();
+        $this->get('/bn')->assertSee('href="'.url('/bn/faq').'"', false)->assertSee('খাতা');
     }
 }

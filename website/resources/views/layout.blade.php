@@ -26,7 +26,7 @@
 @isset($preview)
     <div class="preview">
         <span>{{ config("site.designs.$preview.name") }}: শুধু আপনি দেখছেন।</span>
-        <a href="{{ route('staff.design') }}">ডিজাইনের পাতায় ফিরুন</a>
+        @if (request()->isMethod('GET'))<a href="{{ route('staff.design') }}">ডিজাইনের পাতায় ফিরুন</a>@else<span>সেভ হয়নি। দেখা হলে এই ট্যাব বন্ধ করুন।</span>@endif
     </div>
 @endisset
 @foreach ($site->links(urgent: true) as $link)

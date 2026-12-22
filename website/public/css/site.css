@@ -11,6 +11,7 @@ h1,h2,h3{line-height:1.14;text-wrap:balance;font-weight:800;letter-spacing:-.015
 em{font-style:normal}
 button,input,select,textarea{font:inherit;color:inherit}
 .i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.under{color:var(--muted);margin:-4px 0 20px;max-width:60ch}.blue .under,.ink .under{color:inherit}
 .wrap{max-width:1328px;margin:auto;padding-inline:40px}
 .skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;background:#fff;padding:10px 16px;z-index:20}
 .urgent,.preview{display:flex;justify-content:center;align-items:center;gap:10px;background:var(--red);color:#fff;font-weight:700;padding:10px 20px}

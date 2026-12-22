@@ -16,7 +16,7 @@
         <a class="red" href="{{ route('page', 'admission') }}">
             <b @class(['long' => mb_strlen($site->get('admission_title')) > 26])>{{ $site->get('admission_title') }}</b>
             <span>{{ $site->get('admission_batch') }}</span>
-            <strong>{{ __('How to apply') }} <x-arrow/></strong>
+            @if ($apply = $site->get('hero_button'))<strong>{{ $apply }} <x-arrow/></strong>@endif
         </a>
     </div>
     <p class="facts">
@@ -32,8 +32,9 @@
             @case('notices')
                 <section class="half">
                     <h2>{{ $section['title'] }}</h2>
+                    <x-under name="notices_text"/>
                     @include('parts.notices')
-                    <a class="go" href="{{ route('list', 'notices') }}">{{ __('All notices') }} <x-arrow/></a>
+                    <x-to name="notices_button" class="go" :href="route('list', 'notices')"/>
                 </section>
                 @break
             @case('fees')
@@ -42,11 +43,9 @@
             @case('resources')
                 <section>
                     <h2>{{ $section['title'] }}</h2>
+                    <x-under name="resources_text"/>
                     <div class="shelf">
-                        <a href="{{ route('list', 'lesson-plans') }}"><b>{{ __('Model lesson plans') }}</b>{{ __('Arranged by subject') }} <x-arrow/></a>
-                        <a href="{{ route('list', 'teaching-aids') }}"><b>{{ __('Teaching aids') }}</b>{{ __('Pictures and how to make them') }} <x-arrow/></a>
-                        <a href="{{ route('list', 'practice-demos') }}"><b>{{ __('Practice teaching videos') }}</b>{{ __('Demo classes by trainees') }} <x-arrow/></a>
-                        <a href="{{ route('list', 'question-bank') }}"><b>{{ __('Question bank') }}</b>{{ __('B.Ed. questions of past years') }} <x-arrow/></a>
+                        @foreach ($site->resources() as $r)<a href="{{ $r['url'] }}"><b>{{ $r['text'] }}</b>{{ $r['note'] }} <x-arrow/></a>@endforeach
                     </div>
                 </section>
                 @break
@@ -64,21 +63,23 @@
                 @if ($photos->isNotEmpty())
                     <section>
                         <h2>{{ $section['title'] }}</h2>
+                        <x-under name="gallery_text"/>
                         <a class="mosaic n{{ $photos->count() }}" href="{{ route('gallery') }}">
                             @foreach ($photos as $photo)<img src="{{ App\Support\Media::url($photo->path) }}" alt="{{ $photo->t('caption') ?? __('Photo of the college') }}" loading="lazy">@endforeach
                         </a>
-                        <a class="go" href="{{ route('gallery') }}">{{ __('All photos') }} <x-arrow/></a>
+                        <x-to name="gallery_button" class="go" :href="route('gallery')"/>
                     </section>
                 @endif
                 @break
             @case('app')
-                <section class="half card blue">@include('parts.app')</section>
+                <section class="half card blue">@include('parts.app', ['title' => $section['title']])</section>
                 @break
             @case('reviews')
                 @if ($reviewCount)
                     <section class="half card pale">
                         <h2>{{ __(':n rating', ['n' => $rating]) }}</h2>
                         <p>{{ trans_choice('From :count trainee review|From :count trainee reviews', $reviewCount, ['count' => App\Support\Local::digits($reviewCount)]) }}. {{ __('Hear it in their own words.') }}</p>
+                        <x-under name="reviews_text"/>
                         <a class="end" href="{{ route('people', 'reviews') }}">{{ __('See the reviews') }} <x-arrow/></a>
                     </section>
                 @endif

@@ -25,7 +25,7 @@ use RuntimeException;
 class RecordController extends Controller
 {
     // An address on this site or any https one.
-    private const PLACE = ['nullable', 'max:500', 'regex:~^(https://\S+|/(?!/)\S*)$~'];
+    public const PLACE = ['nullable', 'max:500', 'regex:~^(https://\S+|/(?!/)\S*)$~'];
 
     // Written in Bangla and in English: "title" and "title_en". One may be left empty.
     private const PAIRS = ['title', 'name', 'label', 'category', 'author', 'note', 'body'];

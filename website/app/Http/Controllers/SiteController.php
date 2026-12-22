@@ -23,20 +23,21 @@ class SiteController extends Controller
     /** The home page; its look comes from $site->design. */
     public static function homeView(): View
     {
+        $site = app(Site::class);
         $reviews = Person::shown('review')->whereNotNull('rating');
 
         return view('home', [
-            'notices' => Item::shown('notice')->newest()->limit(4)->get(),
+            'notices' => Item::shown('notice')->newest()->limit((int) $site->get('notices_count') ?: 4)->get(),
             'photos' => Album::shown()->with('photos')->limit(4)->get()->flatMap->photos->take(4),
             'reviewCount' => $reviews->count(),
             'rating' => Local::digits(number_format((float) $reviews->avg('rating'), 1)),
-        ] + (app(Site::class)->design === 'ga' ? [
+        ] + ($site->design === 'ga' ? [
             'news' => Item::shown('news')->inOrder()->limit(50)->get(),
             'slides' => Item::shown('slide')->newest()->limit(6)->get(),
             'questions' => Item::categories('question')->sortByDesc('n')->take(4),
             'questionCount' => Item::shown('question')->count(),
             'reviews' => $reviews->orderByDesc('id')->limit(3)->get(),
-            'faqs' => Item::asked()->limit(6)->get(),
+            'faqs' => Item::asked()->limit((int) $site->get('faq_count') ?: 6)->get(),
         ] : []));
     }
 

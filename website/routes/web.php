@@ -24,6 +24,12 @@ Route::middleware('web')->prefix('staff')->group(function () {
         Route::get('preview/{design}', [SettingsController::class, 'preview'])->name('preview');
         Route::get('home', [SettingsController::class, 'home'])->name('home');
         Route::put('home', [SettingsController::class, 'saveHome']);
+        Route::put('home/preview', [SettingsController::class, 'previewHome'])->name('home.preview');
+        Route::whereIn('section', array_keys(config('site.home')))->group(function () {
+            Route::get('home/{section}', [SettingsController::class, 'section'])->name('section');
+            Route::put('home/{section}', [SettingsController::class, 'saveSection']);
+            Route::put('home/{section}/preview', [SettingsController::class, 'previewSection'])->name('section.preview');
+        });
         Route::get('settings', [SettingsController::class, 'settings'])->name('settings');
         Route::put('settings', [SettingsController::class, 'saveSettings']);
         Route::get('messages', [SettingsController::class, 'messages'])->name('messages');

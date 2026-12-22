@@ -41,7 +41,7 @@
                 <input id="{{ $id }}" type="tel" name="{{ $name }}" value="{{ $value }}">
                 @break
             @default
-                <input id="{{ $id }}" type="{{ in_array($type, ['number', 'email', 'url']) ? $type : 'text' }}" name="{{ $name }}" value="{{ $value }}">
+                <input id="{{ $id }}" type="{{ ['number' => 'number', 'count' => 'number', 'email' => 'email', 'url' => 'url'][$type] ?? 'text' }}" @if ($type === 'count') min="1" max="12" @endif name="{{ $name }}" value="{{ $value }}">
         @endswitch
     @endif
 </div>

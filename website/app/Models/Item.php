@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\Local;
 use App\Support\Media;
+use App\Support\Site;
 use App\Support\Video;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -50,7 +51,7 @@ class Item extends Model
     public function href(): string
     {
         if (in_array($this->type, ['slide', 'news'])) {
-            return str_starts_with((string) $this->link, '/') ? url($this->link) : (string) $this->link;
+            return Site::place($this->link);
         }
         if (blank($this->t('body')) && ($this->file || $this->link)) {
             return $this->file ? Media::url($this->file) : $this->link;

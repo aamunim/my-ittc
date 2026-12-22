@@ -14,6 +14,10 @@ is no Node build. The database holds everything visitors read; staff change it f
   dates by `App\Support\Local`; texts from the database by `$record->t('title')`, kept in `title` (Bangla)
   and `title_en`, and `$site->get('key')` for settings. When one language is empty, the other shows.
   Staff only is in Bangla.
+- The home page is arranged and written in Staff only → হোম পেজ. `sections` in `config/site.php` names its
+  parts and `home` lists what can be written in each; both are read like the settings, by `$site->get()`.
+  `<x-to name="...">` is a link staff can rename or, by emptying it, remove. A preview sends the unsaved
+  form to `/staff/home/.../preview`, which shows it and saves nothing.
 - `php artisan site:import-old` copies the old website's pictures, question papers, prospectus,
   videos and reviews. The deploy runs it; each thing comes once.
 - Text staff write is cleaned by `App\Support\Html` and stored with `site:/` for the site's address, so

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Site;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -26,6 +27,6 @@ class Link extends Model
 
     public function href(): string
     {
-        return str_starts_with($this->url, '/') ? url($this->url) : $this->url;
+        return Site::place($this->url);
     }
 }
