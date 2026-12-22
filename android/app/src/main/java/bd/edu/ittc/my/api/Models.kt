@@ -245,3 +245,14 @@ data class StatementTotals(
 
 @Serializable
 data class Statement(val totals: StatementTotals? = null, val lines: List<StatementLine> = emptyList())
+
+/** What the app shows on opening, in one answer (/v1/home). [studentId]: whose [fees] these are. */
+@Serializable
+data class HomeData(
+    val config: AppConfig,
+    val students: List<Student>,
+    @SerialName("student_id") val studentId: String? = null,
+    val fees: Fees? = null,
+    val profile: Profile? = null,
+    val card: IdCardInfo? = null,
+)

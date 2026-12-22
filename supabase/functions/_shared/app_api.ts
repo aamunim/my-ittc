@@ -144,6 +144,14 @@ export function idRoute(route: string): IdRoute | null {
   return p ? { kind: "payment", tranId: p[1] } : null;
 }
 
+// Whose fees /v1/home answers with: the one asked for if they are among the signed-in person's
+// students, else the only one, else none (the app asks which).
+export function pickStudent(students: { id?: unknown }[], wanted: string | null): string | null {
+  const ids = students.map((s) => s.id).filter((id): id is string => typeof id === "string");
+  const asked = ids.find((id) => id === wanted?.toLowerCase());
+  return asked ?? (ids.length === 1 ? ids[0] : null);
+}
+
 // What to pay: { amount, installment_id? }. Taka with at most two decimals.
 export function readPay(body: Record<string, unknown>): { amount: number; installmentId: string | null } | null {
   const amount = typeof body.amount === "number" ? body.amount : NaN;

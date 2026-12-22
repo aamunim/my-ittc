@@ -6,6 +6,7 @@ import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.ApiException
 import bd.edu.ittc.my.api.NO_NETWORK
 import bd.edu.ittc.my.api.Fees
+import bd.edu.ittc.my.api.HomeData
 import bd.edu.ittc.my.api.IdCardInfo
 import bd.edu.ittc.my.api.Profile
 import bd.edu.ittc.my.api.Statement
@@ -197,7 +198,8 @@ class AppViewModel(
         val kept = if (auth.signedIn) offline.load() else null
         if (kept != null && kept.students.isNotEmpty()) {
             login = kept.login
-            showStudents(kept.students)
+            // The kept copy now; one request brings the rest (sync).
+            showStudents(kept.students, load = false)
             sync()
             return
         }
@@ -234,39 +236,108 @@ class AppViewModel(
         }
     }
 
-    /** Behind the kept copy: the version, the ways in, the institute and the students. */
+    /** Behind the kept copy: everything the dashboard needs, in one request. */
     private fun sync() {
+        val asked = (_screen.value as? Screen.Home)?.student?.id
         syncing = viewModelScope.launch {
             try {
-                val config = api.config()
-                if (versionCode < config.minVersion) {
-                    _screen.value = Screen.UpdateNeeded
-                    return@launch
-                }
-                login = config.login
-                refreshBrand(config.institution)
-                val list = auth.call { api.me(it) }.students
-                students = list
-                when (val s = _screen.value) {
-                    is Screen.Pick -> showStudents(list)
-                    is Screen.Home -> {
-                        val same = list.firstOrNull { it.id == s.student.id }
-                        if (same == null) {
-                            offline.save(null)
-                            showStudents(list)
-                        } else {
-                            _screen.update { if (it is Screen.Home && it.student.id == same.id) it.copy(student = same, canChangePassword = login.password) else it }
-                            keep()
-                        }
-                    }
-                    else -> Unit
-                }
+                show(auth.call { api.home(it, asked) })
             } catch (_: SignedOut) {
                 _screen.value = signInScreen()
             } catch (e: ApiException) {
-                // Anything else (no network...): the kept copy stays; loading the fees says why.
-                if (e.code == "password_change_required" || e.code == "not_registered") signOut()
+                when (e.code) {
+                    "password_change_required", "not_registered" -> signOut()
+                    // A server from before /v1/home: ask for each part.
+                    "not_found" -> syncEachPart()
+                    // No network...: the kept copy stays, and says why.
+                    else -> _screen.update {
+                        if (it is Screen.Home && (it.stale || it.fees == null)) it.copy(loading = false, error = e.message) else it
+                    }
+                }
             }
+        }
+    }
+
+    private suspend fun show(answer: HomeData) {
+        if (versionCode < answer.config.minVersion) {
+            _screen.value = Screen.UpdateNeeded
+            return
+        }
+        login = answer.config.login
+        refreshBrand(answer.config.institution)
+        students = answer.students
+        val s = _screen.value
+        if (s is Screen.Pick) showStudents(answer.students)
+        if (s !is Screen.Home) return
+        val same = answer.students.firstOrNull { it.id == s.student.id }
+        if (same == null) {
+            offline.save(null)
+            showStudents(answer.students)
+            return
+        }
+        val fees = answer.fees
+        if (answer.studentId != same.id || fees == null) {
+            loadFees()
+            return
+        }
+        _screen.update {
+            if (it is Screen.Home && it.student.id == same.id) {
+                it.copy(
+                    student = same,
+                    canChangePassword = login.password,
+                    fees = fees,
+                    loading = false,
+                    error = null,
+                    stale = false,
+                    feesAt = now(),
+                    profile = answer.profile ?: it.profile,
+                    card = answer.card ?: it.card,
+                )
+            } else {
+                it
+            }
+        }
+        keep()
+        val profile = answer.profile ?: return
+        val photo = photoFor(same.id, profile.photo)
+        _screen.update { if (it is Screen.Home && it.student.id == same.id) it.copy(photo = photo) else it }
+        keep()
+    }
+
+    /** [sync] against a server without /v1/home. */
+    private suspend fun syncEachPart() {
+        (_screen.value as? Screen.Home)?.let {
+            loadFees()
+            prefetch(it.student.id)
+        }
+        try {
+            val config = api.config()
+            if (versionCode < config.minVersion) {
+                _screen.value = Screen.UpdateNeeded
+                return
+            }
+            login = config.login
+            refreshBrand(config.institution)
+            val list = auth.call { api.me(it) }.students
+            students = list
+            when (val s = _screen.value) {
+                is Screen.Pick -> showStudents(list)
+                is Screen.Home -> {
+                    val same = list.firstOrNull { it.id == s.student.id }
+                    if (same == null) {
+                        offline.save(null)
+                        showStudents(list)
+                    } else {
+                        _screen.update { if (it is Screen.Home && it.student.id == same.id) it.copy(student = same, canChangePassword = login.password) else it }
+                        keep()
+                    }
+                }
+                else -> Unit
+            }
+        } catch (_: SignedOut) {
+            _screen.value = signInScreen()
+        } catch (e: ApiException) {
+            if (e.code == "password_change_required" || e.code == "not_registered") signOut()
         }
     }
 
@@ -523,20 +594,23 @@ class AppViewModel(
         }
     }
 
-    private fun showStudents(list: List<Student>) {
+    /** [load] false: the caller asks the server for the dashboard itself. */
+    private fun showStudents(list: List<Student>, load: Boolean = true) {
         students = list
         when {
             list.isEmpty() -> signOut()
-            list.size == 1 -> open(list[0])
+            list.size == 1 -> open(list[0], load)
             else -> _screen.value = Screen.Pick(list)
         }
     }
 
-    fun open(student: Student) {
+    fun open(student: Student, load: Boolean = true) {
         val home = homeOf(student)
         _screen.value = home
-        loadFees()
-        prefetch(student.id)
+        if (load) {
+            loadFees()
+            prefetch(student.id)
+        }
         returnedTran?.let { tran ->
             returnedTran = null
             _screen.value = Screen.PayResult(home, tran, Phase.Checking)
