@@ -31,6 +31,9 @@ is no Node build. The database holds everything visitors read; staff change it f
 - One uploaded file may be used in many places (Staff only → ফাইলের লাইব্রেরি). `App\Support\Library` finds where, by
   the file's random name; `Media::delete` leaves a file that is still used. A new table or column that may name a file
   goes in `Library::PLACES` and `Library::uses()`.
+- **Excel থেকে আনা:** প্রশিক্ষণার্থী আর প্রাক্তনদের তালিকায়। `.xlsx`, CSV বা কপি করা ঘর (`app/Support/Sheet.php`)। কোন কলামে কী আছে স্টাফ মিলিয়ে নেন, একই সেশনে একই নাম দ্বিতীয়বার ঢোকে না। `.xlsx`-এর জন্য সার্ভারে PHP-র `zip` লাগে, না থাকলে কপি করে বসানো যায়।
+- **ভিজিটর:** `CountVisit` পাতা পাঠানোর পরে গোনে। cookie, IP বা ব্রাউজারের নাম রাখা হয় না; আজকের কে কে এসেছেন তার উল্টে পড়া যায় না এমন কোড থাকে, পরদিন মুছে যায় (`app/Support/Visits.php`)।
+- **ক্যালেন্ডার ও সাইটের স্বাস্থ্য:** `php artisan site:check-links` রোজ একবার `update.sh` থেকে চলে, মরা লিংক আর হারানো ফাইল প্যানেলে দেখায়।
 - `php artisan site:import-old` copies the old website's pictures, question papers, prospectus,
   videos and reviews. The deploy runs it; each thing comes once.
 - Text staff write is cleaned by `App\Support\Html` and stored with `site:/` for the site's address, so

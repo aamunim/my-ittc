@@ -1,0 +1,175 @@
+<?php
+
+namespace App\Support;
+
+use DOMDocument;
+use DOMElement;
+use RuntimeException;
+use ZipArchive;
+
+/** The rows of an Excel or CSV file, or of cells copied from one: lists of texts. */
+class Sheet
+{
+    public const MOST = 500;
+
+    private const COLUMNS = 12;
+
+    private const TOO_BIG = 15_000_000;
+
+    /** @return list<list<string>> */
+    public static function file(string $path): array
+    {
+        $start = (string) file_get_contents($path, length: 4);
+        if ($start === "PK\x03\x04") {
+            return self::tidy(self::excel($path));
+        }
+        if ($start === "\xD0\xCF\x11\xE0") {
+            throw new RuntimeException('এটা পুরোনো ধরনের Excel ফাইল (.xls)। Excel-এ খুলে Save As দিয়ে .xlsx করে দিন।');
+        }
+
+        return self::text((string) file_get_contents($path));
+    }
+
+    /** @return list<list<string>> */
+    public static function text(string $text): array
+    {
+        if (str_starts_with($text, "\xFF\xFE")) {
+            $text = mb_convert_encoding(substr($text, 2), 'UTF-8', 'UTF-16LE');
+        }
+        $text = preg_replace('/^\xEF\xBB\xBF/', '', $text);
+        if (! mb_check_encoding($text, 'UTF-8') || str_contains($text, "\0")) {
+            throw new RuntimeException('ফাইলটা পড়া যায়নি। Excel (.xlsx) ফাইল দিন, বা Excel থেকে কপি করে বসান।');
+        }
+        $first = strtok($text, "\r\n") ?: '';
+        $between = collect(["\t", ';', ','])->sortByDesc(fn ($c) => substr_count($first, $c))->first();
+        $stream = fopen('php://temp', 'r+');
+        fwrite($stream, $text);
+        rewind($stream);
+        $rows = [];
+        while (count($rows) <= self::MOST + 1 && ($row = fgetcsv($stream, null, $between, '"', '')) !== false) {
+            if (trim(implode('', $row)) !== '') {
+                $rows[] = $row;
+            }
+        }
+
+        return self::tidy($rows);
+    }
+
+    private static function excel(string $path): array
+    {
+        if (! class_exists(ZipArchive::class)) {
+            throw new RuntimeException('সার্ভারে Excel ফাইল পড়ার ব্যবস্থা (PHP-র zip) চালু নেই। Excel থেকে ঘরগুলো কপি করে নিচের ঘরে বসান।');
+        }
+        $zip = new ZipArchive;
+        if ($zip->open($path, ZipArchive::RDONLY) !== true) {
+            throw new RuntimeException('Excel ফাইলটা খোলা যায়নি।');
+        }
+        try {
+            $shared = [];
+            if ($strings = self::part($zip, 'xl/sharedStrings.xml')) {
+                foreach ($strings->getElementsByTagNameNS('*', 'si') as $one) {
+                    $shared[] = self::words($one);
+                }
+            }
+            $rows = [];
+            foreach (self::part($zip, self::firstSheet($zip))?->getElementsByTagNameNS('*', 'row') ?? [] as $row) {
+                $cells = [];
+                foreach ($row->getElementsByTagNameNS('*', 'c') as $cell) {
+                    $at = self::column($cell->getAttribute('r')) ?? count($cells);
+                    if ($at >= self::COLUMNS) {
+                        break;
+                    }
+                    $value = $cell->getElementsByTagNameNS('*', 'v')->item(0)?->textContent ?? '';
+                    $cells[$at] = match ($cell->getAttribute('t')) {
+                        's' => $shared[(int) $value] ?? '',
+                        'inlineStr' => self::words($cell),
+                        'e' => '',
+                        default => $value,
+                    };
+                }
+                if (implode('', $cells) === '') {
+                    continue;
+                }
+                $rows[] = array_replace(array_fill(0, max(array_keys($cells)) + 1, ''), $cells);
+                if (count($rows) > self::MOST + 1) {
+                    break;
+                }
+            }
+
+            return $rows;
+        } finally {
+            $zip->close();
+        }
+    }
+
+    /** The first sheet as the workbook puts them, not as the files are named. */
+    private static function firstSheet(ZipArchive $zip): string
+    {
+        $sheet = self::part($zip, 'xl/workbook.xml')?->getElementsByTagNameNS('*', 'sheet')->item(0);
+        $id = $sheet?->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+        foreach (self::part($zip, 'xl/_rels/workbook.xml.rels')?->getElementsByTagNameNS('*', 'Relationship') ?? [] as $link) {
+            if ($id && $link->getAttribute('Id') === $id) {
+                $target = $link->getAttribute('Target');
+
+                return str_starts_with($target, '/') ? ltrim($target, '/') : "xl/$target";
+            }
+        }
+
+        return 'xl/worksheets/sheet1.xml';
+    }
+
+    private static function part(ZipArchive $zip, string $name): ?DOMDocument
+    {
+        $about = $zip->statName($name);
+        if (! $about) {
+            return null;
+        }
+        if ($about['size'] > self::TOO_BIG) {
+            throw new RuntimeException('Excel ফাইলটা খুব বড়। শুধু দরকারি সারিগুলো আলাদা ফাইলে দিন।');
+        }
+        $xml = new DOMDocument;
+        if (! @$xml->loadXML((string) $zip->getFromName($name), LIBXML_NONET | LIBXML_COMPACT)) {
+            throw new RuntimeException('Excel ফাইলটা পড়া যায়নি।');
+        }
+
+        return $xml;
+    }
+
+    /** A cell's text may be in parts, each with its own look. */
+    private static function words(DOMElement $of): string
+    {
+        $words = '';
+        foreach ($of->getElementsByTagNameNS('*', 't') as $part) {
+            // Not how it is read aloud, which Japanese sheets add.
+            $words .= $part->parentNode->localName === 'rPh' ? '' : $part->textContent;
+        }
+
+        return $words;
+    }
+
+    /** "C5" is the column 2. */
+    private static function column(string $name): ?int
+    {
+        if (! preg_match('/^([A-Z]{1,3})\d+$/', $name, $m)) {
+            return null;
+        }
+
+        return array_reduce(str_split($m[1]), fn ($n, $letter) => $n * 26 + ord($letter) - 64, 0) - 1;
+    }
+
+    /** Every row as long as the others, without the empty ones. */
+    private static function tidy(array $rows): array
+    {
+        $rows = array_map(fn ($row) => array_map(fn ($cell) => mb_substr(trim(preg_replace('/[\s\x{00A0}\x{200B}\x{FEFF}]+/u', ' ', (string) $cell)), 0, 2000), array_slice($row, 0, self::COLUMNS)), $rows);
+        $rows = array_values(array_filter($rows, fn ($row) => implode('', $row) !== ''));
+        if (! $rows) {
+            throw new RuntimeException('কোনো লেখা পাওয়া যায়নি।');
+        }
+        if (count($rows) > self::MOST + 1) {
+            throw new RuntimeException('একবারে '.Local::digits(self::MOST).'টা সারি পর্যন্ত আনা যায়। বাকিগুলো পরের বারে দিন।');
+        }
+        $wide = max(array_map(fn ($row) => max([0, ...array_keys(array_filter($row, fn ($cell) => $cell !== ''))]) + 1, $rows));
+
+        return array_map(fn ($row) => array_slice(array_pad($row, $wide, ''), 0, $wide), $rows);
+    }
+}

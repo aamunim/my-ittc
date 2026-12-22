@@ -7,11 +7,14 @@ use App\Http\Controllers\Staff\DraftController;
 use App\Http\Controllers\Staff\FileController;
 use App\Http\Controllers\Staff\InboxController;
 use App\Http\Controllers\Staff\LoginController;
+use App\Http\Controllers\Staff\PeopleImportController;
 use App\Http\Controllers\Staff\RecordController;
+use App\Http\Controllers\Staff\ReportController;
 use App\Http\Controllers\Staff\ReviewImportController;
 use App\Http\Controllers\Staff\SettingsController;
 use App\Http\Controllers\Staff\StartController;
 use App\Http\Controllers\Staff\TrashController;
+use App\Http\Middleware\CountVisit;
 use Illuminate\Support\Facades\Route;
 
 // Staff only
@@ -55,6 +58,10 @@ Route::middleware('web')->prefix('staff')->group(function () {
         Route::delete('trash', [TrashController::class, 'destroy']);
         Route::get('files', [FileController::class, 'index'])->name('files');
         Route::delete('files', [FileController::class, 'destroy']);
+        Route::get('visits', [ReportController::class, 'visits'])->name('visits');
+        Route::get('calendar', [ReportController::class, 'calendar'])->name('calendar');
+        Route::get('health', [ReportController::class, 'health'])->name('health');
+        Route::post('health', [ReportController::class, 'check']);
         Route::get('activity', [SettingsController::class, 'activity'])->name('activity');
 
         Route::get('reviews/import', [ReviewImportController::class, 'show'])->name('reviews.import');
@@ -67,6 +74,11 @@ Route::middleware('web')->prefix('staff')->group(function () {
         Route::post('photos/{photo}/picture', [AlbumPhotoController::class, 'replace'])->name('photos.replace');
         Route::delete('photos/{photo}', [AlbumPhotoController::class, 'destroy'])->name('photos.delete');
 
+        Route::prefix('content/{kind}/import')->whereIn('kind', ['trainee', 'alumni'])->controller(PeopleImportController::class)->group(function () {
+            Route::get('/', 'show')->name('people.import');
+            Route::post('/', 'read');
+            Route::post('add', 'store')->name('people.import.add');
+        });
         Route::prefix('content/{kind}')->name('records.')->controller(RecordController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('new', 'create')->name('create');
@@ -104,5 +116,7 @@ $public = function () {
     });
 };
 // The same pages in both languages. Links use the names without "bn.": PageLanguage puts /bn before them.
-Route::prefix('bn')->name('bn.')->group($public);
-Route::group([], $public);
+Route::middleware(CountVisit::class)->group(function () use ($public) {
+    Route::prefix('bn')->name('bn.')->group($public);
+    Route::group([], $public);
+});
