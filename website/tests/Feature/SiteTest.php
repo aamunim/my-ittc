@@ -50,7 +50,9 @@ class SiteTest extends TestCase
     {
         $this->get('/')->assertCookieMissing(config('session.cookie'))->assertHeader('X-Frame-Options', 'DENY')
             ->assertHeader('X-Robots-Tag', 'noindex, nofollow');
-        $this->assertStringContainsString("default-src 'self'", $this->get('/')->headers->get('Content-Security-Policy'));
+        $policy = $this->get('/')->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString("default-src 'self'", $policy);
+        $this->assertStringContainsString("Header set Content-Security-Policy \"$policy\"", file_get_contents(public_path('.htaccess')));
     }
 
     public function test_hidden_and_future_items_are_not_shown(): void
