@@ -7,7 +7,7 @@
     <p class="sub">{{ $subject->taughtBy() }}</p>
     @unless ($me->isTeacher())@include('learn.fee')@endunless
     <nav class="tabs" aria-label="{{ $subject->t('name') }}">
-        @foreach (['lessons' => __('Lessons'), 'materials' => __('Materials')] as $key => $label)
+        @foreach (['lessons' => __('Lessons'), 'materials' => __('Materials'), 'work' => __('Assignments')] as $key => $label)
             <a href="{{ route('learn.subject', [$subject->id] + ($key === 'lessons' ? [] : ['show' => $key])) }}" @if ($tab === $key) aria-current="true" @endif>{{ $label }}</a>
         @endforeach
     </nav>
@@ -32,6 +32,9 @@
         @empty
             <p>{{ __('No lessons yet.') }}</p>
         @endforelse
+    @elseif ($tab === 'work')
+        @if ($me->isTeacher())<p><a class="btn blue" href="{{ route('learn.task.edit', ['subject' => $subject->id]) }}">{{ __('New assignment') }}</a></p>@endif
+        @if ($tasks->isEmpty())<p>{{ __('No assignments yet.') }}</p>@else<ul class="ls">@foreach ($tasks as $t)@include('learn.parts.task')@endforeach</ul>@endif
     @else
         @if ($adds)<p><a class="btn blue" href="{{ route('learn.material.edit', $subject->id) }}">{{ __('Add a material') }}</a></p>@endif
         @if ($materials->isEmpty())<p>{{ __('No materials yet.') }}</p>@else<ul class="ls">@foreach ($materials as $m)@include('learn.parts.material')@endforeach</ul>@endif

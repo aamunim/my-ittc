@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Staff\Learn;
 
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
+use App\Models\Learn\Paper;
 use App\Models\Learn\Student;
 use App\Models\Learn\Teacher;
 use App\Support\Learn;
@@ -26,6 +27,7 @@ class SettingController extends Controller
             'figures' => [
                 ['প্রশিক্ষণার্থী', (clone $active)->count(), route('staff.lms.students')],
                 ['শিক্ষক', Teacher::where('is_active', true)->count(), route('staff.lms.teachers')],
+                ['খাতা দেখা বাকি', Paper::where('state', 'sent')->count(), route('staff.lms.tasks')],
                 ['এই সপ্তাহে ঢুকেছেন', (clone $active)->where('seen_at', '>=', now()->subDays(7))->count(), route('staff.lms.students')],
             ],
             'away' => (clone $active)->whereNotNull('seen_at')->where('seen_at', '<', now()->subDays(self::AWAY))->orderBy('seen_at')->limit(8)->get(),
@@ -48,13 +50,17 @@ class SettingController extends Controller
             'act' => ['required', Rule::in(array_keys(Learn::ACTS))],
             'days' => 'required|integer|min:0|max:365',
             'min' => 'required|integer|min:0|max:1000000',
+            'late' => ['required', Rule::in(array_keys(Learn::LATE))],
+            'cap' => 'required|integer|between:1,'.Learn::MOST,
             'open' => 'array',
             'open.*' => Rule::in(array_keys(Learn::PARTS)),
-        ], [], ['days' => 'কত দিন', 'min' => 'কত টাকা', 'testers' => 'রোল']);
+        ], [], ['days' => 'কত দিন', 'min' => 'কত টাকা', 'testers' => 'রোল', 'cap' => 'সর্বোচ্চ MB']);
         $was = Learn::state();
         Learn::save('state', $data['state']);
         Learn::save('testers', $data['testers'] ?? null);
         Learn::save('fee', json_encode(['act' => $data['act'], 'days' => (int) $data['days'], 'min' => (int) $data['min'], 'open' => array_values($data['open'] ?? [])]));
+        Learn::save('late', $data['late']);
+        Learn::save('cap', $data['cap']);
         Learn::save('teachers_add', $request->boolean('teachers_add') ? '1' : null);
         Activity::log('বদলেছেন', 'LMS সেটিং'.($was !== $data['state'] ? ': '.Learn::STATES[$data['state']] : ''));
 

@@ -4,6 +4,7 @@ use App\Http\Controllers\ContactController;
 use App\Http\Controllers\Learn\LoginController as LearnLoginController;
 use App\Http\Controllers\Learn\SubjectController;
 use App\Http\Controllers\Learn\TodayController;
+use App\Http\Controllers\Learn\WorkController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\Staff\AlbumPhotoController;
 use App\Http\Controllers\Staff\DraftController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\Staff\Learn\ContentController as LearnContentController
 use App\Http\Controllers\Staff\Learn\PeopleController as LearnPeopleController;
 use App\Http\Controllers\Staff\Learn\RoutineController;
 use App\Http\Controllers\Staff\Learn\SettingController as LearnSettingController;
+use App\Http\Controllers\Staff\Learn\TaskController;
 use App\Http\Controllers\Staff\LoginController;
 use App\Http\Controllers\Staff\PeopleImportController;
 use App\Http\Controllers\Staff\RecordController;
@@ -88,6 +90,13 @@ Route::middleware('web')->prefix('staff')->group(function () {
             Route::get('trainees', [LearnPeopleController::class, 'students'])->name('students');
             Route::post('trainees/fetch', [LearnPeopleController::class, 'fetch'])->name('students.fetch');
             Route::put('trainees/{student}', [LearnPeopleController::class, 'exempt'])->name('students.exempt');
+            Route::controller(TaskController::class)->group(function () {
+                Route::get('tasks', 'index')->name('tasks');
+                Route::get('tasks/form/{task?}', 'edit')->name('task');
+                Route::post('tasks/form/{task?}', 'save');
+                Route::delete('tasks/{task}', 'delete')->name('task.delete');
+                Route::get('papers/{paper}/{file}', 'page')->whereNumber('file')->name('paper.page');
+            });
             Route::controller(RoutineController::class)->group(function () {
                 Route::get('routine', 'index')->name('routine');
                 Route::post('routine/holiday', 'holiday')->name('holiday');
@@ -166,6 +175,12 @@ $learn = function () {
             Route::get('materials/{id}', 'material')->name('material');
             Route::get('materials/{id}/file', 'materialFile')->name('material.file');
         });
+        Route::controller(WorkController::class)->whereNumber(['id', 'file'])->group(function () {
+            Route::get('work', 'index')->name('work');
+            Route::get('work/{id}', 'show')->name('task');
+            Route::get('work/{id}/file', 'file')->name('task.file');
+            Route::get('work/paper/{id}/{file}', 'page')->name('paper.page');
+        });
     });
     Route::middleware('learn:student')->group(function () {
         Route::controller(SubjectController::class)->whereNumber('id')->group(function () {
@@ -173,9 +188,15 @@ $learn = function () {
             Route::put('subjects/lesson/{id}/note', 'note')->name('lesson.note');
             Route::post('materials/{id}/star', 'star')->name('material.star');
         });
+        Route::post('work/{id}', [WorkController::class, 'submit'])->whereNumber('id')->middleware('throttle:20,10')->name('task.submit');
         Route::post('pay', [TodayController::class, 'pay'])->middleware('throttle:30,10')->name('pay');
     });
     Route::middleware('learn:teacher')->group(function () {
+        Route::controller(WorkController::class)->whereNumber('id')->group(function () {
+            Route::match(['get', 'post'], 'work/edit/{id?}', 'edit')->name('task.edit');
+            Route::delete('work/{id}', 'delete')->name('task.delete');
+            Route::get('work/paper/{id}', 'read')->name('paper');
+        });
         Route::controller(SubjectController::class)->whereNumber(['id', 'subject'])->group(function () {
             Route::match(['get', 'post'], 'subjects/{subject}/edit-lesson/{id?}', 'editLesson')->name('lesson.edit');
             Route::match(['get', 'post'], 'subjects/{subject}/edit-material/{id?}', 'editMaterial')->name('material.edit');

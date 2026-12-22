@@ -21,6 +21,9 @@
                         <p>{{ $me->shut('lesson') ? __('Lessons are closed until the fee is paid.') : __('You have finished every lesson there is. Well done.') }}</p>
                     @endif
                 </section>
+                <section><h2>{{ __('Due soon') }}</h2>
+                    @if ($tasks->isEmpty())<p>{{ __('Nothing is waiting. Well done.') }}</p>@else<ul class="ls">@foreach ($tasks as $t)@include('learn.parts.task')@endforeach</ul>@endif
+                </section>
             </div>
             <div class="stk">
                 <section><h2>{{ __("Today's classes") }}</h2>
