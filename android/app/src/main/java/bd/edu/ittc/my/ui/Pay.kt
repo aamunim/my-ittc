@@ -23,26 +23,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +65,7 @@ import bd.edu.ittc.my.util.shortDate
 import bd.edu.ittc.my.util.taka
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import kotlinx.coroutines.launch
 
 // Paying online: choose, see the total, pay in the browser, see the result. And the receipts.
 
@@ -80,7 +80,7 @@ fun PayScreen(s: Screen.Pay, vm: AppViewModel) {
     Column(Modifier.fillMaxSize().imePadding()) {
         PageBar("Pay online", onBack = if (s.busy) null else vm::closePay)
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Edge),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (s.fees.online.testMode) Tip("Test mode: no real money is taken.", mark = "⚠", tint = Warn)
@@ -90,12 +90,12 @@ fun PayScreen(s: Screen.Pay, vm: AppViewModel) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (on) c.primaryContainer.copy(alpha = 0.55f) else c.surface)
-                        .border(if (on) 2.dp else 1.5.dp, if (on) c.primary else c.outline, RoundedCornerShape(16.dp))
+                        .clip(Round)
+                        .background(if (on) c.primaryContainer else c.surfaceVariant)
+                        .border(2.dp, if (on) c.primary else Color.Transparent, Round)
                         .clickable(enabled = !s.busy, role = Role.RadioButton) { vm.onPayChoice(i) }
                         .semantics { selected = on }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -103,10 +103,10 @@ fun PayScreen(s: Screen.Pay, vm: AppViewModel) {
                         Modifier.size(20.dp).clip(CircleShape).border(if (on) 6.dp else 2.dp, if (on) c.primary else c.outline, CircleShape),
                     )
                     Column(Modifier.weight(1f)) {
-                        Text(o.title, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
-                        Text(o.note, fontSize = 12.sp, color = if (o.note == "Overdue") Bad else c.onSurfaceVariant)
+                        Text(o.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(o.note, fontSize = 12.sp, color = if (o.note == "Overdue") c.error else c.onSurfaceVariant)
                     }
-                    if (o.amount != null) Text(taka(o.amount), fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp)
+                    if (o.amount != null) Text(taka(o.amount), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                 }
                 if (on && o.other) {
                     Field(
@@ -133,22 +133,25 @@ fun PayScreen(s: Screen.Pay, vm: AppViewModel) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(c.surface)
+                .background(c.background)
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
+                .padding(start = Edge, end = Edge, top = 12.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            GradientButton(
+            MainButton(
                 when {
                     s.busy -> "Opening the payment page…"
-                    amount != null -> "Pay ${taka(amount + charge)} →"
+                    amount != null -> "Pay ${taka(amount + charge)}"
                     else -> "Pay"
                 },
                 vm::startPay,
                 busy = s.busy,
             )
-            Text("🔒 A secure payment page opens in your browser.", fontSize = 11.5.sp, color = c.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(AppIcons.Lock, contentDescription = null, Modifier.size(15.dp), tint = c.onSurfaceVariant)
+                Text("A secure payment page opens in your browser.", fontSize = 13.sp, color = c.onSurfaceVariant)
+            }
         }
     }
 }
@@ -159,8 +162,8 @@ private fun trimPercent(p: Double): String = if (p == Math.floor(p)) p.toInt().t
 private fun Line(label: String, value: String, bold: Boolean = false, muted: Boolean = false, big: Boolean = false) {
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = if (muted) c.onSurfaceVariant else c.onSurface, fontSize = if (big) 16.sp else 13.5.sp, fontWeight = if (big) FontWeight.ExtraBold else FontWeight.Normal)
-        Text(value, color = if (muted) c.onSurfaceVariant else c.onSurface, fontSize = if (big) 16.sp else 13.5.sp, fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Normal)
+        Text(label, color = if (muted) c.onSurfaceVariant else c.onSurface, fontSize = if (big) 19.sp else 15.sp, fontWeight = if (big) FontWeight.ExtraBold else FontWeight.Normal)
+        Text(value, color = if (muted) c.onSurfaceVariant else c.onSurface, fontSize = if (big) 19.sp else 15.sp, fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Normal)
     }
 }
 
@@ -200,19 +203,19 @@ fun PayResultScreen(s: Screen.PayResult, vm: AppViewModel) {
                     )
                     if (s.phase == Phase.Waiting) {
                         Spacer(Modifier.height(10.dp))
-                        GradientButton("I've finished: check now", vm::checkPayment)
+                        MainButton("I've finished: check now", vm::checkPayment)
                     }
                 }
                 Phase.Paid -> {
-                    Halo("✓", Good)
+                    Mark(AppIcons.Check, Blue)
                     Title("Payment successful")
                     Sub("Your receipt is ready.")
                     Ticket(p)
                     Spacer(Modifier.height(6.dp))
                     val no = p?.receiptNo
                     if (no != null) {
-                        GradientButton(
-                            if (finding || saver.saving != null) "Saving the receipt…" else "⤓ Download receipt",
+                        MainButton(
+                            if (finding || saver.saving != null) "Saving the receipt…" else "Download receipt",
                             {
                                 if (!finding) {
                                     finding = true
@@ -224,28 +227,29 @@ fun PayResultScreen(s: Screen.PayResult, vm: AppViewModel) {
                                 }
                             },
                             busy = finding || saver.saving != null,
+                            icon = AppIcons.Download,
                         )
                         QuietButton("View receipts", vm::openReceipts)
                     } else {
-                        GradientButton("View receipts", vm::openReceipts)
+                        MainButton("View receipts", vm::openReceipts)
                     }
                     QuietButton("Back to dashboard", vm::closeResult, soft = true)
                 }
                 Phase.Failed -> {
-                    Halo("✕", Bad)
+                    Mark(AppIcons.Cross, Bad)
                     Title(if (p?.status == "cancelled") "Payment cancelled" else "Payment failed")
                     Sub("No money was taken. You can try again.")
                     Spacer(Modifier.height(6.dp))
-                    GradientButton("Try again", vm::payAgain)
+                    MainButton("Try again", vm::payAgain)
                     QuietButton("Back to dashboard", vm::closeResult, soft = true)
                 }
                 Phase.Pending -> {
-                    Halo("⏳", Warn)
+                    Mark(AppIcons.Clock, Warn)
                     Title("Still waiting for confirmation")
                     Sub("If money was taken, it may take a few minutes to show. Check your receipts later. Please don't pay again for now.")
                     if (s.error != null) ErrorText(s.error)
                     Spacer(Modifier.height(6.dp))
-                    GradientButton("Check again", vm::checkPayment)
+                    MainButton("Check again", vm::checkPayment)
                     QuietButton("Back to dashboard", vm::closeResult, soft = true)
                 }
             }
@@ -255,23 +259,16 @@ fun PayResultScreen(s: Screen.PayResult, vm: AppViewModel) {
 }
 
 @Composable
-private fun Title(text: String) = Text(text, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, textAlign = TextAlign.Center)
+private fun Title(text: String) = Text(text, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 34.sp, letterSpacing = (-0.6).sp, textAlign = TextAlign.Center)
 
 @Composable
 private fun Sub(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, fontSize = 14.sp)
 
-/** A big round mark with a soft ring. */
+/** A large square of colour with a mark: how the payment went. */
 @Composable
-private fun Halo(mark: String, tint: Color) {
-    Box(Modifier.size(104.dp).clip(CircleShape).background(tint.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .size(66.dp)
-                .shadow(12.dp, CircleShape, ambientColor = tint, spotColor = tint)
-                .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.85f), tint))),
-            contentAlignment = Alignment.Center,
-        ) { Text(mark, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold) }
+private fun Mark(icon: ImageVector, tint: Color) {
+    Box(Modifier.size(84.dp).clip(Round).background(tint), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, Modifier.size(44.dp), tint = Color.White)
     }
 }
 
@@ -301,7 +298,7 @@ fun ReceiptsScreen(s: Screen.ReceiptList, vm: AppViewModel) {
             PageBar("Receipts", onBack = vm::closeReceipts)
             PullToRefreshBox(isRefreshing = s.loading && s.receipts != null, onRefresh = vm::loadReceipts, modifier = Modifier.fillMaxSize()) {
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge).navigationBarsPadding(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     val list = s.receipts
@@ -322,7 +319,7 @@ fun ReceiptsScreen(s: Screen.ReceiptList, vm: AppViewModel) {
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    Badge("🧾", c.primary, size = 56)
+                                    Badge("", c.primary, size = 56, icon = AppIcons.Receipt)
                                     Text("No receipts yet", fontWeight = FontWeight.Bold)
                                     Text("Receipts for your payments will show here.", color = c.onSurfaceVariant, fontSize = 13.sp)
                                 }
@@ -333,11 +330,10 @@ fun ReceiptsScreen(s: Screen.ReceiptList, vm: AppViewModel) {
                                 if (m != month) {
                                     month = m
                                     Text(
-                                        m.uppercase(),
-                                        fontSize = 11.sp,
+                                        m,
+                                        fontSize = 17.sp,
                                         fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.8.sp,
-                                        color = c.onSurfaceVariant,
+                                        color = c.onBackground,
                                         modifier = Modifier.padding(top = 6.dp),
                                     )
                                 }
@@ -371,7 +367,7 @@ private fun SmallAction(text: String, color: Color, background: Color, enabled: 
         fontWeight = FontWeight.Bold,
         color = color,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(5.dp))
             .background(background)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 7.dp),
@@ -383,14 +379,14 @@ private fun PendingRow(p: Payment) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(Round)
             .background(Warn.copy(alpha = 0.09f))
-            .border(1.dp, Warn.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
+            .border(1.dp, Warn.copy(alpha = 0.3f), Round)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Badge("⏳", Warn, size = 38)
+        Badge("", Warn, icon = AppIcons.Clock)
         Column(Modifier.weight(1f)) {
             Text("Online payment being checked", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
             Text("${taka(p.amount + p.charge)} · ${dateTime(p.createdAt)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -406,7 +402,7 @@ private fun ReceiptRow(r: Receipt, vm: AppViewModel, saving: Boolean, onDownload
     Panel(padding = 12) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Badge(if (refund) "↩" else "RC", if (r.cancelled) c.onSurfaceVariant else if (refund) Warn else c.primary, size = 38)
+                Badge("", if (r.cancelled) c.onSurfaceVariant else if (refund) Warn else c.primary, icon = if (refund) AppIcons.Back else AppIcons.Receipt)
                 Column(Modifier.weight(1f)) {
                     Text(r.receiptNo, fontWeight = FontWeight.Bold, fontSize = 14.sp, textDecoration = strike)
                     val what = r.lines.mapNotNull { l -> listOfNotNull(l.label, l.feeHead).joinToString(" · ").ifBlank { null } }.distinct()
@@ -424,7 +420,7 @@ private fun ReceiptRow(r: Receipt, vm: AppViewModel, saving: Boolean, onDownload
                 Text(
                     (if (refund) "-" else "") + taka(r.amount),
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 14.5.sp,
+                    fontSize = 16.sp,
                     textDecoration = strike,
                     color = if (r.cancelled) c.onSurfaceVariant else c.onSurface,
                 )
@@ -435,14 +431,14 @@ private fun ReceiptRow(r: Receipt, vm: AppViewModel, saving: Boolean, onDownload
                     Text(
                         listOf(shortDate(r.receivedAt), methodName(r.method)).filter { it.isNotEmpty() }.joinToString(" · ") +
                             if (refund) " · Refund" else "",
-                        fontSize = 11.5.sp,
+                        fontSize = 13.sp,
                         color = c.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (r.verifyUrl != null) {
                             SmallAction("Verify", c.primary, c.primaryContainer) { vm.openLink(r.verifyUrl) }
                         }
-                        SmallAction(if (saving) "Saving…" else "⤓ Download", Color.White, Blue, enabled = !saving, onClick = onDownload)
+                        SmallAction(if (saving) "Saving…" else "Download", Color.White, Blue, enabled = !saving, onClick = onDownload)
                     }
                 }
             }

@@ -1,5 +1,6 @@
 package bd.edu.ittc.my
 
+import androidx.lifecycle.viewModelScope
 import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.Fees
 import bd.edu.ittc.my.api.Session
@@ -13,8 +14,10 @@ import bd.edu.ittc.my.session.MemorySnapshotStore
 import bd.edu.ittc.my.session.Snapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -36,6 +39,7 @@ class OfflineStartTest {
     private val server = MockWebServer()
     private val student = Student(id = "s1", studentCode = "R-1", fullName = "Test Student")
     private val kept = Snapshot(students = listOf(student), studentId = "s1", fees = Fees(student, Totals(payable = 500.0)), feesAt = 1000)
+    private val started = mutableListOf<AppViewModel>()
     private val session = Session("access", "refresh", Long.MAX_VALUE / 2)
 
     @Before fun setUp() {
@@ -44,13 +48,15 @@ class OfflineStartTest {
     }
 
     @After fun tearDown() {
+        // Nothing may still be on Main when it is put back.
+        runBlocking { started.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         server.close()
         Dispatchers.resetMain()
     }
 
     private fun vm(sessions: MemorySessionStore, offline: MemorySnapshotStore): AppViewModel {
         val api = ApiClient(server.url("/app-api").toString().trimEnd('/'))
-        return AppViewModel(api, Auth(api, sessions), versionCode = 1, offline = offline)
+        return AppViewModel(api, Auth(api, sessions), versionCode = 1, offline = offline).also { started += it }
     }
 
     private fun serve(answers: (String) -> Pair<Int, String>) {

@@ -1,5 +1,6 @@
 package bd.edu.ittc.my
 
+import bd.edu.ittc.my.api.DueNow
 import bd.edu.ittc.my.api.Fees
 import bd.edu.ittc.my.api.Installment
 import bd.edu.ittc.my.api.LateFee
@@ -16,6 +17,34 @@ import org.junit.Test
 import java.time.LocalDate
 
 class DueTest {
+    @Test fun pillarsArePaidToPayNowOrLater() {
+        val f = Fees(
+            student = st,
+            installments = listOf(
+                Installment("a", "ভর্তির সময়", "2026-01-10", charged = 5000.0, discounted = 500.0, paid = 4500.0, status = "paid"),
+                Installment("b", "কিস্তি ২", "2026-02-10", charged = 5000.0, paid = 2000.0, balance = 3000.0, status = "overdue"),
+                Installment("c", "কিস্তি ৩", "2026-03-10", charged = 5000.0, balance = 5000.0),
+                Installment("d", "কিস্তি ৪", null, charged = 5000.0, balance = 5000.0),
+            ),
+            dueNow = listOf(DueNow("b", "কিস্তি ২", "2026-02-10", 3000.0), DueNow("c", "কিস্তি ৩", "2026-03-10", 5000.0)),
+        )
+        assertEquals(
+            listOf(
+                Pillar("a", "1st", "Jan", PillarKind.Paid, 1f),
+                Pillar("b", "2nd", "Feb", PillarKind.Now, 0.4f),
+                Pillar("c", "3rd", "Mar", PillarKind.Now, 0f),
+                Pillar("d", "4th", "", PillarKind.Later, 0f),
+            ),
+            pillars(f),
+        )
+    }
+
+    @Test fun pillarNumbersFollowTheOfficesNames() {
+        assertEquals(listOf("", "1st", "2nd"), marks(listOf("Admission", "1st installment", "Installment 2")))
+        assertEquals(listOf("1st", "2nd"), marks(listOf("January 2026", "February 2026")))
+        assertEquals(listOf("11th", "12th", "13th", "21st", "22nd", "23rd"), listOf(11, 12, 13, 21, 22, 23).map(::ordinal))
+    }
+
     private val st = Student("s1", "ITTC-1", "Student Name")
 
     private fun fees(vararg i: Installment, payable: Double = 0.0, late: List<LateFee> = emptyList()) = Fees(
