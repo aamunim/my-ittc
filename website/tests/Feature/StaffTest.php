@@ -1,0 +1,247 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Activity;
+use App\Models\Album;
+use App\Models\Item;
+use App\Models\Link;
+use App\Models\Page;
+use App\Models\Person;
+use App\Support\Site;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class StaffTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected $seed = true;
+
+    private const ID = '11111111-1111-4111-8111-111111111111';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['site.supabase_url' => 'https://supabase.test', 'site.supabase_key' => 'anon']);
+        Http::preventStrayRequests();
+        Storage::fake('public');
+    }
+
+    /** @param array<string, mixed> $with */
+    private function signedIn(array $with = []): static
+    {
+        return $this->withSession(['staff' => $with + [
+            'id' => self::ID, 'name' => 'নমুনা স্টাফ', 'access_token' => 'a', 'refresh_token' => 'r',
+            'expires_at' => time() + 3600, 'checked_at' => time(),
+        ]]);
+    }
+
+    private function supabase(array $user = [], string $state = 'ok', string $goodCode = '123456'): void
+    {
+        $user += ['id' => self::ID, 'email' => 'staff@example.com', 'app_metadata' => [], 'factors' => [['id' => 'f1', 'factor_type' => 'totp', 'status' => 'verified']]];
+        Http::fake([
+            '*/token?grant_type=password' => fn ($r) => $r['password'] === 'good'
+                ? Http::response(['access_token' => 'a1', 'refresh_token' => 'r1', 'expires_in' => 3600, 'user' => $user])
+                : Http::response(['error_code' => 'invalid_credentials'], 400),
+            '*/challenge' => Http::response(['id' => 'c1']),
+            '*/verify' => fn ($r) => $r['code'] === $goodCode
+                ? Http::response(['access_token' => 'a2', 'refresh_token' => 'r2', 'expires_in' => 3600])
+                : Http::response([], 422),
+            '*/staff_session_check' => Http::response(['state' => $state]),
+            '*/rest/v1/staff*' => Http::response([['full_name' => 'নমুনা স্টাফ']]),
+            '*/logout*' => Http::response([], 204),
+        ]);
+    }
+
+    public function test_every_staff_page_needs_a_login(): void
+    {
+        foreach (app('router')->getRoutes() as $route) {
+            if (! str_starts_with($route->uri(), 'staff') || str_contains($route->uri(), 'login') || str_contains($route->uri(), 'logout')) {
+                continue;
+            }
+            $this->assertContains('staff', $route->gatherMiddleware(), $route->uri());
+        }
+        $this->get('/staff')->assertRedirect('/staff/login');
+        $this->postJson('/staff/upload')->assertUnauthorized();
+    }
+
+    public function test_password_then_code(): void
+    {
+        $this->supabase();
+        $this->post('/staff/login', ['email' => 'staff@example.com', 'password' => 'bad'])->assertSessionHasErrors('email');
+        $this->post('/staff/login', ['email' => 'staff@example.com', 'password' => 'good'])->assertRedirect('/staff/login/code');
+        // The password alone opens nothing.
+        $this->get('/staff')->assertRedirect('/staff/login');
+        $this->get('/staff/login/code')->assertOk();
+        $this->post('/staff/login/code', ['code' => '000000'])->assertSessionHasErrors('code');
+        $this->post('/staff/login/code', ['code' => '১২৩ ৪৫৬'])->assertRedirect('/staff');
+        $this->get('/staff')->assertOk()->assertSee('নমুনা স্টাফ');
+        $this->assertSame(1, Activity::count());
+    }
+
+    public function test_wrong_tries_are_limited(): void
+    {
+        $this->supabase();
+        foreach (range(1, 5) as $_) {
+            $this->post('/staff/login', ['email' => 'staff@example.com', 'password' => 'bad']);
+        }
+        $this->post('/staff/login', ['email' => 'STAFF@example.com', 'password' => 'good'])->assertSessionHasErrors('email')->assertSessionMissing('login');
+    }
+
+    public function test_wrong_codes_are_limited_across_logins(): void
+    {
+        $this->supabase();
+        foreach (range(1, 5) as $_) {
+            $this->post('/staff/login', ['email' => 'staff@example.com', 'password' => 'good']);
+            $this->post('/staff/login/code', ['code' => '000000']);
+        }
+        $this->post('/staff/login/code', ['code' => '123456'])->assertSessionHasErrors('code')->assertSessionMissing('staff');
+    }
+
+    public function test_accounts_that_may_not_enter(): void
+    {
+        $login = ['email' => 'staff@example.com', 'password' => 'good'];
+        $this->supabase(['factors' => []]);
+        $this->post('/staff/login', $login)->assertSessionHasErrors('email')->assertSessionMissing('login');
+    }
+
+    public function test_a_temporary_password_does_not_enter(): void
+    {
+        $this->supabase(['app_metadata' => ['must_change_password' => true]]);
+        $this->post('/staff/login', ['email' => 'staff@example.com', 'password' => 'good'])->assertSessionHasErrors('email')->assertSessionMissing('login');
+    }
+
+    public function test_someone_who_is_not_staff_does_not_enter(): void
+    {
+        $this->supabase(state: 'not_staff');
+        $this->post('/staff/login', ['email' => 'student@example.com', 'password' => 'good']);
+        $this->post('/staff/login/code', ['code' => '123456'])->assertRedirect('/staff/login')->assertSessionMissing('staff');
+    }
+
+    public function test_access_ends_when_my_ittc_says_so(): void
+    {
+        Http::fake(['*/staff_session_check' => Http::sequence()->push(['state' => 'ok'])->push(['state' => 'signed_out'])]);
+        $this->signedIn(['checked_at' => time() - 61])->get('/staff')->assertOk();
+        $this->signedIn(['checked_at' => time() - 61])->get('/staff')->assertRedirect('/staff/login')->assertSessionMissing('staff');
+    }
+
+    public function test_session_is_renewed_and_an_outage_is_bridged_briefly(): void
+    {
+        Http::fake(['*/token?grant_type=refresh_token' => Http::response(['access_token' => 'a9', 'refresh_token' => 'r9', 'expires_in' => 3600]), '*/staff_session_check' => Http::response([], 500)]);
+        $this->signedIn(['checked_at' => time() - 100, 'expires_at' => time() + 10])->get('/staff')->assertOk()->assertSessionHas('staff.refresh_token', 'r9');
+        $this->signedIn(['checked_at' => time() - 400])->get('/staff')->assertServiceUnavailable();
+    }
+
+    public function test_every_kind_can_be_added_changed_and_deleted(): void
+    {
+        $this->signedIn();
+        foreach ([...array_keys(config('site.lists')), ...array_keys(config('site.people')), 'album', 'link', 'page'] as $kind) {
+            $data = ['title' => 'এক', 'name' => 'এক', 'label' => 'এক', 'slug' => 'new-page', 'menu' => 'college', 'url' => '/notices', 'body' => '<p>লেখা</p>',
+                'published_on' => '2026-12-01', 'is_published' => 1];
+            $this->get("/staff/content/$kind/new")->assertOk();
+            $this->post("/staff/content/$kind", $data)->assertSessionHasNoErrors()->assertRedirect();
+            $this->get("/staff/content/$kind")->assertOk()->assertSee('এক');
+            $id = match (true) {
+                $kind === 'album' => Album::max('id'),
+                $kind === 'link' => Link::max('id'),
+                $kind === 'page' => Page::max('id'),
+                isset(config('site.lists')[$kind]) => Item::max('id'),
+                default => Person::max('id'),
+            };
+            $this->get("/staff/content/$kind/$id")->assertOk();
+            $this->put("/staff/content/$kind/$id", array_replace($data, ['title' => 'দুই', 'name' => 'দুই', 'label' => 'দুই']))->assertSessionHasNoErrors();
+            $this->get("/staff/content/$kind")->assertSee('দুই');
+            $this->delete("/staff/content/$kind/$id")->assertRedirect("/staff/content/$kind");
+            $this->get("/staff/content/$kind/$id")->assertNotFound();
+        }
+        $this->get('/staff/content/nothing')->assertNotFound();
+    }
+
+    public function test_a_page_cannot_take_an_address_in_use_and_built_in_pages_stay(): void
+    {
+        $this->signedIn();
+        foreach (['staff', 'notices', 'history', 'storage', 'contact', 'Bad Name'] as $slug) {
+            $this->post('/staff/content/page', ['title' => 'x', 'slug' => $slug])->assertSessionHasErrors('slug');
+        }
+        $page = Page::firstWhere('slug', 'history');
+        $this->put("/staff/content/page/$page->id", ['title' => 'নতুন নাম', 'slug' => 'moved', 'is_published' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(['history', 'নতুন নাম'], [$page->refresh()->slug, $page->title]);
+        $this->delete("/staff/content/page/$page->id")->assertForbidden();
+    }
+
+    public function test_links_must_be_safe(): void
+    {
+        $this->signedIn();
+        foreach (['javascript:alert(1)', '//evil.example', 'http://a.example'] as $url) {
+            $this->post('/staff/content/link', ['label' => 'x', 'url' => $url])->assertSessionHasErrors('url');
+        }
+        $this->post('/staff/content/video', ['title' => 'x', 'published_on' => '2026-12-01', 'link' => 'javascript:x'])->assertSessionHasErrors('link');
+    }
+
+    public function test_files_are_checked_replaced_and_removed(): void
+    {
+        $this->signedIn();
+        $data = ['title' => 'x', 'published_on' => '2026-12-01'];
+        $php = UploadedFile::fake()->createWithContent('a.pdf', '<?php echo 1;');
+        $this->post('/staff/content/notice', $data + ['file' => $php])->assertSessionHasErrors('file');
+        $this->post('/staff/content/blog', $data + ['image' => $php])->assertSessionHasErrors('image');
+        $this->assertSame([], Storage::disk('public')->allFiles());
+
+        $pdf = fn () => UploadedFile::fake()->createWithContent('a.pdf', "%PDF-1.4\n%%EOF");
+        $this->post('/staff/content/notice', $data + ['file' => $pdf()])->assertSessionHasNoErrors();
+        $notice = Item::latest('id')->first();
+        $old = $notice->file;
+        Storage::disk('public')->assertExists($old);
+        $this->put("/staff/content/notice/$notice->id", $data + ['file' => $pdf()]);
+        Storage::disk('public')->assertMissing($old)->assertExists($notice->refresh()->file);
+        $this->put("/staff/content/notice/$notice->id", $data);
+        $this->assertNotNull($notice->refresh()->file);
+        $this->put("/staff/content/notice/$notice->id", $data + ['file_remove' => 1]);
+        $this->assertNull($notice->refresh()->file);
+        $this->assertSame([], Storage::disk('public')->allFiles());
+    }
+
+    public function test_album_pictures(): void
+    {
+        $this->signedIn();
+        $album = Album::create(['title' => 'নমুনা']);
+        $this->postJson("/staff/album/$album->id/photos", ['file' => UploadedFile::fake()->image('a.jpg', 3000, 1000), 'last' => 1])->assertOk();
+        $photo = $album->photos()->first();
+        [$w, $h] = getimagesizefromstring(Storage::disk('public')->get($photo->path));
+        $this->assertSame([2000, 667], [$w, $h]);
+        $this->put("/staff/photos/$photo->id", ['caption' => 'লেখা']);
+        $this->get("/gallery/$album->id")->assertSee('লেখা');
+        $this->delete("/staff/content/album/$album->id");
+        $this->assertSame([], Storage::disk('public')->allFiles());
+    }
+
+    public function test_design_home_and_settings(): void
+    {
+        $this->signedIn();
+        foreach (['/staff/design', '/staff/home', '/staff/settings', '/staff/messages', '/staff/activity'] as $path) {
+            $this->get($path)->assertOk();
+        }
+        $this->get('/staff/preview/kho')->assertOk()->assertSee('class="kho', false);
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSee('class="ko', false);
+        $this->put('/staff/design', ['design' => 'other'])->assertSessionHasErrors('design');
+        $this->put('/staff/design', ['design' => 'kho'])->assertSessionHasNoErrors();
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSee('class="kho', false);
+
+        $sections = collect(config('site.sections'))->keys()->mapWithKeys(fn ($k, $i) => [$k => ['title' => '', 'position' => 20 - $i, 'show' => 1]])->all();
+        $this->put('/staff/home', ['sections' => $sections])->assertSessionHasNoErrors();
+        $this->app->forgetScopedInstances();
+        $this->assertSame('reviews', array_key_first(app(Site::class)->sections()));
+
+        $all = collect(config('site.settings'))->collapse()->map(fn ($f) => $f[2])->all();
+        $this->put('/staff/settings', ['fee_semester' => 20000, 'phone' => ''] + $all)->assertSessionHasNoErrors();
+        $this->app->forgetScopedInstances();
+        $this->get('/admission')->assertSee('৳৪৫,০০০')->assertDontSee('ফোন:');
+        $this->put('/staff/settings', ['facebook' => 'javascript:x'] + $all)->assertSessionHasErrors('facebook');
+    }
+}

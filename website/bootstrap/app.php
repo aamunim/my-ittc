@@ -1,0 +1,30 @@
+<?php
+
+use App\Http\Middleware\EnsureStaff;
+use App\Http\Middleware\SecurityHeaders;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Session\TokenMismatchException;
+use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        // routes/web.php gives the session only to the pages that need one.
+        using: fn () => Route::middleware(SubstituteBindings::class)->group(base_path('routes/web.php')),
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->append(SecurityHeaders::class);
+        $middleware->alias(['staff' => EnsureStaff::class]);
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        // A form left open too long: back to it, with what was typed.
+        $exceptions->render(function (HttpException $e, $request) {
+            if ($e->getPrevious() instanceof TokenMismatchException && ! $request->expectsJson()) {
+                return back()->withInput($request->except('password', 'code', '_token'))
+                    ->withErrors('পাতাটা অনেকক্ষণ খোলা ছিল। আবার জমা দিন।');
+            }
+        });
+    })->create();

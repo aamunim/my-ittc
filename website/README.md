@@ -1,0 +1,30 @@
+# The institute's website
+
+Laravel 13 and MySQL, on the college's shared hosting. Plain CSS and JavaScript in `public/`: there
+is no Node build. The database holds everything visitors read; staff change it from **Staff only**
+(`/staff`), where they sign in with their MY ITTC account and its 2FA code.
+
+- `config/site.php`: the menu, the lists (notices, blog, question bank...), the settings and their
+  defaults. A new list or setting is a line here.
+- Two designs, `ko` and `kho`, switched in Staff only → ডিজাইন. They share every page; only
+  `resources/views/home/<design>.blade.php` and the `.ko` / `.kho` rules of `public/css/site.css` differ.
+- `php artisan site:import-old` copies the old website's pictures, question papers, prospectus,
+  videos and reviews. The deploy runs it; each thing comes once.
+- Text staff write is cleaned by `App\Support\Html` and stored with `site:/` for the site's address, so
+  it keeps working when the site moves to another one.
+
+## On your computer
+
+PHP 8.3 with `gd`, `pdo_sqlite`, and Composer.
+
+```sh
+composer install
+cp .env.example .env && php artisan key:generate
+touch database/database.sqlite && php artisan migrate --seed && php artisan storage:link
+php artisan serve
+php artisan test && vendor/bin/pint --test
+```
+
+## On the server
+
+A merge to `main` puts it online by itself (`.github/workflows/website.yml`). See `docs/ci-cd.md`.

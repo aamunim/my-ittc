@@ -12,6 +12,8 @@ What runs on GitHub Actions, and what has to be set up in GitHub for it to work.
 | **Admin panel** (`admin.yml`) | Push or PR that touches `admin/` | `npm ci`, lint, type check, tests, `next build` with placeholder Supabase settings. Does nothing until `admin/package.json` exists. |
 | **Android** (`android.yml`) | Push or PR that touches `android/` | Lint, unit tests and a debug APK (kept 7 days as a download). Uses a fake `google-services.json`. Does nothing until `android/gradlew` exists. |
 | **Android release** (`android-release.yml`) | By hand only, from `main` | Signed release APK (to install on a phone straight away) and bundle (AAB, for Google Play), both on the real API, kept 30 days with the R8 mapping file. Uploads the AAB to a Google Play track only when "Upload to Google Play" is ticked (off by default). |
+| **Website** (`website.yml`) | Push or PR that touches `website/` | Code style, `composer audit`, tests. From `main` it then deploys to the hosting server ([below](#how-the-website-is-deployed)). |
+| **Website check** (`website-check.yml`) | By hand, from `main` | Checks the website's settings, server and `.env`. Changes nothing. |
 
 The admin panel is deployed by Vercel itself, from `main`, not by a workflow here (set-up in
 [admin/README.md](../admin/README.md#hosting-vercel)).
@@ -60,6 +62,30 @@ Limit it to the `main` branch, as above.
 
 **Actions → Website check → Run workflow** (branch `main`) checks all of these, the server's PHP and
 its `.env`, and signs in to the database and the mailbox. It changes nothing and prints no values.
+
+#### How the website is deployed
+
+A merge to `main` that touches `website/` does it, or **Actions → Website → Run workflow**.
+
+1. The same checks as above. A failed one stops the deploy.
+2. The files, with their packages, go to `releases/<commit>` in `WEB_DEPLOY_PATH`. `.env` and
+   `storage/` (uploads, logs) stay outside the releases.
+3. `APP_KEY` is made if it is empty, the database is migrated, the first texts are put in once, and
+   the home and login pages are opened on the server. If any of this fails, visitors keep the old release.
+4. `current` moves to the new release. `public_html/<last part of WEB_URL>` is a link to its `public/`.
+   A real folder of that name with files in it is never touched: the deploy stops and says so.
+5. The page is opened from outside. If it shows an error, `current` goes back.
+6. The old website's files are copied, each once (`php artisan site:import-old`).
+
+The server's `.env` also needs `SUPABASE_URL` and `SUPABASE_ANON_KEY` (Supabase → Project Settings →
+API; the anon or publishable key, **never** the service_role or secret key). Without them the site
+works but nobody can enter Staff only. After changing `.env`, run the workflow again: the settings are cached.
+
+The website's own PHP must be 8.3 or newer, in cPanel → Select PHP Version (or MultiPHP Manager).
+
+**Moving to the domain's root** (once the old site goes): the link in `public_html` is made only for a
+folder name, so change `website-remote.sh` for the root first; then `APP_URL`, `WEB_URL` and Supabase's
+`WEBSITE_API_URL` lose `/ittc-web`. Search engines are kept away until then.
 
 ### `production` only (Android release)
 

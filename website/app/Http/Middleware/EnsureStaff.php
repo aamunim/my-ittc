@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Support\StaffAuth;
+use Closure;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+/** Signed in, and still allowed: MY ITTC is asked again every minute. */
+class EnsureStaff
+{
+    private const REASONS = [
+        'locked' => 'অনেকক্ষণ কোনো কাজ হয়নি, তাই বের করে দেওয়া হয়েছে। আবার ঢুকুন।',
+        'not_staff' => 'আপনার স্টাফ অ্যাকাউন্ট এখন চালু নেই।',
+    ];
+
+    public function __construct(private StaffAuth $auth) {}
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        $staff = $request->session()->get('staff');
+        if (! $staff) {
+            return $this->out($request);
+        }
+        if ($staff['checked_at'] <= time() - 60) {
+            try {
+                if ($staff['expires_at'] <= time() + 120) {
+                    $new = $this->auth->refresh($staff['refresh_token']);
+                    if (! $new) {
+                        return $this->out($request, 'expired');
+                    }
+                    $staff = ['access_token' => $new['access_token'], 'refresh_token' => $new['refresh_token'], 'expires_at' => time() + $new['expires_in']] + $staff;
+                    // Kept even if the check below fails: the old refresh token is used up.
+                    $request->session()->put('staff', $staff);
+                }
+                $state = $this->auth->check($staff['access_token'], $request->ip(), $request->userAgent());
+                if ($state !== 'ok') {
+                    return $this->out($request, $state);
+                }
+                $request->session()->put('staff', ['checked_at' => time()] + $staff);
+            } catch (ConnectionException|RequestException $e) {
+                // MY ITTC cannot be reached: carry on for a few minutes only.
+                if ($staff['checked_at'] <= time() - 300) {
+                    report($e);
+                    abort(503);
+                }
+            }
+        }
+
+        return $next($request);
+    }
+
+    private function out(Request $request, ?string $state = null): Response
+    {
+        // Without a login there is nothing to end, and a login waiting for its code goes on.
+        if ($state) {
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'আবার লগইন করুন।'], 401);
+        }
+        if ($request->isMethod('GET')) {
+            $request->session()->put('url.intended', $request->fullUrl());
+        }
+
+        return redirect()->route('staff.login')
+            ->with('notice', $state ? (self::REASONS[$state] ?? 'লগইনের মেয়াদ শেষ। আবার ঢুকুন।') : null);
+    }
+}

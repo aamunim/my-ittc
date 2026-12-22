@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Album;
+use App\Models\Item;
+use App\Models\Page;
+use App\Models\Person;
+use App\Support\Bn;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\View\View;
+
+class SiteController extends Controller
+{
+    public function home(): View
+    {
+        return self::homeView();
+    }
+
+    /** The home page; its look comes from $site->design. */
+    public static function homeView(): View
+    {
+        $reviews = Person::shown('review')->whereNotNull('rating');
+
+        return view('home', [
+            'notices' => Item::shown('notice')->newest()->limit(4)->get(),
+            'photos' => Album::shown()->with('photos')->limit(4)->get()->flatMap->photos->take(4),
+            'reviewCount' => $reviews->count(),
+            'rating' => Bn::digits(number_format((float) $reviews->avg('rating'), 1)),
+        ]);
+    }
+
+    public function about(): View
+    {
+        return view('about');
+    }
+
+    public function page(string $slug): View
+    {
+        return view('page', ['page' => Page::shown()->where('slug', $slug)->firstOrFail()]);
+    }
+
+    public function list(Request $request, string $path): View
+    {
+        $type = $this->key('lists', $path);
+        $search = mb_substr(trim((string) $request->string('q')), 0, 80);
+        $category = (string) $request->string('category');
+        $query = Item::shown($type)
+            ->when($search !== '', fn ($q) => $q->whereLike('title', '%'.addcslashes($search, '%_\\').'%'))
+            ->when($category !== '', fn ($q) => $q->where('category', $category));
+
+        return view('list', [
+            'type' => $type,
+            'list' => config("site.lists.$type"),
+            'items' => $query->newest()->paginate(24)->withQueryString(),
+            'categories' => Item::shown($type)->whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
+            'search' => $search,
+            'category' => $category,
+        ]);
+    }
+
+    public function item(string $path, int $item): View
+    {
+        $type = $this->key('lists', $path);
+
+        return view('item', ['item' => Item::shown($type)->findOrFail($item), 'list' => config("site.lists.$type")]);
+    }
+
+    public function people(Request $request, string $path): View
+    {
+        $kind = $this->key('people', $path);
+        $session = (string) $request->string('session');
+
+        return view('people', [
+            'kind' => $kind,
+            'list' => config("site.people.$kind"),
+            'people' => Person::shown($kind)->when($session !== '', fn ($q) => $q->where('session', $session))
+                ->orderByDesc('session')->orderBy('name')->paginate(48)->withQueryString(),
+            'sessions' => Person::shown($kind)->whereNotNull('session')->distinct()->orderByDesc('session')->pluck('session'),
+            'session' => $session,
+        ]);
+    }
+
+    public function gallery(): View
+    {
+        return view('gallery', ['albums' => Album::shown()->with('photos')->paginate(24)]);
+    }
+
+    public function album(int $album): View
+    {
+        return view('album', ['album' => Album::shown()->with('photos')->findOrFail($album)]);
+    }
+
+    public function sitemap(): Response
+    {
+        $urls = collect([route('home'), route('about'), route('contact'), route('gallery')])
+            ->concat(collect(config('site.lists'))->map(fn ($l) => route('list', $l['path'])))
+            ->concat(collect(config('site.people'))->map(fn ($l) => route('people', $l['path'])))
+            ->concat(Page::shown()->pluck('slug')->map(fn ($s) => route('page', $s)))
+            ->concat(Album::shown()->pluck('id')->map(fn ($id) => route('album', $id)));
+        foreach (config('site.lists') as $type => $list) {
+            $urls = $urls->concat(Item::shown($type)->whereNotNull('body')->pluck('id')->map(fn ($id) => route('item', [$list['path'], $id])));
+        }
+
+        return response()->view('sitemap', ['urls' => $urls])->header('Content-Type', 'application/xml');
+    }
+
+    public function robots(): Response
+    {
+        $text = config('site.indexable')
+            ? "User-agent: *\nDisallow: /staff\nSitemap: ".route('sitemap')."\n"
+            : "User-agent: *\nDisallow: /\n";
+
+        return response($text)->header('Content-Type', 'text/plain');
+    }
+
+    private function key(string $group, string $path): string
+    {
+        return collect(config("site.$group"))->search(fn ($l) => $l['path'] === $path);
+    }
+}
