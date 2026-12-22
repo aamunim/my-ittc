@@ -35,32 +35,37 @@ class ImportOldSite extends Command
     public function handle(Site $site): int
     {
         $this->done = json_decode($site->raw('imported') ?? '[]', true) ?: [];
+        ['titles' => $titles, 'categories' => $categories, 'pages' => $pages] = require database_path('english.php');
         $keep = fn () => $site->save('imported', json_encode($this->done));
 
         $this->once('hero', fn () => $site->get('hero_image') ?? $site->save('hero_image', $this->image('2024/10/Screenshot_2.webp')));
         $this->once('principal', fn () => $site->get('principal_image') ?? $site->save('principal_image', $this->image('2026/02/e93239dd-c200-4e0a-86b2-e8e501ed11a8.jpg')));
         foreach (['2024/10/3.jpg', '2023/05/IMG_20230513_173239.jpg', '2023/05/IMG_20220311_181010-1-1-rotated.jpg', '2024/10/1685188910683.webp', '2024/10/1685188910683-1.webp'] as $photo) {
-            $this->once("photo $photo", function () use ($photo) {
+            $this->once("photo $photo", function () use ($photo, $titles) {
                 $path = $this->image($photo);
-                Album::firstOrCreate(['title' => 'পুরোনো ওয়েবসাইটের ছবি'])->photos()->create(['path' => $path]);
+                Album::firstOrCreate(['title' => $old = 'পুরোনো ওয়েবসাইটের ছবি'], ['title_en' => $titles[$old]])->photos()->create(['path' => $path]);
             });
         }
-        $this->once('prospectus', function () {
+        $this->once('prospectus', function () use ($titles, $pages) {
             $file = $this->pdf('2026/11/ITTC_Prospectus_BEd_2027_V1.pdf');
-            Item::create(['type' => 'notice', 'title' => 'ই-প্রসপেক্টাস হালনাগাদ', 'file' => $file, 'published_on' => '2026-11-22', 'is_urgent' => true, 'is_pinned' => true]);
+            Item::create(['type' => 'notice', 'title' => $title = 'ই-প্রসপেক্টাস হালনাগাদ', 'title_en' => $titles[$title], 'file' => $file, 'published_on' => '2026-11-22', 'is_urgent' => true, 'is_pinned' => true]);
             // Only the text it came with, not one staff have written since.
-            Page::where('slug', 'e-prospectus')->whereColumn('updated_at', 'created_at')->first()?->update(['body' => '<p>কোর্স, নিয়ম আর ফি-র বিস্তারিত প্রসপেক্টাসে আছে।</p><p><a href="site:/storage/'.$file.'">২০২৭ সালের প্রসপেক্টাস (PDF)</a></p>']);
+            Page::where('slug', 'e-prospectus')->whereColumn('updated_at', 'created_at')->first()?->update([
+                'body' => '<p>কোর্স, নিয়ম আর ফি-র বিস্তারিত প্রসপেক্টাসে আছে।</p><p><a href="site:/storage/'.$file.'">২০২৭ সালের প্রসপেক্টাস (PDF)</a></p>',
+                'body_en' => $pages['e-prospectus'][1].'<p><a href="site:/storage/'.$file.'">Prospectus 2027 (PDF)</a></p>',
+            ]);
         });
         foreach (self::QUESTIONS as $category => $papers) {
             foreach ($papers as $title => $name) {
                 $this->once("question $name", fn () => Item::create([
-                    'type' => 'question', 'title' => $title, 'category' => $category,
+                    'type' => 'question', 'title' => $title, 'title_en' => $titles[$title] ?? null,
+                    'category' => $category, 'category_en' => $categories[$category],
                     'file' => $this->pdf('2023/06/'.rawurlencode($name).'.pdf'), 'published_on' => '2023-06-01',
                 ]));
             }
         }
         $keep();
-        $this->videos();
+        $this->videos($titles);
         $keep();
         $this->info('Imported: '.count($this->done));
 
@@ -68,7 +73,7 @@ class ImportOldSite extends Command
     }
 
     /** The videos on the old home page: trainees' reviews, and the college's own. */
-    private function videos(): void
+    private function videos(array $titles): void
     {
         try {
             $html = Http::timeout(30)->get($this->option('from'))->throw()->body();
@@ -88,7 +93,7 @@ class ImportOldSite extends Command
                 ]));
             } elseif (str_starts_with($label, 'Play video: ')) {
                 $this->once("video $video", fn () => Item::create([
-                    'type' => 'video', 'title' => mb_substr($label, 12), 'link' => $link, 'published_on' => '2026-11-22',
+                    'type' => 'video', 'title' => $title = mb_substr($label, 12), 'title_en' => $titles[$title] ?? null, 'link' => $link, 'published_on' => '2026-11-22',
                 ]));
             }
         }

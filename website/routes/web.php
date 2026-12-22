@@ -46,22 +46,28 @@ Route::middleware('web')->prefix('staff')->group(function () {
     });
 });
 
-// The form needs a session; the other public pages set no cookie.
-Route::middleware('web')->group(function () {
-    Route::get('contact', [ContactController::class, 'show'])->name('contact');
-    Route::post('contact', [ContactController::class, 'send'])->middleware('throttle:5,10');
-});
+Route::get('sitemap.xml', [SiteController::class, 'sitemap'])->name('sitemap');
+Route::get('robots.txt', [SiteController::class, 'robots']);
 
-Route::controller(SiteController::class)->group(function () {
-    Route::get('/', 'home')->name('home');
-    Route::get('about', 'about')->name('about');
-    Route::get('gallery', 'gallery')->name('gallery');
-    Route::get('gallery/{album}', 'album')->whereNumber('album')->name('album');
-    Route::get('sitemap.xml', 'sitemap')->name('sitemap');
-    Route::get('robots.txt', 'robots');
-    $lists = implode('|', array_column(config('site.lists'), 'path'));
-    Route::get('{list}', 'list')->where('list', $lists)->name('list');
-    Route::get('{list}/{item}', 'item')->where('list', $lists)->whereNumber('item')->name('item');
-    Route::get('{people}', 'people')->where('people', implode('|', array_column(config('site.people'), 'path')))->name('people');
-    Route::get('{slug}', 'page')->where('slug', '[a-z0-9-]+')->name('page');
-});
+$public = function () {
+    // The form needs a session; the other public pages set no cookie.
+    Route::middleware('web')->group(function () {
+        Route::get('contact', [ContactController::class, 'show'])->name('contact');
+        Route::post('contact', [ContactController::class, 'send'])->middleware('throttle:5,10');
+    });
+
+    Route::controller(SiteController::class)->group(function () {
+        Route::get('/', 'home')->name('home');
+        Route::get('about', 'about')->name('about');
+        Route::get('gallery', 'gallery')->name('gallery');
+        Route::get('gallery/{album}', 'album')->whereNumber('album')->name('album');
+        $lists = implode('|', array_column(config('site.lists'), 'path'));
+        Route::get('{list}', 'list')->where('list', $lists)->name('list');
+        Route::get('{list}/{item}', 'item')->where('list', $lists)->whereNumber('item')->name('item');
+        Route::get('{people}', 'people')->where('people', implode('|', array_column(config('site.people'), 'path')))->name('people');
+        Route::get('{slug}', 'page')->where('slug', '[a-z0-9-]+')->name('page');
+    });
+};
+// The same pages in both languages. Links use the names without "bn.": PageLanguage puts /bn before them.
+Route::prefix('bn')->name('bn.')->group($public);
+Route::group([], $public);

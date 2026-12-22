@@ -1,9 +1,9 @@
 @extends('layout')
-@section('title', 'পাতাটা পাওয়া যায়নি')
+@section('title', __('Page not found'))
 @section('head')
-    <h1>পাতাটা পাওয়া যায়নি</h1>
-    <p>ঠিকানাটা হয়তো বদলে গেছে। ওপরের মেনু থেকে খুঁজে নিন।</p>
+    <h1>{{ __('Page not found') }}</h1>
+    <p>{{ __('Its address may have changed. Please look in the menu above.') }}</p>
 @endsection
 @section('content')
-    <p class="calls"><a class="btn" href="{{ route('home') }}">হোম পেজে যান</a></p>
+    <p class="calls"><a class="btn" href="{{ route('home') }}">{{ __('Go to the home page') }}</a></p>
 @endsection

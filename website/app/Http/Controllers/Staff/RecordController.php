@@ -27,6 +27,9 @@ class RecordController extends Controller
     // An address on this site or any https one.
     private const PLACE = ['nullable', 'max:500', 'regex:~^(https://\S+|/(?!/)\S*)$~'];
 
+    // Written in Bangla and in English: "title" and "title_en". One may be left empty.
+    private const PAIRS = ['title', 'name', 'label', 'category', 'author', 'note', 'body'];
+
     // field => [label, type, rules]
     private const FIELDS = [
         'title' => ['শিরোনাম', 'text', 'required|string|max:200'],
@@ -60,7 +63,7 @@ class RecordController extends Controller
         $search = mb_substr(trim((string) $request->string('q')), 0, 80);
         $title = $spec['title'];
         $records = $this->query($kind)
-            ->when($search !== '', fn ($q) => $q->whereLike($title, '%'.addcslashes($search, '%_\\').'%'));
+            ->when($search !== '', fn ($q) => $q->whereAny([$title, "{$title}_en"], 'like', '%'.addcslashes($search, '%_\\').'%'));
         match (true) {
             $kind === 'page' => $records->orderBy('id'),
             $kind === 'news' => $records->inOrder(),
@@ -92,7 +95,7 @@ class RecordController extends Controller
             $record->{$spec['column']} = $kind;
         }
         $this->save($request, $kind, $record);
-        Activity::log('যোগ করেছেন', $spec['one'].': '.$record->{$spec['title']});
+        Activity::log('যোগ করেছেন', $spec['one'].': '.$record->t($spec['title']));
 
         // An album is of no use before its pictures: on to those.
         return ($kind === 'album' ? redirect()->route('staff.records.edit', [$kind, $record->id]) : redirect()->route('staff.records.index', $kind))
@@ -104,7 +107,7 @@ class RecordController extends Controller
         $spec = $this->spec($kind);
         $record = $this->query($kind)->findOrFail($id);
         $this->save($request, $kind, $record);
-        Activity::log('বদলেছেন', $spec['one'].': '.$record->{$spec['title']});
+        Activity::log('বদলেছেন', $spec['one'].': '.$record->t($spec['title']));
 
         return redirect()->route('staff.records.index', $kind)->with('ok', 'সেভ হয়েছে।');
     }
@@ -117,7 +120,7 @@ class RecordController extends Controller
         $files = $kind === 'album' ? $record->photos->pluck('path')->all() : [$record->image, $record->photo, $record->file];
         $record->delete();
         array_map(Media::delete(...), $files);
-        Activity::log('মুছেছেন', $spec['one'].': '.$record->{$spec['title']});
+        Activity::log('মুছেছেন', $spec['one'].': '.$record->t($spec['title']));
 
         return redirect()->route('staff.records.index', $kind)->with('ok', 'মোছা হয়েছে।');
     }
@@ -161,14 +164,23 @@ class RecordController extends Controller
             $names = array_diff($names, ['slug', 'menu']);
         }
 
-        return array_intersect_key(array_replace(array_flip($names), self::FIELDS, $this->spec($kind)['own'] ?? []), array_flip($names));
+        $own = $this->spec($kind)['own'] ?? [];
+        $fields = [];
+        foreach ($names as $name) {
+            $fields[$name] = $own[$name] ?? self::FIELDS[$name];
+            if (in_array($name, self::PAIRS)) {
+                $fields["{$name}_en"] = $fields[$name];
+            }
+        }
+
+        return $fields;
     }
 
     private function form(string $kind, Model $record): View
     {
         return view('staff.records.form', [
             'kind' => $kind, 'spec' => $this->spec($kind), 'record' => $record, 'fields' => $this->fields($kind, $record),
-            'categories' => $record instanceof Item ? $this->query($kind)->whereNotNull('category')->distinct()->pluck('category') : [],
+            'categories' => $record instanceof Item ? array_map(fn ($column) => $this->query($kind)->whereNotNull($column)->distinct()->pluck($column), ['category' => 'category', 'category_en' => 'category_en']) : [],
         ]);
     }
 
@@ -176,6 +188,13 @@ class RecordController extends Controller
     {
         $fields = $this->fields($kind, $record);
         $rules = array_map(fn ($f) => $f[2], $fields);
+        // A title in either language is enough.
+        foreach ($rules as $name => $rule) {
+            if (is_string($rule) && isset($rules["{$name}_en"]) && str_starts_with($rule, 'required|')) {
+                $rules[$name] = str_replace('required|', "required_without:{$name}_en|nullable|", $rule);
+                $rules["{$name}_en"] = str_replace('required|', 'nullable|', $rule);
+            }
+        }
         if (isset($rules['slug'])) {
             // Not an address the site already uses for something else.
             $taken = collect(Route::getRoutes())->map(fn ($r) => explode('/', $r->uri())[0])
@@ -188,6 +207,10 @@ class RecordController extends Controller
             $rules['url'] = ['required', ...array_slice(self::PLACE, 1)];
         }
         $data = $request->validate($rules, array_fill_keys(['url.regex', 'link.regex'], 'https:// দিয়ে শুরু করুন, অথবা এই সাইটের পাতা হলে / দিয়ে।'), array_map(fn ($f) => $f[0], $fields));
+
+        // The Bangla column of a title is never null.
+        $title = $this->spec($kind)['title'];
+        $data[$title] ??= '';
 
         $old = $fresh = [];
         try {
@@ -205,8 +228,8 @@ class RecordController extends Controller
                     }
                 } elseif ($type === 'check') {
                     $data[$name] = $request->boolean($name);
-                } elseif ($type === 'rich') {
-                    $data[$name] = Html::clean($data[$name] ?? null);
+                } elseif ($type === 'rich' && array_key_exists($name, $data)) {
+                    $data[$name] = Html::clean($data[$name]);
                 }
             }
         } catch (RuntimeException $e) {

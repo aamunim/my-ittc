@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Support;
+
+use Carbon\CarbonInterface;
+
+/** Texts, numbers and dates in the page's language: English, or Bangla under /bn and for the staff. */
+class Local
+{
+    private const LATIN = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+    private const BANGLA = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+
+    private const MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+
+    public static function bangla(): bool
+    {
+        return app()->isLocale('bn');
+    }
+
+    public static function pick(?string $english, ?string $bangla): ?string
+    {
+        [$first, $second] = self::bangla() ? [$bangla, $english] : [$english, $bangla];
+
+        return filled($first) ? $first : $second;
+    }
+
+    public static function digits(string|int|float|null $text): string
+    {
+        return self::bangla() ? str_replace(self::LATIN, self::BANGLA, (string) $text) : self::latin($text);
+    }
+
+    public static function latin(string|int|float|null $text): string
+    {
+        return str_replace(self::BANGLA, self::LATIN, (string) $text);
+    }
+
+    /** ৳15,000 and, for lakhs, ৳1,50,000. */
+    public static function money(int $taka): string
+    {
+        return '৳'.self::digits(preg_replace('/\B(?=(\d\d)*\d{3}$)/', ',', (string) $taka));
+    }
+
+    public static function date(?CarbonInterface $date): string
+    {
+        return $date ? self::shortDate($date).' '.self::digits($date->year) : '';
+    }
+
+    public static function shortDate(CarbonInterface $date): string
+    {
+        return self::digits($date->day).' '.(self::bangla() ? self::MONTHS[$date->month - 1] : $date->format('F'));
+    }
+}

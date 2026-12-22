@@ -1,1 +1,1 @@
-@include('errors.plain', ['title' => 'পাতার মেয়াদ শেষ', 'text' => 'আগের পাতায় ফিরে আবার চেষ্টা করুন।'])
+@include('errors.plain', ['title' => __('This page has expired'), 'text' => __('Go back and try again.')])

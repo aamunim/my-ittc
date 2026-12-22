@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\SiteController;
+use App\Http\Middleware\PageLanguage;
 use App\Models\Activity;
 use App\Models\Item;
 use App\Models\Message;
@@ -48,10 +49,11 @@ class SettingsController extends Controller
     }
 
     /** The home page in a design, before visitors see it. */
-    public function preview(string $design): View
+    public function preview(Request $request, string $design): View
     {
         abort_unless(isset(config('site.designs')[$design]), 404);
         $this->site->design = $design;
+        PageLanguage::set($request->query('lang') === 'bn');
 
         return SiteController::homeView()->with('preview', $design);
     }
@@ -66,12 +68,14 @@ class SettingsController extends Controller
         $data = $request->validate([
             'sections' => 'required|array',
             'sections.*.title' => 'nullable|string|max:80',
+            'sections.*.title_en' => 'nullable|string|max:80',
             'sections.*.position' => 'required|integer|min:1|max:99',
         ])['sections'];
         $sections = collect(config('site.sections'))
-            ->map(fn ($title, $key) => [
+            ->map(fn ($titles, $key) => [
                 'key' => $key,
-                'title' => trim($data[$key]['title'] ?? '') ?: $title,
+                'title' => trim($data[$key]['title'] ?? '') ?: $titles[0],
+                'title_en' => trim($data[$key]['title_en'] ?? ''),
                 'show' => $request->boolean("sections.$key.show"),
                 'position' => (int) ($data[$key]['position'] ?? 99),
             ])
@@ -89,7 +93,10 @@ class SettingsController extends Controller
 
     public function saveSettings(Request $request): RedirectResponse
     {
-        $fields = collect(config('site.settings'))->collapse();
+        // Those in two languages have two boxes, and an English one missing from the form is not an emptied one.
+        $fields = collect(config('site.settings'))->collapse()->flatMap(fn ($f, $key) => [$key => $f]
+            + ($this->site->isPair($key) && $request->exists("{$key}_en") ? ["{$key}_en" => [$f[0].' (ইংরেজি)', $f[1]]] : []));
+        $before = $fields->map(fn ($f, $key) => $this->site->own($key));
         $request->validate($fields->map(fn ($f) => match ($f[1]) {
             'number' => 'required|integer|min:0|max:10000000',
             'email' => 'nullable|email|max:200',
@@ -102,7 +109,7 @@ class SettingsController extends Controller
 
         $changed = [];
         foreach ($fields as $key => [$label, $type]) {
-            $old = $this->site->get($key);
+            $old = $before[$key];
             if ($type === 'image') {
                 if ($request->hasFile($key)) {
                     try {
@@ -120,10 +127,16 @@ class SettingsController extends Controller
             }
             if ((string) $new !== (string) $old) {
                 $this->site->save($key, $new);
-                $changed[] = $label;
+                $changed[$key] = $label;
                 if ($type === 'image') {
                     Media::delete($old);
                 }
+            }
+        }
+        // From now on both texts are the staff's own: the English must not go when only the Bangla changed.
+        foreach ($fields as $key => $f) {
+            if (isset($changed[$key]) && $this->site->isPair($key) && $fields->has("{$key}_en")) {
+                $this->site->save("{$key}_en", $request->input("{$key}_en"));
             }
         }
         if ($changed) {

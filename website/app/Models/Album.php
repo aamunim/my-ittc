@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Album extends Model
 {
+    use Bilingual;
+
     protected $guarded = [];
 
     protected $attributes = ['is_published' => true];

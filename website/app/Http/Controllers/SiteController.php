@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\PageLanguage;
 use App\Models\Album;
 use App\Models\Item;
 use App\Models\Page;
 use App\Models\Person;
-use App\Support\Bn;
+use App\Support\Local;
 use App\Support\Site;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -28,11 +29,11 @@ class SiteController extends Controller
             'notices' => Item::shown('notice')->newest()->limit(4)->get(),
             'photos' => Album::shown()->with('photos')->limit(4)->get()->flatMap->photos->take(4),
             'reviewCount' => $reviews->count(),
-            'rating' => Bn::digits(number_format((float) $reviews->avg('rating'), 1)),
+            'rating' => Local::digits(number_format((float) $reviews->avg('rating'), 1)),
         ] + (app(Site::class)->design === 'ga' ? [
             'news' => Item::shown('news')->inOrder()->limit(50)->get(),
             'slides' => Item::shown('slide')->newest()->limit(6)->get(),
-            'questions' => Item::shown('question')->whereNotNull('category')->selectRaw('category, count(*) as n')->groupBy('category')->orderByDesc('n')->limit(4)->pluck('n', 'category'),
+            'questions' => Item::categories('question')->sortByDesc('n')->take(4),
             'questionCount' => Item::shown('question')->count(),
             'reviews' => $reviews->orderByDesc('id')->limit(3)->get(),
             'faqs' => Item::asked()->limit(6)->get(),
@@ -55,14 +56,14 @@ class SiteController extends Controller
         $search = mb_substr(trim((string) $request->string('q')), 0, 80);
         $category = (string) $request->string('category');
         $query = Item::shown($type)
-            ->when($search !== '', fn ($q) => $q->whereLike('title', '%'.addcslashes($search, '%_\\').'%'))
-            ->when($category !== '', fn ($q) => $q->where('category', $category));
+            ->when($search !== '', fn ($q) => $q->whereAny(['title', 'title_en'], 'like', '%'.addcslashes($search, '%_\\').'%'))
+            ->when($category !== '', fn ($q) => $q->inCategory($category));
 
         return view('list', [
             'type' => $type,
             'list' => config("site.lists.$type"),
             'items' => ($type === 'faq' ? $query->asked() : $query->newest())->paginate(24)->withQueryString(),
-            'categories' => Item::shown($type)->whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
+            'categories' => Item::categories($type),
             'search' => $search,
             'category' => $category,
         ]);
@@ -102,14 +103,17 @@ class SiteController extends Controller
 
     public function sitemap(): Response
     {
-        $urls = collect([route('home'), route('about'), route('contact'), route('gallery')])
-            ->concat(collect(config('site.lists'))->map(fn ($l) => route('list', $l['path'])))
-            ->concat(collect(config('site.people'))->map(fn ($l) => route('people', $l['path'])))
-            ->concat(Page::shown()->pluck('slug')->map(fn ($s) => route('page', $s)))
-            ->concat(Album::shown()->pluck('id')->map(fn ($id) => route('album', $id)));
+        $at = fn (string $name, mixed $with = []) => route($name, $with, false);
+        $paths = collect([$at('home'), $at('about'), $at('contact'), $at('gallery')])
+            ->concat(collect(config('site.lists'))->map(fn ($l) => $at('list', $l['path'])))
+            ->concat(collect(config('site.people'))->map(fn ($l) => $at('people', $l['path'])))
+            ->concat(Page::shown()->pluck('slug')->map(fn ($s) => $at('page', $s)))
+            ->concat(Album::shown()->pluck('id')->map(fn ($id) => $at('album', $id)));
         foreach (config('site.lists') as $type => $list) {
-            $urls = $urls->concat(Item::shown($type)->whereNotNull('body')->pluck('id')->map(fn ($id) => route('item', [$list['path'], $id])));
+            $ids = Item::shown($type)->where(fn ($q) => $q->whereNotNull('body')->orWhereNotNull('body_en'))->pluck('id');
+            $paths = $paths->concat($ids->map(fn ($id) => $at('item', [$list['path'], $id])));
         }
+        $urls = $paths->flatMap(fn ($path) => [url($path), url(rtrim(PageLanguage::bangla($path), '/'))]);
 
         return response()->view('sitemap', ['urls' => $urls])->header('Content-Type', 'application/xml');
     }

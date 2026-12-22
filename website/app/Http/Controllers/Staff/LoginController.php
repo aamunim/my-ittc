@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
-use App\Support\Bn;
+use App\Support\Local;
 use App\Support\StaffAuth;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -151,7 +151,7 @@ class LoginController extends Controller
     private function limit(string $key, int $max, string $field = 'email'): void
     {
         if (RateLimiter::tooManyAttempts($key, $max)) {
-            $this->fail('অনেকবার ভুল হয়েছে। '.Bn::digits((int) ceil(RateLimiter::availableIn($key) / 60)).' মিনিট পরে আবার চেষ্টা করুন।', $field);
+            $this->fail('অনেকবার ভুল হয়েছে। '.Local::digits((int) ceil(RateLimiter::availableIn($key) / 60)).' মিনিট পরে আবার চেষ্টা করুন।', $field);
         }
     }
 

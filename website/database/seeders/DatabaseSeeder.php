@@ -62,8 +62,12 @@ class DatabaseSeeder extends Seeder
                 H],
             ['research-centre', 'media', 'গবেষণা কেন্দ্র', $soon],
         ];
+        $english = (require database_path('english.php'))['pages'];
         foreach ($pages as $i => [$slug, $menu, $title, $body]) {
-            Page::create(['slug' => $slug, 'menu' => $menu, 'title' => $title, 'body' => preg_replace('/>\s+</', '><', trim($body)), 'is_system' => true, 'position' => $i]);
+            Page::create([
+                'slug' => $slug, 'menu' => $menu, 'title' => $title, 'body' => preg_replace('/>\s+</', '><', trim($body)),
+                'title_en' => $english[$slug][0], 'body_en' => $english[$slug][1], 'is_system' => true, 'position' => $i,
+            ]);
         }
     }
 }

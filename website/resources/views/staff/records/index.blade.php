@@ -19,11 +19,11 @@
         <ul class="records">
             @foreach ($records as $r)
                 <li>
-                    <a href="{{ route('staff.records.edit', [$kind, $r->id]) }}">{{ $r->{$spec['title']} }}</a>
+                    <a href="{{ route('staff.records.edit', [$kind, $r->id]) }}">{{ $r->t($spec['title']) }}</a>
                     <span>{{ collect([
-                        $r->published_on || $r->held_on ? App\Support\Bn::date($r->published_on ?? $r->held_on) : null,
-                        $r->position ? 'ক্রম '.App\Support\Bn::digits($r->position) : null, $r->category, $r->session, $r->is_urgent ? 'জরুরি' : null, $r->is_pinned ? 'সবার ওপরে' : null,
-                        $r->ends_on ? App\Support\Bn::date($r->ends_on).' পর্যন্ত' : null,
+                        $r->published_on || $r->held_on ? App\Support\Local::date($r->published_on ?? $r->held_on) : null,
+                        $r->position ? 'ক্রম '.App\Support\Local::digits($r->position) : null, $r->t('category'), $r->session, $r->is_urgent ? 'জরুরি' : null, $r->is_pinned ? 'সবার ওপরে' : null,
+                        $r->ends_on ? App\Support\Local::date($r->ends_on).' পর্যন্ত' : null,
                     ])->filter()->join(', ') }}</span>
                     @unless ($r->is_published)<em>সাইটে নেই</em>@endunless
                 </li>

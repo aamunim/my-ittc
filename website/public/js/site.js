@@ -45,7 +45,7 @@
   if (news) {
     const lines = [...news.querySelectorAll('li')];
     const flip = news.querySelector('.flip');
-    const digits = (n) => String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
+    const digits = (n) => document.documentElement.lang === 'en' ? n : String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
     let at = 0;
     let timer;
     const show = (n) => {

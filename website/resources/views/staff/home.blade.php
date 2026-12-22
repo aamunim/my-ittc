@@ -10,7 +10,8 @@
                 <li>
                     <input type="hidden" name="sections[{{ $key }}][show]" value="0">
                     <label class="check"><input type="checkbox" name="sections[{{ $key }}][show]" value="1" @checked($s['show'])> দেখান</label>
-                    <label class="grow"><span class="sr">নাম</span><input name="sections[{{ $key }}][title]" value="{{ $s['title'] }}" maxlength="80"></label>
+                    <label class="grow"><span class="sr">ইংরেজি নাম</span><input name="sections[{{ $key }}][title_en]" value="{{ $s['en'] }}" maxlength="80" placeholder="English"></label>
+                    <label class="grow"><span class="sr">বাংলা নাম</span><input name="sections[{{ $key }}][title]" value="{{ $s['bn'] }}" maxlength="80" placeholder="বাংলা"></label>
                     <label class="order"><span class="sr">ক্রম</span><input type="number" name="sections[{{ $key }}][position]" value="{{ $loop->iteration }}" min="1" max="99"></label>
                     <span class="moves"><button type="button" data-move="-1" aria-label="ওপরে নিন">↑</button><button type="button" data-move="1" aria-label="নিচে নিন">↓</button></span>
                 </li>
