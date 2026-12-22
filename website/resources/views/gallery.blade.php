@@ -11,7 +11,7 @@
         <div class="grid">
             @foreach ($albums as $album)
                 <article class="tilecard">
-                    <img src="{{ App\Support\Media::url($album->photos->first()->path) }}" alt="" loading="lazy">
+                    <a class="cover" href="{{ route('album', $album) }}" tabindex="-1" aria-hidden="true"><img src="{{ App\Support\Media::url($album->photos->first()->path) }}" alt="" loading="lazy"></a>
                     <h2><a href="{{ route('album', $album) }}">{{ $album->t('title') }}</a></h2>
                     <p>{{ collect([trans_choice(':count photo|:count photos', $n = $album->photos->count(), ['count' => Local::digits($n)]), Local::date($album->held_on)])->filter()->join(', ') }}</p>
                 </article>

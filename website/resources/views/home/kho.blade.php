@@ -3,7 +3,7 @@
     // Tiles in rows of twelve: a wide one beside a narrow one, and one left alone takes its row.
     $shown = array_keys(array_filter($site->sections(), fn ($s) => $s['show']));
     $shown = array_diff($shown, ['fees', 'stats', 'faq'], $reviews->isEmpty() ? ['reviews'] : [], $photos->isEmpty() ? ['gallery'] : []);
-    $size = ['notices' => 7, 'resources' => 5, 'principal' => 8, 'gallery' => 8, 'app' => 4, 'reviews' => 12];
+    $size = ['notices' => 7, 'resources' => 5, 'principal' => 8, 'gallery' => 12, 'app' => 4, 'reviews' => 12];
     $tiles = [];
     $left = array_values($shown);
     while ($left) {
@@ -78,9 +78,7 @@
                 </section>
                 @break
             @case('gallery')
-                <a class="tile photos s{{ $span }}" href="{{ route('gallery') }}" aria-label="{{ $title }}">
-                    @foreach ($photos->take(2) as $photo)<img src="{{ App\Support\Media::url($photo->path) }}" alt="{{ $photo->t('caption') ?? __('Photo of the college') }}" loading="lazy">@endforeach
-                </a>
+                <section class="tile s{{ $span }}">@include('parts.campus', ['title' => $title])</section>
                 @break
             @case('app')
                 <section class="tile ink s{{ $span }}">@include('parts.app', ['title' => $title])</section>

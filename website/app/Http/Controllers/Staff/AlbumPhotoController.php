@@ -39,9 +39,9 @@ class AlbumPhotoController extends Controller
 
     public function update(Request $request, Photo $photo): RedirectResponse
     {
-        $photo->update($request->validate(['caption' => 'nullable|string|max:200', 'caption_en' => 'nullable|string|max:200']));
+        $photo->update($request->validate(['caption' => 'nullable|string|max:200', 'caption_en' => 'nullable|string|max:200']) + ['is_pinned' => $request->boolean('is_pinned')]);
 
-        return back()->with('ok', 'ছবির লেখা সেভ হয়েছে।');
+        return back()->with('ok', 'ছবিটা সেভ হয়েছে।');
     }
 
     public function destroy(Photo $photo): RedirectResponse

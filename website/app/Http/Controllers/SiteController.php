@@ -29,7 +29,7 @@ class SiteController extends Controller
 
         return view('home', [
             'notices' => Item::shown('notice')->newest()->limit((int) $site->get('notices_count') ?: 4)->get(),
-            'photos' => Album::shown()->with('photos')->limit(4)->get()->flatMap->photos->take(4),
+            'photos' => Album::pictures((int) $site->get('gallery_count') ?: 12),
             'reviewCount' => $rated->count(),
             'average' => $average,
             'rating' => Local::digits(number_format($average, 1)),

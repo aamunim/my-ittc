@@ -30,27 +30,41 @@
     return frame;
   };
 
-  // The full screen for a page's reviews: a swipe beside the video, an arrow or the video's end brings the next.
+  // The full screen for a row or a page of reviews or pictures: a swipe or an arrow brings the next, and so does a video's end.
   const viewer = document.querySelector('.viewer');
-  const reel = () => [...document.querySelectorAll('[data-reel] [data-video]')];
+  const ITEMS = '[data-video], [data-photo]';
+  let items = [];
   let at = 0;
+  const picture = (link) => {
+    const img = new Image();
+    img.src = link.href;
+    img.alt = link.querySelector('img').alt;
+    return img;
+  };
   const show = (n, from = 0) => {
-    const videos = reel();
     at = n;
-    const frame = player(videos[at], '&enablejsapi=1');
+    const link = items[at];
+    const isVideo = 'video' in link.dataset;
+    const shown = isVideo ? player(link, '&enablejsapi=1') : picture(link);
     // Asks YouTube to say when the video ends.
-    frame.addEventListener('load', () => frame.contentWindow.postMessage('{"event":"listening"}', YOUTUBE));
-    viewer.querySelector('.screen').replaceChildren(frame);
-    const who = videos[at].closest('.review').querySelector('.who').cloneNode(true);
+    if (isVideo) shown.addEventListener('load', () => shown.contentWindow.postMessage('{"event":"listening"}', YOUTUBE));
+    else if (items[at + 1]) picture(items[at + 1]);
+    viewer.querySelector('.screen').replaceChildren(shown);
+    const who = (link.closest('.review') ?? link).querySelector('.who').cloneNode(true);
     viewer.querySelector('.whose').replaceChildren(who);
-    viewer.querySelector('[data-at]').textContent = `${digits(at + 1)} / ${digits(videos.length)}`;
+    viewer.querySelector('[data-at]').textContent = `${digits(at + 1)} / ${digits(items.length)}`;
     const [back, on] = viewer.querySelectorAll('[data-step]');
     back.disabled = at === 0;
-    on.disabled = at === videos.length - 1;
-    viewer.querySelector('.how').hidden = videos.length < 2;
-    if (from && !calm) [frame, who].forEach((el) => el.animate([{ transform: `translateX(${from * 60}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], 220));
+    on.disabled = at === items.length - 1;
+    viewer.querySelector('.how').hidden = !isVideo || items.length < 2;
+    if (from && !calm) [shown, who].forEach((el) => el.animate([{ transform: `translateX(${from * 60}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], 220));
   };
-  const step = (by) => reel()[at + by] && show(at + by, by);
+  const step = (by) => items[at + by] && show(at + by, by);
+  const open = (reel, link) => {
+    items = [...reel.querySelectorAll(ITEMS)];
+    viewer.showModal();
+    show(link ? items.indexOf(link) : 0);
+  };
   if (viewer) {
     viewer.addEventListener('click', (e) => {
       const button = e.target.closest('button');
@@ -63,7 +77,7 @@
       if (by) step(by);
     });
     let finger = null;
-    viewer.addEventListener('touchstart', (e) => (finger = e.touches.length === 1 ? e.touches[0] : null), { passive: true });
+    viewer.addEventListener('touchstart', (e) => (finger = e.touches.length === 1 && (visualViewport?.scale ?? 1) < 1.05 ? e.touches[0] : null), { passive: true });
     viewer.addEventListener('touchend', (e) => {
       if (!finger) return;
       const x = e.changedTouches[0].clientX - finger.clientX;
@@ -80,19 +94,17 @@
     const all = document.querySelector('[data-play-all]');
     if (all) {
       all.hidden = false;
-      all.addEventListener('click', () => { viewer.showModal(); show(0); });
+      all.addEventListener('click', () => open(document.querySelector('[data-reel]')));
     }
   }
 
-  // A video plays in its place, a review in the full screen; YouTube is contacted for it only then.
+  // A video plays in its place, a review or a picture in the full screen; YouTube is contacted for it only then.
   document.addEventListener('click', (e) => {
-    const link = e.target.closest('[data-video]');
+    const link = e.target.closest(ITEMS);
     if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
-    if (viewer && link.closest('[data-reel]')) {
-      viewer.showModal();
-      return show(reel().indexOf(link));
-    }
+    const reel = link.closest('[data-reel]');
+    if (viewer && reel) return open(reel, link);
     const frame = player(link);
     link.replaceWith(frame);
     frame.focus();

@@ -277,4 +277,26 @@ class SiteTest extends TestCase
         $this->get('/reviews?q=Person+14')->assertSee('Person 14.')->assertDontSee('Person 13.');
         $this->get('/bn/reviews?q=zzz')->assertSee('এমন কোনো রিভিউ পাওয়া যায়নি')->assertSee('৪.৯');
     }
+
+    public function test_the_home_page_takes_pictures_from_several_albums(): void
+    {
+        foreach (['Old day' => 9, 'New day' => 20] as $title => $n) {
+            $album = Album::create(['title' => '', 'title_en' => $title, 'held_on' => $title === 'Old day' ? '2025-01-01' : '2026-01-01']);
+            foreach (range(1, $n) as $i) {
+                $album->photos()->create(['path' => 'images/'.strtolower($title[0]).$i.'.webp', 'is_pinned' => $title === 'Old day' && $i === 9]);
+            }
+        }
+        $hidden = Album::create(['title' => 'x', 'is_published' => false]);
+        $hidden->photos()->create(['path' => 'images/h1.webp', 'is_pinned' => true]);
+        $names = Album::pictures(12)->map(fn ($p) => basename($p->path, '.webp'))->all();
+        $this->assertSame(['o9', 'n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'o1', 'o2', 'o3', 'o4', 'o5'], $names);
+        foreach (['ko', 'kho', 'ga'] as $design) {
+            app(Site::class)->save('design', $design);
+            $this->app->forgetScopedInstances();
+            $home = $this->get('/')->assertOk()->assertSeeInOrder(['o9.webp', 'Old day', 'n1.webp', 'New day']);
+            $this->assertSame(12, substr_count($home->getContent(), 'data-photo>'));
+            $this->assertSame(1, substr_count($home->getContent(), '<dialog'));
+        }
+        $this->get('/gallery/'.$album->id)->assertOk()->assertSee('data-reel', false)->assertSee('<span class="who"> </span>', false);
+    }
 }
