@@ -15,14 +15,8 @@
         </tbody></table></div></section>
     @endif
     <section class="box lms">
-        <h2>যাঁদের খোঁজ নেওয়া দরকার</h2>
-        <p>{{ Local::digits($days) }} দিনের বেশি LMS-এ ঢোকেননি।</p>
-        <ul class="records">
-            @forelse ($away as $s)
-                <li><div class="grow"><b>{{ $s->name }}</b><small>রোল {{ Local::digits($s->code) }}, শেষ ঢুকেছেন {{ Local::digits((int) $s->seen_at->diffInDays(now())) }} দিন আগে</small></div></li>
-            @empty
-                <li><div class="grow">এখন কেউ নেই।</div></li>
-            @endforelse
-        </ul>
+        <h2>যাঁদের খোঁজ নেওয়া দরকার{{ $away->isNotEmpty() ? ' ('.Local::digits($away->count()).')' : '' }}</h2>
+        <p>LMS-এ ঢোকেন না, কাজ জমা দেন না, বা ক্লাসে কম আসেন।</p>
+        <ul class="records">@forelse ($away->take(8) as $s)@include('staff.lms.risk-one')@empty<li><div class="grow">এখন কেউ নেই।</div></li>@endforelse @if ($away->count() > 8)<li><a class="grow" href="{{ route('staff.lms.risk') }}"><b>সবাইকে দেখুন</b></a></li>@endif</ul>
     </section>
 @endsection

@@ -1,0 +1,90 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Learn\Batch;
+use App\Models\Learn\ClassOff;
+use App\Models\Learn\ClassTime;
+use App\Models\Learn\RollCall;
+use App\Models\Learn\Student;
+use App\Models\Learn\Subject;
+use App\Models\Learn\Task;
+use App\Models\Learn\Teacher;
+use App\Support\AtRisk;
+
+class LearnAttendanceTest extends LearnTestCase
+{
+    private Student $me;
+
+    private Student $mate;
+
+    private Teacher $teacher;
+
+    private Subject $subject;
+
+    private ClassTime $class;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $batch = Batch::create(['course' => 'B.Ed', 'name' => '2026']);
+        $this->me = $this->trainee(['batch_id' => $batch->id]);
+        $this->mate = $this->trainee(['batch_id' => $batch->id, 'ittc_id' => '22222222-2222-4222-8222-222222222222', 'code' => 'ITTC-0002', 'name' => 'Second Trainee']);
+        $this->trainee(['ittc_id' => '33333333-3333-4333-8333-333333333333', 'code' => 'ITTC-0003', 'name' => 'Other Batch']);
+        $this->teacher = $this->teacher();
+        $this->subject = Subject::create(['name' => 'মনোবিজ্ঞান', 'name_en' => 'Psychology']);
+        $this->subject->teachers()->attach($this->teacher);
+        $this->class = ClassTime::create(['subject_id' => $this->subject->id, 'batch_id' => $batch->id, 'weekday' => today()->dayOfWeek, 'starts_at' => '09:30', 'ends_at' => '10:20']);
+    }
+
+    public function test_a_teacher_calls_the_roll(): void
+    {
+        $day = today()->toDateString();
+        $url = "/learn/attendance/{$this->class->id}/$day";
+        $this->as($this->teacher)->get('/learn')->assertOk()->assertSee($url);
+        $this->get($url)->assertOk()->assertSee('Second Trainee')->assertDontSee('Other Batch');
+        $this->post($url, ['state' => [$this->me->id => 'p']])->assertSessionHasErrors('state');
+        $this->post($url, ['state' => [$this->me->id => 'p', $this->mate->id => 'x']])->assertSessionHasErrors('state');
+        $this->post($url, ['state' => [$this->me->id => 'p', $this->mate->id => 'a']])->assertSessionHas('ok');
+        $this->post($url, ['state' => [$this->me->id => 'l', $this->mate->id => 'a']])->assertSessionHas('ok');
+        $this->assertSame(['l', 'a'], RollCall::sole()->students()->orderBy('code')->pluck('state')->all());
+
+        // Not on another weekday, not before it comes, not when it is called off.
+        $this->get("/learn/attendance/{$this->class->id}/".today()->subDay()->toDateString())->assertNotFound();
+        $this->get("/learn/attendance/{$this->class->id}/".today()->addWeek()->toDateString())->assertNotFound();
+        $this->get("/learn/attendance/{$this->class->id}/2026-02-31")->assertNotFound();
+        ClassOff::create(['class_id' => $this->class->id, 'day' => today()->subWeek()]);
+        $this->get("/learn/attendance/{$this->class->id}/".today()->subWeek()->toDateString())->assertNotFound();
+        $this->as($this->teacher(['phone' => '01800000000']))->get($url)->assertNotFound();
+
+        $this->as($this->mate)->get('/learn/attendance')->assertOk()->assertSee('Here in 0 of 1 classes')->assertSee('Classes missed');
+        $this->as($this->me)->get('/learn/attendance')->assertSee('late once')->assertDontSee('Classes missed');
+        $this->get($url)->assertNotFound();
+
+        $this->staff()->get('/staff/lms/attendance')->assertOk()->assertSee('Second Trainee')->assertSee('১০০%')->assertSee('১ / ২ জন');
+        $this->staff()->get("/staff/lms/attendance?from=$day&to=$day")->assertSee('Second Trainee');
+        $this->staff()->get('/staff/lms/attendance?to='.today()->subDay()->toDateString())->assertDontSee('Second Trainee');
+        $this->staff()->get('/staff/lms/attendance?excel=1')->assertOk()->assertDownload();
+        $this->class->delete();
+        $this->assertSame(1, RollCall::whereNull('class_id')->count());
+    }
+
+    public function test_who_is_worth_a_call(): void
+    {
+        app()->setLocale('bn');
+        $this->assertTrue(AtRisk::all()->isEmpty());
+        for ($i = 1; $i <= 2; $i++) {
+            Task::create(['subject_id' => $this->subject->id, 'batch_id' => $this->me->batch_id, 'title' => "কাজ $i", 'due_on' => today()->subDays($i), 'rubric' => [['সব', 20]], 'is_published' => true])
+                ->papers()->create(['student_id' => $this->me->id, 'state' => 'sent', 'sent_at' => now(), 'first_at' => now()]);
+        }
+        for ($i = 0; $i < 4; $i++) {
+            RollCall::create(['subject_id' => $this->subject->id, 'day' => today()->subDays($i), 'starts_at' => '09:30', 'who' => 'x'])->students()->attach([$this->me->id => ['state' => $i ? 'p' : 'a'], $this->mate->id => ['state' => $i < 2 ? 'a' : 'p']]);
+        }
+        $this->mate->update(['seen_at' => now()->subDays(20)]);
+        $list = AtRisk::all();
+        $this->assertSame(['ITTC-0002'], $list->pluck('code')->all());
+        $this->assertSame(['২০ দিন LMS-এ ঢোকেননি', '২টা অ্যাসাইনমেন্ট জমা দেননি', 'উপস্থিতি ৫০%'], $list[0]->why);
+        $this->staff()->get('/staff/lms')->assertOk()->assertSee('উপস্থিতি ৫০%');
+        $this->staff()->get('/staff/lms/risk')->assertOk()->assertSee('Second Trainee');
+    }
+}

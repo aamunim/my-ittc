@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Http\Controllers\Learn;
+
+use App\Http\Controllers\Controller;
+use App\Models\Learn\ClassTime;
+use App\Models\Learn\RollCall;
+use App\Models\Learn\Subject;
+use App\Support\Learn;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+
+/** A trainee's own attendance, and a teacher's roll call. */
+class AttendanceController extends Controller
+{
+    public function index(): View
+    {
+        $me = Learn::me();
+        $sums = RollCall::sums('subject_id', fn ($q) => $q->where('x.student_id', $me->id));
+
+        return view('learn.attendance', ['sums' => $sums, 'subjects' => Subject::whereKey($sums->keys())->orderBy('position')->get(),
+            'missed' => RollCall::whereHas('students', fn ($q) => $q->whereKey($me->id)->where('state', 'a'))->with('subject')->orderByDesc('day')->limit(30)->get()]);
+    }
+
+    /** The roll call of a class of the routine on one of its days, today or before. */
+    public function call(Request $request, int $class, string $date): View|RedirectResponse
+    {
+        $me = Learn::me();
+        $class = ClassTime::of($me)->with(['subject.batches', 'batch', 'offs'])->findOrFail($class);
+        $day = CarbonImmutable::parse($date);
+        abort_if($day->toDateString() !== $date || ! $class->falls($day) || $day->isFuture() || $class->offs->contains(fn ($o) => $o->day->isSameDay($day)), 404);
+        $students = $class->subject->students()->when($class->batch_id, fn ($q) => $q->where('batch_id', $class->batch_id))->orderBy('code')->get();
+        $call = RollCall::where('class_id', $class->id)->whereDate('day', $day)->first();
+        if ($request->isMethod('GET')) {
+            return view('learn.teacher.call', ['class' => $class, 'day' => $day, 'students' => $students, 'call' => $call, 'was' => $call ? $call->students()->pluck('state', 'learn_students.id') : collect()]);
+        }
+        $given = (array) $request->input('state');
+        $states = $students->mapWithKeys(fn ($s) => [$s->id => ['state' => is_string($given[$s->id] ?? null) && isset(RollCall::states()[$given[$s->id]]) ? $given[$s->id] : null]]);
+        if ($states->isEmpty() || $states->contains('state', null)) {
+            return back()->withInput()->withErrors(['state' => __('Please mark everyone.')]);
+        }
+        DB::transaction(function () use ($call, $class, $day, $states, $me) {
+            $call ??= RollCall::createOrFirst(['class_id' => $class->id, 'day' => $day->toDateString()], ['subject_id' => $class->subject_id, 'starts_at' => $class->starts_at, 'who' => $me->called()]);
+            // Someone who has left the batch since then keeps what was marked.
+            $call->students()->syncWithoutDetaching($states->all());
+            $call->update(['who' => $me->called()]);
+        });
+
+        return redirect()->route('learn.routine', ['from' => $day->toDateString()])->with('ok', __('The attendance is saved.'));
+    }
+}

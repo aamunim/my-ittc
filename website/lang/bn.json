@@ -611,5 +611,17 @@
     "Use of aids": "উপকরণের ব্যবহার",
     "What went well, what to change": "কী ভালো হলো, কী বদলাবেন",
     "Your class was observed: :name": "আপনার ক্লাসের পর্যবেক্ষণ হয়েছে: :name",
-    ":n class|:n classes": ":nটা ক্লাস"
+    ":n class|:n classes": ":nটা ক্লাস",
+    "Absent": "অনুপস্থিত",
+    "Attendance": "হাজিরা",
+    "Classes missed": "যেসব ক্লাসে আসেননি",
+    "Everyone is marked here. Change those who are not.": "সবাইকে উপস্থিত ধরা আছে। যাঁরা নেই শুধু তাঁদেরটা বদলান।",
+    "Here": "উপস্থিত",
+    "Here in :n of :all classes": ":allটা ক্লাসের :nটায় উপস্থিত",
+    "My attendance": "আমার উপস্থিতি",
+    "No roll call yet.": "এখনো কোনো হাজিরা নেই।",
+    "Please mark everyone.": "সবার ঘরে দাগ দিন।",
+    "Saved by :name.": "সেভ করেছেন :name।",
+    "The attendance is saved.": "হাজিরা সেভ হয়েছে।",
+    "late once|late :n times": ":n বার দেরিতে"
 }
