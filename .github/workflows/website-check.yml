@@ -1,0 +1,47 @@
+name: Website check
+
+# Checks that the website's secrets, its server and the server's .env are ready for the first
+# deploy. It changes nothing on the server and sends no email, and it prints only the names of
+# what is missing or wrong: this repository is public, and so are its logs.
+# Run by hand: Actions -> Website check -> Run workflow (from main). See docs/ci-cd.md.
+#
+# The "website" environment:
+#   secrets:   WEB_SSH_HOST, WEB_SSH_USER, WEB_SSH_KEY, WEB_SSH_PASSPHRASE, WEB_SSH_KNOWN_HOSTS
+#   variables: WEB_SSH_PORT, WEB_URL, WEB_DEPLOY_PATH
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: website
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check
+        env:
+          WEB_SSH_HOST: ${{ secrets.WEB_SSH_HOST }}
+          WEB_SSH_USER: ${{ secrets.WEB_SSH_USER }}
+          WEB_SSH_KEY: ${{ secrets.WEB_SSH_KEY }}
+          WEB_SSH_PASSPHRASE: ${{ secrets.WEB_SSH_PASSPHRASE }}
+          WEB_SSH_KNOWN_HOSTS: ${{ secrets.WEB_SSH_KNOWN_HOSTS }}
+          WEB_SSH_PORT: ${{ vars.WEB_SSH_PORT }}
+          WEB_URL: ${{ vars.WEB_URL }}
+          WEB_DEPLOY_PATH: ${{ vars.WEB_DEPLOY_PATH }}
+        run: |
+          # This catches a wrong "Use workflow from" choice; the environment's deployment-branch
+          # rule enforces it.
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::The website check runs only from main (this run is from $GITHUB_REF)."
+            exit 1
+          fi
+          bash .github/scripts/website-check.sh

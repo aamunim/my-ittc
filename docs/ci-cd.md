@@ -20,7 +20,8 @@ Dependabot opens one weekly PR that bumps the GitHub Actions above.
 
 ## Environments, variables and secrets
 
-Create one environment in **Settings → Environments**: `production`. There is no staging project.
+Create two environments in **Settings → Environments**: `production`, and `website` for the
+institute's website ([below](#website-the-institutes-website)). There is no staging project.
 Give `production`:
 
 - **Required reviewers** (yourself at least), so every production database deploy and every
@@ -41,6 +42,24 @@ Secret values go only into these GitHub screens, never into chat, issues or file
 | Secret | `SUPABASE_DB_PASSWORD` | The project's database password |
 
 If any of these is missing, the deploy fails and says what is missing.
+
+### `website` (the institute's website)
+
+Limit it to the `main` branch, as above.
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `WEB_SSH_HOST` | The hosting server's IP, exactly as in the known hosts lines |
+| Secret | `WEB_SSH_USER` | The cPanel username (the cPanel password is never needed) |
+| Secret | `WEB_SSH_KEY` | The private key from cPanel → SSH Access, whole; its public key is authorized there |
+| Secret | `WEB_SSH_PASSPHRASE` | That key's passphrase |
+| Secret | `WEB_SSH_KNOWN_HOSTS` | The lines `ssh-keyscan -p <port> <host>` prints, without the `#` ones |
+| Variable | `WEB_SSH_PORT` | The SSH port (Namecheap shared hosting: `21098`) |
+| Variable | `WEB_URL` | The site's address, no `/` at the end |
+| Variable | `WEB_DEPLOY_PATH` | `/home/<username>/<folder>`: outside `public_html`, with the server's `.env` in it |
+
+**Actions → Website check → Run workflow** (branch `main`) checks all of these, the server's PHP and
+its `.env`, and signs in to the database and the mailbox. It changes nothing and prints no values.
 
 ### `production` only (Android release)
 
