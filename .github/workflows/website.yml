@@ -1,10 +1,8 @@
 name: Website
 
-# Tests the institute's website (website/) and, from main, puts it on the hosting server over SSH.
-# The server's folder, WEB_DEPLOY_PATH, is outside public_html: .env, storage/ (uploads) and
-# releases/<commit> with "current" pointing at the one in use. Only its public/ is linked into
-# public_html. A release that does not open is taken back. This repository is public, and so are its
-# logs: the server's own messages stay in storage/logs/deploy.log there.
+# Tests the institute's website (website/) and, from main, packs it into the "website" release. The
+# hosting server looks there every five minutes and puts it online itself (website/deploy/update.sh):
+# its firewall does not let GitHub in. No secret of the server is kept here.
 
 on:
   push:
@@ -47,32 +45,62 @@ jobs:
           php artisan key:generate
           php artisan test
 
-  deploy:
+  publish:
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: website
+    timeout-minutes: 10
+    permissions:
+      contents: write # the release's files
     concurrency:
-      group: website-deploy
+      group: website-publish
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install
         working-directory: website
         run: composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader
 
-      - name: Check the server, then deploy
+      - name: Pack
+        run: bash .github/scripts/website-pack.sh "$GITHUB_SHA" out
+
+      - name: Publish for the server
         env:
-          WEB_SSH_HOST: ${{ secrets.WEB_SSH_HOST }}
-          WEB_SSH_USER: ${{ secrets.WEB_SSH_USER }}
-          WEB_SSH_KEY: ${{ secrets.WEB_SSH_KEY }}
-          WEB_SSH_PASSPHRASE: ${{ secrets.WEB_SSH_PASSPHRASE }}
-          WEB_SSH_KNOWN_HOSTS: ${{ secrets.WEB_SSH_KNOWN_HOSTS }}
-          WEB_SSH_PORT: ${{ vars.WEB_SSH_PORT }}
-          WEB_URL: ${{ vars.WEB_URL }}
-          WEB_DEPLOY_PATH: ${{ vars.WEB_DEPLOY_PATH }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          bash .github/scripts/website-check.sh
-          bash .github/scripts/website-deploy.sh "$GITHUB_SHA"
+          gh release view website > /dev/null 2>&1 || gh release create website --prerelease --latest=false \
+            --title "Website (automatic)" --notes "The website's newest builds, which the server fetches by itself. Not the app."
+          # latest.txt last: it must never name a file that is not there yet.
+          gh release upload website "out/site-$GITHUB_SHA.tar.gz" --clobber
+          gh release upload website out/latest.txt --clobber
+          # Keeps the newest three.
+          gh release view website --json assets --jq '[.assets[] | select(.name | startswith("site-"))] | sort_by(.createdAt) | reverse | .[3:][].name' \
+            | while IFS= read -r old; do gh release delete-asset website "$old" --yes; done
+
+  online:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: website
+    concurrency:
+      group: website-online
+      cancel-in-progress: true
+    steps:
+      - name: Wait for the server to put it online
+        env:
+          WEB_URL: ${{ vars.WEB_URL }}
+        run: |
+          for ((try = 1; try <= 45; try++)); do
+            page=$(curl -fsS --max-time 15 "$WEB_URL/" 2> /dev/null) || page=
+            if [[ "$page" == *"data-release=\"$GITHUB_SHA\""* ]]; then
+              echo "✅ $WEB_URL" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::১৫ মিনিটেও নতুন সংস্করণ সাইটে আসেনি। cPanel → File Manager → ittc-web/status.txt খুলে কারণ দেখুন। ফাইলটা না থাকলে Cron Job বসানো হয়নি।"
+          exit 1

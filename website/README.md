@@ -27,4 +27,5 @@ php artisan test && vendor/bin/pint --test
 
 ## On the server
 
-A merge to `main` puts it online by itself (`.github/workflows/website.yml`). See `docs/ci-cd.md`.
+A merge to `main` is tested and packed by `.github/workflows/website.yml`; a cron job on the server
+fetches it and puts it online (`deploy/update.sh`). See `docs/ci-cd.md`.

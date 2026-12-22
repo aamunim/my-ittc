@@ -12,8 +12,7 @@ What runs on GitHub Actions, and what has to be set up in GitHub for it to work.
 | **Admin panel** (`admin.yml`) | Push or PR that touches `admin/` | `npm ci`, lint, type check, tests, `next build` with placeholder Supabase settings. Does nothing until `admin/package.json` exists. |
 | **Android** (`android.yml`) | Push or PR that touches `android/` | Lint, unit tests and a debug APK (kept 7 days as a download). Uses a fake `google-services.json`. Does nothing until `android/gradlew` exists. |
 | **Android release** (`android-release.yml`) | By hand only, from `main` | Signed release APK (to install on a phone straight away) and bundle (AAB, for Google Play), both on the real API, kept 30 days with the R8 mapping file. Uploads the AAB to a Google Play track only when "Upload to Google Play" is ticked (off by default). |
-| **Website** (`website.yml`) | Push or PR that touches `website/` | Code style, `composer audit`, tests. From `main` it then deploys to the hosting server ([below](#how-the-website-is-deployed)). |
-| **Website check** (`website-check.yml`) | By hand, from `main` | Checks the website's settings, server and `.env`. Changes nothing. |
+| **Website** (`website.yml`) | Push or PR that touches `website/` | Code style, `composer audit`, tests. From `main` it then packs a release, which the hosting server fetches by itself ([below](#how-the-website-is-deployed)). |
 
 The admin panel is deployed by Vercel itself, from `main`, not by a workflow here (set-up in
 [admin/README.md](../admin/README.md#hosting-vercel)).
@@ -47,45 +46,50 @@ If any of these is missing, the deploy fails and says what is missing.
 
 ### `website` (the institute's website)
 
-Limit it to the `main` branch, as above.
-
-| Kind | Name | Value |
-|---|---|---|
-| Secret | `WEB_SSH_HOST` | The hosting server's IP, exactly as in the known hosts lines |
-| Secret | `WEB_SSH_USER` | The cPanel username (the cPanel password is never needed) |
-| Secret | `WEB_SSH_KEY` | The private key from cPanel → SSH Access, whole; its public key is authorized there |
-| Secret | `WEB_SSH_PASSPHRASE` | That key's passphrase |
-| Secret | `WEB_SSH_KNOWN_HOSTS` | The lines `ssh-keyscan -p <port> <host>` prints, without the `#` ones |
-| Variable | `WEB_SSH_PORT` | The SSH port (Namecheap shared hosting: `21098`) |
-| Variable | `WEB_URL` | The site's address, no `/` at the end |
-| Variable | `WEB_DEPLOY_PATH` | `/home/<username>/<folder>`: outside `public_html`, with the server's `.env` in it |
-
-**Actions → Website check → Run workflow** (branch `main`) checks all of these, the server's PHP and
-its `.env`, and signs in to the database and the mailbox. It changes nothing and prints no values.
+Limit it to the `main` branch, as above. It holds one variable and no secret: `WEB_URL`, the site's
+address with no `/` at the end, used only to see that a new release has come online.
 
 #### How the website is deployed
 
-A merge to `main` that touches `website/` does it, or **Actions → Website → Run workflow**.
+The host's firewall does not let GitHub's machines in over SSH, so the server fetches releases itself.
 
-1. The same checks as above. A failed one stops the deploy.
-2. The files, with their packages, go to `releases/<commit>` in `WEB_DEPLOY_PATH`. `.env` and
-   `storage/` (uploads, logs) stay outside the releases.
-3. `APP_KEY` is made if it is empty, the database is migrated, the first texts are put in once, and
-   the home and login pages are opened on the server. If any of this fails, visitors keep the old release.
-4. `current` moves to the new release. `public_html/<last part of WEB_URL>` is a link to its `public/`.
-   A real folder of that name with files in it is never touched: the deploy stops and says so.
-5. The page is opened from outside. If it shows an error, `current` goes back.
-6. The old website's files are copied, each once (`php artisan site:import-old`).
+**On GitHub** (`website.yml`), when a merge to `main` touches `website/`, or by **Actions → Website →
+Run workflow**: the tests run, then the files with their packages are put in the release named
+`website` (**Releases** on the repository's page; it makes a tag `website` and keeps the newest three
+builds). It holds only this public code, no setting. The last job waits until the site shows the new release.
 
-The server's `.env` also needs `SUPABASE_URL` and `SUPABASE_ANON_KEY` (Supabase → Project Settings →
-API; the anon or publishable key, **never** the service_role or secret key). Without them the site
-works but nobody can enter Staff only. After changing `.env`, run the workflow again: the settings are cached.
+**On the server**, a cron job runs `website/deploy/update.sh` every five minutes. In cPanel → **Cron
+Jobs** choose "Once Per Five Minutes" and this command, one line:
+
+```sh
+cd $HOME/ittc-web && { [ -f update.sh ] || { curl -fsSL -o update.new https://raw.githubusercontent.com/aamunim/my-ittc/main/website/deploy/update.sh && mv update.new update.sh; }; } && bash update.sh > /dev/null 2>&1
+```
+
+It fetches the script once; after that every release brings its own. When there is a new release it:
+
+1. downloads it, checks its sha256, and checks PHP and `.env`, the database and the mailbox (`website/deploy/check.php`);
+2. unpacks it in `releases/<commit>`; `.env` and `storage/` (uploads, logs) stay outside the releases;
+3. makes `APP_KEY` if it is empty, migrates the database, puts the first texts in once, and opens the
+   home and login pages there. If any of this fails, visitors keep the old release;
+4. points `current` at it. `public_html/<last part of APP_URL>` is a link to its `public/`. A real
+   folder of that name with files in it is never touched;
+5. opens the page from outside, and goes back to the release before if it shows an error;
+6. copies the old website's files, each once (`php artisan site:import-old`).
+
+**What happened** is in `ittc-web/status.txt` (cPanel → File Manager), in Bangla; the details are in
+`ittc-web/storage/logs/deploy.log`. A release that failed is tried again after 15 minutes, or at once
+when `.env` changes. One that visitors saw broken is not: the next release replaces it. To try the
+same one again, delete the file `ittc-web/failed`.
+
+A changed `.env` is read within five minutes. It needs `SUPABASE_URL` and `SUPABASE_ANON_KEY`
+(Supabase → Project Settings → API; the anon or publishable key, **never** the service_role or secret
+key): without them the site works but nobody can enter Staff only.
 
 The website's own PHP must be 8.3 or newer, in cPanel → Select PHP Version (or MultiPHP Manager).
 
 **Moving to the domain's root** (once the old site goes): the link in `public_html` is made only for a
-folder name, so change `website-remote.sh` for the root first; then `APP_URL`, `WEB_URL` and Supabase's
-`WEBSITE_API_URL` lose `/ittc-web`. Search engines are kept away until then.
+folder name, so change `update.sh` and `check.php` for the root first; then `APP_URL`, `WEB_URL` and
+Supabase's `WEBSITE_API_URL` lose `/ittc-web`. Search engines are kept away until then.
 
 ### `production` only (Android release)
 
