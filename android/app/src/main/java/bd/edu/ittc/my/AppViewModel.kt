@@ -1,5 +1,8 @@
 package bd.edu.ittc.my
 
+import bd.edu.ittc.my.learn.inTongue
+import bd.edu.ittc.my.util.Tongue
+import bd.edu.ittc.my.util.say
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bd.edu.ittc.my.api.ApiClient
@@ -220,7 +223,7 @@ class AppViewModel(
         val id = (_screen.value as? Screen.Home)?.student?.id ?: return null to null
         return try {
             val door = askDoor(id) ?: return null to null
-            if (door.start == null) null to "The LMS is not open to you now." else startAt(door.start, learnAt) to null
+            if (door.start == null) null to say("The LMS is not open to you now.") else startAt(door.start, inTongue(learnAt, Tongue.bangla)) to null
         } catch (_: SignedOut) {
             _screen.value = signInScreen()
             null to null
@@ -555,7 +558,7 @@ class AppViewModel(
         if (s.busy) return
         val roll = readRoll(s.roll)
         if (roll == null || s.password.isEmpty()) {
-            _screen.value = s.copy(error = "Enter your roll number and password.")
+            _screen.value = s.copy(error = say("Enter your roll number and password."))
             return
         }
         _screen.value = s.copy(busy = true, error = null)
@@ -602,7 +605,7 @@ class AppViewModel(
         val s = _screen.value as? Screen.NewPassword ?: return
         if (s.busy) return
         val problem = if (s.back != null && s.current.isEmpty()) {
-            "Enter your current password."
+            say("Enter your current password.")
         } else {
             newPasswordProblem(s.new, s.again, s.roll, s.current)
         }
@@ -619,7 +622,7 @@ class AppViewModel(
                 val same = back?.let { b -> done.students.firstOrNull { it.id == b.student.id } }
                 if (back != null && same != null) {
                     students = done.students
-                    _screen.value = back.copy(student = same, notice = "Your password was changed.")
+                    _screen.value = back.copy(student = same, notice = say("Your password was changed."))
                     loadFees()
                 } else {
                     showStudents(done.students)
@@ -627,7 +630,7 @@ class AppViewModel(
             } catch (_: SignedOut) {
                 _screen.value = signInScreen()
             } catch (e: ApiException) {
-                val message = if (e.code == "not_found") "You signed in with an SMS code: there is no password to change." else e.message
+                val message = if (e.code == "not_found") say("You signed in with an SMS code: there is no password to change.") else e.message
                 _screen.update { if (it is Screen.NewPassword) it.copy(busy = false, error = message) else it }
             }
         }
@@ -639,7 +642,7 @@ class AppViewModel(
         val s = _screen.value as? Screen.Phone ?: return
         val phone = normalizePhone(s.phone)
         if (phone == null) {
-            _screen.value = s.copy(error = "Enter a Bangladeshi mobile number, like 01XXXXXXXXX.")
+            _screen.value = s.copy(error = say("Enter a Bangladeshi mobile number, like 01XXXXXXXXX."))
             return
         }
         _screen.value = s.copy(busy = true, error = null)
@@ -668,7 +671,7 @@ class AppViewModel(
         if (s.busy) return
         val code = readCode(s.code)
         if (code == null) {
-            _screen.value = s.copy(error = "Enter the 6-digit code from the SMS.")
+            _screen.value = s.copy(error = say("Enter the 6-digit code from the SMS."))
             return
         }
         _screen.value = s.copy(busy = true, error = null)
@@ -918,7 +921,7 @@ class AppViewModel(
         val option = payOptions(s.fees).getOrNull(s.choice) ?: return
         val amount = chosenAmount(s)
         if (amount == null) {
-            _screen.value = s.copy(error = "Enter an amount from Tk 1 to ${bd.edu.ittc.my.util.taka(s.fees.totals.payable)}.")
+            _screen.value = s.copy(error = say("Enter an amount from Tk 1 to {0}.", bd.edu.ittc.my.util.taka(s.fees.totals.payable)))
             return
         }
         _screen.value = s.copy(busy = true, error = null)

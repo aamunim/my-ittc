@@ -1,5 +1,7 @@
 package bd.edu.ittc.my.ui
 
+import bd.edu.ittc.my.util.digits
+import bd.edu.ittc.my.util.say
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,13 +80,13 @@ fun PayScreen(s: Screen.Pay, vm: AppViewModel) {
     val percent = s.fees.online.chargePercent
     val charge = amount?.let { gatewayCharge(it, percent) } ?: 0.0
     Column(Modifier.fillMaxSize().imePadding()) {
-        PageBar("Pay online", onBack = if (s.busy) null else vm::closePay)
+        PageBar(say("Pay online"), onBack = if (s.busy) null else vm::closePay)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Edge),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (s.fees.online.testMode) Tip("Test mode: no real money is taken.", mark = "⚠", tint = Warn)
-            SectionTitle("What would you like to pay?")
+            if (s.fees.online.testMode) Tip(say("Test mode: no real money is taken."), mark = "⚠", tint = Warn)
+            SectionTitle(say("What would you like to pay?"))
             options.forEachIndexed { i, o ->
                 val on = i == s.choice
                 Row(
@@ -104,7 +106,7 @@ fun PayScreen(s: Screen.Pay, vm: AppViewModel) {
                     )
                     Column(Modifier.weight(1f)) {
                         Text(o.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text(o.note, fontSize = 12.sp, color = if (o.note == "Overdue") c.error else c.onSurfaceVariant)
+                        Text(o.note, fontSize = 12.sp, color = if (o.note == say("Overdue")) c.error else c.onSurfaceVariant)
                     }
                     if (o.amount != null) Text(taka(o.amount), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                 }
@@ -112,7 +114,7 @@ fun PayScreen(s: Screen.Pay, vm: AppViewModel) {
                     Field(
                         value = s.other,
                         onChange = vm::onOtherAmount,
-                        label = "Amount (Tk)",
+                        label = say("Amount (Tk)"),
                         placeholder = "e.g. 1000",
                         enabled = !s.busy,
                         keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
@@ -121,10 +123,10 @@ fun PayScreen(s: Screen.Pay, vm: AppViewModel) {
             }
             Panel(padding = 14) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Line("Amount", amount?.let { taka(it) } ?: "–", bold = true)
-                    if (percent > 0) Line("Gateway charge (${trimPercent(percent)}%)", if (amount != null) taka(charge) else "–", muted = true)
+                    Line(say("Amount"), amount?.let { taka(it) } ?: "–", bold = true)
+                    if (percent > 0) Line(say("Gateway charge ({0}%)", digits(trimPercent(percent))), if (amount != null) taka(charge) else "–", muted = true)
                     HorizontalDivider(Modifier.padding(vertical = 4.dp), color = c.outline)
-                    Line("Total", amount?.let { taka(it + charge) } ?: "–", bold = true, big = true)
+                    Line(say("Total"), amount?.let { taka(it + charge) } ?: "–", bold = true, big = true)
                 }
             }
             ErrorText(s.error)
@@ -141,16 +143,16 @@ fun PayScreen(s: Screen.Pay, vm: AppViewModel) {
         ) {
             MainButton(
                 when {
-                    s.busy -> "Opening the payment page…"
-                    amount != null -> "Pay ${taka(amount + charge)}"
-                    else -> "Pay"
+                    s.busy -> say("Opening the payment page…")
+                    amount != null -> say("Pay {0}", taka(amount + charge))
+                    else -> say("Pay")
                 },
                 vm::startPay,
                 busy = s.busy,
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(AppIcons.Lock, contentDescription = null, Modifier.size(15.dp), tint = c.onSurfaceVariant)
-                Text("A secure payment page opens in your browser.", fontSize = 13.sp, color = c.onSurfaceVariant)
+                Text(say("A secure payment page opens in your browser."), fontSize = 13.sp, color = c.onSurfaceVariant)
             }
         }
     }
@@ -193,64 +195,64 @@ fun PayResultScreen(s: Screen.PayResult, vm: AppViewModel) {
                     Box(Modifier.size(96.dp).clip(CircleShape).background(c.primaryContainer), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(Modifier.size(48.dp), strokeWidth = 4.dp)
                     }
-                    Title(if (s.phase == Phase.Waiting) "Finish paying in your browser" else "Checking your payment…")
+                    Title(if (s.phase == Phase.Waiting) say("Finish paying in your browser") else say("Checking your payment…"))
                     Sub(
                         if (s.phase == Phase.Waiting) {
-                            "When you are done, come back here: we will check it for you."
+                            say("When you are done, come back here: we will check it for you.")
                         } else {
-                            "This takes a few seconds. Please don't pay again."
+                            say("This takes a few seconds. Please don't pay again.")
                         },
                     )
                     if (s.phase == Phase.Waiting) {
                         Spacer(Modifier.height(10.dp))
-                        MainButton("I've finished: check now", vm::checkPayment)
+                        MainButton(say("I've finished: check now"), vm::checkPayment)
                     }
                 }
                 Phase.Paid -> {
                     Mark(AppIcons.Check, Blue)
-                    Title("Payment successful")
-                    Sub("Your receipt is ready.")
+                    Title(say("Payment successful"))
+                    Sub(say("Your receipt is ready."))
                     Ticket(p)
                     Spacer(Modifier.height(6.dp))
                     val no = p?.receiptNo
                     if (no != null) {
                         MainButton(
-                            if (finding || saver.saving != null) "Saving the receipt…" else "Download receipt",
+                            if (finding || saver.saving != null) say("Saving the receipt…") else say("Download receipt"),
                             {
                                 if (!finding) {
                                     finding = true
                                     scope.launch {
                                         val r = vm.receiptOf(s.home.student.id, no)
                                         finding = false
-                                        if (r != null) saver.save(r, s.home.student) else snack.showSnackbar("The receipt is not ready yet. Try again from Receipts.")
+                                        if (r != null) saver.save(r, s.home.student) else snack.showSnackbar(say("The receipt is not ready yet. Try again from Receipts."))
                                     }
                                 }
                             },
                             busy = finding || saver.saving != null,
                             icon = AppIcons.Download,
                         )
-                        QuietButton("View receipts", vm::openReceipts)
+                        QuietButton(say("View receipts"), vm::openReceipts)
                     } else {
-                        MainButton("View receipts", vm::openReceipts)
+                        MainButton(say("View receipts"), vm::openReceipts)
                     }
-                    QuietButton("Back to dashboard", vm::closeResult, soft = true)
+                    QuietButton(say("Back to dashboard"), vm::closeResult, soft = true)
                 }
                 Phase.Failed -> {
                     Mark(AppIcons.Cross, Bad)
-                    Title(if (p?.status == "cancelled") "Payment cancelled" else "Payment failed")
-                    Sub("No money was taken. You can try again.")
+                    Title(if (p?.status == "cancelled") say("Payment cancelled") else say("Payment failed"))
+                    Sub(say("No money was taken. You can try again."))
                     Spacer(Modifier.height(6.dp))
-                    MainButton("Try again", vm::payAgain)
-                    QuietButton("Back to dashboard", vm::closeResult, soft = true)
+                    MainButton(say("Try again"), vm::payAgain)
+                    QuietButton(say("Back to dashboard"), vm::closeResult, soft = true)
                 }
                 Phase.Pending -> {
                     Mark(AppIcons.Clock, Warn)
-                    Title("Still waiting for confirmation")
-                    Sub("If money was taken, it may take a few minutes to show. Check your receipts later. Please don't pay again for now.")
+                    Title(say("Still waiting for confirmation"))
+                    Sub(say("If money was taken, it may take a few minutes to show. Check your receipts later. Please don't pay again for now."))
                     if (s.error != null) ErrorText(s.error)
                     Spacer(Modifier.height(6.dp))
-                    MainButton("Check again", vm::checkPayment)
-                    QuietButton("Back to dashboard", vm::closeResult, soft = true)
+                    MainButton(say("Check again"), vm::checkPayment)
+                    QuietButton(say("Back to dashboard"), vm::closeResult, soft = true)
                 }
             }
         }
@@ -277,11 +279,11 @@ private fun Ticket(p: Payment?) {
     if (p == null) return
     Panel(padding = 16) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Line("Amount paid", taka(p.amount + p.charge), bold = true)
-            if (p.charge > 0) Line("Of which gateway charge", taka(p.charge), muted = true)
-            if (p.receiptNo != null) Line("Receipt no.", p.receiptNo, bold = true)
-            Line("Date", dateTime(p.finishedAt ?: p.createdAt), bold = true)
-            Line("Transaction", p.tranId, muted = true)
+            Line(say("Amount paid"), taka(p.amount + p.charge), bold = true)
+            if (p.charge > 0) Line(say("Of which gateway charge"), taka(p.charge), muted = true)
+            if (p.receiptNo != null) Line(say("Receipt no."), p.receiptNo, bold = true)
+            Line(say("Date"), dateTime(p.finishedAt ?: p.createdAt), bold = true)
+            Line(say("Transaction"), p.tranId, muted = true)
         }
     }
 }
@@ -295,7 +297,7 @@ fun ReceiptsScreen(s: Screen.ReceiptList, vm: AppViewModel) {
     val saver = rememberReceiptSaver(snack)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            PageBar("Receipts", onBack = vm::closeReceipts)
+            PageBar(say("Receipts"), onBack = vm::closeReceipts)
             PullToRefreshBox(isRefreshing = s.loading && s.receipts != null, onRefresh = vm::loadReceipts, modifier = Modifier.fillMaxSize()) {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge).navigationBarsPadding(),
@@ -308,7 +310,7 @@ fun ReceiptsScreen(s: Screen.ReceiptList, vm: AppViewModel) {
                         }
                         list == null -> {
                             ErrorText(s.error)
-                            QuietButton("Try again", vm::loadReceipts)
+                            QuietButton(say("Try again"), vm::loadReceipts)
                         }
                         else -> {
                             if (s.error != null) ErrorText(s.error)
@@ -320,8 +322,8 @@ fun ReceiptsScreen(s: Screen.ReceiptList, vm: AppViewModel) {
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     Badge("", c.primary, size = 56, icon = AppIcons.Receipt)
-                                    Text("No receipts yet", fontWeight = FontWeight.Bold)
-                                    Text("Receipts for your payments will show here.", color = c.onSurfaceVariant, fontSize = 13.sp)
+                                    Text(say("No receipts yet"), fontWeight = FontWeight.Bold)
+                                    Text(say("Receipts for your payments will show here."), color = c.onSurfaceVariant, fontSize = 13.sp)
                                 }
                             }
                             var month = ""
@@ -356,7 +358,7 @@ private val MONTH_NAMES = listOf(
 
 private fun monthOf(iso: String?): String = runCatching {
     val t = OffsetDateTime.parse(iso).atZoneSameInstant(ZoneId.of("Asia/Dhaka"))
-    "${MONTH_NAMES[t.monthValue - 1]} ${t.year}"
+    "${say(MONTH_NAMES[t.monthValue - 1])} ${digits("${t.year}")}"
 }.getOrDefault("")
 
 @Composable
@@ -388,7 +390,7 @@ private fun PendingRow(p: Payment) {
     ) {
         Badge("", Warn, icon = AppIcons.Clock)
         Column(Modifier.weight(1f)) {
-            Text("Online payment being checked", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+            Text(say("Online payment being checked"), fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
             Text("${taka(p.amount + p.charge)} · ${dateTime(p.createdAt)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -408,9 +410,9 @@ private fun ReceiptRow(r: Receipt, vm: AppViewModel, saving: Boolean, onDownload
                     val what = r.lines.mapNotNull { l -> listOfNotNull(l.label, l.feeHead).joinToString(" · ").ifBlank { null } }.distinct()
                     Text(
                         when {
-                            r.cancelled -> "Cancelled by the office"
+                            r.cancelled -> say("Cancelled by the office")
                             what.isNotEmpty() -> what.joinToString(", ")
-                            else -> if (refund) "Refund" else "Payment"
+                            else -> if (refund) say("Refund") else say("Payment")
                         },
                         fontSize = 12.sp,
                         color = c.onSurfaceVariant,
@@ -429,16 +431,16 @@ private fun ReceiptRow(r: Receipt, vm: AppViewModel, saving: Boolean, onDownload
                 HorizontalDivider(color = c.outlineVariant)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        listOf(shortDate(r.receivedAt), methodName(r.method)).filter { it.isNotEmpty() }.joinToString(" · ") +
-                            if (refund) " · Refund" else "",
+                        listOf(shortDate(r.receivedAt), say(methodName(r.method))).filter { it.isNotEmpty() }.joinToString(" · ") +
+                            if (refund) " · ${say("Refund")}" else "",
                         fontSize = 13.sp,
                         color = c.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (r.verifyUrl != null) {
-                            SmallAction("Verify", c.primary, c.primaryContainer) { vm.openLink(r.verifyUrl) }
+                            SmallAction(say("Verify"), c.primary, c.primaryContainer) { vm.openLink(r.verifyUrl) }
                         }
-                        SmallAction(if (saving) "Saving…" else "Download", Color.White, Blue, enabled = !saving, onClick = onDownload)
+                        SmallAction(if (saving) say("Saving…") else say("Download"), Color.White, Blue, enabled = !saving, onClick = onDownload)
                     }
                 }
             }

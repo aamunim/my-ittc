@@ -1,5 +1,6 @@
 package bd.edu.ittc.my.ui
 
+import bd.edu.ittc.my.util.say
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -53,7 +54,7 @@ fun rememberFileSaver(snack: SnackbarHostState): FileSaver {
         if (uri != null && held != null) {
             scope.launch {
                 val ok = withContext(Dispatchers.IO) { writeTo(context, uri, held.second) }
-                done(scope, snack, context, if (ok) uri else null, held.first, "Saved.")
+                done(scope, snack, context, if (ok) uri else null, held.first, say("Saved."))
             }
         }
     }
@@ -67,7 +68,7 @@ fun rememberFileSaver(snack: SnackbarHostState): FileSaver {
             val bytes = runCatching { withContext(Dispatchers.Default) { job.make() } }.getOrNull()
             if (bytes == null) {
                 saving = null
-                snack.showSnackbar("Could not make the ${job.what}. Please try again.")
+                snack.showSnackbar(say("Could not make the {0}. Please try again.", say(job.what)))
                 return@launch
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -76,13 +77,13 @@ fun rememberFileSaver(snack: SnackbarHostState): FileSaver {
                     if (picture) saveToPictures(context, job.fileName, bytes, job.mime) else saveToDownloads(context, job.fileName, bytes, job.mime)
                 }
                 saving = null
-                done(scope, snack, context, uri, job, if (picture) "Saved to Pictures › MY ITTC" else "Saved to Downloads › MY ITTC")
+                done(scope, snack, context, uri, job, if (picture) say("Saved to Pictures › MY ITTC") else say("Saved to Downloads › MY ITTC"))
             } else {
                 waiting = job to bytes
                 runCatching { (if (job.mime == "image/png") saveAsPng else saveAsPdf).launch(job.fileName) }.onFailure {
                     waiting = null
                     saving = null
-                    snack.showSnackbar("Could not save the ${job.what}.")
+                    snack.showSnackbar(say("Could not save the {0}.", say(job.what)))
                 }
             }
         }
@@ -104,16 +105,16 @@ fun rememberReceiptSaver(snack: SnackbarHostState): ReceiptSaver {
 private fun done(scope: CoroutineScope, snack: SnackbarHostState, context: Context, uri: Uri?, job: SaveJob, message: String) {
     scope.launch {
         if (uri == null) {
-            snack.showSnackbar("Could not save the ${job.what}. Please try again.")
+            snack.showSnackbar(say("Could not save the {0}. Please try again.", say(job.what)))
             return@launch
         }
-        val r = snack.showSnackbar(message, actionLabel = "Open", withDismissAction = true)
+        val r = snack.showSnackbar(message, actionLabel = say("Open"), withDismissAction = true)
         if (r == SnackbarResult.ActionPerformed) {
             val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, job.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             try {
                 context.startActivity(view)
             } catch (_: ActivityNotFoundException) {
-                snack.showSnackbar("No app on this phone opens this file. Find it in your files.")
+                snack.showSnackbar(say("No app on this phone opens this file. Find it in your files."))
             }
         }
     }

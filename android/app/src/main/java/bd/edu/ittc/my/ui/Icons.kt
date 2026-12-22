@@ -39,6 +39,7 @@ object AppIcons {
     val Clock = icon("clock", "M3 12 a9 9 0 1 0 18 0 a9 9 0 1 0 -18 0 M12 7 V12 L15 14")
     val Download = icon("download", "M12 4 V15 M7 10 L12 15 L17 10 M5 20 H19")
     val Key = icon("key", "M4 16 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 M11 13 L20 4 M16 8 L19 11")
+    val Language = icon("language", "M4 5 H13 M8.5 3 V5 C8.5 10 6.5 13 3.5 15 M6 9 C7 12 9 14 12 15 M12 21 L16.5 10 L21 21 M13.5 17.5 H19.5")
     val Exit = icon("exit", "M10 4 H5 V20 H10 M9 12 H21 M17 8 L21 12 L17 16")
     val EyeOff = icon("eyeOff", "M2 12 C5 6 8.5 5 12 5 C15.5 5 19 6 22 12 C19 18 15.5 19 12 19 C8.5 19 5 18 2 12 Z M4 4 L20 20")
 }

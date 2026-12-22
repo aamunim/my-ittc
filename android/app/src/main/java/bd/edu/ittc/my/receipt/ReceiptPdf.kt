@@ -106,7 +106,7 @@ fun drawReceipt(c: Canvas, r: Receipt, student: Student, brand: Brand, savedOn: 
     if (qr != null) c.drawBitmap(qr, null, RectF(W - M - qrSize, y, W - M, y + qrSize), null)
     val kvWidth = inner - (if (qr != null) qrSize + 12 else 0f)
     val rows = listOfNotNull(
-        "Date" to dateTime(r.receivedAt),
+        "Date" to dateTime(r.receivedAt, false),
         "Student" to student.fullName,
         "Roll" to student.studentCode,
         student.course?.let { "Course" to it },
@@ -134,7 +134,7 @@ fun drawReceipt(c: Canvas, r: Receipt, student: Student, brand: Brand, savedOn: 
         val h = maxOf(
             c.text(l.label ?: "", M, y, inner * 0.44f, paint(9.5f)),
             c.text(l.feeHead ?: "", colFee, y, inner * 0.26f, paint(9.5f)),
-            c.text(taka(l.amount), colAmt, y, W - M - colAmt, paint(9.5f), Layout.Alignment.ALIGN_OPPOSITE),
+            c.text(taka(l.amount, false), colAmt, y, W - M - colAmt, paint(9.5f), Layout.Alignment.ALIGN_OPPOSITE),
         )
         y += h + 5
         c.rule(y)
@@ -143,7 +143,7 @@ fun drawReceipt(c: Canvas, r: Receipt, student: Student, brand: Brand, savedOn: 
     }
     c.rule(y - 6, INK, 1.2f)
     c.text("Total", M, y, inner / 2, paint(11f, bold = true))
-    c.text((if (refund) "-" else "") + taka(r.amount), M + inner / 2, y, inner / 2, paint(11f, bold = true), Layout.Alignment.ALIGN_OPPOSITE)
+    c.text((if (refund) "-" else "") + taka(r.amount, false), M + inner / 2, y, inner / 2, paint(11f, bold = true), Layout.Alignment.ALIGN_OPPOSITE)
     y += 26
 
     // The foot.
@@ -178,4 +178,4 @@ internal fun qrBitmap(text: String): Bitmap? = runCatching {
 }.getOrNull()
 
 /** Today, as it goes on the receipt's foot. */
-fun today(): String = shortDate(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Dhaka")).toString())
+fun today(): String = shortDate(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Dhaka")).toString(), false)

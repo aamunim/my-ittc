@@ -1,5 +1,20 @@
 package bd.edu.ittc.my.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import bd.edu.ittc.my.api.NO_NETWORK
+import bd.edu.ittc.my.api.errorText
+import bd.edu.ittc.my.learn.inTongue
+import bd.edu.ittc.my.util.Tongue
+import bd.edu.ittc.my.util.digits
+import bd.edu.ittc.my.util.say
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -97,7 +112,6 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val files = remember { (context.applicationContext as MyIttcApp).learnFiles }
-    val news = remember { (context.applicationContext as MyIttcApp).news }
     val site = vm.learnSite
     val scope = rememberCoroutineScope()
     var web by remember { mutableStateOf<WebView?>(null) }
@@ -138,7 +152,7 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
         val view = web ?: return
         enteredAt = System.currentTimeMillis()
         if (teacher) {
-            view.loadUrl("$site/${vm.learnAt ?: "learn"}")
+            view.loadUrl("$site/${inTongue(vm.learnAt ?: "learn", Tongue.bangla)}")
             return
         }
         scope.launch {
@@ -155,10 +169,10 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
             LinkTo.Print -> web?.let { page ->
                 val name = page.title?.takeIf { it.isNotBlank() } ?: "ITTC Learn"
                 runCatching { activity?.getSystemService(PrintManager::class.java)?.print(name, page.createPrintDocumentAdapter(name), PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build()) }
-                    .onFailure { tip = "This phone cannot make a PDF." }
+                    .onFailure { tip = say("This phone cannot make a PDF.") }
             }
             // Once in a while the sign-in has run out. Twice in a row, something else is wrong.
-            LinkTo.SignIn -> if (System.currentTimeMillis() - enteredAt > 15_000) enter() else problem = "The LMS did not open. Please try again."
+            LinkTo.SignIn -> if (System.currentTimeMillis() - enteredAt > 15_000) enter() else problem = errorText("failed")
             is LinkTo.Outside -> if (to.url.startsWith("https://")) {
                 vm.openLink(to.url)
             } else {
@@ -177,15 +191,22 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
         scope.launch {
             tip = try {
                 val file = files.fetch(url, agent, disposition, mime)
-                if (files.open(file)) "Saved. It also opens without internet." else "Saved, but this phone has no app that opens it."
+                if (files.open(file)) say("Saved. It also opens without internet.") else say("Saved, but this phone has no app that opens it.")
             } catch (_: IOException) {
-                "The file did not download. Please check the internet."
+                say("The file did not download. Please check the internet.")
             }
             fetching = false
         }
     }
     val follower by rememberUpdatedState(::follow)
     val fetcher by rememberUpdatedState(::fetch)
+    val inView by rememberUpdatedState(shown)
+    // The language changed elsewhere in the app: the same page in it.
+    LaunchedEffect(Tongue.bangla) {
+        if (problem != null) return@LaunchedEffect enter()
+        val page = web?.url?.let { learnPage(it, site) } ?: return@LaunchedEffect
+        if (page.startsWith("bn/") != Tongue.bangla) web?.loadUrl("$site/${inTongue(page, Tongue.bangla)}")
+    }
 
     // The first time the LMS opens the phone is asked for its notifications (from Android 13).
     val telling = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -232,7 +253,8 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
                             if (problem == null) ready = true
                             learnPage(url, site)?.let {
                                 vm.learnAt = it
-                                news.bangla = it.startsWith("bn/")
+                                // The LMS has its own language button: the app follows it.
+                                if (inView) Tongue.turn(it.startsWith("bn/"))
                             }
                         }
 
@@ -241,7 +263,7 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
                         }
 
                         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                            if (request.isForMainFrame) problem = "No internet. Check the connection and try again."
+                            if (request.isForMainFrame) problem = say("No internet. Check the connection and try again.")
                         }
                     }
                     webChromeClient = object : WebChromeClient() {
@@ -311,7 +333,7 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
         if (shown) {
             when {
                 problem != null -> NotOpen(problem!!, hasFiles = remember(problem) { files.all().isNotEmpty() }, onFiles = { showFiles = true }, onAgain = ::enter, onLeave = if (teacher) vm::leaveTeacher else null)
-                !ready -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Blue) }
+                !ready -> Opening()
                 progress < 1f || fetching -> Box(Modifier.fillMaxWidth().statusBarsPadding()) {
                     if (fetching) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = Blue) else LinearProgressIndicator({ progress }, Modifier.fillMaxWidth().height(3.dp), color = Blue)
                 }
@@ -331,7 +353,7 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
     }
     // A spoken answer or a video stops with the page.
     LaunchedEffect(shown) { if (shown) web?.onResume() else web?.onPause() }
-    if (showFiles) FilesOnPhone(files.all(), onOpen = { if (!files.open(it)) tip = "This phone has no app that opens it." }) { showFiles = false }
+    if (showFiles) FilesOnPhone(files.all(), onOpen = { if (!files.open(it)) tip = say("This phone has no app that opens it.") }) { showFiles = false }
     full?.let { (view, callback) -> FullScreen(view) { callback.onCustomViewHidden() } }
 }
 
@@ -340,14 +362,64 @@ private var told = false
 
 private val PICTURES = setOf(".jpg", ".jpeg", ".png", ".webp", ".heic")
 
+/** The logo's five pillars under their beam. While [busy] they fill one after another. */
+@Composable
+private fun Pillars(busy: Boolean) {
+    val pale = MaterialTheme.colorScheme.surfaceVariant
+    val time = rememberInfiniteTransition(label = "pillars")
+    val at by time.animateFloat(0f, 6f, infiniteRepeatable(tween(1900, easing = LinearEasing)), label = "at")
+    Canvas(Modifier.size(132.dp, 96.dp)) {
+        val beam = 14.dp.toPx()
+        val each = size.width / 7f
+        val gap = (size.width - each * 5 - beam) / 4f
+        drawRoundRect(Ink, size = Size(size.width, beam), cornerRadius = CornerRadius(4.dp.toPx()))
+        for (i in 0..4) {
+            val x = beam / 2 + i * (each + gap)
+            val top = beam + 5.dp.toPx() + if (i == 2) 7.dp.toPx() else 0f
+            val high = size.height - top
+            val full = if (busy) (at - i).coerceIn(0f, 1f) else 0f
+            drawRoundRect(pale, Offset(x, top), Size(each, high), CornerRadius(3.dp.toPx()))
+            // From the ground up, as something being built.
+            if (full > 0f) drawRoundRect(if (i == 2) Red else Blue, Offset(x, top + high * (1 - full)), Size(each, high * full), CornerRadius(3.dp.toPx()))
+        }
+    }
+}
+
+/** While the LMS comes. */
+@Composable
+private fun Opening() {
+    val c = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.Center) {
+        Centered {
+            Pillars(busy = true)
+            Text(say("Opening your classes…"), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = c.onBackground, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** No internet, or something went wrong. What is saved on the phone still opens. */
 @Composable
 private fun NotOpen(why: String, hasFiles: Boolean, onFiles: () -> Unit, onAgain: () -> Unit, onLeave: (() -> Unit)?) {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+    val c = MaterialTheme.colorScheme
+    val offline = why == errorText(NO_NETWORK) || why == say("No internet. Check the connection and try again.")
+    Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.Center) {
         Centered {
-            Text(why, fontWeight = FontWeight.Bold, fontSize = 18.sp, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onBackground)
-            MainButton("Try again", onAgain)
-            if (hasFiles) QuietButton("Files on this phone", onFiles)
-            if (onLeave != null) LinkButton("Student sign-in", onLeave, muted = true)
+            Pillars(busy = false)
+            Text(say(if (offline) "No internet" else "The LMS did not open"), fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, textAlign = TextAlign.Center, color = c.onBackground)
+            Text(if (offline) say("Check the connection and try again.") else why, fontSize = 15.sp, textAlign = TextAlign.Center, color = c.onSurfaceVariant)
+            MainButton(say("Try again"), onAgain)
+            if (hasFiles) {
+                Panel(onClick = onFiles) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Badge("", c.primary, icon = AppIcons.Document)
+                        Column(Modifier.weight(1f)) {
+                            Text(say("Files on this phone"), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text(say("You can still open the files saved on this phone."), fontSize = 13.sp, color = c.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            if (onLeave != null) LinkButton(say("Student sign-in"), onLeave, muted = true)
         }
     }
 }
@@ -359,9 +431,9 @@ private fun FilesOnPhone(files: List<File>, onOpen: (File) -> Unit, onClose: () 
     var list by remember { mutableStateOf(files) }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(c.background)) {
-            PageBar("Files on this phone", onBack = onClose)
+            PageBar(say("Files on this phone"), onBack = onClose)
             if (list.isEmpty()) {
-                Text("Nothing here yet. Press Download on a material and it stays here, also without internet.", Modifier.padding(Edge), color = c.onSurfaceVariant)
+                Text(say("Nothing here yet. Press Download on a material and it stays here, also without internet."), Modifier.padding(Edge), color = c.onSurfaceVariant)
             }
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = Edge), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(list, key = { it.name }) { file ->
@@ -372,7 +444,7 @@ private fun FilesOnPhone(files: List<File>, onOpen: (File) -> Unit, onClose: () 
                                 Text(file.name, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(sizeOf(file.length()), fontSize = 13.sp, color = c.onSurfaceVariant)
                             }
-                            LinkButton("Remove", {
+                            LinkButton(say("Remove"), {
                                 file.delete()
                                 list = list - file
                             }, muted = true)
@@ -386,7 +458,7 @@ private fun FilesOnPhone(files: List<File>, onOpen: (File) -> Unit, onClose: () 
 }
 
 internal fun sizeOf(bytes: Long): String =
-    if (bytes < 1024 * 1024) "${maxOf(1, bytes / 1024)} KB" else String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0)
+    if (bytes < 1024 * 1024) digits("${maxOf(1, bytes / 1024)} KB") else digits(String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0))
 
 /** A lesson's video over the whole screen, turned on its side. */
 @Composable

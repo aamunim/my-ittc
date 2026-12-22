@@ -26,6 +26,7 @@ import bd.edu.ittc.my.MyIttcApp
 import bd.edu.ittc.my.R
 import bd.edu.ittc.my.api.ApiException
 import bd.edu.ittc.my.session.SignedOut
+import bd.edu.ittc.my.util.Tongue
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
@@ -41,12 +42,6 @@ class NewsWatch(private val context: Context) {
     var last: Long?
         get() = prefs.getLong("last", -1).takeIf { it >= 0 }
         set(value) = prefs.edit { putLong("last", value ?: -1) }
-
-    var bangla: Boolean
-        get() = prefs.getBoolean("bangla", false)
-        set(value) {
-            if (value != bangla) prefs.edit { putBoolean("bangla", value) }
-        }
 
     fun start() {
         val work = PeriodicWorkRequestBuilder<NewsWorker>(1, TimeUnit.HOURS)
@@ -101,9 +96,9 @@ class NewsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val door = try {
             if (app.auth.signedIn) {
                 val id = app.offline.load()?.studentId ?: return Result.success()
-                app.auth.call { app.learn.enter(it, id, watch.last, watch.bangla) }
+                app.auth.call { app.learn.enter(it, id, watch.last, Tongue.bangla) }
             } else if (app.learnFiles.teacher) {
-                app.learn.news(CookieManager.getInstance().getCookie("${app.learn.site}/learn").orEmpty(), watch.last, watch.bangla, "MyIttcApp/${BuildConfig.VERSION_NAME}")
+                app.learn.news(CookieManager.getInstance().getCookie("${app.learn.site}/learn").orEmpty(), watch.last, Tongue.bangla, "MyIttcApp/${BuildConfig.VERSION_NAME}")
             } else {
                 watch.stop()
                 return Result.success()

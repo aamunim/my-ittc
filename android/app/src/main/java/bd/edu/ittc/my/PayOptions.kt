@@ -1,5 +1,6 @@
 package bd.edu.ittc.my
 
+import bd.edu.ittc.my.util.say
 import bd.edu.ittc.my.api.Fees
 import bd.edu.ittc.my.util.latinDigits
 import bd.edu.ittc.my.util.shortDate
@@ -28,14 +29,14 @@ fun payOptions(fees: Fees): List<PayOption> {
         val overdue = byId[d.id]?.status == "overdue"
         PayOption(
             title = d.label,
-            note = if (overdue) "Overdue" else if (d.dueOn != null) "Due ${shortDate(d.dueOn)}" else "Due now",
+            note = if (overdue) say("Overdue") else if (d.dueOn != null) say("Due {0}", shortDate(d.dueOn)) else say("Due now"),
             amount = d.due,
             installmentId = d.id,
         )
     }.toMutableList()
     val onlyOneSame = list.size == 1 && kotlin.math.abs(list[0].amount!! - payable) < 0.005
-    if (!onlyOneSame) list += PayOption("All due now", "Everything due now", payable)
-    if (fees.online.partialAllowed) list += PayOption("Another amount", "Tk 1 to ${taka(payable)}", null, other = true)
+    if (!onlyOneSame) list += PayOption(say("All due now"), say("Everything due now"), payable)
+    if (fees.online.partialAllowed) list += PayOption(say("Another amount"), say("Tk 1 to {0}", taka(payable)), null, other = true)
     return list
 }
 

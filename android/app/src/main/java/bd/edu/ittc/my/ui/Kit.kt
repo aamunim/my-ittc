@@ -1,5 +1,6 @@
 package bd.edu.ittc.my.ui
 
+import bd.edu.ittc.my.util.say
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -198,7 +199,7 @@ fun SecretField(
             leadingIcon = { Icon(AppIcons.Lock, contentDescription = null, Modifier.size(20.dp)) },
             trailingIcon = {
                 IconButton(onClick = { shown = !shown }) {
-                    Icon(if (shown) AppIcons.EyeOff else AppIcons.Eye, contentDescription = if (shown) "Hide password" else "Show password", Modifier.size(20.dp))
+                    Icon(if (shown) AppIcons.EyeOff else AppIcons.Eye, contentDescription = if (shown) say("Hide password") else say("Show password"), Modifier.size(20.dp))
                 }
             },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = imeAction),
@@ -293,7 +294,7 @@ fun PageBar(title: String, onBack: (() -> Unit)?, action: @Composable RowScope.(
                     .size(48.dp)
                     .clip(CircleShape)
                     .clickable(role = Role.Button, onClick = onBack)
-                    .semantics { contentDescription = "Back" },
+                    .semantics { contentDescription = say("Back") },
                 contentAlignment = Alignment.Center,
             ) { Icon(AppIcons.Back, contentDescription = null, Modifier.size(24.dp), tint = c.onBackground) }
         }
