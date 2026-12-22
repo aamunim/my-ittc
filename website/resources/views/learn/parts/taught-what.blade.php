@@ -1,0 +1,3 @@
+<label class="fld"><span>{{ __('Topic') }}</span><input name="topic" value="{{ old('topic', $one->topic) }}" maxlength="200" required></label>
+<div class="two-of"><label class="fld"><span>{{ __('Class and subject') }}</span><input name="class" value="{{ old('class', $one->class) }}" maxlength="100" list="classes" placeholder="{{ __('Class 7, Bangla') }}" required>@isset($classes)<datalist id="classes">@foreach ($classes as $c)<option value="{{ $c }}">@endforeach</datalist>@endisset</label>
+<label class="fld"><span>{{ __('Day') }}</span><input type="date" name="day" value="{{ old('day', $one->day?->toDateString()) }}" required></label></div>

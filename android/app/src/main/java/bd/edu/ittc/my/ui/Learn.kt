@@ -9,6 +9,8 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.provider.MediaStore
 import android.view.View
 import android.webkit.CookieManager
@@ -93,6 +95,7 @@ fun TeacherScreen(vm: AppViewModel) = LearnPage(vm, shown = true, teacher = true
 @Composable
 fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val files = remember { (context.applicationContext as MyIttcApp).learnFiles }
     val news = remember { (context.applicationContext as MyIttcApp).news }
     val site = vm.learnSite
@@ -149,6 +152,11 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
             LinkTo.Fees -> vm.showFees()
             LinkTo.Files -> showFiles = true
             LinkTo.Leave -> vm.leaveTeacher()
+            LinkTo.Print -> web?.let { page ->
+                val name = page.title?.takeIf { it.isNotBlank() } ?: "ITTC Learn"
+                runCatching { activity?.getSystemService(PrintManager::class.java)?.print(name, page.createPrintDocumentAdapter(name), PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build()) }
+                    .onFailure { tip = "This phone cannot make a PDF." }
+            }
             // Once in a while the sign-in has run out. Twice in a row, something else is wrong.
             LinkTo.SignIn -> if (System.currentTimeMillis() - enteredAt > 15_000) enter() else problem = "The LMS did not open. Please try again."
             is LinkTo.Outside -> if (to.url.startsWith("https://")) {

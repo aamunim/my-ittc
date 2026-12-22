@@ -13,6 +13,8 @@ sealed interface LinkTo {
     data object Fees : LinkTo
     /** The files kept on this phone. */
     data object Files : LinkTo
+    /** The page on paper, or as a PDF: the phone's own print screen. */
+    data object Print : LinkTo
     /** The app's own sign-in page (from the teachers' one). */
     data object Leave : LinkTo
     /** The browser, the dialler or the mail app. */
@@ -27,6 +29,7 @@ fun linkTo(url: String, site: String): LinkTo {
         return when (uri.host) {
             "fees" -> LinkTo.Fees
             "files" -> LinkTo.Files
+            "print" -> LinkTo.Print
             "signin" -> LinkTo.Leave
             else -> LinkTo.Nothing
         }

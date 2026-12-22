@@ -90,6 +90,70 @@
     });
     addEventListener('pageshow', (e) => e.persisted && location.reload());
   });
+  document.querySelector('[data-print]')?.addEventListener('click', () => print());
+
+  // The points of a class observed in a school without internet wait on the phone, and go when it is back.
+  const csrf = document.querySelector('meta[name=csrf-token]')?.content;
+  const KEPT = 'learn-observed';
+  const kept = () => {
+    try {
+      return JSON.parse(localStorage.getItem(KEPT)) || [];
+    } catch {
+      return [];
+    }
+  };
+  const keep = (all) => localStorage.setItem(KEPT, JSON.stringify(all));
+  const give = ({ url, data }) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify(data) });
+  let giving = false;
+  const giveKept = async () => {
+    if (giving || !csrf || !document.body.dataset.teacher) return;
+    giving = true;
+    try {
+      for (const one of kept().filter((o) => o.who === document.body.dataset.teacher)) {
+        const answer = await give(one);
+        // Signed out, or the server is not well: later. Anything else is final.
+        if (answer.status === 401 || answer.status === 419 || answer.status === 429 || answer.status >= 500 || answer.redirected) break;
+        keep(kept().filter((o) => o.at !== one.at));
+      }
+    } catch {
+      // still no internet
+    }
+    giving = false;
+  };
+  addEventListener('online', giveKept);
+  giveKept();
+  document.querySelectorAll('[data-observe]').forEach((form) => {
+    const sum = form.querySelector('[data-total]');
+    const digits = (n) => (document.documentElement.lang === 'bn' ? String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : String(n));
+    form.addEventListener('change', () => (sum.textContent = digits([...form.querySelectorAll('.pts :checked')].reduce((all, i) => all + Number(i.value), 0))));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      form.querySelector('aside button').disabled = true;
+      const data = { points: [] };
+      new FormData(form).forEach((value, name) => {
+        const point = name.match(/^points\[(\d)\]$/);
+        if (point) data.points[point[1]] = value;
+        else if (name !== '_token') data[name] = value;
+      });
+      try {
+        const answer = await give({ url: form.action, data });
+        if (!answer.ok || answer.redirected) return form.submit(); // shows what is wrong
+        location.href = form.dataset.back;
+        return;
+      } catch {
+        // no internet
+      }
+      const all = kept().filter((o) => o.url !== form.action || !/observe\/\d+\/\d+$/.test(o.url));
+      keep([...all, { at: Date.now(), who: document.body.dataset.teacher, url: form.action, data }]);
+      const says = document.createElement('p');
+      says.className = 'say';
+      says.setAttribute('role', 'status');
+      says.textContent = form.dataset.kept;
+      form.replaceWith(says);
+      says.scrollIntoView({ block: 'center' });
+    });
+  });
+
   // A note saves itself a moment after the last key, and when the page is left.
   const token = document.querySelector('meta[name=csrf-token]')?.content;
   document.querySelectorAll('[data-note]').forEach((note) => {
