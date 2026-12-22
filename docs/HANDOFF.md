@@ -17,7 +17,7 @@ ITTC (একটা প্রশিক্ষণ প্রতিষ্ঠান) �
 | `android/` | Native Kotlin ছাত্র অ্যাপ, package `bd.edu.ittc.my` | তৈরি: লগইন (OTP বা রোল+পাসওয়ার্ড), Dashboard, ফি, অনলাইন পেমেন্ট, রসিদ ও PDF ডাউনলোড। APK বানায় Android release workflow |
 
 **হোস্টিং আর deploy**
-- **Admin:** Vercel-এর "my-ittc" প্রজেক্ট, root directory `admin`। `main`-এ merge হলে নিজে থেকেই deploy হয়।
+- **Admin:** Vercel-এর "my-ittc" প্রজেক্ট, root directory `admin`। `main`-এ merge হলে নিজে থেকেই deploy হয়। কাজের ব্রাঞ্চে (`claude/**`) push হলে হয় না, দিনের deploy-এর সীমা বাঁচাতে (`admin/vercel.json`)।
 - **ডাটাবেস:** নিজস্ব Supabase প্রজেক্ট "myittc production"।
   - deploy হয় GitHub Actions-এর **Deploy database** workflow দিয়ে।
   - production-এ চালাতে হয় হাতে, required reviewer-এর অনুমোদন লাগে।
@@ -267,7 +267,6 @@ DB টেস্ট চলে `supabase/tests`-এ (pgTAP), CI-র "Database test
 - **ব্যবহারকারীর সিদ্ধান্ত বাকি:** অর্থবছর ১ জুলাই–৩০ জুন নাকি জানুয়ারি–ডিসেম্বর; অডিটর কলেজের বাইরে থেকে লগইন করবেন কিনা (তাহলে IP তালিকায় মেয়াদসহ ছাড়; নিরাপত্তার ১৯ নম্বরের সাথে করা যায়); বছর বন্ধের ফিচার এখনই নাকি পরে।
 
 ### চ. অবকাঠামো (পরে)
-- Vercel-এ preview deployment বন্ধ করা
 - Vercel Hobby প্ল্যান অবাণিজ্যিক ব্যবহারের জন্য; প্রয়োজনে Pro।
 
 ### ছ. নতুন ITTC ওয়েবসাইট
