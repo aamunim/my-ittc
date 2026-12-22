@@ -44,6 +44,11 @@
             </div>
         </fieldset>
         <fieldset>
+            <legend>ইন-কোর্স নম্বরের ভাগ</legend>
+            @include('staff.lms.split', ['split' => App\Support\Gradebook::split()])
+            <p class="note">যোগফল ১০০ হতে হবে। যে ভাগ লাগবে না সেখানে ০ দিন। কোনো বিষয়ের ভাগ আলাদা হলে <a href="{{ route('staff.lms.grades') }}">নম্বর ও ফল</a> পাতা থেকে দিন।</p>
+        </fieldset>
+        <fieldset>
             <legend>শিক্ষক ও প্রশ্নোত্তর</legend>
             <label class="check"><input type="checkbox" name="teachers_add" value="1" @checked(old('act') ? old('teachers_add') : Learn::teachersAdd())> শিক্ষক নিজেও নিজের বিষয়ে পাঠ ও ম্যাটেরিয়াল যোগ করতে পারবেন</label>
             <label class="check"><input type="checkbox" name="anonymous" value="1" @checked(old('act') ? old('anonymous') : Learn::anonymous())> প্রশ্নে সহপাঠীদের কাছে নাম লুকানো যাবে (শিক্ষক দেখবেন)</label>

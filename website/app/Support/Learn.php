@@ -116,6 +116,7 @@ class Learn
             ['home', __('Today'), 'learn.today'],
             ['pen', __('Assignments'), 'learn.work'],
             ['quiz', __('Quizzes'), 'learn.quizzes'],
+            ['mark', __('Marks'), 'learn.marks'],
             ['chat', __('Questions'), 'learn.questions'],
             ['book', __('My subjects'), 'learn.subjects'],
             ['file', __('Materials'), 'learn.materials'],
@@ -126,6 +127,7 @@ class Learn
             ['pen', __('Assignments'), 'learn.work'],
             ['quiz', __('Quizzes'), 'learn.quizzes'],
             ['chat', __('Q&A'), 'learn.questions'],
+            ['mark', __('Marks'), 'learn.marks'],
         ];
     }
 

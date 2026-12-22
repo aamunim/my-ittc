@@ -8,12 +8,14 @@ use App\Models\Learn\Paper;
 use App\Models\Learn\Question;
 use App\Models\Learn\Student;
 use App\Models\Learn\Teacher;
+use App\Support\Gradebook;
 use App\Support\Learn;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** The LMS's first page for staff, and its settings. */
@@ -74,10 +76,15 @@ class SettingController extends Controller
             'open' => 'array',
             'open.*' => Rule::in(array_keys(Learn::PARTS)),
         ], [], ['days' => 'কত দিন', 'min' => 'কত টাকা', 'testers' => 'রোল', 'cap' => 'সর্বোচ্চ MB']);
+        $split = $request->has('split') ? Gradebook::readSplit($request->input('split')) : Gradebook::split() + array_fill_keys(array_keys(Gradebook::SPLIT), 0);
+        if (is_string($split) || Gradebook::tooMuch($split)) {
+            throw ValidationException::withMessages(['split' => is_string($split) ? $split : 'কোনো বিষয়ে এর চেয়ে বেশি নম্বর আগেই লেখা আছে। আগে সেগুলো ঠিক করুন, বা সেই বিষয়ের আলাদা ভাগ দিন।']);
+        }
         $was = Learn::state();
         Learn::save('state', $data['state']);
         Learn::save('testers', $data['testers'] ?? null);
         Learn::save('fee', json_encode(['act' => $data['act'], 'days' => (int) $data['days'], 'min' => (int) $data['min'], 'open' => array_values($data['open'] ?? [])]));
+        Learn::save('split', json_encode($split));
         Learn::save('late', $data['late']);
         Learn::save('cap', $data['cap']);
         Learn::save('anonymous', $request->boolean('anonymous') ? '1' : '0');

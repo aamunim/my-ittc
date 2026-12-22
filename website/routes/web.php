@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\Learn\AppController as LearnAppController;
+use App\Http\Controllers\Learn\GradeController;
 use App\Http\Controllers\Learn\LoginController as LearnLoginController;
 use App\Http\Controllers\Learn\MarkController;
 use App\Http\Controllers\Learn\QuestionController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\Staff\DraftController;
 use App\Http\Controllers\Staff\FileController;
 use App\Http\Controllers\Staff\InboxController;
 use App\Http\Controllers\Staff\Learn\ContentController as LearnContentController;
+use App\Http\Controllers\Staff\Learn\GradeController as StaffGradeController;
 use App\Http\Controllers\Staff\Learn\PeopleController as LearnPeopleController;
 use App\Http\Controllers\Staff\Learn\QuestionController as StaffQuestionController;
 use App\Http\Controllers\Staff\Learn\QuizController as StaffQuizController;
@@ -96,6 +98,13 @@ Route::middleware('web')->prefix('staff')->group(function () {
             Route::get('trainees', [LearnPeopleController::class, 'students'])->name('students');
             Route::post('trainees/fetch', [LearnPeopleController::class, 'fetch'])->name('students.fetch');
             Route::put('trainees/{student}', [LearnPeopleController::class, 'exempt'])->name('students.exempt');
+            Route::controller(StaffGradeController::class)->prefix('grades')->group(function () {
+                Route::get('/', 'show')->name('grades');
+                Route::get('{subject}/{batch}/excel', 'excel')->name('grades.excel');
+                Route::put('{subject}/{batch}', 'save')->name('grades.save');
+                Route::post('{subject}/{batch}/publish', 'publish')->name('grades.publish');
+                Route::put('{subject}', 'split')->name('grades.split');
+            });
             Route::controller(StaffQuizController::class)->group(function () {
                 Route::get('quizzes', 'index')->name('quizzes');
                 Route::get('quiz/{quiz?}', 'edit')->whereNumber('quiz')->name('quiz');
@@ -214,6 +223,7 @@ $learn = function () {
             Route::get('quizzes', 'index')->name('quizzes');
             Route::get('quizzes/{id}', 'show')->name('quiz');
         });
+        Route::get('marks', [GradeController::class, 'index'])->name('marks');
         Route::controller(WorkController::class)->whereNumber(['id', 'file'])->group(function () {
             Route::get('work', 'index')->name('work');
             Route::get('work/{id}', 'show')->name('task');
@@ -244,6 +254,7 @@ $learn = function () {
         Route::post('pay', [TodayController::class, 'pay'])->middleware('throttle:learn')->name('pay');
     });
     Route::middleware('learn:teacher')->group(function () {
+        Route::put('marks/{subject}/{batch}', [GradeController::class, 'save'])->whereNumber(['subject', 'batch'])->name('marks.save');
         Route::controller(QuizController::class)->prefix('quizzes')->whereNumber(['id', 'subject'])->group(function () {
             Route::match(['get', 'post'], 'edit/{id?}', 'edit')->name('quiz.edit');
             Route::delete('{id}', 'delete')->name('quiz.delete');

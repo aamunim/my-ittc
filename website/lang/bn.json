@@ -539,5 +539,22 @@
     ":n minute|:n minutes": ":n মিনিট",
     ":n has taken it|:n have taken it": ":n জন দিয়েছেন",
     ":n quiz|:n quizzes": ":nটি কুইজে",
-    ":n question is added.|:n questions are added.": ":nটি প্রশ্ন যোগ হয়েছে।"
+    ":n question is added.|:n questions are added.": ":nটি প্রশ্ন যোগ হয়েছে।",
+    ":n not marked yet": ":nটা খাতা দেখা বাকি",
+    ":name: :part must be from 0 to :most.": ":name: :part ০ থেকে :most-এর মধ্যে হতে হবে।",
+    "Changed": "বদলেছে",
+    "Choose a subject and a batch.": "বিষয় আর ব্যাচ বাছুন।",
+    "In-course marks are published: :name": "ইন-কোর্স নম্বর প্রকাশিত: :name",
+    "Marks": "নম্বর",
+    "Marks in grey are counted from the assignments and quizzes. Write in a box to use your own. The office publishes the result.": "হালকা রঙের নম্বর অ্যাসাইনমেন্ট আর কুইজ থেকে নিজে হিসাব করা। ঘরে কিছু লিখলে সেটাই ধরা হবে। ফল প্রকাশ করে অফিস।",
+    "Mid-term": "মধ্যবর্তী",
+    "No marks yet.": "এখনো কোনো নম্বর নেই।",
+    "Nobody is in it yet.": "এখানে এখনো কেউ নেই।",
+    "Only what has been published.": "শুধু যা প্রকাশ হয়েছে।",
+    "Practice Teaching": "Practice Teaching",
+    "Published :day": ":day-এ প্রকাশিত",
+    "Saved. The office publishes the result.": "সেভ হয়েছে। ফল প্রকাশ করবে অফিস।",
+    "Total": "মোট",
+    "counts towards the total": "মোট নম্বরে যোগ হয়",
+    "practice only": "শুধু অনুশীলন"
 }
