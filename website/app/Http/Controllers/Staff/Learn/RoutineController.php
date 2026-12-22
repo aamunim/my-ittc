@@ -7,6 +7,7 @@ use App\Models\Activity;
 use App\Models\Learn\Batch;
 use App\Models\Learn\ClassOff;
 use App\Models\Learn\ClassTime;
+use App\Models\Learn\Notice;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Teacher;
 use App\Support\Local;
@@ -94,10 +95,22 @@ class RoutineController extends Controller
             return back()->with('notice', 'ওই দিন এই ক্লাস নেই।');
         }
         $on = $request->boolean('back');
-        $on ? $class->offs()->whereDate('day', $day)->delete() : ClassOff::updateOrCreate(['class_id' => $class->id, 'day' => $day], ['why' => $data['why'] ?? null]);
+        $on ? $class->offs()->whereDate('day', $day)->delete() : $this->cancel($class, $day, $data['why'] ?? null);
         Activity::log($on ? 'ফিরিয়ে এনেছেন' : 'বাতিল করেছেন', 'LMS ক্লাস: '.$class->subject->t('name').', '.Local::date($day));
 
         return redirect()->route('staff.lms.routine', ['from' => $data['day']])->with('ok', $on ? 'ক্লাসটা আবার হবে।' : 'ক্লাসটা বাতিল হয়েছে।');
+    }
+
+    /** Calls it off and tells those who would come. */
+    private function cancel(ClassTime $class, CarbonImmutable $day, ?string $why): void
+    {
+        $off = ClassOff::updateOrCreate(['class_id' => $class->id, 'day' => $day], ['why' => $why]);
+        if (! $off->wasRecentlyCreated || $day->isPast() && ! $day->isToday()) {
+            return;
+        }
+        $data = ['name' => $class->subject->names(), 'day' => $day->toDateString(), 'go' => ['routine']];
+        Notice::tell('student', $class->subject->students()->when($class->batch_id, fn ($q, $id) => $q->where('batch_id', $id))->pluck('id'), 'off', $data);
+        Notice::tell('teacher', $class->teacher_id ? [$class->teacher_id] : $class->subject->teachers()->pluck('learn_teachers.id'), 'off', $data);
     }
 
     /** A holiday: every class of the day is off. */
@@ -107,7 +120,7 @@ class RoutineController extends Controller
         $day = CarbonImmutable::parse($data['day']);
         $classes = ClassTime::all()->filter(fn ($c) => $c->falls($day));
         foreach ($classes as $class) {
-            ClassOff::updateOrCreate(['class_id' => $class->id, 'day' => $day], ['why' => $data['why'] ?? null]);
+            $this->cancel($class, $day, $data['why'] ?? null);
         }
         if ($classes->isNotEmpty()) {
             Activity::log('বাতিল করেছেন', 'LMS: '.Local::date($day).' তারিখের সব ক্লাস');

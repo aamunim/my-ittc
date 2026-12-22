@@ -7,6 +7,7 @@ use App\Models\Learn\Lesson;
 use App\Models\Learn\Material;
 use App\Models\Learn\MaterialReader;
 use App\Models\Learn\Progress;
+use App\Models\Learn\Question;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Task;
 use App\Support\Learn;
@@ -39,12 +40,13 @@ class SubjectController extends Controller
         if ($this->shut('lesson')) {
             return $this->locked($subject->t('name'));
         }
-        $tab = in_array($request->query('show'), ['materials', 'work']) ? $request->query('show') : 'lessons';
+        $tab = in_array($request->query('show'), ['materials', 'work', 'questions']) ? $request->query('show') : 'lessons';
 
         return view('learn.subject', [
             'subject' => $subject, 'tab' => $tab, 'adds' => $me->isTeacher() && Learn::teachersAdd(),
             'chapters' => $tab === 'lessons' ? $subject->chapters()->with(['lessons' => fn ($q) => $me->isTeacher() ? $q : $q->where('is_published', true)])->get()->filter(fn ($c) => $c->lessons->isNotEmpty()) : collect(),
             'finished' => $me->isTeacher() ? [] : Progress::where('student_id', $me->id)->whereNotNull('done_at')->pluck('lesson_id')->all(),
+            'questions' => $tab === 'questions' ? Question::of($me)->where('subject_id', $id)->orderByDesc('is_pinned')->latest('id')->limit(30)->get() : collect(),
             'tasks' => $tab !== 'work' ? collect() : ($me->isTeacher() ? Task::of($me)->withCount(Task::counts()) : Task::withMine($me))->where('subject_id', $id)->latest('due_on')->get(),
             'materials' => $tab === 'materials' ? Material::of($me)->where('subject_id', $id)->latest('id')->get() : collect(),
         ]);
@@ -65,6 +67,7 @@ class SubjectController extends Controller
 
         return view('learn.lesson', [
             'lesson' => $lesson, 'subject' => $lesson->chapter->subject, 'mine' => $mine,
+            'questions' => Question::of($me)->where('lesson_id', $id)->latest('id')->limit(10)->get(),
             'next' => $all[$all->search(fn ($l) => $l->id === $id) + 1] ?? null,
             'materials' => Material::of($me)->where('lesson_id', $id)->orderBy('id')->get(),
             'adds' => $me->isTeacher() && Learn::teachersAdd(),

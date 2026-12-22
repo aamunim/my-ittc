@@ -70,6 +70,12 @@ class Subject extends Model
         return Student::where('is_active', true)->when($batches, fn ($q) => $q->whereIn('batch_id', $batches));
     }
 
+    /** For a notice: in both languages. */
+    public function names(): array
+    {
+        return [$this->name, $this->name_en];
+    }
+
     public function taughtBy(): string
     {
         return $this->teachers->map->t('name')->join(', ');

@@ -1,5 +1,9 @@
 // The LMS's small helpers, for its own pages and for the same forms in Staff only.
 (() => {
+  // On a phone the menu is wider than the screen: the present page's name stays in sight.
+  const menu = document.querySelector('.nav');
+  const here = menu?.querySelector('[aria-current]');
+  if (here) menu.scrollLeft = here.offsetLeft - menu.offsetLeft - 20;
   // A form that asks only for what goes with the chosen kind.
   document.querySelectorAll('[data-kind]').forEach((select) => {
     const show = () => select.form.querySelectorAll('[data-for]').forEach((el) => (el.hidden = !el.dataset.for.split(' ').includes(select.value)));

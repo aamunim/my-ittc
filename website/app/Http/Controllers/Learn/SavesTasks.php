@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Learn;
 
 use App\Models\Learn\File;
+use App\Models\Learn\Notice;
 use App\Models\Learn\Task;
 use App\Support\Learn;
 use Illuminate\Database\Eloquent\Builder;
@@ -35,6 +36,7 @@ trait SavesTasks
         if (! $rubric) {
             throw ValidationException::withMessages(['rubric' => __('Say what the marks are for, with the points.')]);
         }
+        $wasSeen = $task->exists && $task->is_published;
         $old = null;
         if ($request->hasFile('file')) {
             $old = $task->file;
@@ -42,6 +44,10 @@ trait SavesTasks
         }
         $task->fill(['title' => $data['title'] ?? '', 'rubric' => $rubric, 'counts' => $request->boolean('counts'), 'is_published' => $request->boolean('is_published')] + Arr::only($data, ['title_en', 'subject_id', 'batch_id', 'body', 'due_on']))->save();
         $old?->delete();
+        if ($task->is_published && ! $wasSeen) {
+            $task->load('subject.batches');
+            Notice::tell('student', $task->students()->pluck('id'), 'task', ['name' => $task->names(), 'go' => ['task', $task->id]], "task-$task->id");
+        }
         // Another last day: what was cut for being late is counted again.
         if ($task->wasChanged('due_on')) {
             foreach ($task->papers()->whereNotNull('marks')->with('task')->get() as $paper) {

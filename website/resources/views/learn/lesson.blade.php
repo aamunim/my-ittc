@@ -29,6 +29,11 @@
                     @if ($adds)<a class="btn line sm" href="{{ route('learn.material.edit', [$subject->id, 'lesson' => $lesson->id]) }}">{{ __('Add a material') }}</a>@endif
                 </section>
             @endif
+            <section class="gap">
+                <h2>{{ __('Questions on this lesson') }}</h2>
+                @if ($questions->isEmpty())<p>{{ __('No questions yet.') }}</p>@else<ul>@foreach ($questions as $q)@include('learn.parts.question')@endforeach</ul>@endif
+                @if ($mine)<a class="btn line sm" href="{{ route('learn.ask', ['lesson' => $lesson->id]) }}">{{ __('Ask a question') }}</a>@endif
+            </section>
         </div>
         <div>
             @if ($mine)

@@ -4,6 +4,7 @@ namespace App\Models\Learn;
 
 use App\Models\Bilingual;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Teacher extends Model
 {
@@ -18,6 +19,11 @@ class Teacher extends Model
     protected function casts(): array
     {
         return ['password' => 'hashed', 'must_change' => 'boolean', 'is_active' => 'boolean', 'seen_at' => 'datetime'];
+    }
+
+    public function subjects(): BelongsToMany
+    {
+        return $this->belongsToMany(Subject::class, 'learn_subject_teacher');
     }
 
     public function isTeacher(): bool

@@ -75,6 +75,12 @@ class Task extends Model
         return ['papers', 'papers as new_count' => fn ($q) => $q->where('state', 'sent'), 'papers as draft_count' => fn ($q) => $q->where('state', 'draft')];
     }
 
+    /** For a notice: in both languages. */
+    public function names(): array
+    {
+        return [$this->title, $this->title_en];
+    }
+
     public function mine(): ?Paper
     {
         return $this->papers->first();
