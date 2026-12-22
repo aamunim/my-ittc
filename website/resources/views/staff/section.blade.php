@@ -20,7 +20,7 @@
             @include('staff.fields')
         </fieldset>
         <div class="save"><button class="btn">সেভ করুন</button>@include('staff.preview-buttons', ['to' => route('staff.section.preview', $section)]) <span class="saved" data-saved></span></div>
-        @if (collect($fields)->contains(fn ($f) => $f[1] === 'image'))<p class="hint">নতুন ছবি সেভ করার পরেই দেখা যায়, আগে দেখে নেওয়ার পাতায় আসে না।</p>@endif
+        @if (collect($fields)->contains(fn ($f) => $f[1] === 'image'))<p class="hint">ফোন বা কম্পিউটার থেকে নতুন তোলা ছবি সেভ করার পরেই দেখা যায়। লাইব্রেরি থেকে বাছলে আগে দেখে নেওয়ার পাতাতেও আসে।</p>@endif
     </form>
     @include('staff.versions', ['to' => fn ($v) => route('staff.settings.restore', $v)])
 @endsection

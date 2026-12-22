@@ -11,7 +11,9 @@ use App\Models\Message;
 use App\Models\Page;
 use App\Models\Person;
 use App\Models\Photo;
+use App\Models\Setting;
 use App\Models\Version;
+use App\Support\Media;
 use App\Support\Site;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -686,5 +688,59 @@ class StaffTest extends TestCase
         $this->get("/staff/content/page/$page->id")->assertSee("preview?id=$page->id&amp;lang=bn", false);
         $this->post('/staff/content/trainee/preview', ['name' => 'x'])->assertNotFound();
         $this->put('/staff/content/notice/preview?id=999', $new)->assertNotFound();
+    }
+
+    public function test_the_library_knows_where_a_file_is_used(): void
+    {
+        $this->signedIn();
+        $upload = fn ($name) => 'images/'.basename($this->post('/staff/upload', ['file' => UploadedFile::fake()->image($name, 60, 40)])->assertOk()->json('url'));
+        [$cover, $inText, $free] = [$upload('cover.jpg'), $upload('inside.png'), $upload('spare.png')];
+        $pdf = 'files/'.basename($this->post('/staff/upload', ['file' => UploadedFile::fake()->createWithContent('rules.pdf', '%PDF-1.4 x')])->json('url'));
+
+        // One picture for two posts, chosen and not uploaded again; a PDF is no picture.
+        $new = ['published_on' => '2026-12-01', 'is_published' => 1];
+        $this->post('/staff/content/blog', ['title' => 'লেখা এক', 'image_pick' => $cover, 'body' => '<p><img src="'.Media::url($inText).'"></p>'] + $new)->assertSessionHasNoErrors();
+        $this->post('/staff/content/blog', ['title' => 'লেখা দুই', 'image_pick' => $cover] + $new)->assertSessionHasNoErrors();
+        $this->post('/staff/content/blog', ['title' => 'লেখা তিন', 'image_pick' => $pdf] + $new);
+        $this->post('/staff/content/blog', ['title' => 'লেখা চার', 'image_pick' => '../../.env'] + $new);
+        $this->assertSame([$cover, $cover, null, null], Item::orderBy('id')->pluck('image')->all());
+        $this->post('/staff/content/blog/preview', ['title' => 'x', 'image_pick' => $cover])->assertSee($cover);
+
+        $this->get('/staff/files')->assertOk()->assertSee('cover.jpg')->assertSee('লেখা: লেখা এক')->assertSee('rules.pdf');
+        $this->get('/staff/files?show=unused')->assertSee('spare.png')->assertSee('rules.pdf')->assertDontSee('cover.jpg')->assertDontSee('inside.png');
+        $this->get('/staff/files?q='.urlencode('লেখা দুই'))->assertSee('cover.jpg')->assertDontSee('spare.png');
+        $this->get('/staff/files?show=pdf', ['X-Requested-With' => 'XMLHttpRequest'])->assertSee("data-path=\"$pdf\"", false)->assertDontSee('<html', false)->assertDontSee('cover.jpg');
+
+        // What is in use stays, also when one of the two lets it go.
+        $this->delete('/staff/files', ['paths' => [$cover, $inText, $free, 'images/../x']])->assertSessionHas('ok');
+        Storage::disk('public')->assertExists([$cover, $inText])->assertMissing($free);
+        [$one, $two] = Item::orderBy('id')->take(2)->get()->all();
+        $this->put("/staff/content/blog/$one->id", ['title' => 'লেখা এক', 'image_remove' => 1] + $new);
+        $this->assertNull($one->refresh()->image);
+        Storage::disk('public')->assertExists($cover);
+        // The picture of an earlier version's text is still needed.
+        $this->delete('/staff/files', ['paths' => [$inText]])->assertSessionHas('notice');
+        $two->delete();
+        $this->get('/staff/files')->assertSee('ট্র্যাশে, লেখা: লেখা দুই');
+        $this->delete('/staff/trash', ['names' => ["blog-$two->id"]]);
+        Storage::disk('public')->assertMissing($cover);
+        $this->assertDatabaseMissing('uploads', ['path' => $cover]);
+
+        $this->put('/staff/home/hero', ['hero_image_pick' => $inText] + collect(config('site.home.hero'))->reject(fn ($f) => $f[1] === 'image')->map(fn ($f, $key) => app(Site::class)->own($key))->all())->assertSessionHasNoErrors();
+        $this->assertSame($inText, Setting::find('hero_image')->value);
+    }
+
+    public function test_an_album_takes_from_the_library_and_a_picture_is_replaced(): void
+    {
+        $this->signedIn();
+        $album = Album::create(['title' => 'অ্যালবাম']);
+        $path = 'images/'.basename($this->post('/staff/upload', ['file' => UploadedFile::fake()->image('a.jpg', 60, 40)])->json('url'));
+        $this->post("/staff/album/$album->id/photos", ['file_pick' => $path])->assertOk();
+        $photo = $album->photos()->sole();
+        $this->assertSame($path, $photo->path);
+        $this->post("/staff/photos/$photo->id/picture", ['file' => UploadedFile::fake()->image('b.jpg', 40, 60)])->assertOk();
+        $this->assertNotSame($path, $photo->refresh()->path);
+        $this->assertSame([$photo->path], Storage::disk('public')->allFiles());
+        $this->postJson("/staff/photos/$photo->id/picture")->assertUnprocessable();
     }
 }

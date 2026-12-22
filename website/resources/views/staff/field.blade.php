@@ -23,6 +23,12 @@
                     </div>
                 @endif
                 <input id="{{ $id }}" type="file" name="{{ $name }}" accept="{{ $type === 'image' ? 'image/jpeg,image/png,image/webp' : 'application/pdf' }}">
+                <input type="hidden" name="{{ $name }}_pick" value="{{ old("{$name}_pick") }}" data-base="{{ App\Support\Media::url('') }}">
+                <div class="chosen" data-chosen hidden></div>
+                <p class="row tools">
+                    <button type="button" class="btn line small" data-library="{{ $type }}">লাইব্রেরি থেকে বাছুন</button>
+                    @if ($type === 'image')<button type="button" class="btn line small" data-crop hidden>কাটুন বা ঘোরান</button>@endif
+                </p>
                 @break
             @case('menu')
                 <select id="{{ $id }}" name="{{ $name }}">

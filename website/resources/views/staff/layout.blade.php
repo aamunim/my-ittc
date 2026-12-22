@@ -9,8 +9,9 @@
     @stack('head')
     <link rel="stylesheet" href="{{ asset('css/staff.css') }}?v={{ filemtime(public_path('css/staff.css')) }}">
     <script src="{{ asset('js/staff.js') }}?v={{ filemtime(public_path('js/staff.js')) }}" defer></script>
+    <script src="{{ asset('js/files.js') }}?v={{ filemtime(public_path('js/files.js')) }}" defer></script>
 </head>
-<body @if (session('staff')) data-ping="{{ route('staff.ping') }}" @endif>
+<body @if (session('staff')) data-ping="{{ route('staff.ping') }}" data-files="{{ route('staff.files') }}" @endif>
 @if (session('staff'))
     @php $waiting = App\Models\Message::whereNull('answered_at')->count(); @endphp
     <nav id="menu" aria-label="Staff only মেনু">

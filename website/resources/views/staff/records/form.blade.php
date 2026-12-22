@@ -35,7 +35,7 @@
         <div class="save"><button class="btn">সেভ করুন</button> <a href="{{ route('staff.records.index', $kind) }}">ফিরে যান</a>
             @if (isset($fields['body']))@include('staff.preview-buttons', ['to' => route('staff.records.preview', array_filter([$kind, 'id' => $record->id]))])@endif
             <span class="saved" data-saved></span></div>
-        @if (isset($fields['body']) && array_intersect(['image', 'file'], array_keys($fields)))<p class="hint">নতুন ছবি বা PDF সেভ করার পরেই দেখা যায়, আগে দেখে নেওয়ার পাতায় আসে না।</p>@endif
+        @if (isset($fields['body']) && array_intersect(['image', 'file'], array_keys($fields)))<p class="hint">ফোন বা কম্পিউটার থেকে নতুন তোলা ছবি বা PDF সেভ করার পরেই দেখা যায়। লাইব্রেরি থেকে বাছলে আগে দেখে নেওয়ার পাতাতেও আসে।</p>@endif
     </form>
 
     @include('staff.versions', ['to' => fn ($v) => route('staff.records.restore', [$kind, $record->id, $v])])
@@ -46,6 +46,7 @@
             <label class="btn line upload">ছবি বেছে নিন
                 <input type="file" multiple accept="image/jpeg,image/png,image/webp" data-photos="{{ route('staff.photos.store', $record) }}">
             </label>
+            <button type="button" class="btn line" data-library="image" data-album="{{ route('staff.photos.store', $record) }}">লাইব্রেরি থেকে বাছুন</button>
             <p class="hint" data-progress role="status">একসাথে অনেকগুলো বাছা যায়।</p>
             <ul>
                 @foreach ($record->photos as $photo)
@@ -58,6 +59,7 @@
                             <label class="check"><input type="checkbox" name="is_pinned" value="1" @checked($photo->is_pinned)> হোম পেজে সবার আগে</label>
                             <button class="link">সেভ</button>
                         </form>
+                        <button type="button" class="link" data-turn="{{ route('staff.photos.replace', $photo) }}" data-src="{{ App\Support\Media::url($photo->path) }}">কাটুন বা ঘোরান</button>
                         <form method="post" action="{{ route('staff.photos.delete', $photo) }}">@csrf @method('DELETE')<button class="link danger">ট্র্যাশে রাখুন</button></form>
                     </li>
                 @endforeach
