@@ -117,6 +117,8 @@ class Panel
             null,
             ['school', 'LMS', [
                 ['সারকথা', route('staff.lms.home')],
+                ['বিষয় ও পাঠ', route('staff.lms.subjects')],
+                ['কোর্স ম্যাটেরিয়াল', route('staff.lms.materials')],
                 ['প্রশিক্ষণার্থী', route('staff.lms.students')],
                 ['শিক্ষক', route('staff.lms.teachers')],
                 ['LMS সেটিং', route('staff.lms.settings')],

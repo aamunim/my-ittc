@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="{{ asset('css/staff.css') }}?v={{ filemtime(public_path('css/staff.css')) }}">
     <script src="{{ asset('js/staff.js') }}?v={{ filemtime(public_path('js/staff.js')) }}" defer></script>
     <script src="{{ asset('js/files.js') }}?v={{ filemtime(public_path('js/files.js')) }}" defer></script>
+    <script src="{{ asset('js/learn.js') }}?v={{ filemtime(public_path('js/learn.js')) }}" defer></script>
 </head>
 <body @if (session('staff')) data-ping="{{ route('staff.ping') }}" data-files="{{ route('staff.files') }}" @endif>
 @if (session('staff'))

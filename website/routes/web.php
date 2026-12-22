@@ -2,12 +2,14 @@
 
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\Learn\LoginController as LearnLoginController;
+use App\Http\Controllers\Learn\SubjectController;
 use App\Http\Controllers\Learn\TodayController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\Staff\AlbumPhotoController;
 use App\Http\Controllers\Staff\DraftController;
 use App\Http\Controllers\Staff\FileController;
 use App\Http\Controllers\Staff\InboxController;
+use App\Http\Controllers\Staff\Learn\ContentController as LearnContentController;
 use App\Http\Controllers\Staff\Learn\PeopleController as LearnPeopleController;
 use App\Http\Controllers\Staff\Learn\SettingController as LearnSettingController;
 use App\Http\Controllers\Staff\LoginController;
@@ -85,6 +87,24 @@ Route::middleware('web')->prefix('staff')->group(function () {
             Route::get('trainees', [LearnPeopleController::class, 'students'])->name('students');
             Route::post('trainees/fetch', [LearnPeopleController::class, 'fetch'])->name('students.fetch');
             Route::put('trainees/{student}', [LearnPeopleController::class, 'exempt'])->name('students.exempt');
+            Route::controller(LearnContentController::class)->group(function () {
+                Route::get('subjects', 'subjects')->name('subjects');
+                Route::post('subjects', 'saveSubject');
+                Route::get('subjects/{subject}', 'subject')->name('subject');
+                Route::put('subjects/{subject}', 'saveSubject');
+                Route::delete('subjects/{subject}', 'deleteSubject');
+                Route::get('subjects/{subject}/lesson/{lesson?}', 'lesson')->name('lesson');
+                Route::post('subjects/{subject}/lesson/{lesson?}', 'storeLesson');
+                Route::delete('lessons/{lesson}', 'deleteLesson')->name('lesson.delete');
+                Route::put('chapters/{chapter}', 'saveChapter')->name('chapter');
+                Route::post('up/{what}/{id}', 'up')->whereIn('what', ['subject', 'chapter', 'lesson'])->name('up');
+                Route::post('flip/{what}/{id}', 'flip')->whereIn('what', ['lesson', 'material'])->name('flip');
+                Route::get('materials', 'materials')->name('materials');
+                Route::get('materials/form/{material?}', 'material')->name('material');
+                Route::post('materials/form/{material?}', 'storeMaterial');
+                Route::delete('materials/{material}', 'deleteMaterial')->name('material.delete');
+                Route::get('files/{file}', 'file')->name('file');
+            });
             Route::get('teachers', [LearnPeopleController::class, 'teachers'])->name('teachers');
             Route::post('teachers', [LearnPeopleController::class, 'addTeacher']);
             Route::put('teachers/{teacher}', [LearnPeopleController::class, 'saveTeacher'])->name('teachers.save');
@@ -127,9 +147,29 @@ $learn = function () {
     });
     Route::middleware('learn')->group(function () {
         Route::get('/', [TodayController::class, 'show'])->name('today');
+        Route::controller(SubjectController::class)->whereNumber(['id', 'subject'])->group(function () {
+            Route::get('subjects', 'index')->name('subjects');
+            Route::get('subjects/{id}', 'show')->name('subject');
+            Route::get('subjects/lesson/{id}', 'lesson')->name('lesson');
+            Route::get('subjects/lesson/{id}/file', 'lessonFile')->name('lesson.file');
+            Route::get('materials', 'materials')->name('materials');
+            Route::get('materials/{id}', 'material')->name('material');
+            Route::get('materials/{id}/file', 'materialFile')->name('material.file');
+        });
     });
     Route::middleware('learn:student')->group(function () {
+        Route::controller(SubjectController::class)->whereNumber('id')->group(function () {
+            Route::post('subjects/lesson/{id}/done', 'done')->name('lesson.done');
+            Route::put('subjects/lesson/{id}/note', 'note')->name('lesson.note');
+            Route::post('materials/{id}/star', 'star')->name('material.star');
+        });
         Route::post('pay', [TodayController::class, 'pay'])->middleware('throttle:30,10')->name('pay');
+    });
+    Route::middleware('learn:teacher')->group(function () {
+        Route::controller(SubjectController::class)->whereNumber(['id', 'subject'])->group(function () {
+            Route::match(['get', 'post'], 'subjects/{subject}/edit-lesson/{id?}', 'editLesson')->name('lesson.edit');
+            Route::match(['get', 'post'], 'subjects/{subject}/edit-material/{id?}', 'editMaterial')->name('material.edit');
+        });
     });
 };
 Route::middleware('web')->group(function () use ($learn) {
