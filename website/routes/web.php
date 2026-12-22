@@ -11,6 +11,7 @@ use App\Http\Controllers\Staff\FileController;
 use App\Http\Controllers\Staff\InboxController;
 use App\Http\Controllers\Staff\Learn\ContentController as LearnContentController;
 use App\Http\Controllers\Staff\Learn\PeopleController as LearnPeopleController;
+use App\Http\Controllers\Staff\Learn\RoutineController;
 use App\Http\Controllers\Staff\Learn\SettingController as LearnSettingController;
 use App\Http\Controllers\Staff\LoginController;
 use App\Http\Controllers\Staff\PeopleImportController;
@@ -87,6 +88,14 @@ Route::middleware('web')->prefix('staff')->group(function () {
             Route::get('trainees', [LearnPeopleController::class, 'students'])->name('students');
             Route::post('trainees/fetch', [LearnPeopleController::class, 'fetch'])->name('students.fetch');
             Route::put('trainees/{student}', [LearnPeopleController::class, 'exempt'])->name('students.exempt');
+            Route::controller(RoutineController::class)->group(function () {
+                Route::get('routine', 'index')->name('routine');
+                Route::post('routine/holiday', 'holiday')->name('holiday');
+                Route::get('routine/class/{class?}', 'edit')->name('class');
+                Route::post('routine/class/{class?}', 'save');
+                Route::delete('routine/class/{class}', 'delete')->name('class.delete');
+                Route::post('routine/class/{class}/off', 'off')->name('class.off');
+            });
             Route::controller(LearnContentController::class)->group(function () {
                 Route::get('subjects', 'subjects')->name('subjects');
                 Route::post('subjects', 'saveSubject');
@@ -147,6 +156,7 @@ $learn = function () {
     });
     Route::middleware('learn')->group(function () {
         Route::get('/', [TodayController::class, 'show'])->name('today');
+        Route::get('routine', [TodayController::class, 'routine'])->name('routine');
         Route::controller(SubjectController::class)->whereNumber(['id', 'subject'])->group(function () {
             Route::get('subjects', 'index')->name('subjects');
             Route::get('subjects/{id}', 'show')->name('subject');

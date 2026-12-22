@@ -23,6 +23,10 @@
                 </section>
             </div>
             <div class="stk">
+                <section><h2>{{ __("Today's classes") }}</h2>
+                    @if ($classes->isEmpty())<p>{{ __('No classes today.') }}</p>@else @include('learn.parts.classes', ['date' => today()->toDateString()])@endif
+                    <a class="lk" href="{{ route('learn.routine') }}">{{ __('Whole week') }}</a>
+                </section>
                 @if ($materials->isNotEmpty() && ! $me->shut('lesson'))
                     <section><h2>{{ __('New materials') }}</h2><ul class="ls">@foreach ($materials as $m)@include('learn.parts.material', ['of' => true])@endforeach</ul></section>
                 @endif

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Learn;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Staff\Learn\RoutineController;
+use App\Models\Learn\ClassTime;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Login;
 use App\Models\Learn\Material;
@@ -24,11 +26,19 @@ class TodayController extends Controller
     {
         $me = Learn::me();
         $subjects = Subject::of($me)->with('teachers')->withCount(['lessons' => fn ($q) => $q->open()])->get();
+        $classes = ClassTime::days(ClassTime::of($me), today(), 1)->first();
         if ($me->isTeacher()) {
-            return view('learn.teacher.today', ['subjects' => $subjects]);
+            return view('learn.teacher.today', ['subjects' => $subjects, 'classes' => $classes]);
         }
 
-        return view('learn.today', ['next' => $me->shut('lesson') ? null : $this->next($me, $subjects), 'done' => Subject::progress($me, $subjects), 'materials' => Material::of($me)->latest('id')->limit(3)->get()]);
+        return view('learn.today', ['classes' => $classes, 'next' => $me->shut('lesson') ? null : $this->next($me, $subjects), 'done' => Subject::progress($me, $subjects), 'materials' => Material::of($me)->latest('id')->limit(3)->get()]);
+    }
+
+    public function routine(Request $request): View
+    {
+        $from = RoutineController::week($request->query('from'));
+
+        return view('learn.routine', ['from' => $from, 'days' => ClassTime::days(ClassTime::of(Learn::me()), $from, 7)]);
     }
 
     /** Where to go on: the lesson last opened and not finished, or the first that is not. */
