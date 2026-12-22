@@ -124,10 +124,11 @@ ln -sfn "$path/current/public" "$door"
 
 # From outside, the page must carry the new release's name. PHP remembers for up to two minutes where
 # "current" pointed, so the release before may answer for a while: that is waited out. An error page
-# three times in a row is not. No answer at all (000) means only that the server cannot reach itself.
+# three times in a row is not. The number after "?" gets past the server's cache, which may still hold
+# the old website's "not found" for this address. No answer at all (000) means only that the server cannot reach itself.
 errors=0 opened=0 code=
 for ((try = 1; try <= 36; try++)); do
-  code=$(curl -sS --max-time 30 -o "$path/page.out" -w '%{http_code}' "$url/" 2>> "$log") || true
+  code=$(curl -sS --max-time 30 -o "$path/page.out" -w '%{http_code}' "$url/?$RANDOM$try" 2>> "$log") || true
   if [[ "$code" == 000 ]] || { [[ "$code" == 200 ]] && grep -q "data-release=\"$release\"" "$path/page.out"; }; then
     opened=1
     break
@@ -152,6 +153,9 @@ if [[ $opened == 0 ]]; then
 fi
 rm -f "$failed"
 say "🎉 সাইট চালু: $url"
+if [[ "$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' "$url/" 2>> "$log" || true)" == 404 ]]; then
+  say "⚠️ ঠিকানাটায় এখনো পুরোনো সাইটের জমানো পাতা আসছে: পুরোনো WordPress → LiteSpeed Cache → Purge All চাপুন"
+fi
 
 "$php" artisan site:import-old >> "$log" 2>&1 < /dev/null || say "⚠️ পুরোনো সাইটের সব ফাইল আসেনি, পরের বার আবার চেষ্টা হবে"
 
