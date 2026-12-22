@@ -1,7 +1,8 @@
 package bd.edu.ittc.my.ui
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,31 +21,26 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextStyle
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import bd.edu.ittc.my.brand.Brand
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.edu.ittc.my.AppViewModel
 import bd.edu.ittc.my.Screen
 import bd.edu.ittc.my.api.Student
+import bd.edu.ittc.my.brand.Brand
 import bd.edu.ittc.my.util.initials
 
 @Composable
@@ -96,18 +92,13 @@ private fun Screens(vm: AppViewModel, screen: Screen, onUpdate: () -> Unit) {
 
 /** The institute's logo on a white tile; without one (or an SVG one), the ITTC mark. */
 @Composable
-fun Logo(size: Int = 56) {
+fun Logo(size: Int = 56, round: Double = 0.29) {
     val bytes = LocalBrand.current.logoBytes
     val image = remember(bytes) {
         bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
     }
-    val shape = RoundedCornerShape((size * 0.29).dp)
     Box(
-        Modifier
-            .size(size.dp)
-            .shadow(14.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
-            .clip(shape)
-            .background(Color.White),
+        Modifier.size(size.dp).clip(RoundedCornerShape((size * round).dp)).background(Color.White),
         contentAlignment = Alignment.Center,
     ) {
         if (image != null) {
@@ -118,51 +109,23 @@ fun Logo(size: Int = 56) {
                 modifier = Modifier.fillMaxSize().padding((size * 0.12).dp),
             )
         } else {
-            Text("ITTC", color = Blue, fontWeight = FontWeight.Black, fontSize = (size * 0.27).sp)
+            Text("ITTC", color = Blue, fontWeight = FontWeight.ExtraBold, fontSize = (size * 0.27).sp)
         }
-    }
-}
-
-/** "MY ITTC": MY small in a thin frame, ITTC big and bold with a soft white-to-pale-blue fill. */
-@Composable
-fun Wordmark(big: Int = 34) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text(
-            "MY",
-            color = Color.White,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = (big * 0.4).sp,
-            letterSpacing = (big * 0.11).sp,
-            modifier = Modifier
-                .border(1.5.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
-                .padding(start = 9.dp, end = 5.dp, top = 2.dp, bottom = 2.dp),
-        )
-        Text(
-            "ITTC",
-            style = TextStyle(
-                brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFCFE6F7))),
-                fontWeight = FontWeight.Black,
-                fontSize = big.sp,
-                letterSpacing = (big * 0.06).sp,
-            ),
-        )
     }
 }
 
 @Composable
 private fun Splash() {
-    GradientBox(Modifier.fillMaxSize()) {
+    LightStatusIcons()
+    Box(Modifier.fillMaxSize().background(Blue), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.align(Alignment.Center),
+            Modifier.padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Logo(80)
-            LocalBrand.current.name?.let {
-                Text(it, color = Color.White.copy(alpha = 0.92f), fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
-            }
-            Wordmark()
-            Spacer(Modifier.height(8.dp))
+            Logo(96)
+            Text(LocalBrand.current.name ?: "MY ITTC", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(4.dp))
             CircularProgressIndicator(Modifier.size(26.dp), color = Color.White, strokeWidth = 2.5.dp)
         }
     }
@@ -175,7 +138,7 @@ private fun Message(mark: String, tint: Color, title: String, text: String, butt
             Badge(mark, tint, size = 64)
             Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, textAlign = TextAlign.Center)
             Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-            GradientButton(button, onClick)
+            MainButton(button, onClick)
         }
     }
 }
@@ -185,7 +148,7 @@ private fun PickScreen(students: List<Student>, vm: AppViewModel) {
     Column(Modifier.fillMaxSize()) {
         PageBar("Choose a student", onBack = null)
         LazyColumn(
-            Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            Modifier.fillMaxSize().padding(horizontal = Edge),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {

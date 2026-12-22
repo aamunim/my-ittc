@@ -89,3 +89,54 @@ fun dueAlert(fees: Fees): DueAlert? {
         else -> null
     }
 }
+
+enum class PillarKind { Paid, Now, Later }
+
+/**
+ * One installment on the dashboard's chart. [mark]: its number ("2nd"), or "" when the office's
+ * names for the installments leave it without one. [part]: how much of it is paid, 0 to 1.
+ */
+data class Pillar(val id: String, val mark: String, val month: String, val kind: PillarKind, val part: Float)
+
+/** The installments as pillars, in the office's order: paid, to pay now (overdue or due), or later. */
+fun pillars(fees: Fees): List<Pillar> {
+    val now = fees.dueNow.mapTo(HashSet()) { it.id }
+    val marks = marks(fees.installments.map { it.label })
+    return fees.installments.mapIndexed { n, i ->
+        val net = i.charged - i.discounted
+        Pillar(
+            id = i.id,
+            mark = marks[n],
+            month = shortDate(i.dueOn).split(' ').getOrNull(1).orEmpty(),
+            kind = when {
+                i.balance <= 0 -> PillarKind.Paid
+                i.status == "overdue" || i.id in now -> PillarKind.Now
+                else -> PillarKind.Later
+            },
+            part = if (i.balance <= 0 || net <= 0) 1f else ((net - i.balance) / net).toFloat().coerceIn(0f, 1f),
+        )
+    }
+}
+
+/**
+ * The pillars' numbers: their places, unless the office's own names number them differently
+ * ("Admission", "1st installment"): then those numbers, and none for the names without one.
+ */
+fun marks(labels: List<String>): List<String> {
+    val own = labels.map { l ->
+        if (!l.contains("কিস্তি") && !l.contains("installment", ignoreCase = true)) return@map null
+        Regex("\\p{Nd}+").findAll(l).singleOrNull()?.value
+            ?.map { Character.digit(it, 10) }?.joinToString("")?.toIntOrNull()?.takeIf { it in 1..99 }
+    }
+    val byPlace = own.withIndex().all { (i, n) -> n == null || n == i + 1 }
+    return own.mapIndexed { i, n -> if (byPlace) ordinal(i + 1) else n?.let(::ordinal).orEmpty() }
+}
+
+/** 1 -> "1st", 2 -> "2nd", 11 -> "11th". */
+fun ordinal(n: Int): String = n.toString() + when {
+    n % 100 in 11..13 -> "th"
+    n % 10 == 1 -> "st"
+    n % 10 == 2 -> "nd"
+    n % 10 == 3 -> "rd"
+    else -> "th"
+}

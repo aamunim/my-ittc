@@ -2,38 +2,42 @@ package bd.edu.ittc.my.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -41,25 +45,39 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import bd.edu.ittc.my.AppViewModel
 import bd.edu.ittc.my.BuildConfig
 import bd.edu.ittc.my.Page
+import bd.edu.ittc.my.Pillar
+import bd.edu.ittc.my.PillarKind
 import bd.edu.ittc.my.Screen
 import bd.edu.ittc.my.Tone
 import bd.edu.ittc.my.api.Fees
@@ -68,6 +86,8 @@ import bd.edu.ittc.my.api.Installment
 import bd.edu.ittc.my.brand.dialLink
 import bd.edu.ittc.my.brand.webLink
 import bd.edu.ittc.my.dueAlert
+import bd.edu.ittc.my.lateFeeNote
+import bd.edu.ittc.my.pillars
 import bd.edu.ittc.my.util.greeting
 import bd.edu.ittc.my.util.shortDate
 import bd.edu.ittc.my.util.taka
@@ -78,62 +98,112 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
 
+/** Room at the end of a page for the menu floating over it. */
+val MenuSpace = 104.dp
+
 @Composable
 fun HomeScreen(s: Screen.Home, vm: AppViewModel) {
-    Column(Modifier.fillMaxSize()) {
-        // The bar below takes the navigation bar's space, so the pages above do not.
-        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
-            when (s.page) {
-                Page.Dashboard -> Dashboard(s, vm)
-                Page.Fees -> FeesPage(s, vm)
-                Page.Profile -> ProfilePage(s, vm)
-                Page.IdCard -> IdCardPage(s, vm)
-                Page.Statement -> StatementPage(s, vm)
+    var helpline by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        when (s.page) {
+            Page.Dashboard -> Dashboard(s, vm)
+            Page.Fees -> FeesPage(s, vm)
+            Page.Profile -> ProfilePage(s, vm)
+            Page.IdCard -> IdCardPage(s, vm)
+            Page.Statement -> StatementPage(s, vm)
+        }
+        Row(
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = Edge, vertical = 16.dp).widthIn(max = 480.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Menu(s.page, Modifier.weight(1f), vm::showPage)
+            if (s.helplines.isNotEmpty()) {
+                Box(
+                    Modifier
+                        .size(60.dp)
+                        .shadow(8.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(Red)
+                        .clickable(role = Role.Button) { helpline = true }
+                        .semantics { contentDescription = "Helpline" },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(AppIcons.Phone, contentDescription = null, Modifier.size(24.dp), tint = Color.White) }
             }
         }
-        Footer(s.page, vm::showPage)
     }
+    if (helpline) HelplineSheet(s.helplines) { helpline = false }
 }
 
-/** The menu at the bottom of every page. */
+/**
+ * The menu floating over the bottom of every page: the open page is named, the others are icons.
+ * With too little room for the name (a narrow phone, large letters) all are icons.
+ */
 @Composable
-private fun Footer(page: Page, onOpen: (Page) -> Unit) {
-    val c = MaterialTheme.colorScheme
-    NavigationBar(containerColor = c.surface) {
-        for ((target, mark, label) in listOf(
-            Triple(Page.Dashboard, AppIcons.Home, "Home"),
-            Triple(Page.Fees, AppIcons.Card, "Fees"),
-            Triple(Page.IdCard, AppIcons.IdCard, "ID card"),
-            Triple(Page.Profile, AppIcons.Person, "Profile"),
-        )) {
-            NavigationBarItem(
+private fun Menu(page: Page, modifier: Modifier, onOpen: (Page) -> Unit) {
+    val dark = isSystemInDarkTheme()
+    val letters = LocalDensity.current.fontScale
+    BoxWithConstraints(
+        modifier
+            .height(60.dp)
+            .shadow(8.dp, CircleShape)
+            .clip(CircleShape)
+            .background(if (dark) Color(0xFF23415B) else Ink)
+            .padding(8.dp),
+    ) {
+        // The name's pill at its widest, beside three icons easy to touch.
+        val roomForName = maxWidth >= 60.dp + 60.dp * letters + 44.dp * 3
+        Row(Modifier.selectableGroup()) {
+            for ((target, mark, label) in listOf(
+                Triple(Page.Dashboard, AppIcons.Home, "Home"),
+                Triple(Page.Fees, AppIcons.Card, "Fees"),
+                Triple(Page.IdCard, AppIcons.IdCard, "ID card"),
+                Triple(Page.Profile, AppIcons.Person, "Profile"),
+            )) {
                 // The statement is opened from the dashboard: it belongs to Home.
-                selected = page == target || (target == Page.Dashboard && page == Page.Statement),
-                onClick = { onOpen(target) },
-                icon = { Icon(mark, contentDescription = null, Modifier.size(22.dp)) },
-                label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = c.primaryContainer,
-                    selectedIconColor = c.primary,
-                    selectedTextColor = c.primary,
-                    unselectedIconColor = c.onSurfaceVariant,
-                    unselectedTextColor = c.onSurfaceVariant,
-                ),
-            )
+                val on = page == target || (target == Page.Dashboard && page == Page.Statement)
+                val named = on && roomForName
+                Row(
+                    Modifier
+                        .fillMaxHeight()
+                        .then(if (named) Modifier else Modifier.weight(1f))
+                        .clip(CircleShape)
+                        .background(if (on) Color.White else Color.Transparent)
+                        .selectable(selected = on, role = Role.Tab) { onOpen(target) }
+                        .semantics { contentDescription = label }
+                        .padding(horizontal = if (named) 14.dp else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                ) {
+                    Icon(mark, contentDescription = null, Modifier.size(22.dp), tint = if (on) Ink else Color(0xFFB4CADB))
+                    if (named) Text(label, color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+                }
+            }
         }
     }
 }
 
-/** The institute's logo, name and address. */
+/** The institute's logo, name and address; the student's photo opens the account menu. */
 @Composable
-private fun CollegeHeader() {
+private fun CollegeHeader(s: Screen.Home, vm: AppViewModel) {
+    val c = MaterialTheme.colorScheme
     val brand = LocalBrand.current
-    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Logo(42)
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Logo(44, round = 0.16)
         Column(Modifier.weight(1f)) {
-            Text(brand.name ?: "MY ITTC", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, lineHeight = 19.sp)
+            Text(brand.name ?: "MY ITTC", color = c.onBackground, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             brand.profile.address?.takeIf { it.isNotBlank() }?.let {
-                Text(it, color = Color.White.copy(alpha = 0.8f), fontSize = 11.5.sp, lineHeight = 15.sp, maxLines = 2)
+                Text(it, color = c.onSurfaceVariant, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Box {
+            Box(
+                Modifier.clip(CircleShape).clickable(role = Role.Button) { menu = true }.semantics { contentDescription = "Account menu" },
+            ) { Avatar(s.student.fullName, s.photo, 48) }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Profile") }, onClick = { menu = false; vm.showPage(Page.Profile) })
+                if (s.canChangePassword) DropdownMenuItem(text = { Text("Change password") }, onClick = { menu = false; vm.changePasswordFromMenu() })
+                DropdownMenuItem(text = { Text("Sign out") }, onClick = { menu = false; vm.signOut() })
             }
         }
     }
@@ -163,63 +233,240 @@ private fun CollegeFooter(vm: AppViewModel) {
 private fun savedAt(millis: Long): String =
     DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.US).format(Instant.ofEpochMilli(millis).atZone(ZoneId.of("Asia/Dhaka")))
 
-// The dashboard: the institute, the student and what is due on blue; then the modules and the next
-// installments, with the office's numbers behind a floating button.
+// The dashboard: the institute, what is due now in the largest letters, every installment as a pillar
+// of the institute's logo, the way to pay, and the student's papers.
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Dashboard(s: Screen.Home, vm: AppViewModel) {
+    val c = MaterialTheme.colorScheme
     val fees = s.fees
-    var helpline by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize()) {
-        PullToRefreshBox(isRefreshing = s.loading && fees != null, onRefresh = vm::loadFees, modifier = Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                Box {
-                    // Down to the middle of the modules' card, however tall the header is.
-                    GradientBox(Modifier.matchParentSize().padding(bottom = 44.dp).clip(RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp))) {}
-                    Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp)) {
-                        CollegeHeader()
-                        Header(s, vm)
-                        DueNow(s, vm)
-                        Spacer(Modifier.height(16.dp))
-                        Actions(vm)
-                    }
-                }
-                Column(
-                    Modifier.padding(horizontal = 16.dp, vertical = 14.dp).navigationBarsPadding(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (s.notice != null) {
-                        LaunchedEffect(s.notice) { delay(4000); vm.noticeShown() }
-                        Tip(s.notice, mark = "✓", tint = Good)
-                    }
-                    if (fees == null && !s.loading) {
-                        ErrorText(s.error)
-                        QuietButton("Try again", vm::loadFees)
-                    } else if (s.error != null) {
-                        ErrorText(s.error)
-                    }
-                    Facts(s)
-                    if (fees != null) Upcoming(fees) { vm.showPage(Page.Fees) }
-                    Spacer(Modifier.height(8.dp))
-                    CollegeFooter(vm)
-                    // Room for the floating button, so it covers nothing at the end.
-                    if (s.helplines.isNotEmpty()) Spacer(Modifier.height(64.dp))
+    PullToRefreshBox(isRefreshing = s.loading && fees != null, onRefresh = vm::loadFees, modifier = Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().padding(horizontal = Edge),
+        ) {
+            CollegeHeader(s, vm)
+            Spacer(Modifier.height(22.dp))
+            if (s.notice != null) {
+                LaunchedEffect(s.notice) { delay(4000); vm.noticeShown() }
+                Tip(s.notice, Modifier.padding(bottom = 12.dp), mark = "✓", tint = Good)
+            }
+            val hour = LocalTime.now(ZoneId.of("Asia/Dhaka")).hour
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${greeting(hour)}, ${s.student.fullName}", color = c.onSurfaceVariant, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (!s.student.status.isNullOrEmpty() && s.student.status != "active") {
+                    Pill(s.student.status.replace('_', ' ').replaceFirstChar { it.uppercase() }, c.onSurfaceVariant)
                 }
             }
+            if (fees != null) {
+                DueNow(s, fees)
+                PillarChart(pillars(fees)) { vm.showPage(Page.Fees) }
+                Spacer(Modifier.height(16.dp))
+                // Never pay against the kept copy.
+                if (fees.totals.payable > 0 && fees.online.enabled && !s.stale) {
+                    MainButton("Pay ${taka(fees.totals.payable)}", vm::openPay)
+                } else {
+                    QuietButton("View installments", { vm.showPage(Page.Fees) })
+                }
+            } else if (s.loading) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 60.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
+            if (s.error != null || (fees == null && !s.loading)) {
+                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ErrorText(s.error)
+                    if (fees == null) QuietButton("Try again", vm::loadFees)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Papers(s, vm)
+            Spacer(Modifier.height(20.dp))
+            CollegeFooter(vm)
+            Spacer(Modifier.height(MenuSpace))
         }
-        if (s.helplines.isNotEmpty()) {
-            ExtendedFloatingActionButton(
-                onClick = { helpline = true },
-                icon = { Icon(AppIcons.Phone, contentDescription = null, Modifier.size(20.dp)) },
-                text = { Text("Helpline", fontWeight = FontWeight.Bold) },
-                containerColor = Red,
-                contentColor = Color.White,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+    }
+}
+
+/** What is due now, and the most pressing thing about the fees as the server's rules say. */
+@Composable
+private fun DueNow(s: Screen.Home, fees: Fees) {
+    val c = MaterialTheme.colorScheme
+    val alert = dueAlert(fees)
+    Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
+        BasicText(
+            taka(fees.totals.payable),
+            style = TextStyle(color = c.onBackground, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em),
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 30.sp, maxFontSize = 66.sp),
+            modifier = Modifier.semantics { contentDescription = "Due now: ${taka(fees.totals.payable)}" },
+        )
+        if (alert != null) {
+            // The figure above already says how much is due; only an overdue or a coming one is named.
+            if (alert.tone != Tone.Warn) {
+                Text(alert.title, color = if (alert.tone == Tone.Bad) c.error else c.onBackground, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            }
+            Text(alert.sub, color = if (alert.tone == Tone.Warn) c.error else c.onSurfaceVariant, fontWeight = if (alert.tone == Tone.Warn) FontWeight.Bold else FontWeight.Normal, fontSize = 15.sp)
+            if (alert.lateFee != null) Text(alert.lateFee, color = c.onSurfaceVariant, fontSize = 13.5.sp)
+        } else {
+            Text("Nothing is due now", color = c.onSurfaceVariant, fontSize = 15.sp)
+        }
+        if (s.stale) {
+            Text(
+                if (s.loading) "Updating… saved ${savedAt(s.feesAt)}" else "Saved information from ${savedAt(s.feesAt)}",
+                color = c.onSurfaceVariant,
+                fontSize = 12.5.sp,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
     }
-    if (helpline) HelplineSheet(s.helplines) { helpline = false }
+}
+
+/**
+ * Every installment as a pillar under the logo's beam: blue as far as it is paid, red if it is to be
+ * paid now, pale if it comes later. The logo's white curve runs through the ones up to now. Those
+ * that do not fit are scrolled sideways, starting at the first one owing.
+ */
+@Composable
+private fun PillarChart(list: List<Pillar>, onOpen: () -> Unit) {
+    if (list.isEmpty()) return
+    val c = MaterialTheme.colorScheme
+    val pale = c.primaryContainer
+    val owing = list.indexOfFirst { it.kind != PillarKind.Paid }
+    val reach = if (owing < 0) list.lastIndex else owing
+    val summary = "${list.count { it.kind == PillarKind.Paid }} of ${list.size} installments paid"
+    val scroll = rememberScrollState()
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClickLabel = "See all installments", onClick = onOpen)
+            .clearAndSetSemantics {
+                contentDescription = summary
+                role = Role.Button
+                onClick("See all installments") { onOpen(); true }
+            },
+    ) {
+        val gap = 10.dp
+        val side = 12.dp
+        // A pillar must hold its number, whatever the size of the letters.
+        val room = (maxWidth - side * 2 - gap * (list.size - 1)) / list.size
+        val least = 34.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val many = room < least
+        val each = if (many) maxOf(50.dp, least) else room
+        val step = with(LocalDensity.current) { (each + gap).roundToPx() }
+        LaunchedEffect(list.size, reach) { if (many) scroll.scrollTo((reach - 1).coerceAtLeast(0) * step) }
+        Column {
+            Box(Modifier.fillMaxWidth().height(15.dp).clip(RoundedCornerShape(3.dp)).background(Blue))
+            Column(if (many) Modifier.horizontalScroll(scroll) else Modifier) {
+                Row(
+                    Modifier
+                        .padding(horizontal = side)
+                        .height(150.dp)
+                        .drawWithContent {
+                            drawContent()
+                            if (reach > 0) {
+                                // Ends inside the last pillar it reaches, as the curve in the logo does.
+                                val end = reach * (each + gap).toPx() + each.toPx() * 0.72f
+                                val curve = Path().apply {
+                                    moveTo(-8.dp.toPx(), size.height * 0.66f)
+                                    cubicTo(end * 0.22f, size.height * 0.36f, end * 0.6f, size.height * 0.26f, end, size.height * 0.28f)
+                                }
+                                drawPath(curve, c.background, style = Stroke(7.dp.toPx(), cap = StrokeCap.Round))
+                            }
+                        },
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    list.forEach { p -> PillarBar(p, pale, Modifier.width(each)) }
+                }
+                Row(Modifier.padding(start = side, end = side, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    list.forEach { p ->
+                        val now = p.kind == PillarKind.Now
+                        Text(
+                            p.month,
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            color = if (now) c.error else c.onSurfaceVariant,
+                            fontWeight = if (now) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.width(each),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PillarBar(p: Pillar, pale: Color, modifier: Modifier) {
+    val rest = if (p.kind == PillarKind.Now) Red else pale
+    Column(
+        modifier
+            .fillMaxHeight()
+            // The red pillar stands clear of the beam, as in the logo.
+            .padding(top = if (p.kind == PillarKind.Now) 9.dp else 0.dp)
+            .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+            .drawBehind {
+                drawRect(rest)
+                drawRect(Blue, size = Size(size.width, size.height * p.part))
+            }
+            .padding(bottom = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.Bottom),
+    ) {
+        if (p.kind == PillarKind.Paid) Icon(AppIcons.Check, contentDescription = null, Modifier.size(18.dp), tint = Color.White)
+        Text(
+            p.mark,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            color = if (p.kind == PillarKind.Later) MaterialTheme.colorScheme.onSurfaceVariant else Color.White,
+        )
+    }
+}
+
+/** The student's papers: the ID card large, with the roll and batch on it, and the two others. */
+@Composable
+private fun Papers(s: Screen.Home, vm: AppViewModel) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier
+                .weight(1.25f)
+                .fillMaxHeight()
+                .heightIn(min = 136.dp)
+                .clip(Round)
+                .background(Blue)
+                .clickable(role = Role.Button) { vm.showPage(Page.IdCard) }
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(AppIcons.IdCard, contentDescription = null, Modifier.size(20.dp), tint = Color.White)
+                Text("ID card", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            }
+            Column(Modifier.padding(top = 14.dp)) {
+                Text(s.student.studentCode, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 24.sp)
+                val study = listOfNotNull(s.student.course, s.student.batch).joinToString(" · ")
+                if (study.isNotEmpty()) Text(study, color = Color.White, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Paper(AppIcons.Receipt, "Receipts", Modifier.weight(1f), vm::openReceipts)
+            Paper(AppIcons.Document, "Statement", Modifier.weight(1f)) { vm.showPage(Page.Statement) }
+        }
+    }
+}
+
+@Composable
+private fun Paper(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Round).background(c.surfaceVariant).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Icon(icon, contentDescription = null, Modifier.size(21.dp), tint = c.primary)
+        Text(label, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = c.onSurface, maxLines = 1)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -229,10 +476,10 @@ private fun HelplineSheet(numbers: List<Helpline>, onClose: () -> Unit) {
     val uri = LocalUriHandler.current
     ModalBottomSheet(onDismissRequest = onClose, containerColor = c.surface) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Edge).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Helpline", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, color = c.onSurface)
+            Text("Helpline", fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, letterSpacing = (-0.6).sp, color = c.onSurface)
             numbers.forEach { n ->
                 // A tablet may have no dialer.
                 Panel(onClick = { runCatching { uri.openUri("tel:${n.phone}") } }, padding = 12) {
@@ -242,8 +489,8 @@ private fun HelplineSheet(numbers: List<Helpline>, onClose: () -> Unit) {
                             if (!n.name.isNullOrBlank()) Text(n.name, fontSize = 12.5.sp, color = c.onSurfaceVariant)
                             Text(n.phone, fontSize = 12.5.sp, color = c.onSurfaceVariant)
                         }
-                        Box(Modifier.size(40.dp).clip(CircleShape).background(c.primary), contentAlignment = Alignment.Center) {
-                            Icon(AppIcons.Phone, contentDescription = "Call", Modifier.size(20.dp), tint = c.onPrimary)
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(Red), contentAlignment = Alignment.Center) {
+                            Icon(AppIcons.Phone, contentDescription = "Call", Modifier.size(20.dp), tint = Color.White)
                         }
                     }
                 }
@@ -252,340 +499,101 @@ private fun HelplineSheet(numbers: List<Helpline>, onClose: () -> Unit) {
     }
 }
 
-@Composable
-private fun Header(s: Screen.Home, vm: AppViewModel) {
-    var menu by remember { mutableStateOf(false) }
-    val hour = LocalTime.now(ZoneId.of("Asia/Dhaka")).hour
-    Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        // The avatar and the name open the profile.
-        Row(
-            Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(15.dp))
-                .clickable(role = Role.Button, onClickLabel = "Open profile") { vm.showPage(Page.Profile) },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Avatar(s.student.fullName, s.photo, 44)
-            Column(Modifier.weight(1f)) {
-                Text(greeting(hour), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
-                Text(s.student.fullName, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 1)
-            }
-        }
-        Box {
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(Color.White.copy(alpha = 0.15f))
-                    .clickable(role = Role.Button) { menu = true }
-                    .semantics { contentDescription = "Menu" },
-                contentAlignment = Alignment.Center,
-            ) { Text("⋮", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Profile") }, onClick = { menu = false; vm.showPage(Page.Profile) })
-                if (s.canChangePassword) DropdownMenuItem(text = { Text("Change password") }, onClick = { menu = false; vm.changePasswordFromMenu() })
-                DropdownMenuItem(text = { Text("Sign out") }, onClick = { menu = false; vm.signOut() })
-            }
-        }
-    }
-}
-
-/**
- * The amount due now in large figures, the most pressing thing about the fees (with the late fee
- * that would follow, as the server's rules say) and the way to pay.
- */
-@Composable
-private fun DueNow(s: Screen.Home, vm: AppViewModel) {
-    val fees = s.fees
-    val soft = Color.White.copy(alpha = 0.85f)
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (s.stale) {
-            Text(
-                if (s.loading) "Updating… · saved ${savedAt(s.feesAt)}" else "Saved information · ${savedAt(s.feesAt)}",
-                color = soft,
-                fontSize = 11.5.sp,
-            )
-        }
-        if (fees == null) {
-            if (s.loading) CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.5.dp)
-            return@Column
-        }
-        Text("Due now", color = soft, fontSize = 12.5.sp)
-        Text(taka(fees.totals.payable), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 36.sp)
-        dueAlert(fees)?.let { a ->
-            // "Due now" already says the amount; an overdue or coming installment is named.
-            if (a.tone != Tone.Warn) Text(a.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Text(a.sub, color = soft, fontSize = 12.5.sp)
-            if (a.lateFee != null) {
-                Text(
-                    "⚠ ${a.lateFee}",
-                    color = Color.White,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(10.dp)).background(if (a.tone == Tone.Bad) Bad else Warn).padding(horizontal = 10.dp, vertical = 5.dp),
-                )
-            }
-        }
-        // Never pay against the kept copy.
-        val canPay = fees.totals.payable > 0 && fees.online.enabled && !s.stale
-        Box(
-            Modifier
-                .padding(top = 8.dp)
-                .fillMaxWidth()
-                .height(48.dp)
-                .clip(Round)
-                .background(Color.White)
-                .clickable(role = Role.Button) { if (canPay) vm.openPay() else vm.showPage(Page.Fees) },
-            contentAlignment = Alignment.Center,
-        ) { Text(if (canPay) "Pay now →" else "View installments", color = Deep, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp) }
-    }
-}
-
-@Composable
-private fun Actions(vm: AppViewModel) {
-    val c = MaterialTheme.colorScheme
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .shadow(14.dp, RoundedCornerShape(20.dp), ambientColor = Deep, spotColor = Deep)
-            .clip(RoundedCornerShape(20.dp))
-            .background(c.surface)
-            .padding(horizontal = 6.dp, vertical = 10.dp),
-    ) {
-        Action(AppIcons.Card, "Fees", Modifier.weight(1f)) { vm.showPage(Page.Fees) }
-        Action(AppIcons.Receipt, "Receipts", Modifier.weight(1f), vm::openReceipts)
-        Action(AppIcons.Document, "Statement", Modifier.weight(1f)) { vm.showPage(Page.Statement) }
-        Action(AppIcons.IdCard, "ID card", Modifier.weight(1f)) { vm.showPage(Page.IdCard) }
-    }
-}
-
-@Composable
-private fun Action(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    Column(
-        modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(c.primaryContainer), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = c.primary)
-        }
-        Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = c.onSurface, maxLines = 1)
-    }
-}
-
-/** Roll, batch, course, and how much of the fee is paid. */
-@Composable
-private fun Facts(s: Screen.Home) {
-    val totals = s.fees?.totals
-    val total = totals?.let { it.charged - it.discounted } ?: 0.0
-    Panel {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Fact("ROLL", s.student.studentCode, Modifier.weight(1f))
-                if (s.student.batch != null) Fact("BATCH", s.student.batch, Modifier.weight(1f))
-                if (totals != null && total > 0) Fact("PAID", "${(totals.paid / total * 100).toInt().coerceIn(0, 100)}%", Modifier.weight(0.6f))
-                StudentStatus(s.student.status)
-            }
-            if (s.student.course != null) Fact("COURSE", s.student.course)
-        }
-    }
-}
-
-@Composable
-private fun Fact(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 0.6.sp)
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-@Composable
-private fun StudentStatus(status: String?) {
-    when (status) {
-        null, "" -> Unit
-        "active" -> Pill("Active", Good)
-        else -> Pill(status.replace('_', ' ').replaceFirstChar { it.uppercase() }, MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-/** The installments that matter now: the ones still owing, the earliest first, then the paid ones. */
-@Composable
-private fun Upcoming(fees: Fees, onAll: () -> Unit) {
-    if (fees.installments.isEmpty()) return
-    val owing = fees.installments.filter { it.balance > 0 }.sortedWith(compareBy(nullsLast<String>()) { it.dueOn })
-    val paid = fees.installments.filter { it.balance <= 0 }.asReversed()
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Installments", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
-        LinkButton("See all", onAll)
-    }
-    (owing + paid).take(3).forEach { InstallmentRow(fees.installments.indexOf(it), it) }
-}
-
-// The fees: what is due, how much is paid, and every installment.
-
-private enum class Filter(val label: String) { All("All"), Due("Due"), Paid("Paid") }
+// The fees: every installment down one long pillar, with the way to pay beside the first one to pay now.
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FeesPage(s: Screen.Home, vm: AppViewModel) {
     BackHandler { vm.showPage(Page.Dashboard) }
-    var filter by rememberSaveable { mutableStateOf(Filter.All) }
+    val c = MaterialTheme.colorScheme
     val fees = s.fees
     Column(Modifier.fillMaxSize()) {
-        PageBar("Fees", onBack = { vm.showPage(Page.Dashboard) }) {
-            LinkButton("Receipts", vm::openReceipts)
-        }
+        PageBar("Fees", onBack = null) { LinkButton("Receipts", vm::openReceipts) }
         PullToRefreshBox(isRefreshing = s.loading && fees != null, onRefresh = vm::loadFees, modifier = Modifier.fillMaxSize()) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge).navigationBarsPadding()) {
                 when {
                     fees == null && s.loading -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
-                    fees == null -> {
+                    fees == null -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ErrorText(s.error)
                         QuietButton("Try again", vm::loadFees)
                     }
                     else -> {
-                        if (s.error != null) ErrorText(s.error)
-                        Balance(fees, s.stale, vm::openPay)
-                        Spacer(Modifier.height(2.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for (f in Filter.entries) Chip(f.label, f == filter) { filter = f }
+                        val t = fees.totals
+                        Text("${taka(t.paid)} of ${taka(t.charged - t.discounted)} paid", color = c.onSurfaceVariant, fontSize = 15.5.sp)
+                        if (t.balance > 0) Text("${taka(t.balance)} left", color = c.onSurfaceVariant, fontSize = 15.5.sp)
+                        if (s.error != null) Box(Modifier.padding(top = 12.dp)) { ErrorText(s.error) }
+                        Spacer(Modifier.height(18.dp))
+                        if (fees.installments.isEmpty()) Text("No installments yet.", color = c.onSurfaceVariant, modifier = Modifier.padding(vertical = 20.dp))
+                        val pillars = pillars(fees)
+                        val first = pillars.indexOfFirst { it.kind == PillarKind.Now }
+                        // Something to pay that no installment shows: the way to pay comes first.
+                        if (first < 0) PayHere(s, fees, null, vm::openPay)
+                        fees.installments.forEachIndexed { i, one ->
+                            InstallmentRow(one, pillars[i]) { if (i == first) PayHere(s, fees, one.id, vm::openPay) }
                         }
-                        val shown = fees.installments.filter {
-                            when (filter) {
-                                Filter.All -> true
-                                Filter.Due -> it.balance > 0
-                                Filter.Paid -> it.status == "paid"
-                            }
-                        }
-                        if (shown.isEmpty()) {
-                            Text(
-                                if (fees.installments.isEmpty()) "No installments yet." else "Nothing here.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 20.dp).align(Alignment.CenterHorizontally),
-                            )
-                        }
-                        shown.forEach { InstallmentRow(fees.installments.indexOf(it), it) }
-                        Spacer(Modifier.height(20.dp))
                     }
                 }
+                Spacer(Modifier.height(MenuSpace))
+            }
+        }
+    }
+}
+
+/** The late fee that would follow, and Pay now, or why paying is not open. */
+@Composable
+private fun PayHere(s: Screen.Home, fees: Fees, installmentId: String?, onPay: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val note = installmentId?.let { lateFeeNote(fees, it) }
+    Column(Modifier.padding(top = 2.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (note != null) Text(note, color = c.onSurfaceVariant, fontSize = 13.5.sp)
+        if (fees.totals.payable > 0) {
+            when {
+                s.stale -> Tip("Paying opens once the latest amount is in. Pull down to refresh.")
+                fees.online.enabled -> MainButton("Pay ${taka(fees.totals.payable)}", onPay)
+                else -> Tip("Online payment is off right now. Please pay at the office.")
             }
         }
     }
 }
 
 @Composable
-private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
+private fun InstallmentRow(i: Installment, p: Pillar, below: @Composable () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Text(
-        label,
-        fontSize = 12.5.sp,
-        fontWeight = FontWeight.Bold,
-        color = if (on) c.background else c.onSurfaceVariant,
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(if (on) c.onBackground else c.surface)
-            .border(1.dp, if (on) c.onBackground else c.outline, CircleShape)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-    )
-}
-
-/** The gradient card: due now, a bar of what is paid, and the three totals. */
-@Composable
-private fun Balance(fees: Fees, stale: Boolean, onPay: () -> Unit) {
-    val t = fees.totals
-    val total = t.charged - t.discounted
-    val part = if (total > 0) (t.paid / total).toFloat().coerceIn(0f, 1f) else 0f
-    GradientBox(
-        Modifier
-            .fillMaxWidth()
-            .shadow(18.dp, RoundedCornerShape(24.dp), ambientColor = Blue, spotColor = Blue)
-            .clip(RoundedCornerShape(24.dp)),
-    ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Due now", color = Color.White.copy(alpha = 0.85f), fontSize = 12.5.sp)
-            Text(taka(t.payable), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 32.sp)
-            Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f))) {
-                Box(Modifier.fillMaxWidth(part).height(8.dp).clip(CircleShape).background(Color.White))
-            }
-            Text("${(part * 100).toInt()}% paid", color = Color.White.copy(alpha = 0.85f), fontSize = 11.5.sp)
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                WhiteFact("Total fee", taka(total))
-                WhiteFact("Paid", taka(t.paid))
-                WhiteFact("Balance", taka(t.balance))
-            }
-            if (t.payable > 0 && stale) {
-                Text("Paying opens once the latest amount is in. Pull down to refresh.", color = Color.White, fontSize = 12.5.sp)
-            }
-            if (t.payable > 0 && !stale && fees.online.enabled) {
-                Box(
-                    Modifier
-                        .padding(top = 10.dp)
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White)
-                        .clickable(role = Role.Button, onClick = onPay),
-                    contentAlignment = Alignment.Center,
-                ) { Text("Pay now →", color = Blue, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp) }
-            }
-            if (t.payable > 0 && !stale && !fees.online.enabled) {
-                Text(
-                    "Online payment is off right now. Please pay at the office.",
-                    color = Color.White,
-                    fontSize = 12.5.sp,
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.15f))
-                        .padding(10.dp),
-                )
-            }
-        }
+    val rest = if (p.kind == PillarKind.Now) Red else c.primaryContainer
+    val due = if (i.dueOn.isNullOrBlank()) null else shortDate(i.dueOn)
+    val line = when (i.status) {
+        "paid" -> "Paid"
+        "overdue" -> if (due != null) "Overdue since $due" else "Overdue"
+        "partly_paid" -> listOfNotNull("Part paid", due?.let { "due $it" }).joinToString(" · ")
+        else -> if (due != null) "Due $due" else "Due"
     }
-}
-
-@Composable
-private fun WhiteFact(label: String, value: String) {
-    Column {
-        Text(label, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
-        Text(value, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-    }
-}
-
-private fun statusOf(i: Installment): Pair<String, Color?> = when (i.status) {
-    "paid" -> "Paid" to Good
-    "overdue" -> "Overdue" to Bad
-    "partly_paid" -> "Part paid" to Warn
-    else -> "Due" to null
-}
-
-@Composable
-private fun InstallmentRow(index: Int, i: Installment) {
-    val c = MaterialTheme.colorScheme
-    val (label, color) = statusOf(i)
-    val tint = color ?: c.onSurfaceVariant
-    Panel(padding = 12) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Badge(if (i.status == "paid") "✓" else "${index + 1}", tint, size = 38)
-            Column(Modifier.weight(1f)) {
-                Text(i.label, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                if (!i.dueOn.isNullOrBlank()) Text("Due ${shortDate(i.dueOn)}", fontSize = 12.sp, color = c.onSurfaceVariant)
-                if (i.discounted > 0) Text("Discount ${taka(i.discounted)}", fontSize = 11.5.sp, color = Good)
+    val strong = if (p.kind == PillarKind.Now) c.error else if (p.kind == PillarKind.Paid) c.primary else c.onBackground
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        Box(
+            Modifier.width(24.dp).fillMaxHeight().drawBehind {
+                drawRect(rest)
+                drawRect(Blue, size = Size(size.width, size.height * p.part))
+            },
+        )
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(vertical = 12.dp).semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(i.label, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 21.sp, color = c.onBackground)
+                    Text(line, fontSize = 13.5.sp, color = if (p.kind == PillarKind.Now) c.error else c.onSurfaceVariant)
+                    if (i.discounted > 0) Text("Discount ${taka(i.discounted)}", fontSize = 13.sp, color = c.onSurfaceVariant)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(taka(i.charged - i.discounted), fontWeight = FontWeight.Bold, fontSize = 19.sp, color = strong)
+                    if (i.balance > 0 && i.paid > 0) Text("${taka(i.balance)} left", fontSize = 13.sp, color = c.onSurfaceVariant)
+                }
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(taka(i.charged - i.discounted), fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp)
-                Pill(label, tint)
-                if (i.balance > 0 && i.paid > 0) Text("Left ${taka(i.balance)}", fontSize = 11.5.sp, color = c.onSurfaceVariant)
-            }
+            below()
         }
     }
 }

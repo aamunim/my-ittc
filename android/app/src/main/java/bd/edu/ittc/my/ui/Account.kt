@@ -6,7 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,11 +22,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -42,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -70,26 +72,24 @@ import bd.edu.ittc.my.util.taka
 // The student's own pages: the profile, the digital ID card and the account statement. All read
 // only: the office keeps the details, the card and the accounts.
 
-/** The student's photo in a rounded square, or their initials. */
+/** The student's photo in a circle, or their initials. */
 @Composable
-fun Avatar(name: String, photo: Photo?, size: Int, light: Boolean = true) {
+fun Avatar(name: String, photo: Photo?, size: Int) {
     val image = remember(photo) {
         photo?.let { runCatching { BitmapFactory.decodeByteArray(it.bytes, 0, it.bytes.size)?.asImageBitmap() }.getOrNull() }
     }
-    val shape = RoundedCornerShape((size / 3).dp)
     val c = MaterialTheme.colorScheme
     Box(
         Modifier
             .size(size.dp)
-            .clip(shape)
-            .background(if (light) Color.White.copy(alpha = 0.2f) else c.primary.copy(alpha = 0.13f))
-            .border(1.dp, if (light) Color.White.copy(alpha = 0.3f) else c.outlineVariant, shape),
+            .clip(CircleShape)
+            .background(c.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
         if (image != null) {
             Image(image, contentDescription = "Photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
-            Text(initials(name), color = if (light) Color.White else c.primary, fontWeight = FontWeight.ExtraBold, fontSize = (size * 0.36).sp)
+            Text(initials(name), color = c.primary, fontWeight = FontWeight.ExtraBold, fontSize = (size * 0.36).sp)
         }
     }
 }
@@ -108,10 +108,11 @@ private fun AccountPage(
     BackHandler { vm.showPage(Page.Dashboard) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            PageBar(title, onBack = { vm.showPage(Page.Dashboard) })
+            // The statement is not in the menu below: it needs its own way back.
+            PageBar(title, onBack = if (s.page == Page.Statement) ({ vm.showPage(Page.Dashboard) }) else null)
             PullToRefreshBox(isRefreshing = s.pageLoading && ready, onRefresh = vm::loadPage, modifier = Modifier.fillMaxSize()) {
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge).navigationBarsPadding(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when {
@@ -125,13 +126,13 @@ private fun AccountPage(
                         else -> {
                             if (s.pageError != null) ErrorText(s.pageError)
                             content()
-                            Spacer(Modifier.height(24.dp))
+                            Spacer(Modifier.height(MenuSpace))
                         }
                     }
                 }
             }
         }
-        if (snack != null) SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp))
+        if (snack != null) SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = MenuSpace - 12.dp))
     }
 }
 
@@ -143,11 +144,13 @@ fun ProfilePage(s: Screen.Home, vm: AppViewModel) {
     AccountPage("Profile", s, vm, ready = p != null) {
         if (p == null) return@AccountPage
         val c = MaterialTheme.colorScheme
-        Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Avatar(p.fullName, s.photo, 92, light = false)
-            Text(p.fullName, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, textAlign = TextAlign.Center)
-            Text(listOfNotNull(p.studentCode, p.course).joinToString(" · "), fontSize = 13.sp, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
-            StatusPill(p.status)
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Avatar(p.fullName, s.photo, 76)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(p.fullName, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 26.sp)
+                Text(listOfNotNull(p.studentCode, p.course).joinToString(" · "), fontSize = 14.sp, color = c.onSurfaceVariant)
+                StatusPill(p.status)
+            }
         }
         SectionTitle("Studies")
         Facts(
@@ -174,10 +177,10 @@ fun ProfilePage(s: Screen.Home, vm: AppViewModel) {
         Panel(padding = 0) {
             Column {
                 if (s.canChangePassword) {
-                    ActionRow("Change password", "🔑", vm::changePasswordFromMenu)
+                    ActionRow("Change password", AppIcons.Key, vm::changePasswordFromMenu)
                     HorizontalDivider(color = c.outlineVariant)
                 }
-                ActionRow("Sign out", "⎋", vm::signOut, tint = Bad)
+                ActionRow("Sign out", AppIcons.Exit, vm::signOut, tint = c.error)
             }
         }
         Text(
@@ -208,9 +211,9 @@ private fun Facts(rows: List<Pair<String, String?>>) {
         Column {
             shown.forEachIndexed { i, (k, v) ->
                 if (i > 0) HorizontalDivider(color = c.outlineVariant)
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(k, fontSize = 13.sp, color = c.onSurfaceVariant, modifier = Modifier.weight(1f))
-                    Text(v ?: "", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(1.4f))
+                    Text(v ?: "", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(1.4f))
                 }
             }
         }
@@ -218,19 +221,19 @@ private fun Facts(rows: List<Pair<String, String?>>) {
 }
 
 @Composable
-private fun ActionRow(text: String, mark: String, onClick: () -> Unit, tint: Color = Color.Unspecified) {
+private fun ActionRow(text: String, icon: ImageVector, onClick: () -> Unit, tint: Color = Color.Unspecified) {
     val c = MaterialTheme.colorScheme
     val color = if (tint == Color.Unspecified) c.onSurface else tint
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(Round)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(mark, fontSize = 16.sp, color = color)
+        Icon(icon, contentDescription = null, Modifier.size(21.dp), tint = color)
         Text(text, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = color, modifier = Modifier.weight(1f))
         Text("›", fontSize = 20.sp, color = c.onSurfaceVariant)
     }
@@ -266,8 +269,8 @@ fun IdCardPage(s: Screen.Home, vm: AppViewModel) {
         }
         when (card.status) {
             "valid" -> {
-                Tip("☀ Screen brightness goes up while the card is open, so the QR scans easily.", mark = "i")
-                QuietButton(if (saver.saving != null) "Saving…" else "⤓ Save card to phone", {
+                Tip("Screen brightness goes up while the card is open, so the QR scans easily.", mark = "i")
+                QuietButton(if (saver.saving != null) "Saving…" else "Save card to phone", {
                     saver.save(SaveJob("card", cardFileName(p.studentCode), "image/png", "card") { pngBytes(idCardBitmap(card, p, s.photo?.bytes, brand)) })
                 }, enabled = saver.saving == null)
             }
@@ -285,7 +288,7 @@ private fun NoCard() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Badge("🪪", c.primary, size = 56)
+        Badge("", c.primary, size = 56, icon = AppIcons.IdCard)
         Text("No ID card yet", fontWeight = FontWeight.Bold)
         Text(
             "Your card shows here once the office prints it. Please contact the office.",
@@ -322,7 +325,7 @@ fun StatementPage(s: Screen.Home, vm: AppViewModel) {
     AccountPage("Statement", s, vm, ready = st != null && p != null, snack = snack) {
         if (st == null || p == null) return@AccountPage
         Totals(st)
-        SectionTitle("ALL ENTRIES")
+        SectionTitle("All entries")
         if (st.lines.isEmpty()) {
             Text(
                 "No entries yet.",
@@ -340,11 +343,12 @@ fun StatementPage(s: Screen.Home, vm: AppViewModel) {
                 }
             }
         }
-        GradientButton(
-            if (saver.saving != null) "Saving…" else "⤓ Download statement (PDF)",
+        MainButton(
+            if (saver.saving != null) "Saving…" else "Download statement (PDF)",
             { saver.save(SaveJob("statement", statementFileName(p.studentCode), "application/pdf", "statement") { statementPdf(st, p, brand, today()) }) },
             enabled = saver.saving == null,
             busy = saver.saving != null,
+            icon = AppIcons.Download,
         )
     }
 }
@@ -355,8 +359,8 @@ private fun Totals(st: Statement) {
     Panel {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Total("Total fees", taka(t.charged - t.discounted), MaterialTheme.colorScheme.onSurface)
-            Total("Paid", taka(t.paid), Good)
-            Total("Balance", taka(t.balance), if (t.balance > 0) Warn else Good)
+            Total("Paid", taka(t.paid), MaterialTheme.colorScheme.primary)
+            Total("Balance", taka(t.balance), MaterialTheme.colorScheme.onSurface)
         }
     }
 }
@@ -364,23 +368,23 @@ private fun Totals(st: Statement) {
 @Composable
 private fun Total(label: String, value: String, color: Color) {
     Column {
-        Text(label, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = color)
+        Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = color)
     }
 }
 
 @Composable
 private fun LineRow(l: StatementLine) {
     val c = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(statementTitle(l), fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+            Text(statementTitle(l), fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
             val note = listOf(shortDate(l.date), statementNote(l)).filter { it.isNotEmpty() }.joinToString(" · ")
-            Text(note, fontSize = 11.5.sp, color = c.onSurfaceVariant)
+            Text(note, fontSize = 13.sp, color = c.onSurfaceVariant)
         }
         Column(horizontalAlignment = Alignment.End) {
-            if (l.debit > 0) Text(taka(l.debit), fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp)
-            if (l.credit > 0) Text("−" + taka(l.credit), fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = Good)
+            if (l.debit > 0) Text(taka(l.debit), fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp)
+            if (l.credit > 0) Text("−" + taka(l.credit), fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp, color = c.primary)
             Text("Bal. ${taka(l.balance)}", fontSize = 11.sp, color = c.onSurfaceVariant)
         }
     }

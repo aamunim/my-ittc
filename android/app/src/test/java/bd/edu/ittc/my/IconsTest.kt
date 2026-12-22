@@ -7,7 +7,7 @@ import org.junit.Test
 class IconsTest {
     /** A mistake in a path only shows when the icon is built: build them all. */
     @Test fun everyIconBuilds() {
-        val icons = with(AppIcons) { listOf(Home, Card, IdCard, Person, Receipt, Document, Phone, Lock, Eye, EyeOff) }
-        assertEquals(10, icons.map { it.name }.distinct().size)
+        val icons = with(AppIcons) { listOf(Home, Card, IdCard, Person, Receipt, Document, Phone, Lock, Eye, EyeOff, Arrow, Back, Check, Cross, Clock, Download, Key, Exit) }
+        assertEquals(18, icons.map { it.name }.distinct().size)
     }
 }

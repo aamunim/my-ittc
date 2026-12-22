@@ -1,6 +1,7 @@
 package bd.edu.ittc.my.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,18 +14,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,9 +39,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -55,58 +65,120 @@ import bd.edu.ittc.my.util.passwordChecks
 import bd.edu.ittc.my.util.passwordStrength
 
 /**
- * The sign-in pages: the gradient top with the institute's logo and full name and the MY ITTC
- * wordmark, and a white sheet over it with the page's title and form.
+ * The sign-in pages: a ticket on the logo's blue. The form is above the tear line; the button,
+ * and what to do without a password, below it.
  */
 @Composable
-private fun SignInFrame(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
+private fun SignInFrame(
+    title: String,
+    subtitle: String?,
+    below: @Composable ColumnScope.() -> Unit,
+    form: @Composable ColumnScope.() -> Unit,
+) {
+    LightStatusIcons()
     val c = MaterialTheme.colorScheme
-    val name = LocalBrand.current.name
-    Column(Modifier.fillMaxSize().background(c.surface).verticalScroll(rememberScrollState()).imePadding()) {
-        GradientBox(Modifier.fillMaxWidth()) {
-            // The logo's red, in the corner.
-            Box(Modifier.align(Alignment.TopEnd).offset(x = 48.dp, y = (-40).dp).size(150.dp).clip(CircleShape).background(Red.copy(alpha = 0.4f)))
-            Column(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 52.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Logo(92)
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    name ?: "MY ITTC",
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 18.sp,
-                    lineHeight = 23.sp,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "MY ITTC · STUDENT PORTAL",
-                    color = Color.White,
-                    fontSize = 10.5.sp,
-                    letterSpacing = 1.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.15f)).padding(horizontal = 14.dp, vertical = 5.dp),
-                )
-            }
-        }
+    Box(Modifier.fillMaxSize().background(Blue), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier
-                .offset(y = (-22).dp)
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(c.surface)
-                .padding(horizontal = 20.dp, vertical = 22.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .widthIn(max = 480.dp)
+                .fillMaxSize()
+                // Around the scrolling, so the field being typed in is brought above the keyboard.
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, color = c.onSurface)
-                Text(subtitle, fontSize = 13.5.sp, color = c.onSurfaceVariant)
+            Spacer(Modifier.height(34.dp))
+            Logo(92)
+            Spacer(Modifier.height(16.dp))
+            Text(
+                LocalBrand.current.name ?: "MY ITTC",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 23.sp,
+                lineHeight = 28.sp,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(26.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                    .background(c.surface)
+                    .padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, fontWeight = FontWeight.Bold, fontSize = 25.sp, color = c.onSurface, modifier = Modifier.semantics { heading() })
+                    if (subtitle != null) Text(subtitle, fontSize = 14.sp, color = c.onSurfaceVariant)
+                }
+                form()
             }
-            content()
+            TearLine()
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp))
+                    .background(c.surface)
+                    .padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) { below() }
+            Spacer(Modifier.height(28.dp))
         }
     }
+}
+
+/** The ticket's dashed tear line, with a bite out of each side. */
+@Composable
+private fun TearLine() {
+    val c = MaterialTheme.colorScheme
+    Canvas(Modifier.fillMaxWidth().height(24.dp)) {
+        val r = size.height / 2
+        val paper = Path().apply { addRect(Rect(Offset.Zero, size)) }
+        val bites = Path().apply {
+            addOval(Rect(Offset(0f, r), r))
+            addOval(Rect(Offset(size.width, r), r))
+        }
+        drawPath(Path.combine(PathOperation.Difference, paper, bites), c.surface)
+        val dash = 6.dp.toPx()
+        drawLine(
+            c.outline,
+            Offset(22.dp.toPx(), r),
+            Offset(size.width - 22.dp.toPx(), r),
+            strokeWidth = 2.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash)),
+        )
+    }
+}
+
+/** The ticket's button: the one yellow thing in the app. */
+@Composable
+private fun TicketButton(text: String, onClick: () -> Unit, busy: Boolean) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(CircleShape)
+            .background(Yellow)
+            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+    ) {
+        Text(text, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(18.dp), color = Ink, strokeWidth = 2.dp)
+        } else {
+            Icon(AppIcons.Arrow, contentDescription = null, Modifier.size(20.dp), tint = Ink)
+        }
+    }
+}
+
+@Composable
+private fun SmallPrint(text: String) {
+    Text(text, fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
 }
 
 /** "Roll number | Mobile (SMS)": only when the office has both ways open. */
@@ -132,7 +204,20 @@ private fun WayTabs(passwordOn: Boolean, onPassword: () -> Unit, onCode: () -> U
 
 @Composable
 fun PasswordScreen(s: Screen.Password, vm: AppViewModel) {
-    SignInFrame("Welcome back 👋", "Sign in to see your fees and pay online.") {
+    SignInFrame(
+        "Student entry",
+        null,
+        below = {
+            TicketButton(if (s.busy) "Signing in…" else "Sign in", vm::passwordLogin, busy = s.busy)
+            SmallPrint(
+                if (s.otpToo) {
+                    "Your roll number and first password come from the office. 5 wrong tries lock sign-in for 15 minutes."
+                } else {
+                    "Your roll number and first password come from the office. Forgot your password? Ask the office for a new one. 5 wrong tries lock sign-in for 15 minutes."
+                },
+            )
+        },
+    ) {
         if (s.otpToo) WayTabs(passwordOn = true, onPassword = {}, onCode = vm::useCode, enabled = !s.busy)
         Field(
             value = s.roll,
@@ -156,20 +241,19 @@ fun PasswordScreen(s: Screen.Password, vm: AppViewModel) {
             }
         }
         ErrorText(s.error)
-        GradientButton(if (s.busy) "Signing in…" else "Sign in", vm::passwordLogin, busy = s.busy)
-        Tip(
-            if (s.otpToo) {
-                "Your roll number and first password come from the office. 5 wrong tries lock sign-in for 15 minutes."
-            } else {
-                "Your roll number and first password come from the office. Forgot your password? Ask the office for a new one. 5 wrong tries lock sign-in for 15 minutes."
-            },
-        )
     }
 }
 
 @Composable
 fun PhoneScreen(s: Screen.Phone, vm: AppViewModel) {
-    SignInFrame("Welcome", "Sign in with the mobile number you gave the office.") {
+    SignInFrame(
+        "Student entry",
+        "Use the mobile number you gave the office.",
+        below = {
+            TicketButton(if (s.busy) "Sending…" else "Send code", vm::requestCode, busy = s.busy)
+            SmallPrint("We will send a 6-digit code to this number by SMS.")
+        },
+    ) {
         if (s.passwordToo) WayTabs(passwordOn = false, onPassword = vm::usePassword, onCode = {}, enabled = !s.busy)
         Field(
             value = s.phone,
@@ -183,8 +267,6 @@ fun PhoneScreen(s: Screen.Phone, vm: AppViewModel) {
             onDone = vm::requestCode,
         )
         ErrorText(s.error)
-        GradientButton(if (s.busy) "Sending…" else "Send code", vm::requestCode, busy = s.busy)
-        Tip("We will send a 6-digit code to this number by SMS.")
     }
 }
 
@@ -192,27 +274,32 @@ fun PhoneScreen(s: Screen.Phone, vm: AppViewModel) {
 fun CodeScreen(s: Screen.Code, vm: AppViewModel) {
     SmsCodeListener(key = s.phone, onCode = vm::onCodeFromSms)
     BackHandler(enabled = !s.busy, onBack = vm::changeNumber)
-    SignInFrame("Enter the code", "We sent a 6-digit code to ${maskPhone(s.phone)}") {
+    SignInFrame(
+        "Enter the code",
+        "We sent a 6-digit code to ${maskPhone(s.phone)}",
+        below = {
+            TicketButton(if (s.busy) "Checking…" else "Verify", vm::verify, busy = s.busy)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                LinkButton("Change number", vm::changeNumber, enabled = !s.busy)
+                if (s.resendIn > 0) {
+                    Text(
+                        "Resend in ${s.resendIn / 60}:${(s.resendIn % 60).toString().padStart(2, '0')}",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 12.dp),
+                    )
+                } else {
+                    LinkButton("Resend code", vm::resendCode, enabled = !s.busy)
+                }
+            }
+        },
+    ) {
         CodeBoxes(s.code, enabled = !s.busy, isError = s.error != null) { typed ->
             val digits = latinDigits(typed).filter { it in '0'..'9' }.take(6)
             vm.onCodeChange(digits)
             if (digits.length == 6) vm.verify()
         }
         ErrorText(s.error)
-        GradientButton(if (s.busy) "Checking…" else "Verify", vm::verify, busy = s.busy)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            LinkButton("Change number", vm::changeNumber, enabled = !s.busy)
-            if (s.resendIn > 0) {
-                Text(
-                    "Resend in ${s.resendIn / 60}:${(s.resendIn % 60).toString().padStart(2, '0')}",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(end = 12.dp),
-                )
-            } else {
-                LinkButton("Resend code", vm::resendCode, enabled = !s.busy)
-            }
-        }
     }
 }
 
@@ -236,14 +323,14 @@ private fun CodeBoxes(code: String, enabled: Boolean, isError: Boolean, onChange
                     val border = when {
                         isError -> c.error
                         here -> c.primary
-                        else -> c.outline
+                        else -> Color.Transparent
                     }
                     Box(
                         Modifier
                             .weight(1f)
                             .height(54.dp)
                             .clip(RoundedCornerShape(13.dp))
-                            .background(if (here) c.primaryContainer.copy(alpha = 0.5f) else c.surface)
+                            .background(c.surfaceVariant)
                             .border(if (here) 2.dp else 1.5.dp, border, RoundedCornerShape(13.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -263,15 +350,14 @@ fun NewPasswordScreen(s: Screen.NewPassword, vm: AppViewModel) {
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .imePadding()
+            .verticalScroll(rememberScrollState())
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(horizontal = Edge, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Badge("✱", c.primary, size = 56)
-        Text(if (fromMenu) "Change your password" else "Create your password", fontWeight = FontWeight.ExtraBold, fontSize = 24.sp)
+        Text(if (fromMenu) "Change your password" else "Create your password", fontWeight = FontWeight.ExtraBold, fontSize = 38.sp, lineHeight = 41.sp, letterSpacing = (-1).sp)
         Text(
             if (fromMenu) {
                 "Enter your current password, then choose a new one."
@@ -293,14 +379,14 @@ fun NewPasswordScreen(s: Screen.NewPassword, vm: AppViewModel) {
                     Box(
                         Modifier.size(18.dp).clip(CircleShape).background(if (check.ok) Good else c.outline),
                         contentAlignment = Alignment.Center,
-                    ) { Text("✓", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    ) { Icon(AppIcons.Check, contentDescription = null, Modifier.size(12.dp), tint = Color.White) }
                     Text(check.label, fontSize = 13.sp, color = if (check.ok) c.onSurface else c.onSurfaceVariant)
                 }
             }
         }
         ErrorText(s.error)
         Spacer(Modifier.height(4.dp))
-        GradientButton(if (s.busy) "Saving…" else "Save and continue", vm::changePassword, busy = s.busy)
+        MainButton(if (s.busy) "Saving…" else "Save and continue", vm::changePassword, busy = s.busy)
         LinkButton(
             if (fromMenu) "Cancel" else "Cancel and sign out",
             vm::cancelPasswordChange,
@@ -326,6 +412,6 @@ private fun StrengthBar(level: Int) {
                     .background(if (i < level) colors[level - 1] else MaterialTheme.colorScheme.outline),
             )
         }
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).size(width = 48.dp, height = 16.dp))
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).widthIn(min = 48.dp))
     }
 }
