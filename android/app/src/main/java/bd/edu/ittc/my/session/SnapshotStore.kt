@@ -28,6 +28,8 @@ data class Snapshot(
     val profile: Profile? = null,
     val card: IdCardInfo? = null,
     val helplines: List<Helpline> = emptyList(),
+    /** The LMS was open to this student. */
+    val learn: Boolean = false,
     val photoTag: String? = null,
     /** The photo, base64. */
     val photo: String? = null,

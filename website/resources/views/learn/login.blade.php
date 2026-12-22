@@ -24,6 +24,7 @@
                     </form>
                 </details>
             @endif
+            @if (App\Support\Learn::inApp())<p><a href="myittc://signin">{{ __('A trainee? Go to the app\'s own sign-in page') }}</a></p>@endif
             <small>{{ __('Forgot the password? The office can give you a new one.') }}</small>
         @endif
     </div>

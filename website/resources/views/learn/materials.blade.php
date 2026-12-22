@@ -2,7 +2,7 @@
 @section('title', __('Course materials'))
 @php use App\Models\Learn\Material; @endphp
 @section('content')
-    <h1>{{ __('Course materials') }}</h1>
+    <div class="row"><h1 class="grow">{{ __('Course materials') }}</h1>@if (App\Support\Learn::inApp())<a class="btn line sm" href="myittc://files"><x-icon name="down"/>{{ __('On this phone') }}</a>@endif</div>
     <p class="sub">{{ __('Slides, notes, PDFs and more from all your subjects.') }}</p>
     @unless ($me->isTeacher())@include('learn.fee')@endunless
     <form class="seek" role="search">

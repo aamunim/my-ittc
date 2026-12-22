@@ -19,6 +19,11 @@ class Student extends Model
         return ['is_active' => 'boolean', 'is_exempt' => 'boolean', 'overdue' => 'integer', 'overdue_since' => 'immutable_date', 'fees_at' => 'datetime', 'seen_at' => 'datetime'];
     }
 
+    public function logins(): HasMany
+    {
+        return $this->hasMany(Login::class);
+    }
+
     public function batch(): BelongsTo
     {
         return $this->belongsTo(Batch::class);

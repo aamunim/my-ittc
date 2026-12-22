@@ -18,6 +18,11 @@ import bd.edu.ittc.my.brand.BrandStore
 import bd.edu.ittc.my.api.Payment
 import bd.edu.ittc.my.api.Receipt
 import bd.edu.ittc.my.api.Student
+import bd.edu.ittc.my.learn.Door
+import bd.edu.ittc.my.learn.LearnClient
+import bd.edu.ittc.my.learn.LearnStore
+import bd.edu.ittc.my.learn.MemoryLearnStore
+import bd.edu.ittc.my.learn.startAt
 import bd.edu.ittc.my.session.Auth
 import bd.edu.ittc.my.session.MemorySnapshotStore
 import bd.edu.ittc.my.session.SignedOut
@@ -44,7 +49,7 @@ import java.time.ZoneId
 import java.util.Base64
 
 /** Which screen, and what it shows. */
-enum class Page { Dashboard, Fees, Profile, IdCard, Statement }
+enum class Page { Dashboard, Learn, Fees, Profile, IdCard, Statement }
 
 /** The student's photo; [tag] is the profile's photo tag, which changes with the picture. */
 class Photo(val tag: String, val bytes: ByteArray)
@@ -66,6 +71,8 @@ sealed interface Screen {
     data object Starting : Screen
     data class Problem(val message: String) : Screen
     data object UpdateNeeded : Screen
+    /** A teacher: the LMS and nothing else. */
+    data object Teacher : Screen
     /** The SMS code. [passwordToo]: the roll number and password are a way in as well. */
     data class Phone(
         val phone: String = "",
@@ -151,6 +158,8 @@ sealed interface Screen {
         val feesAt: Long = 0,
         /** The office's numbers behind the Helpline button. */
         val helplines: List<Helpline> = emptyList(),
+        /** The LMS is open to this student: it is in the menu. */
+        val learn: Boolean = false,
     ) : Screen
 }
 
@@ -165,6 +174,8 @@ class AppViewModel(
     private val versionCode: Int,
     private val brandStore: BrandStore = BrandStore(null),
     private val offline: SnapshotStore = MemorySnapshotStore(),
+    private val learn: LearnClient? = null,
+    private val learnStore: LearnStore = MemoryLearnStore(),
     private val now: () -> Long = { System.currentTimeMillis() },
 ) : ViewModel() {
     private val _screen = MutableStateFlow<Screen>(Screen.Starting)
@@ -192,12 +203,85 @@ class AppViewModel(
         start()
     }
 
+    // The LMS: pages of the college's website (ui/Learn.kt).
+
+    private val _learnOpen = MutableStateFlow(false)
+
+    /** Is the LMS open? Then the sign-in page has a way in for teachers. */
+    val learnOpen: StateFlow<Boolean> = _learnOpen.asStateFlow()
+
+    val learnSite: String get() = learn?.site.orEmpty()
+
+    /** The page of the LMS last seen: it opens there again. */
+    var learnAt: String? = null
+
+    /** The address that opens the LMS with this student's sign-in, or why it does not open. */
+    suspend fun learnDoor(): Pair<String?, String?> {
+        val id = (_screen.value as? Screen.Home)?.student?.id ?: return null to null
+        return try {
+            val door = askDoor(id) ?: return null to null
+            if (door.start == null) null to "The LMS is not open to you now." else startAt(door.start, learnAt) to null
+        } catch (_: SignedOut) {
+            _screen.value = signInScreen()
+            null to null
+        } catch (e: ApiException) {
+            null to e.message
+        }
+    }
+
+    private suspend fun askDoor(id: String): Door? {
+        val door = auth.call { (learn ?: return@call null).enter(it, id) } ?: return null
+        _screen.update { if (it is Screen.Home && it.student.id == id) it.copy(learn = door.open) else it }
+        learnAskedAt = now()
+        keep()
+        return door
+    }
+
+    private var learnAskedAt = 0L
+
+    /** Whether the LMS is in the menu. Asking also gives the LMS the app's fresh sign-in. */
+    private fun askLearn(id: String) {
+        viewModelScope.launch {
+            try {
+                askDoor(id)
+            } catch (_: SignedOut) {
+                // The fees call shows the sign-in screen.
+            } catch (_: ApiException) {
+                // As it was.
+            }
+        }
+    }
+
+    /** The app's fees page, from a link in the LMS. */
+    fun showFees() {
+        if (_screen.value is Screen.Home) showPage(Page.Fees)
+    }
+
+    fun leaveLearn() = showPage(Page.Dashboard)
+
+    fun openTeacher() {
+        countdown?.cancel()
+        learnStore.teacher = true
+        learnAt = null
+        _screen.value = Screen.Teacher
+    }
+
+    fun leaveTeacher() {
+        learnStore.clear()
+        learnAt = null
+        start()
+    }
+
     /**
      * Signed in with a copy on the phone: show it at once and ask the server behind it. Else ask
      * the server first.
      */
     fun start() {
         syncing?.cancel()
+        if (!auth.signedIn && learnStore.teacher) {
+            _screen.value = Screen.Teacher
+            return
+        }
         val kept = if (auth.signedIn) offline.load() else null
         if (kept != null && kept.students.isNotEmpty()) {
             login = kept.login
@@ -302,6 +386,7 @@ class AppViewModel(
             }
         }
         keep()
+        askLearn(same.id)
         val profile = answer.profile ?: return
         val photo = photoFor(same.id, profile.photo)
         _screen.update { if (it is Screen.Home && it.student.id == same.id) it.copy(photo = photo) else it }
@@ -359,6 +444,7 @@ class AppViewModel(
                 profile = home.profile,
                 card = home.card,
                 helplines = home.helplines,
+                learn = home.learn,
                 photoTag = home.photo?.tag,
                 photo = home.photo?.let { Base64.getEncoder().encodeToString(it.bytes) },
             ),
@@ -396,7 +482,16 @@ class AppViewModel(
     private fun signInScreen(): Screen {
         // Signed out, however it happened: nothing of the student stays on the phone.
         syncing?.cancel()
+        if (offline.load() != null) learnStore.clear()
         offline.save(null)
+        learnAt = null
+        viewModelScope.launch {
+            try {
+                learn?.let { _learnOpen.value = it.state().open }
+            } catch (_: ApiException) {
+                // No way in for teachers until the website answers.
+            }
+        }
         return if (login.password) Screen.Password(otpToo = login.otp) else Screen.Phone()
     }
 
@@ -611,6 +706,7 @@ class AppViewModel(
 
     fun open(student: Student, load: Boolean = true) {
         val home = homeOf(student)
+        learnAt = null
         _screen.value = home
         if (load) {
             loadFees()
@@ -638,6 +734,7 @@ class AppViewModel(
             profile = kept.profile,
             card = kept.card,
             helplines = kept.helplines,
+            learn = kept.learn,
             photo = photo,
         )
     }
@@ -658,6 +755,7 @@ class AppViewModel(
 
     /** The profile, card and photo, quietly: so the ID card opens at once, also without a network. */
     private fun prefetch(id: String) {
+        askLearn(id)
         loadHelplines(id)
         viewModelScope.launch {
             try {
@@ -817,6 +915,8 @@ class AppViewModel(
 
     /** Back in the app while the payment page was open (the student closed the tab). */
     fun onResumed() {
+        // The LMS's sign-in lasts as long as the app's token: an hour.
+        (_screen.value as? Screen.Home)?.let { if (learnAskedAt > 0 && now() - learnAskedAt > 30 * 60_000) askLearn(it.student.id) }
         val s = _screen.value as? Screen.PayResult ?: return
         if (s.phase == Phase.Waiting && System.currentTimeMillis() - payOpenedAt > 1500) checkPayment()
     }
@@ -966,6 +1066,8 @@ class AppViewModel(
         syncing?.cancel()
         students = emptyList()
         offline.save(null)
+        learnStore.clear()
+        learnAt = null
         viewModelScope.launch {
             auth.signOut()
             _screen.value = signInScreen()

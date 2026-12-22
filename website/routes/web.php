@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\Learn\AppController as LearnAppController;
 use App\Http\Controllers\Learn\LoginController as LearnLoginController;
 use App\Http\Controllers\Learn\MarkController;
 use App\Http\Controllers\Learn\QuestionController;
@@ -159,6 +160,12 @@ Route::middleware('web')->prefix('staff')->group(function () {
 Route::get('sitemap.xml', [SiteController::class, 'sitemap'])->name('sitemap');
 Route::get('robots.txt', [SiteController::class, 'robots']);
 
+// The app's own calls: no session
+Route::controller(LearnAppController::class)->prefix('learn/app')->middleware('throttle:120,1')->group(function () {
+    Route::get('/', 'state');
+    Route::post('/', 'enter');
+});
+
 // The LMS, in both languages as the public pages are
 $learn = function () {
     Route::controller(LearnLoginController::class)->group(function () {
@@ -237,6 +244,7 @@ $learn = function () {
 Route::middleware('web')->group(function () use ($learn) {
     Route::prefix('bn/learn')->name('bn.learn.')->group($learn);
     Route::prefix('learn')->name('learn.')->group($learn);
+    Route::get('learn/app/{ticket}', [LearnAppController::class, 'start'])->where('ticket', '[A-Za-z0-9]{48}')->name('learn.app.start');
 });
 
 $public = function () {

@@ -103,6 +103,7 @@ val MenuSpace = 104.dp
 
 @Composable
 fun HomeScreen(s: Screen.Home, vm: AppViewModel) {
+    LaunchedEffect(s.learn) { if (!s.learn && s.page == Page.Learn) vm.leaveLearn() }
     var helpline by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         when (s.page) {
@@ -111,13 +112,18 @@ fun HomeScreen(s: Screen.Home, vm: AppViewModel) {
             Page.Profile -> ProfilePage(s, vm)
             Page.IdCard -> IdCardPage(s, vm)
             Page.Statement -> StatementPage(s, vm)
+            Page.Learn -> Unit
         }
+        // Once opened it stays, so that coming back finds the same page.
+        var learning by remember(s.student.id) { mutableStateOf(false) }
+        if (s.page == Page.Learn) learning = true
+        if (learning && s.learn) LearnPage(vm, shown = s.page == Page.Learn)
         Row(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = Edge, vertical = 16.dp).widthIn(max = 480.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Menu(s.page, Modifier.weight(1f), vm::showPage)
-            if (s.helplines.isNotEmpty()) {
+            Menu(s.page, s.learn, Modifier.weight(1f), vm::showPage)
+            if (s.helplines.isNotEmpty() && s.page != Page.Learn) {
                 Box(
                     Modifier
                         .size(60.dp)
@@ -139,7 +145,7 @@ fun HomeScreen(s: Screen.Home, vm: AppViewModel) {
  * With too little room for the name (a narrow phone, large letters) all are icons.
  */
 @Composable
-private fun Menu(page: Page, modifier: Modifier, onOpen: (Page) -> Unit) {
+private fun Menu(page: Page, learn: Boolean, modifier: Modifier, onOpen: (Page) -> Unit) {
     val dark = isSystemInDarkTheme()
     val letters = LocalDensity.current.fontScale
     BoxWithConstraints(
@@ -150,11 +156,12 @@ private fun Menu(page: Page, modifier: Modifier, onOpen: (Page) -> Unit) {
             .background(if (dark) Color(0xFF23415B) else Ink)
             .padding(8.dp),
     ) {
-        // The name's pill at its widest, beside three icons easy to touch.
-        val roomForName = maxWidth >= 60.dp + 60.dp * letters + 44.dp * 3
+        // The name's pill at its widest, beside the other icons easy to touch.
+        val roomForName = maxWidth >= 60.dp + 60.dp * letters + 44.dp * if (learn) 4 else 3
         Row(Modifier.selectableGroup()) {
-            for ((target, mark, label) in listOf(
+            for ((target, mark, label) in listOfNotNull(
                 Triple(Page.Dashboard, AppIcons.Home, "Home"),
+                Triple(Page.Learn, AppIcons.Book, "Learn").takeIf { learn },
                 Triple(Page.Fees, AppIcons.Card, "Fees"),
                 Triple(Page.IdCard, AppIcons.IdCard, "ID card"),
                 Triple(Page.Profile, AppIcons.Person, "Profile"),
