@@ -57,3 +57,5 @@ jobs:
         env:
           BASE_REF: origin/${{ github.base_ref }}
         run: .github/scripts/check-migrations.sh "$BASE_REF"
+      - name: Sleep mode's own checks
+        run: python3 .github/scripts/sleep-mode.test.py

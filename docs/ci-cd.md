@@ -8,6 +8,7 @@ What runs on GitHub Actions, and what has to be set up in GitHub for it to work.
 |---|---|---|
 | **Database** (`database.yml`) | Push that touches `supabase/`, and every PR | Builds a fresh database from the migrations on Postgres 16 and runs the SQL tests. On a PR it also fails if a migration that is already on `main` was edited, renamed or deleted, if a new one is badly named, or if a new one would run before an existing one. |
 | **Deploy database** (`deploy-database.yml`) | By hand only, to **production**, from `main` only | Runs the Database tests, shows which migrations are new (dry run), applies them with `supabase db push`, then deploys Edge Functions if there are any. A run from another branch fails. |
+| **Sleep mode** (`sleep-mode.yml`) | By hand, by the owner, from `main` | The switch that lets Claude merge and deploy while the owner sleeps ([below](#sleep-mode)). Changes nothing by itself. |
 | **Secrets scan** (`secrets-scan.yml`) | Every push and PR | Fails if a key file is tracked (keystore, `google-services.json`, `.env`, service account JSON) or the admin panel uses a `NEXT_PUBLIC_…SERVICE_ROLE` variable, then runs gitleaks over the whole history. |
 | **Admin panel** (`admin.yml`) | Push or PR that touches `admin/` | `npm ci`, lint, type check, tests, `next build` with placeholder Supabase settings. Does nothing until `admin/package.json` exists. |
 | **Android** (`android.yml`) | Push or PR that touches `android/` | Lint, unit tests and a debug APK (kept 7 days as a download). Uses a fake `google-services.json`. Does nothing until `android/gradlew` exists. |
@@ -19,10 +20,33 @@ The admin panel is deployed by Vercel itself, from `main`, not by a workflow her
 
 Dependabot opens one weekly PR that bumps the GitHub Actions above.
 
+## Sleep mode
+
+**Actions → Sleep mode → Run workflow**: `ON` and for how many hours. It ends by itself; run it with
+`OFF` to end it sooner. The newest run on `main` is the switch (`.github/scripts/sleep-mode.sh` reads it).
+
+While it is ON, Claude does the work the owner has listed in the chat, and nothing else:
+
+- **Before every merge and every deploy** it runs `sleep-mode.sh`. OFF or unreadable means stop.
+- **It merges** only its own PRs for the listed work, with the review done and every check green.
+- **Database:** a PR with a migration is merged only if `python3 .github/scripts/check-additive.py <files>`
+  passes: new tables, columns, functions, and nothing that changes or removes data. Then *Deploy
+  database* with **Sleep mode** ticked, which checks the switch and the migrations again.
+- **Website:** merging deploys it, its own migrations (`website/database/migrations`) included, and no
+  script reads those. A PR with one that changes or drops existing data or columns waits for the owner.
+- **If something breaks:** revert it by a PR, merge that, stop the rest and tell the owner. A migration
+  cannot be reverted this way, so it stops and says so.
+- **Left for the owner:** other people's PRs, migrations that fail the check, Google Play, secrets,
+  payment and SMS settings, and the switch itself. Claude never turns it on.
+- **At the end** it reports in the chat what was merged, deployed and left.
+
+The switch is a rule Claude keeps, not a lock on GitHub: Claude works with the owner's GitHub access.
+Only the database deploy is enforced by the workflow.
+
 ## Environments, variables and secrets
 
-Create two environments in **Settings → Environments**: `production`, and `website` for the
-institute's website ([below](#website-the-institutes-website)). There is no staging project.
+Create these environments in **Settings → Environments**: `production`, `website` for the
+institute's website ([below](#website-the-institutes-website)) and, for Sleep mode, `production-sleep`. There is no staging project.
 Give `production`:
 
 - **Required reviewers** (yourself at least), so every production database deploy and every
@@ -43,6 +67,12 @@ Secret values go only into these GitHub screens, never into chat, issues or file
 | Secret | `SUPABASE_DB_PASSWORD` | The project's database password |
 
 If any of these is missing, the deploy fails and says what is missing.
+
+### `production-sleep` (only for Sleep mode)
+
+The same variable and two secrets as `production`, **without** required reviewers. Limit it to the
+`main` branch, as above: here that rule is the only thing between another branch and the database.
+Without this environment Sleep mode still merges, and database deploys wait for the owner.
 
 ### `website` (the institute's website)
 
