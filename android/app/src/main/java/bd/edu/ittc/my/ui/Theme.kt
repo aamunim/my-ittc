@@ -8,24 +8,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-// Indigo to violet: the app's brand. The gradient sits behind white text in both light and dark.
+// The blue and red of the institute's logo. Red is an accent only: it also means overdue.
+// The blue gradient sits behind white text in both light and dark.
 
-val Deep = Color(0xFF312E81)
-val Indigo = Color(0xFF4338CA)
-val Violet = Color(0xFF7C3AED)
+val Deep = Color(0xFF0A4670)
+val Blue = Color(0xFF0F75BD)
+val Red = Color(0xFFEC202A)
 val Good = Color(0xFF059669)
 val Bad = Color(0xFFDC2626)
 val Warn = Color(0xFFB45309)
 
-val BrandGradient = Brush.linearGradient(listOf(Deep, Indigo, Violet))
+val BrandGradient = Brush.linearGradient(listOf(Deep, Color(0xFF0C5F9A), Blue))
 
 private val Light = lightColorScheme(
-    primary = Indigo,
+    primary = Blue,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFEEF2FF),
-    onPrimaryContainer = Color(0xFF312E81),
-    secondary = Violet,
-    background = Color(0xFFF5F7FB),
+    primaryContainer = Color(0xFFE6F2FB),
+    onPrimaryContainer = Deep,
+    secondary = Color(0xFFC4161F),
+    background = Color(0xFFF4F8FB),
     onBackground = Color(0xFF0F172A),
     surface = Color.White,
     onSurface = Color(0xFF0F172A),
@@ -37,19 +38,19 @@ private val Light = lightColorScheme(
 )
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFFA5B4FC),
-    onPrimary = Color(0xFF1E1B4B),
-    primaryContainer = Color(0xFF312E81),
-    onPrimaryContainer = Color(0xFFE0E7FF),
-    secondary = Color(0xFFC4B5FD),
-    background = Color(0xFF0B1020),
+    primary = Color(0xFF8CCBF2),
+    onPrimary = Color(0xFF062B45),
+    primaryContainer = Color(0xFF0A4670),
+    onPrimaryContainer = Color(0xFFD6ECFA),
+    secondary = Color(0xFFFF9DA2),
+    background = Color(0xFF0A1420),
     onBackground = Color(0xFFE2E8F0),
-    surface = Color(0xFF151B2E),
+    surface = Color(0xFF12202F),
     onSurface = Color(0xFFE2E8F0),
-    surfaceVariant = Color(0xFF1E263B),
+    surfaceVariant = Color(0xFF1A2C3F),
     onSurfaceVariant = Color(0xFF94A3B8),
-    outline = Color(0xFF334155),
-    outlineVariant = Color(0xFF1E293B),
+    outline = Color(0xFF2F455C),
+    outlineVariant = Color(0xFF1D3044),
     error = Color(0xFFF87171),
 )
 

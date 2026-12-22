@@ -26,6 +26,7 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 | `.../session/` | The session: encrypted with a key in the Android Keystore; refreshed before it runs out |
 | `.../sms/` | Fills in the code from the SMS with the student's consent (no SMS permission) |
 | `.../AppViewModel.kt` | The flow: start, sign in, (a new password), (pick a student), dashboard, fees, pay, receipts |
+| `.../session/SnapshotStore.kt` | The last dashboard and ID card, encrypted the same way: shown at once on the next start, also without a network |
 | `.../brand/` | The institute's name, logo and address (from `/v1/institution`), kept on the phone |
 | `.../receipt/` | Receipts as PDF (A5, with a QR code to the receipt check page) and saving them to Downloads |
 | `.../PayOptions.kt` | The pay screen's choices, a typed amount, and the gateway charge as the server works it out |
@@ -33,6 +34,8 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 | `.../util/Format.kt` | Taka, dates; reading roll numbers, phone numbers and codes (Bangla digits too); password rules |
 
 - Nothing is backed up: on a new phone the student signs in again.
+- The kept copy is removed on sign-out. Nothing is paid from it: paying opens only after the server
+  has answered.
 - HTTPS only.
 - Paying online: the payment page opens in a Custom Tab (never a WebView). `myittc://payment?tran=…`
   brings the student back from it; closing the tab works too. The app then asks the API about that

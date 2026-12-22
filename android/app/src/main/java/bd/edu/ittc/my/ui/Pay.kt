@@ -442,7 +442,7 @@ private fun ReceiptRow(r: Receipt, vm: AppViewModel, saving: Boolean, onDownload
                         if (r.verifyUrl != null) {
                             SmallAction("Verify", c.primary, c.primaryContainer) { vm.openLink(r.verifyUrl) }
                         }
-                        SmallAction(if (saving) "Saving…" else "⤓ Download", Color.White, Indigo, enabled = !saving, onClick = onDownload)
+                        SmallAction(if (saving) "Saving…" else "⤓ Download", Color.White, Blue, enabled = !saving, onClick = onDownload)
                     }
                 }
             }

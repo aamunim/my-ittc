@@ -30,10 +30,7 @@ class KeystoreSessionStore(context: Context) : SessionStore {
     override fun load(): Session? {
         val stored = prefs.getString(KEY, null) ?: return null
         return try {
-            val bytes = Base64.decode(stored, Base64.NO_WRAP)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, IV_SIZE))
-            val plain = cipher.doFinal(bytes, IV_SIZE, bytes.size - IV_SIZE)
+            val plain = Sealer.open(Base64.decode(stored, Base64.NO_WRAP))
             json.decodeFromString(Session.serializer(), plain.decodeToString())
         } catch (_: Exception) {
             // The key is gone (e.g. the lock screen was reset) or the data is bad: sign in again.
@@ -47,12 +44,34 @@ class KeystoreSessionStore(context: Context) : SessionStore {
             prefs.edit { remove(KEY) }
             return
         }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-        val sealed = cipher.iv + cipher.doFinal(json.encodeToString(Session.serializer(), session).encodeToByteArray())
+        val sealed = Sealer.seal(json.encodeToString(Session.serializer(), session).encodeToByteArray())
         prefs.edit { putString(KEY, Base64.encodeToString(sealed, Base64.NO_WRAP)) }
     }
 
+    private companion object {
+        const val KEY = "sealed"
+    }
+}
+
+/** AES-GCM with the app's key in the Android Keystore: for everything kept on the phone. */
+internal object Sealer {
+    private const val ALIAS = "my_ittc_session"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val IV_SIZE = 12
+
+    fun seal(plain: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        return cipher.iv + cipher.doFinal(plain)
+    }
+
+    fun open(sealed: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, sealed, 0, IV_SIZE))
+        return cipher.doFinal(sealed, IV_SIZE, sealed.size - IV_SIZE)
+    }
+
+    @Synchronized
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
@@ -65,13 +84,6 @@ class KeystoreSessionStore(context: Context) : SessionStore {
                 .build(),
         )
         return gen.generateKey()
-    }
-
-    private companion object {
-        const val ALIAS = "my_ittc_session"
-        const val KEY = "sealed"
-        const val TRANSFORMATION = "AES/GCM/NoPadding"
-        const val IV_SIZE = 12
     }
 }
 

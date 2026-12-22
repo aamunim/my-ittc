@@ -31,7 +31,7 @@ private const val H = 595
 private const val M = 30f
 internal val INK = Color.rgb(15, 23, 42)
 internal val MUTED = Color.rgb(100, 116, 139)
-internal val BRAND = Color.rgb(67, 56, 202)
+internal val BRAND = Color.rgb(15, 117, 189)
 internal val LINE = Color.rgb(226, 232, 240)
 
 fun receiptPdf(r: Receipt, student: Student, brand: Brand, savedOn: String): ByteArray {

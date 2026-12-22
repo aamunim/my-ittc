@@ -17,7 +17,10 @@ import bd.edu.ittc.my.api.Payment
 import bd.edu.ittc.my.api.Receipt
 import bd.edu.ittc.my.api.Student
 import bd.edu.ittc.my.session.Auth
+import bd.edu.ittc.my.session.MemorySnapshotStore
 import bd.edu.ittc.my.session.SignedOut
+import bd.edu.ittc.my.session.Snapshot
+import bd.edu.ittc.my.session.SnapshotStore
 import bd.edu.ittc.my.util.newPasswordProblem
 import bd.edu.ittc.my.util.normalizePhone
 import bd.edu.ittc.my.util.readCode
@@ -34,6 +37,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Base64
 
 /** Which screen, and what it shows. */
 enum class Page { Dashboard, Fees, Profile, IdCard, Statement }
@@ -137,6 +143,10 @@ sealed interface Screen {
         val statement: Statement? = null,
         val pageLoading: Boolean = false,
         val pageError: String? = null,
+        /** [fees] are the copy kept on the phone: the server has not answered yet. No paying. */
+        val stale: Boolean = false,
+        /** When [fees] came from the server (epoch milliseconds). */
+        val feesAt: Long = 0,
     ) : Screen
 }
 
@@ -150,6 +160,8 @@ class AppViewModel(
     private val auth: Auth,
     private val versionCode: Int,
     private val brandStore: BrandStore = BrandStore(null),
+    private val offline: SnapshotStore = MemorySnapshotStore(),
+    private val now: () -> Long = { System.currentTimeMillis() },
 ) : ViewModel() {
     private val _screen = MutableStateFlow<Screen>(Screen.Starting)
     val screen: StateFlow<Screen> = _screen.asStateFlow()
@@ -163,6 +175,7 @@ class AppViewModel(
     private var login: Login = Login()
     private var countdown: Job? = null
     private var checking: Job? = null
+    private var syncing: Job? = null
     private var payOpenedAt = 0L
     /** A payment the app was opened for (myittc://payment?tran=...) before it was signed in. */
     private var returnedTran: String? = null
@@ -175,7 +188,19 @@ class AppViewModel(
         start()
     }
 
+    /**
+     * Signed in with a copy on the phone: show it at once and ask the server behind it. Else ask
+     * the server first.
+     */
     fun start() {
+        syncing?.cancel()
+        val kept = if (auth.signedIn) offline.load() else null
+        if (kept != null && kept.students.isNotEmpty()) {
+            login = kept.login
+            showStudents(kept.students)
+            sync()
+            return
+        }
         _screen.value = Screen.Starting
         viewModelScope.launch {
             val config = try {
@@ -209,6 +234,61 @@ class AppViewModel(
         }
     }
 
+    /** Behind the kept copy: the version, the ways in, the institute and the students. */
+    private fun sync() {
+        syncing = viewModelScope.launch {
+            try {
+                val config = api.config()
+                if (versionCode < config.minVersion) {
+                    _screen.value = Screen.UpdateNeeded
+                    return@launch
+                }
+                login = config.login
+                refreshBrand(config.institution)
+                val list = auth.call { api.me(it) }.students
+                students = list
+                when (val s = _screen.value) {
+                    is Screen.Pick -> showStudents(list)
+                    is Screen.Home -> {
+                        val same = list.firstOrNull { it.id == s.student.id }
+                        if (same == null) {
+                            offline.save(null)
+                            showStudents(list)
+                        } else {
+                            _screen.update { if (it is Screen.Home && it.student.id == same.id) it.copy(student = same, canChangePassword = login.password) else it }
+                            keep()
+                        }
+                    }
+                    else -> Unit
+                }
+            } catch (_: SignedOut) {
+                _screen.value = signInScreen()
+            } catch (e: ApiException) {
+                // Anything else (no network...): the kept copy stays; loading the fees says why.
+                if (e.code == "password_change_required" || e.code == "not_registered") signOut()
+            }
+        }
+    }
+
+    /** Keeps what the signed-in student's screens show, for the next start. */
+    private fun keep() {
+        val home = _screen.value as? Screen.Home ?: return
+        if (!auth.signedIn || students.isEmpty()) return
+        offline.save(
+            Snapshot(
+                students = students,
+                login = login,
+                studentId = home.student.id,
+                fees = home.fees,
+                feesAt = home.feesAt,
+                profile = home.profile,
+                card = home.card,
+                photoTag = home.photo?.tag,
+                photo = home.photo?.let { Base64.getEncoder().encodeToString(it.bytes) },
+            ),
+        )
+    }
+
     /**
      * The names come with the config; the logo and the rest only when the logo's hash changed (or
      * nothing is kept yet). A failure keeps what the phone has.
@@ -237,8 +317,12 @@ class AppViewModel(
     }
 
     /** The first sign-in screen: the password one when that way in is open. */
-    private fun signInScreen(): Screen =
-        if (login.password) Screen.Password(otpToo = login.otp) else Screen.Phone()
+    private fun signInScreen(): Screen {
+        // Signed out, however it happened: nothing of the student stays on the phone.
+        syncing?.cancel()
+        offline.save(null)
+        return if (login.password) Screen.Password(otpToo = login.otp) else Screen.Phone()
+    }
 
     /** The office closed this way in while the screen was open: read the ways in again. */
     private fun wayClosed(e: ApiException): Boolean {
@@ -302,7 +386,12 @@ class AppViewModel(
     fun cancelPasswordChange() {
         val s = _screen.value as? Screen.NewPassword ?: return
         if (s.busy) return
-        if (s.back != null) _screen.value = s.back else signOut()
+        if (s.back == null) {
+            signOut()
+            return
+        }
+        _screen.value = s.back
+        if (s.back.stale) loadFees()
     }
 
     fun onCurrentPasswordChange(value: String) = _screen.update { if (it is Screen.NewPassword) it.copy(current = value.take(100), error = null) else it }
@@ -444,13 +533,65 @@ class AppViewModel(
     }
 
     fun open(student: Student) {
-        val home = Screen.Home(student = student, canChangePassword = login.password)
+        val home = homeOf(student)
         _screen.value = home
         loadFees()
+        prefetch(student.id)
         returnedTran?.let { tran ->
             returnedTran = null
             _screen.value = Screen.PayResult(home, tran, Phase.Checking)
             checkPayment()
+        }
+    }
+
+    /** The dashboard, filled from the kept copy when it is this student's. */
+    private fun homeOf(student: Student): Screen.Home {
+        val empty = Screen.Home(student = student, canChangePassword = login.password)
+        val kept = offline.load()?.takeIf { it.studentId == student.id } ?: return empty
+        val photo = kept.photoTag?.let { tag ->
+            kept.photo?.let { runCatching { Photo(tag, Base64.getDecoder().decode(it)) }.getOrNull() }
+        }
+        return empty.copy(
+            // The days left are counted from today, not from the day the copy was made.
+            fees = kept.fees?.copy(today = LocalDate.now(ZoneId.of("Asia/Dhaka")).toString()),
+            feesAt = kept.feesAt,
+            stale = kept.fees != null,
+            profile = kept.profile,
+            card = kept.card,
+            photo = photo,
+        )
+    }
+
+    /** The profile, card and photo, quietly: so the ID card opens at once, also without a network. */
+    private fun prefetch(id: String) {
+        viewModelScope.launch {
+            try {
+                val (profile, card) = coroutineScope {
+                    val p = async { auth.call { api.profile(it, id) } }
+                    val c = async { auth.call { api.idCard(it, id) } }
+                    p.await() to c.await()
+                }
+                val photo = photoFor(id, profile.photo)
+                _screen.update { if (it is Screen.Home && it.student.id == id) it.copy(profile = profile, card = card, photo = photo) else it }
+                keep()
+            } catch (_: SignedOut) {
+                // The fees call, running beside this one, shows the sign-in screen.
+            } catch (_: ApiException) {
+                // Only a head start: the page asks again when it opens.
+            }
+        }
+    }
+
+    /** The photo for [tag]: the one already held when the picture did not change. */
+    private suspend fun photoFor(id: String, tag: String?): Photo? {
+        if (tag == null) return null
+        val kept = (_screen.value as? Screen.Home)?.photo
+        if (kept != null && kept.tag == tag) return kept
+        // The photo is a nicety: without it the card shows the initials.
+        return try {
+            auth.call { api.photo(it, id) }?.let { Photo(tag, it) }
+        } catch (_: ApiException) {
+            null
         }
     }
 
@@ -479,18 +620,7 @@ class AppViewModel(
                     val st = if (page == Page.Statement) async { auth.call { api.statement(it, id) } } else null
                     Triple(p.await(), c?.await(), st?.await())
                 }
-                val tag = profile.photo
-                val kept = (_screen.value as? Screen.Home)?.photo
-                val photo = when {
-                    tag == null -> null
-                    kept != null && kept.tag == tag -> kept
-                    // The photo is a nicety: without it the card shows the initials.
-                    else -> try {
-                        auth.call { api.photo(it, id) }?.let { Photo(tag, it) }
-                    } catch (_: ApiException) {
-                        null
-                    }
-                }
+                val photo = photoFor(id, profile.photo)
                 _screen.update {
                     if (it is Screen.Home && it.student.id == id) {
                         it.copy(
@@ -504,10 +634,12 @@ class AppViewModel(
                         it
                     }
                 }
+                keep()
             } catch (_: SignedOut) {
                 _screen.value = signInScreen()
             } catch (e: ApiException) {
                 if (e.code == "not_found") {
+                    offline.save(null)
                     start()
                     return@launch
                 }
@@ -522,12 +654,14 @@ class AppViewModel(
         viewModelScope.launch {
             try {
                 val fees = auth.call { api.fees(it, s.student.id) }
-                _screen.update { if (it is Screen.Home && it.student.id == s.student.id) it.copy(fees = fees, loading = false) else it }
+                _screen.update { if (it is Screen.Home && it.student.id == s.student.id) it.copy(fees = fees, loading = false, stale = false, feesAt = now()) else it }
+                keep()
             } catch (_: SignedOut) {
                 _screen.value = signInScreen()
             } catch (e: ApiException) {
                 if (e.code == "not_found") {
                     // No longer theirs (e.g. archived): start again.
+                    offline.save(null)
                     start()
                     return@launch
                 }
@@ -541,6 +675,8 @@ class AppViewModel(
     fun openPay() {
         val home = _screen.value as? Screen.Home ?: return
         val fees = home.fees ?: return
+        // Never pay against the kept copy.
+        if (home.stale) return
         if (payOptions(fees).isEmpty()) return
         _screen.value = Screen.Pay(home = home.copy(page = Page.Fees, notice = null), fees = fees)
     }
@@ -718,7 +854,7 @@ class AppViewModel(
     fun closeReceipts() {
         val s = _screen.value as? Screen.ReceiptList ?: return
         _screen.value = s.home
-        if (loadFeesLater || s.home.fees == null) {
+        if (loadFeesLater || s.home.fees == null || s.home.stale) {
             loadFeesLater = false
             loadFees()
         }
@@ -732,7 +868,9 @@ class AppViewModel(
     fun signOut() {
         countdown?.cancel()
         checking?.cancel()
+        syncing?.cancel()
         students = emptyList()
+        offline.save(null)
         viewModelScope.launch {
             auth.signOut()
             _screen.value = signInScreen()

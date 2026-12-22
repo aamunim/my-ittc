@@ -7,14 +7,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +31,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -43,51 +49,144 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bd.edu.ittc.my.AppViewModel
+import bd.edu.ittc.my.BuildConfig
 import bd.edu.ittc.my.Page
 import bd.edu.ittc.my.Screen
 import bd.edu.ittc.my.Tone
-import bd.edu.ittc.my.dueAlert
 import bd.edu.ittc.my.api.Fees
 import bd.edu.ittc.my.api.Installment
+import bd.edu.ittc.my.brand.dialLink
+import bd.edu.ittc.my.brand.webLink
+import bd.edu.ittc.my.dueAlert
 import bd.edu.ittc.my.util.greeting
 import bd.edu.ittc.my.util.shortDate
 import bd.edu.ittc.my.util.taka
-import kotlinx.coroutines.delay
+import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(s: Screen.Home, vm: AppViewModel) {
-    when (s.page) {
-        Page.Dashboard -> Dashboard(s, vm)
-        Page.Fees -> FeesPage(s, vm)
-        Page.Profile -> ProfilePage(s, vm)
-        Page.IdCard -> IdCardPage(s, vm)
-        Page.Statement -> StatementPage(s, vm)
+    Column(Modifier.fillMaxSize()) {
+        // The bar below takes the navigation bar's space, so the pages above do not.
+        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
+            when (s.page) {
+                Page.Dashboard -> Dashboard(s, vm)
+                Page.Fees -> FeesPage(s, vm)
+                Page.Profile -> ProfilePage(s, vm)
+                Page.IdCard -> IdCardPage(s, vm)
+                Page.Statement -> StatementPage(s, vm)
+            }
+        }
+        Footer(s.page, vm::showPage)
     }
 }
 
-// The dashboard: the student, what is due, and a tile for each module.
+/** The menu at the bottom of every page. */
+@Composable
+private fun Footer(page: Page, onOpen: (Page) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    NavigationBar(containerColor = c.surface) {
+        for ((target, mark, label) in listOf(
+            Triple(Page.Dashboard, "🏠", "Home"),
+            Triple(Page.Fees, "💳", "Fees"),
+            Triple(Page.IdCard, "🪪", "ID card"),
+            Triple(Page.Profile, "👤", "Profile"),
+        )) {
+            NavigationBarItem(
+                // The statement is opened from the dashboard: it belongs to Home.
+                selected = page == target || (target == Page.Dashboard && page == Page.Statement),
+                onClick = { onOpen(target) },
+                icon = { Text(mark, fontSize = 18.sp, modifier = Modifier.clearAndSetSemantics {}) },
+                label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                colors = NavigationBarItemDefaults.colors(
+                    indicatorColor = c.primaryContainer,
+                    selectedTextColor = c.primary,
+                    unselectedTextColor = c.onSurfaceVariant,
+                ),
+            )
+        }
+    }
+}
+
+/** The institute's logo, name and address, with the logo's red under them. */
+@Composable
+private fun CollegeHeader() {
+    val brand = LocalBrand.current
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Logo(46)
+            Column(Modifier.weight(1f)) {
+                Text(brand.name ?: "MY ITTC", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, lineHeight = 19.sp)
+                brand.profile.address?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, color = Color.White.copy(alpha = 0.8f), fontSize = 11.5.sp, lineHeight = 15.sp, maxLines = 2)
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Red))
+    }
+}
+
+/** Office's phone and website, the institute's name and the app's version. */
+@Composable
+private fun CollegeFooter(vm: AppViewModel) {
+    val c = MaterialTheme.colorScheme
+    val brand = LocalBrand.current
+    val uri = LocalUriHandler.current
+    val dial = dialLink(brand.profile.phone)
+    val web = webLink(brand.profile.web)
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (dial != null || web != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // A tablet may have no dialer.
+                if (dial != null) LinkButton("📞 Call office", { runCatching { uri.openUri(dial) } })
+                if (web != null) LinkButton("🌐 Website", { vm.openLink(web) })
+            }
+        }
+        brand.name?.let { Text("© $it", fontSize = 11.sp, color = c.onSurfaceVariant, textAlign = TextAlign.Center) }
+        Text("MY ITTC v${BuildConfig.VERSION_NAME} · Pull down to refresh", fontSize = 11.sp, color = c.onSurfaceVariant.copy(alpha = 0.7f))
+    }
+}
+
+private fun savedAt(millis: Long): String =
+    DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.US).format(Instant.ofEpochMilli(millis).atZone(ZoneId.of("Asia/Dhaka")))
+
+// The dashboard: the institute, the student, what is due, and a tile for each module.
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Dashboard(s: Screen.Home, vm: AppViewModel) {
-    val c = MaterialTheme.colorScheme
     val fees = s.fees
     PullToRefreshBox(isRefreshing = s.loading && fees != null, onRefresh = vm::loadFees, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Box {
-                GradientBox(Modifier.fillMaxWidth()) { Spacer(Modifier.statusBarsPadding().height(132.dp)) }
+                // Down to the middle of the card below, however tall the header is.
+                GradientBox(Modifier.matchParentSize().padding(bottom = 40.dp)) {}
                 Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp)) {
+                    CollegeHeader()
                     Header(s, vm)
-                    Spacer(Modifier.height(22.dp))
+                    if (s.stale) {
+                        Text(
+                            if (s.loading) "Updating… · saved ${savedAt(s.feesAt)}" else "Saved information · ${savedAt(s.feesAt)}",
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
                     IdCard(s)
                 }
             }
@@ -116,12 +215,7 @@ private fun Dashboard(s: Screen.Home, vm: AppViewModel) {
                     SoonTile("Academic", "🎓", Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    "MY ITTC · Pull down to refresh",
-                    fontSize = 11.sp,
-                    color = c.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
+                CollegeFooter(vm)
             }
         }
     }
@@ -317,7 +411,7 @@ private fun FeesPage(s: Screen.Home, vm: AppViewModel) {
                     }
                     else -> {
                         if (s.error != null) ErrorText(s.error)
-                        Balance(fees, vm::openPay)
+                        Balance(fees, s.stale, vm::openPay)
                         Spacer(Modifier.height(2.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (f in Filter.entries) Chip(f.label, f == filter) { filter = f }
@@ -364,14 +458,14 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
 
 /** The gradient card: due now, a bar of what is paid, and the three totals. */
 @Composable
-private fun Balance(fees: Fees, onPay: () -> Unit) {
+private fun Balance(fees: Fees, stale: Boolean, onPay: () -> Unit) {
     val t = fees.totals
     val total = t.charged - t.discounted
     val part = if (total > 0) (t.paid / total).toFloat().coerceIn(0f, 1f) else 0f
     GradientBox(
         Modifier
             .fillMaxWidth()
-            .shadow(18.dp, RoundedCornerShape(24.dp), ambientColor = Indigo, spotColor = Indigo)
+            .shadow(18.dp, RoundedCornerShape(24.dp), ambientColor = Blue, spotColor = Blue)
             .clip(RoundedCornerShape(24.dp)),
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -386,7 +480,10 @@ private fun Balance(fees: Fees, onPay: () -> Unit) {
                 WhiteFact("Paid", taka(t.paid))
                 WhiteFact("Balance", taka(t.balance))
             }
-            if (t.payable > 0 && fees.online.enabled) {
+            if (t.payable > 0 && stale) {
+                Text("Paying opens once the latest amount is in. Pull down to refresh.", color = Color.White, fontSize = 12.5.sp)
+            }
+            if (t.payable > 0 && !stale && fees.online.enabled) {
                 Box(
                     Modifier
                         .padding(top = 10.dp)
@@ -396,9 +493,9 @@ private fun Balance(fees: Fees, onPay: () -> Unit) {
                         .background(Color.White)
                         .clickable(role = Role.Button, onClick = onPay),
                     contentAlignment = Alignment.Center,
-                ) { Text("Pay now →", color = Indigo, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp) }
+                ) { Text("Pay now →", color = Blue, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp) }
             }
-            if (t.payable > 0 && !fees.online.enabled) {
+            if (t.payable > 0 && !stale && !fees.online.enabled) {
                 Text(
                     "Online payment is off right now. Please pay at the office.",
                     color = Color.White,
