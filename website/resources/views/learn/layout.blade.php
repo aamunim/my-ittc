@@ -26,6 +26,7 @@
     @endisset
     <a class="lang" href="{{ $site->otherLanguage() }}" lang="{{ $bangla ? 'en' : 'bn' }}">{{ $bangla ? 'English' : 'বাংলা' }}</a>
     @isset($me)
+        <a class="bell" href="{{ route('learn.notices') }}" aria-label="{{ __('What is new') }}{{ $unread ? ' ('.App\Support\Local::digits($unread).')' : '' }}"><x-icon name="bell"/>@if ($unread)<b>{{ App\Support\Local::digits(min($unread, 99)) }}</b>@endif</a>
         <details class="who">
             <summary class="av" aria-label="{{ __('Your account') }}">{{ mb_strtoupper(mb_substr($me->called(), 0, 1)) }}</summary>
             <div>

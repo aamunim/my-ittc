@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Learn;
 
 use App\Http\Controllers\Controller;
 use App\Models\Learn\File;
+use App\Models\Learn\Notice;
 use App\Models\Learn\Paper;
 use App\Models\Learn\Task;
 use App\Support\Learn;
@@ -59,6 +60,9 @@ class MarkController extends Controller
             'state' => $back ? 'back' : ($wasDone ? 'done' : 'draft'), 'teacher_id' => Learn::me()->id, 'comment' => $data['comment'] ?? null, 'pins' => $this->pins($data['pins'] ?? null, $paper->files()->pluck('learn_files.id')->all()),
         ])->save();
         $old?->delete();
+        if ($back) {
+            Notice::tell('student', [$paper->student_id], 'back', ['name' => $paper->task->names(), 'go' => ['task', $paper->task_id]]);
+        }
         if ($wasDone && ! $back) {
             return redirect()->route('learn.task', $paper->task_id)->with('ok', __('The mark is changed.'));
         }
@@ -72,7 +76,9 @@ class MarkController extends Controller
     public function publish(int $id): RedirectResponse
     {
         $task = Task::of(Learn::me())->findOrFail($id);
-        $count = $task->papers()->where('state', 'draft')->update(['state' => 'done', 'published_at' => now()]);
+        $ready = $task->papers()->where('state', 'draft')->pluck('student_id', 'id');
+        $count = $task->papers()->whereKey($ready->keys())->where('state', 'draft')->update(['state' => 'done', 'published_at' => now()]);
+        Notice::tell('student', $ready, 'marks', ['name' => $task->names(), 'go' => ['task', $id]]);
 
         return redirect()->route('learn.task', $id)->with('ok', trans_choice(':n mark published.|:n marks published.', $count, ['n' => Local::digits($count)]));
     }

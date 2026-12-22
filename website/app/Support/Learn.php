@@ -67,6 +67,12 @@ class Learn
         return self::raw('teachers_add') === '1';
     }
 
+    /** May a trainee hide their name from classmates in a question? */
+    public static function anonymous(): bool
+    {
+        return self::raw('anonymous') !== '0';
+    }
+
     /** What happens to work handed in late: taken as it is, a part of the marks cut for each day, or not taken. */
     public static function late(): string
     {
@@ -103,6 +109,7 @@ class Learn
         return self::me()->isTeacher() ? [
             ['home', __('Today'), 'learn.today'],
             ['pen', __('Assignments'), 'learn.work'],
+            ['chat', __('Questions'), 'learn.questions'],
             ['book', __('My subjects'), 'learn.subjects'],
             ['file', __('Materials'), 'learn.materials'],
         ] : [
@@ -110,6 +117,7 @@ class Learn
             ['book', __('Subjects'), 'learn.subjects'],
             ['file', __('Materials'), 'learn.materials'],
             ['pen', __('Assignments'), 'learn.work'],
+            ['chat', __('Q&A'), 'learn.questions'],
         ];
     }
 
