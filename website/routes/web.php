@@ -7,6 +7,7 @@ use App\Http\Controllers\Staff\LoginController;
 use App\Http\Controllers\Staff\RecordController;
 use App\Http\Controllers\Staff\ReviewImportController;
 use App\Http\Controllers\Staff\SettingsController;
+use App\Http\Controllers\Staff\StartController;
 use Illuminate\Support\Facades\Route;
 
 // Staff only
@@ -18,7 +19,8 @@ Route::middleware('web')->prefix('staff')->group(function () {
     Route::post('logout', [LoginController::class, 'logout'])->name('staff.logout');
 
     Route::middleware('staff')->name('staff.')->group(function () {
-        Route::get('/', [SettingsController::class, 'dashboard'])->name('dashboard');
+        Route::get('/', [StartController::class, 'show'])->name('dashboard');
+        Route::get('search', [StartController::class, 'search'])->name('search');
         Route::post('ping', fn () => response()->noContent())->name('ping');
         Route::get('design', [SettingsController::class, 'design'])->name('design');
         Route::put('design', [SettingsController::class, 'saveDesign']);
@@ -34,6 +36,7 @@ Route::middleware('web')->prefix('staff')->group(function () {
         Route::get('settings', [SettingsController::class, 'settings'])->name('settings');
         Route::put('settings', [SettingsController::class, 'saveSettings']);
         Route::get('messages', [SettingsController::class, 'messages'])->name('messages');
+        Route::put('messages/{message}', [SettingsController::class, 'answerMessage'])->name('messages.answer');
         Route::delete('messages/{message}', [SettingsController::class, 'deleteMessage'])->name('messages.delete');
         Route::get('activity', [SettingsController::class, 'activity'])->name('activity');
 
@@ -50,6 +53,7 @@ Route::middleware('web')->prefix('staff')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('new', 'create')->name('create');
             Route::post('/', 'store')->name('store');
+            Route::post('bulk', 'bulk')->name('bulk');
             Route::get('{id}', 'edit')->whereNumber('id')->name('edit');
             Route::put('{id}', 'update')->whereNumber('id')->name('update');
             Route::delete('{id}', 'destroy')->whereNumber('id')->name('delete');

@@ -4,15 +4,13 @@ namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
-use App\Models\Album;
 use App\Models\Item;
-use App\Models\Link;
-use App\Models\Page;
-use App\Models\Person;
 use App\Support\Html;
+use App\Support\Local;
 use App\Support\Media;
-use Illuminate\Database\Eloquent\Builder;
+use App\Support\Panel;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -24,9 +22,6 @@ use RuntimeException;
 /** Lists, forms and saving for everything staff edit: items, people, albums, pages, menu links. */
 class RecordController extends Controller
 {
-    // An address on this site or any https one.
-    public const PLACE = ['nullable', 'max:500', 'regex:~^(https://\S+|/(?!/)\S*)$~'];
-
     // Written in Bangla and in English: "title" and "title_en". One may be left empty.
     private const PAIRS = ['title', 'name', 'label', 'category', 'author', 'note', 'body'];
 
@@ -57,39 +52,51 @@ class RecordController extends Controller
         'is_published' => ['সাইটে দেখান', 'check', 'boolean'],
     ];
 
-    public function index(Request $request, string $kind): View
+    public function index(Request $request, string $kind): View|RedirectResponse
     {
-        $spec = $this->spec($kind);
+        $spec = Panel::spec($kind);
         $search = mb_substr(trim((string) $request->string('q')), 0, 80);
-        $title = $spec['title'];
-        $records = $this->query($kind)
-            ->when($search !== '', fn ($q) => $q->whereAny([$title, "{$title}_en"], 'like', '%'.addcslashes($search, '%_\\').'%'));
+        $shows = [
+            '' => ['সব', fn ($q) => $q],
+            'off' => ['সাইটে নেই', fn ($q) => $q->where('is_published', false)],
+            'en' => ['ইংরেজি নেই', fn ($q) => Panel::withoutEnglish($q, $spec)],
+        ];
+        $show = isset($shows[(string) $request->string('show')]) ? (string) $request->string('show') : '';
+
+        $records = $shows[$show][1](Panel::query($kind))->when($search !== '', fn ($q) => Panel::like($q, [$spec['title'], "{$spec['title']}_en"], $search))
+            ->when($kind === 'album', fn ($q) => $q->with('cover')->withCount('photos'));
         match (true) {
             $kind === 'page' => $records->orderBy('id'),
             $kind === 'news' => $records->inOrder(),
             in_array('published_on', $spec['fields']) => $records->orderByDesc('published_on')->orderByDesc('id'),
             default => $records->orderByDesc('id'),
         };
+        $records = $records->paginate(40)->withQueryString();
+        if ($records->isEmpty() && $records->currentPage() > 1) {
+            return redirect($records->url($records->lastPage()));
+        }
+        // Where saving a record comes back to.
+        $request->session()->put("list.$kind", $request->fullUrl());
 
         return view('staff.records.index', [
-            'kind' => $kind, 'spec' => $spec, 'search' => $search,
-            'records' => $records->paginate(40)->withQueryString(),
+            'kind' => $kind, 'spec' => $spec, 'search' => $search, 'show' => $show, 'records' => $records,
+            'shows' => array_map(fn ($s) => [$s[0], $s[1](Panel::query($kind))->count()], $shows),
         ]);
     }
 
     public function create(string $kind): View
     {
-        return $this->form($kind, new ($this->spec($kind)['model']));
+        return $this->form($kind, new (Panel::spec($kind)['model']));
     }
 
     public function edit(string $kind, int $id): View
     {
-        return $this->form($kind, $this->query($kind)->findOrFail($id));
+        return $this->form($kind, Panel::query($kind)->findOrFail($id));
     }
 
     public function store(Request $request, string $kind): RedirectResponse
     {
-        $spec = $this->spec($kind);
+        $spec = Panel::spec($kind);
         $record = new ($spec['model']);
         if ($spec['column']) {
             $record->{$spec['column']} = $kind;
@@ -104,67 +111,71 @@ class RecordController extends Controller
 
     public function update(Request $request, string $kind, int $id): RedirectResponse
     {
-        $spec = $this->spec($kind);
-        $record = $this->query($kind)->findOrFail($id);
+        $spec = Panel::spec($kind);
+        $record = Panel::query($kind)->findOrFail($id);
         $this->save($request, $kind, $record);
         Activity::log('বদলেছেন', $spec['one'].': '.$record->t($spec['title']));
 
-        return redirect()->route('staff.records.index', $kind)->with('ok', 'সেভ হয়েছে।');
+        return redirect($request->session()->get("list.$kind") ?? route('staff.records.index', $kind))->with('ok', 'সেভ হয়েছে।');
     }
 
     public function destroy(string $kind, int $id): RedirectResponse
     {
-        $spec = $this->spec($kind);
-        $record = $this->query($kind)->findOrFail($id);
+        $spec = Panel::spec($kind);
+        $record = Panel::query($kind)->findOrFail($id);
         abort_if($kind === 'page' && $record->is_system, 403);
-        $files = $kind === 'album' ? $record->photos->pluck('path')->all() : [$record->image, $record->photo, $record->file];
-        $record->delete();
-        array_map(Media::delete(...), $files);
+        $this->remove($kind, $record);
         Activity::log('মুছেছেন', $spec['one'].': '.$record->t($spec['title']));
 
         return redirect()->route('staff.records.index', $kind)->with('ok', 'মোছা হয়েছে।');
     }
 
-    /** What a kind of record is: its model, names and fields. */
-    private function spec(string $kind): array
+    /** Puts the ticked records on the site, takes them off it, or deletes them. One switch of the list comes here too. */
+    public function bulk(Request $request, string $kind): RedirectResponse|JsonResponse
     {
-        if ($list = config("site.lists.$kind")) {
-            return ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => $list['label'], 'one' => $list['one'],
-                'fields' => ['title', ...$list['fields'], 'published_on', 'is_published']];
-        }
-        if ($people = config("site.people.$kind")) {
-            return ['model' => Person::class, 'column' => 'kind', 'title' => 'name', 'label' => $people['label'], 'one' => $people['one'],
-                'fields' => ['name', ...$people['fields'], 'is_published']];
+        $spec = Panel::spec($kind);
+        $data = $request->validate(['do' => 'required|in:on,off,delete', 'ids' => 'required|array|max:100', 'ids.*' => 'integer'], [], ['ids' => 'বাছাই']);
+        $records = Panel::query($kind)->whereKey($data['ids'])->get();
+        $kept = 0;
+        if ($data['do'] === 'delete') {
+            // The pages that came with the site stay.
+            [$own, $records] = $records->partition(fn ($r) => $kind === 'page' && $r->is_system);
+            $kept = $own->count();
+            $records->each(fn ($r) => $this->remove($kind, $r));
+        } else {
+            $records->each->update(['is_published' => $data['do'] === 'on']);
         }
 
-        return match ($kind) {
-            'album' => ['model' => Album::class, 'column' => null, 'title' => 'title', 'label' => 'ছবির গ্যালারি', 'one' => 'অ্যালবাম', 'fields' => ['title', 'held_on', 'is_published']],
-            'page' => ['model' => Page::class, 'column' => null, 'title' => 'title', 'label' => 'পাতার লেখা', 'one' => 'পাতা', 'fields' => ['title', 'slug', 'menu', 'body', 'is_published']],
-            'slide' => ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => 'হোম পেজের স্লাইড', 'one' => 'স্লাইড', 'fields' => ['title', 'category', 'image', 'link', 'is_pinned', 'published_on', 'is_published'],
-                'own' => ['category' => ['ওপরের ছোট লেখা (যেমন ভর্তি)', 'text', 'nullable|string|max:40'], 'image' => ['বড় ছবি (চওড়া, অন্তত ১৬০০ পিক্সেল)', 'image', 'nullable|file|max:20480'], 'link' => ['কোথায় যাবে (https://… বা এই সাইটের /notices)', 'text', self::PLACE]]],
-            'news' => ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => 'নতুন খবর', 'one' => 'খবর', 'fields' => ['title', 'link', 'position', 'published_on', 'ends_on', 'is_published'],
-                'own' => ['title' => ['খবর (এক লাইনে)', 'text', 'required|string|max:200'], 'link' => ['কোথায় যাবে (https://… বা এই সাইটের /notices, না দিলেও চলে)', 'text', self::PLACE], 'ends_on' => ['কত তারিখ পর্যন্ত দেখাবে (ফাঁকা রাখলে সব সময়)', 'date', 'nullable|date_format:Y-m-d|after_or_equal:published_on']]],
-            'link' => ['model' => Link::class, 'column' => null, 'title' => 'label', 'label' => 'জরুরি মেনু', 'one' => 'মেনু', 'fields' => ['label', 'url', 'ends_on', 'is_urgent', 'is_published']],
-            default => abort(404),
-        };
+        [$done, $did] = ['on' => ['সাইটে চালু হয়েছে', 'সাইটে চালু করেছেন'], 'off' => ['সাইট থেকে সরানো হয়েছে', 'সাইট থেকে সরিয়েছেন'], 'delete' => ['মোছা হয়েছে', 'মুছেছেন']][$data['do']];
+        $count = Local::digits($records->count()).'টা';
+        if ($records->isNotEmpty()) {
+            Activity::log($did, $spec['one'].': '.($records->count() === 1 ? $records->first()->t($spec['title']) : $count));
+        }
+        if ($request->expectsJson()) {
+            abort_if($records->isEmpty(), 404);
+
+            return response()->json(['message' => "{$done}।"]);
+        }
+
+        return back()->with($records->isEmpty() ? 'notice' : 'ok', trim(($records->isEmpty() ? '' : "$count {$done}। ").($kept ? 'সাইটের নিজের '.Local::digits($kept).'টা পাতা মোছা যায় না, শুধু বন্ধ রাখা যায়।' : ($records->isEmpty() ? 'এগুলো আগেই মোছা হয়েছে।' : ''))));
     }
 
-    private function query(string $kind): Builder
+    private function remove(string $kind, Model $record): void
     {
-        $spec = $this->spec($kind);
-
-        return $spec['model']::query()->when($spec['column'], fn ($q, $column) => $q->where($column, $kind));
+        $files = $kind === 'album' ? $record->photos->pluck('path')->all() : [$record->image, $record->photo, $record->file];
+        $record->delete();
+        array_map(Media::delete(...), $files);
     }
 
     /** The fields of this record's form: a page that came with the site keeps its place. */
     private function fields(string $kind, Model $record): array
     {
-        $names = $this->spec($kind)['fields'];
+        $names = Panel::spec($kind)['fields'];
         if ($kind === 'page' && $record->is_system) {
             $names = array_diff($names, ['slug', 'menu']);
         }
 
-        $own = $this->spec($kind)['own'] ?? [];
+        $own = Panel::spec($kind)['own'] ?? [];
         $fields = [];
         foreach ($names as $name) {
             $fields[$name] = $own[$name] ?? self::FIELDS[$name];
@@ -179,8 +190,8 @@ class RecordController extends Controller
     private function form(string $kind, Model $record): View
     {
         return view('staff.records.form', [
-            'kind' => $kind, 'spec' => $this->spec($kind), 'record' => $record, 'fields' => $this->fields($kind, $record),
-            'categories' => $record instanceof Item ? array_map(fn ($column) => $this->query($kind)->whereNotNull($column)->distinct()->pluck($column), ['category' => 'category', 'category_en' => 'category_en']) : [],
+            'kind' => $kind, 'spec' => Panel::spec($kind), 'record' => $record, 'fields' => $this->fields($kind, $record),
+            'categories' => $record instanceof Item ? array_map(fn ($column) => Panel::query($kind)->whereNotNull($column)->distinct()->pluck($column), ['category' => 'category', 'category_en' => 'category_en']) : [],
         ]);
     }
 
@@ -204,12 +215,12 @@ class RecordController extends Controller
             $rules['menu'] = ['nullable', Rule::in(array_keys(config('site.menu')))];
         }
         if (isset($rules['url'])) {
-            $rules['url'] = ['required', ...array_slice(self::PLACE, 1)];
+            $rules['url'] = ['required', ...array_slice(Panel::PLACE, 1)];
         }
         $data = $request->validate($rules, array_fill_keys(['url.regex', 'link.regex'], 'https:// দিয়ে শুরু করুন, অথবা এই সাইটের পাতা হলে / দিয়ে।'), array_map(fn ($f) => $f[0], $fields));
 
         // The Bangla column of a title is never null.
-        $title = $this->spec($kind)['title'];
+        $title = Panel::spec($kind)['title'];
         $data[$title] ??= '';
 
         $old = $fresh = [];
