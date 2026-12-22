@@ -15,12 +15,13 @@ return [
     'designs' => [
         'ko' => ['name' => 'ক. পিলার', 'about' => 'সাদা আর খোলামেলা। লোগোর পিলারের ভেতরে ক্যাম্পাসের ছবি, লাল পিলারে ভর্তির খবর।'],
         'kho' => ['name' => 'খ. নীল টিকিট', 'about' => 'নীল পটভূমি আর গোল কোণের রঙিন কার্ড। বড় ছবির পাশে ভর্তি আর ফি-র টিকিট।'],
+        'ga' => ['name' => 'গ. সোনালি', 'about' => 'গাঢ় নীল আর সোনালি, বইয়ের মতো হরফ। পুরো চওড়া ছবিতে স্লাইড, তার নিচে চারটা সংখ্যা।'],
     ],
 
     // The menu: page slugs and the lists' names, in order. Pages staff add to a group come after.
     'menu' => [
         'college' => ['label' => 'কলেজ', 'items' => ['history', 'features', 'goals', 'nu-affiliation', 'partners', 'principal']],
-        'admission' => ['label' => 'ভর্তি', 'items' => ['admission', 'e-prospectus']],
+        'admission' => ['label' => 'ভর্তি', 'items' => ['admission', 'e-prospectus', 'faq']],
         'academic' => ['label' => 'একাডেমিক', 'items' => ['curriculum', 'question', 'lesson', 'aid', 'demo']],
         'people' => ['label' => 'মানুষ', 'items' => ['trainee', 'alumni', 'review']],
         'media' => ['label' => 'গবেষণা ও মিডিয়া', 'items' => ['research-centre', 'publication', 'blog', 'gallery', 'video', 'notice']],
@@ -36,6 +37,7 @@ return [
         'publication' => ['path' => 'publications', 'label' => 'প্রকাশনা', 'one' => 'প্রকাশনা', 'look' => 'rows', 'fields' => ['category', 'author', 'body', 'file', 'link']],
         'blog' => ['path' => 'blog', 'label' => 'ব্লগ', 'one' => 'লেখা', 'look' => 'cards', 'fields' => ['category', 'author', 'image', 'body']],
         'video' => ['path' => 'videos', 'label' => 'ভিডিও', 'one' => 'ভিডিও', 'look' => 'videos', 'fields' => ['link', 'body']],
+        'faq' => ['path' => 'faq', 'label' => 'সাধারণ জিজ্ঞাসা', 'one' => 'প্রশ্ন ও উত্তর', 'look' => 'answers', 'fields' => ['body', 'is_pinned']],
     ],
 
     'people' => [
@@ -46,6 +48,7 @@ return [
 
     // The home page's sections below its top: shown, moved and renamed by staff.
     'sections' => [
+        'stats' => 'সংখ্যায় কলেজ',
         'notices' => 'নোটিশ',
         'fees' => 'কোর্স ফি',
         'resources' => 'ক্লাসে যা কাজে লাগে',
@@ -53,6 +56,7 @@ return [
         'gallery' => 'ক্যাম্পাসের দিনগুলো',
         'app' => 'MY ITTC অ্যাপ',
         'reviews' => 'প্রশিক্ষণার্থীদের রিভিউ',
+        'faq' => 'সাধারণ জিজ্ঞাসা',
     ],
 
     // Settings: key => [label, type, default]. Types: text, area, number, email, phone, url, image.
@@ -62,11 +66,22 @@ return [
             'name_en' => ['কলেজের নাম (ইংরেজি)', 'text', "Ideal Teachers' Training College"],
             'nu_code' => ['জাতীয় বিশ্ববিদ্যালয় কোড', 'text', '৬৫৩৪'],
             'eiin' => ['EIIN', 'text', '139150'],
+            'about_text' => ['হোম পেজে কলেজের পরিচয় (গ ডিজাইনে)', 'area', 'দেশে প্রশিক্ষিত শিক্ষকের ঘাটতি পূরণের লক্ষ্য নিয়ে কলেজের যাত্রা শুরু। পাঠদান অনুশীলনের জন্য আছে নিজস্ব ল্যাবরেটরি স্কুল।'],
         ],
         'হোম পেজের শুরু' => [
             'hero_title' => ['বড় শিরোনাম', 'text', 'যাঁরা পড়ান, তাঁদের কলেজ'],
             'hero_text' => ['শিরোনামের নিচের লেখা', 'area', 'জাতীয় বিশ্ববিদ্যালয়ের অধিভুক্ত এক বছরের বি.এড। উত্তরায়, ২০০২ সাল থেকে।'],
             'hero_image' => ['বড় ছবি (চওড়া, অন্তত ১৬০০ পিক্সেল)', 'image', null],
+        ],
+        'হোম পেজের চারটা সংখ্যা (গ ডিজাইনে)' => [
+            'stat_1' => ['১ম সংখ্যা', 'text', '২০০২'],
+            'stat_1_text' => ['১ম সংখ্যার নিচের লেখা', 'text', 'প্রতিষ্ঠার সাল'],
+            'stat_2' => ['২য় সংখ্যা (ফাঁকা রাখলে ভর্তির ব্যাচ)', 'text', null],
+            'stat_2_text' => ['২য় সংখ্যার নিচের লেখা', 'text', null],
+            'stat_3' => ['৩য় সংখ্যা (ফাঁকা রাখলে পুরো কোর্সের ফি)', 'text', null],
+            'stat_3_text' => ['৩য় সংখ্যার নিচের লেখা', 'text', null],
+            'stat_4' => ['৪র্থ সংখ্যা (ফাঁকা রাখলে রিভিউয়ের গড় রেটিং)', 'text', null],
+            'stat_4_text' => ['৪র্থ সংখ্যার নিচের লেখা', 'text', null],
         ],
         'ভর্তি ও ফি' => [
             'admission_title' => ['ভর্তির খবর', 'text', '২০২৭ বি.এড ভর্তি চলছে'],

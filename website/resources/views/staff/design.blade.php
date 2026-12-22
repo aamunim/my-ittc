@@ -2,7 +2,7 @@
 @section('title', 'ডিজাইন')
 @section('content')
     <h1>ডিজাইন</h1>
-    <p>যখন যেটা খুশি চালু করুন। লেখা, ছবি আর নোটিশ দুটোতেই একই থাকে।</p>
+    <p>যখন যেটা খুশি চালু করুন। লেখা, ছবি আর নোটিশ সবগুলোতেই একই থাকে।</p>
     <div class="designs">
         @foreach (config('site.designs') as $key => $design)
             <section @class(['on' => $site->design === $key])>

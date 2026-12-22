@@ -24,6 +24,9 @@ use RuntimeException;
 /** Lists, forms and saving for everything staff edit: items, people, albums, pages, menu links. */
 class RecordController extends Controller
 {
+    // An address on this site or any https one.
+    private const PLACE = ['nullable', 'max:500', 'regex:~^(https://\S+|/(?!/)\S*)$~'];
+
     // field => [label, type, rules]
     private const FIELDS = [
         'title' => ['শিরোনাম', 'text', 'required|string|max:200'],
@@ -128,6 +131,8 @@ class RecordController extends Controller
         return match ($kind) {
             'album' => ['model' => Album::class, 'column' => null, 'title' => 'title', 'label' => 'ছবির গ্যালারি', 'one' => 'অ্যালবাম', 'fields' => ['title', 'held_on', 'is_published']],
             'page' => ['model' => Page::class, 'column' => null, 'title' => 'title', 'label' => 'পাতার লেখা', 'one' => 'পাতা', 'fields' => ['title', 'slug', 'menu', 'body', 'is_published']],
+            'slide' => ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => 'হোম পেজের স্লাইড', 'one' => 'স্লাইড', 'fields' => ['title', 'category', 'image', 'link', 'is_pinned', 'published_on', 'is_published'],
+                'own' => ['category' => ['ওপরের ছোট লেখা (যেমন ভর্তি)', 'text', 'nullable|string|max:40'], 'image' => ['বড় ছবি (চওড়া, অন্তত ১৬০০ পিক্সেল)', 'image', 'nullable|file|max:20480'], 'link' => ['কোথায় যাবে (https://… বা এই সাইটের /notices)', 'text', self::PLACE]]],
             'link' => ['model' => Link::class, 'column' => null, 'title' => 'label', 'label' => 'জরুরি মেনু', 'one' => 'মেনু', 'fields' => ['label', 'url', 'ends_on', 'is_urgent', 'is_published']],
             default => abort(404),
         };
@@ -148,7 +153,7 @@ class RecordController extends Controller
             $names = array_diff($names, ['slug', 'menu']);
         }
 
-        return array_intersect_key(array_replace(array_flip($names), self::FIELDS), array_flip($names));
+        return array_intersect_key(array_replace(array_flip($names), self::FIELDS, $this->spec($kind)['own'] ?? []), array_flip($names));
     }
 
     private function form(string $kind, Model $record): View
@@ -172,9 +177,9 @@ class RecordController extends Controller
             $rules['menu'] = ['nullable', Rule::in(array_keys(config('site.menu')))];
         }
         if (isset($rules['url'])) {
-            $rules['url'] = ['required', 'max:500', 'regex:~^(https://\S+|/(?!/)\S*)$~'];
+            $rules['url'] = ['required', ...array_slice(self::PLACE, 1)];
         }
-        $data = $request->validate($rules, ['url.regex' => 'https:// দিয়ে শুরু করুন, অথবা এই সাইটের পাতা হলে / দিয়ে।'], array_map(fn ($f) => $f[0], $fields));
+        $data = $request->validate($rules, array_fill_keys(['url.regex', 'link.regex'], 'https:// দিয়ে শুরু করুন, অথবা এই সাইটের পাতা হলে / দিয়ে।'), array_map(fn ($f) => $f[0], $fields));
 
         $old = $fresh = [];
         try {

@@ -14,7 +14,7 @@
 @if (session('staff'))
     @php
         $menu = [
-            'সাইট' => [['শুরু', route('staff.dashboard')], ['ডিজাইন', route('staff.design')], ['হোম পেজ সাজানো', route('staff.home')], ['সেটিং', route('staff.settings')], ['পাতার লেখা', route('staff.records.index', 'page')], ['জরুরি মেনু', route('staff.records.index', 'link')]],
+            'সাইট' => [['শুরু', route('staff.dashboard')], ['ডিজাইন', route('staff.design')], ['হোম পেজ সাজানো', route('staff.home')], ['হোম পেজের স্লাইড', route('staff.records.index', 'slide')], ['সেটিং', route('staff.settings')], ['পাতার লেখা', route('staff.records.index', 'page')], ['জরুরি মেনু', route('staff.records.index', 'link')]],
             'লেখা ও ফাইল' => collect(config('site.lists'))->map(fn ($l, $k) => [$l['label'], route('staff.records.index', $k)])->values()->all(),
             'মানুষ ও ছবি' => [...collect(config('site.people'))->map(fn ($l, $k) => [$l['label'], route('staff.records.index', $k)])->values()->all(), ['ছবির গ্যালারি', route('staff.records.index', 'album')]],
             'আরও' => [['আসা বার্তা', route('staff.messages')], ['কে কী বদলেছেন', route('staff.activity')]],

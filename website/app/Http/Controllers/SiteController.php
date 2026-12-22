@@ -7,6 +7,7 @@ use App\Models\Item;
 use App\Models\Page;
 use App\Models\Person;
 use App\Support\Bn;
+use App\Support\Site;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\View\View;
@@ -28,7 +29,13 @@ class SiteController extends Controller
             'photos' => Album::shown()->with('photos')->limit(4)->get()->flatMap->photos->take(4),
             'reviewCount' => $reviews->count(),
             'rating' => Bn::digits(number_format((float) $reviews->avg('rating'), 1)),
-        ]);
+        ] + (app(Site::class)->design === 'ga' ? [
+            'slides' => Item::shown('slide')->newest()->limit(6)->get(),
+            'questions' => Item::shown('question')->whereNotNull('category')->selectRaw('category, count(*) as n')->groupBy('category')->orderByDesc('n')->limit(4)->pluck('n', 'category'),
+            'questionCount' => Item::shown('question')->count(),
+            'reviews' => $reviews->orderByDesc('id')->limit(3)->get(),
+            'faqs' => Item::asked()->limit(6)->get(),
+        ] : []));
     }
 
     public function about(): View
@@ -53,7 +60,7 @@ class SiteController extends Controller
         return view('list', [
             'type' => $type,
             'list' => config("site.lists.$type"),
-            'items' => $query->newest()->paginate(24)->withQueryString(),
+            'items' => ($type === 'faq' ? $query->asked() : $query->newest())->paginate(24)->withQueryString(),
             'categories' => Item::shown($type)->whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
             'search' => $search,
             'category' => $category,

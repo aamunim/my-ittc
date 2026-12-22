@@ -6,8 +6,8 @@ is no Node build. The database holds everything visitors read; staff change it f
 
 - `config/site.php`: the menu, the lists (notices, blog, question bank...), the settings and their
   defaults. A new list or setting is a line here.
-- Two designs, `ko` and `kho`, switched in Staff only → ডিজাইন. They share every page; only
-  `resources/views/home/<design>.blade.php` and the `.ko` / `.kho` rules of `public/css/site.css` differ.
+- Three designs, `ko`, `kho` and `ga`, switched in Staff only → ডিজাইন. They share every page; only
+  `resources/views/home/<design>.blade.php` and the `.ko` / `.kho` rules of `public/css/site.css` differ; `ga` has its own `public/css/ga.css`, loaded after it.
 - `php artisan site:import-old` copies the old website's pictures, question papers, prospectus,
   videos and reviews. The deploy runs it; each thing comes once.
 - Text staff write is cleaned by `App\Support\Html` and stored with `site:/` for the site's address, so

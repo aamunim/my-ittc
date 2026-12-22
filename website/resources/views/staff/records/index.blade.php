@@ -5,6 +5,7 @@
         <h1>{{ $spec['label'] }}</h1>
         <a class="btn" href="{{ route('staff.records.create', $kind) }}">নতুন {{ $spec['one'] }}</a>
     </div>
+    @if ($kind === 'slide')<p class="hint">গ ডিজাইনের বড় ছবিতে ভর্তির খবরের পরে একটার পর একটা দেখায়, একসাথে ছয়টা পর্যন্ত। ছবি না দিলে সেটিং পাতার বড় ছবিটাই থাকে।</p>@endif
     @if ($records->total() > 12 || $search !== '')
         <form class="find" role="search">
             <input type="search" name="q" value="{{ $search }}" placeholder="খুঁজুন" aria-label="খুঁজুন">
