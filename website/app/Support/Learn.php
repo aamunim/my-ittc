@@ -115,6 +115,7 @@ class Learn
         return self::me()->isTeacher() ? [
             ['home', __('Today'), 'learn.today'],
             ['pen', __('Assignments'), 'learn.work'],
+            ['quiz', __('Quizzes'), 'learn.quizzes'],
             ['chat', __('Questions'), 'learn.questions'],
             ['book', __('My subjects'), 'learn.subjects'],
             ['file', __('Materials'), 'learn.materials'],
@@ -123,6 +124,7 @@ class Learn
             ['book', __('Subjects'), 'learn.subjects'],
             ['file', __('Materials'), 'learn.materials'],
             ['pen', __('Assignments'), 'learn.work'],
+            ['quiz', __('Quizzes'), 'learn.quizzes'],
             ['chat', __('Q&A'), 'learn.questions'],
         ];
     }

@@ -122,6 +122,7 @@ class Panel
                 ['প্রশিক্ষণার্থী', route('staff.lms.students')],
                 ['শিক্ষক', route('staff.lms.teachers')],
                 ['অ্যাসাইনমেন্ট', route('staff.lms.tasks')],
+                ['কুইজ ও প্রশ্নব্যাংক', route('staff.lms.quizzes')],
                 ['প্রশ্নোত্তর', route('staff.lms.questions')],
                 ['রুটিন', route('staff.lms.routine')],
                 ['LMS সেটিং', route('staff.lms.settings')],

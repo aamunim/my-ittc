@@ -3,6 +3,10 @@
 namespace App\Providers;
 
 use App\Support\Site;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -21,6 +25,11 @@ class AppServiceProvider extends ServiceProvider
             URL::forceRootUrl(config('app.url'));
             URL::forceScheme(parse_url(config('app.url'), PHP_URL_SCHEME));
         }
+        // By the person, not by the address: a whole class may be on the college's Wi-Fi.
+        $who = fn (Request $r) => $r->route()->getName().'|'.implode('|', Arr::only((array) ($r->hasSession() ? $r->session()->get('learn') : null), ['role', 'id']) ?: [$r->ip()]);
+        RateLimiter::for('learn', fn (Request $r) => Limit::perMinutes(10, 30)->by($who($r)));
+        RateLimiter::for('learn-quiz', fn (Request $r) => Limit::perMinute(120)->by($who($r)));
+        RateLimiter::for('learn-app', fn (Request $r) => [Limit::perMinute(1200)->by('ip|'.$r->ip()), Limit::perMinute(60)->by('one|'.sha1($r->bearerToken() ?? $r->ip()))]);
         View::composer('*', fn ($view) => $view->with('site', app(Site::class)));
     }
 }
