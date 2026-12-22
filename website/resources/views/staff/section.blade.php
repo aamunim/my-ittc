@@ -11,14 +11,16 @@
     <h1>{{ $name }}</h1>
     @if ($more)<p>এখানে যা দেখায় তা যোগ করতে বা বদলাতে: @foreach ($more as $kind => $label)<a href="{{ route('staff.records.index', $kind) }}">{{ $label }}</a>{{ $loop->last ? '।' : ', ' }}@endforeach</p>@endif
     @include('staff.languages')
-    <form method="post" action="{{ route('staff.section', $section) }}" enctype="multipart/form-data" data-guard>
+    @include('staff.draft')
+    <form method="post" action="{{ route('staff.section', $section) }}" enctype="multipart/form-data" data-guard data-draft="{{ route('staff.drafts', $subject) }}">
         @csrf @method('PUT')
         <fieldset>
             <legend class="sr">{{ $name }}</legend>
             @if ($of)@include('staff.pair', ['name' => 'section_title', 'label' => 'শিরোনাম', 'type' => 'text', 'en' => $of['en'], 'bn' => $of['bn']])@endif
             @include('staff.fields')
         </fieldset>
-        <div class="save"><button class="btn">সেভ করুন</button>@include('staff.preview-buttons', ['to' => route('staff.section.preview', $section)])</div>
+        <div class="save"><button class="btn">সেভ করুন</button>@include('staff.preview-buttons', ['to' => route('staff.section.preview', $section)]) <span class="saved" data-saved></span></div>
         @if (collect($fields)->contains(fn ($f) => $f[1] === 'image'))<p class="hint">নতুন ছবি সেভ করার পরেই দেখা যায়, আগে দেখে নেওয়ার পাতায় আসে না।</p>@endif
     </form>
+    @include('staff.versions', ['to' => fn ($v) => route('staff.settings.restore', $v)])
 @endsection

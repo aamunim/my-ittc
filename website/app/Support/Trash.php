@@ -3,8 +3,10 @@
 namespace App\Support;
 
 use App\Models\Album;
+use App\Models\Draft;
 use App\Models\Message;
 use App\Models\Photo;
+use App\Models\Version;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -47,8 +49,10 @@ class Trash
     }
 
     /** Deletes for good, with its files. */
-    public static function wipe(Model $record): void
+    public static function wipe(Model $record, string $name): void
     {
+        Version::where('subject', $name)->delete();
+        Draft::where('subject', $name)->delete();
         $files = [$record->image, $record->photo, $record->file, $record instanceof Photo ? $record->path : null];
         if ($record instanceof Album) {
             // Its pictures too, those deleted before it included.
@@ -59,11 +63,13 @@ class Trash
         array_map(Media::delete(...), $files);
     }
 
-    /** Deletes for good what has been in it for its days. Returns how many. */
+    /** Deletes for good what has been in it for its days, and drafts as old. Returns how many. */
     public static function wipeOld(): int
     {
-        $old = collect(self::kinds())->flatMap(fn ($kind) => self::query($kind)->where('deleted_at', '<', self::since())->get());
+        $old = collect(self::kinds())->flatMap(fn ($kind) => self::query($kind)->where('deleted_at', '<', self::since())->get()
+            ->mapWithKeys(fn ($record) => [self::name($kind, $record) => $record]));
         $old->each(self::wipe(...));
+        Draft::where('updated_at', '<', self::since())->delete();
 
         return $old->count();
     }

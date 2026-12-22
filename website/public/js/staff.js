@@ -193,9 +193,34 @@
   // Unsaved work: asked before it is lost; and typing counts as work, so it is not signed out.
   let changed = false;
   let pinged = Date.now();
+
+  // A form with a draft saves itself a moment after the last key, all but its files.
+  const work = document.querySelector('form[data-draft]');
+  let later = 0;
+  let saving = null;
+  let sending = false;
+  const keep = () => {
+    if (saving) return void (later = setTimeout(keep, 1000));
+    later = 0;
+    const body = new FormData(work);
+    ['_token', '_method'].forEach((name) => body.delete(name));
+    const files = [...body].filter(([, value]) => value instanceof File);
+    files.forEach(([name]) => body.delete(name));
+    const chosen = files.some(([, file]) => file.size);
+    saving = fetch(work.dataset.draft, { method: 'POST', headers, body }).then((answer) => answer.ok, () => false).then((ok) => {
+      saving = null;
+      if (ok && !chosen && !later) changed = false;
+      const time = new Date().toLocaleTimeString('bn-BD', { hour: 'numeric', minute: '2-digit' });
+      work.querySelector('[data-saved]').textContent = ok ? `খসড়া সেভ হয়েছে, ${time}${chosen ? ' (বাছা ফাইল ছাড়া)' : ''}` : 'খসড়া সেভ হচ্ছে না। ইন্টারনেট দেখুন, পাতাটা বন্ধ করবেন না।';
+    });
+  };
   const touch = (e) => {
     if (!e.target.closest('[data-guard]')) return;
     changed = true;
+    if (work?.contains(e.target)) {
+      clearTimeout(later);
+      later = setTimeout(keep, 1500);
+    }
     if (document.body.dataset.ping && Date.now() - pinged > 120_000) {
       pinged = Date.now();
       fetch(document.body.dataset.ping, { method: 'POST', headers }).catch(() => {});
@@ -215,6 +240,18 @@
     }
     // A preview opens beside the form, which stays as it is, unsaved.
     if (e.submitter?.formTarget === '_blank') return;
+    clearTimeout(later);
+    later = 0;
+    // The draft on its way arrives first, not after the form that makes it needless.
+    if (saving) {
+      e.preventDefault();
+      if (!sending) saving.then(() => {
+        sending = false;
+        e.target.requestSubmit(e.submitter);
+      });
+      sending = true;
+      return;
+    }
     changed = false;
     const button = e.target.querySelector('button:not([type=button])');
     if (button) setTimeout(() => (button.disabled = true));
