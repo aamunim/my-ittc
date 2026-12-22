@@ -18,10 +18,11 @@ const ERRORS: Record<string, [string, string]> = {
   sms_off: ["", "আগে SMS চালু করে সেভ করুন।"],
 };
 
-function known(message: string): SmsSettingsState {
+// An error we have no words for carries its code, to say what went wrong when it is reported.
+function known(message: string, code?: string): SmsSettingsState {
   if (isStepUpError(message)) return { message: STEP_UP_MESSAGE };
   const k = Object.keys(ERRORS).find((x) => message.includes(x));
-  if (!k) return { message: "সেভ করা যায়নি। আবার চেষ্টা করুন।" };
+  if (!k) return { message: `সেভ করা যায়নি। আবার চেষ্টা করুন।${code ? ` (ত্রুটি কোড: ${code})` : ""}` };
   const [field, text] = ERRORS[k];
   return field ? { errors: { [field]: text } } : { message: text };
 }
@@ -47,7 +48,7 @@ export async function saveSmsSettings(_prev: SmsSettingsState, formData: FormDat
     p_template: template,
     p_api_key: get("api_key") || undefined,
   });
-  if (error) return known(error.message);
+  if (error) return known(error.message, error.code);
   revalidatePath("/settings");
   return { saved: "সেভ হয়েছে।" };
 }
@@ -58,7 +59,7 @@ export async function sendTestSms(_prev: SmsSettingsState, formData: FormData): 
   const phone = String(formData.get("test_phone") ?? "").trim();
   const supabase = await createClient();
   const { data: batch, error } = await supabase.rpc("queue_test_sms", { p_phone: phone, p_body: "MY ITTC: SMS পরীক্ষা। এই বার্তা পেলে SMS ঠিকমতো কাজ করছে।" });
-  if (error || !batch) return known(error?.message ?? "");
+  if (error || !batch) return known(error?.message ?? "", error?.code);
   const { data, error: sendError } = await supabase.functions.invoke("sms-send", { body: { batch_id: batch, limit: 1 } });
   if (sendError) return { message: "পরীক্ষার বার্তা পাঠানো যায়নি: SMS পাঠানোর ফাংশন সাড়া দেয়নি। ডাটাবেস deploy হয়েছে কি না দেখুন।" };
   const r = data as { sent?: number; failed?: number };
