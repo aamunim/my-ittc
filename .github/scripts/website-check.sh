@@ -45,7 +45,11 @@ fi
 # 2. The key and the server
 tmp=$(mktemp -d)
 # shellcheck disable=SC2329 # the trap below calls it
-cleanup() { [[ -n "${SSH_AGENT_PID:-}" ]] && ssh-agent -k > /dev/null; rm -rf "$tmp"; }
+cleanup() {
+  [[ ! -S "$tmp/ssh" ]] || ssh -o ControlPath="$tmp/ssh" -O exit "$WEB_SSH_HOST" 2> /dev/null
+  [[ -n "${SSH_AGENT_PID:-}" ]] && ssh-agent -k > /dev/null
+  rm -rf "$tmp"
+}
 trap cleanup EXIT
 umask 077
 printf '%s\n' "$WEB_SSH_KEY" | tr -d '\r' > "$tmp/key"
@@ -71,18 +75,39 @@ if ! ssh-keygen -F "$name" -f "$tmp/known_hosts" > /dev/null 2>&1; then
   finish
 fi
 
+# Every command goes through one connection: many in a row can look like an attack to the host.
 server() {
   ssh -p "$WEB_SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
-    -o UserKnownHostsFile="$tmp/known_hosts" -o GlobalKnownHostsFile=/dev/null -o LogLevel=ERROR \
+    -o ControlMaster=auto -o ControlPath="$tmp/ssh" -o ControlPersist=60 -o UserKnownHostsFile="$tmp/known_hosts" -o GlobalKnownHostsFile=/dev/null -o LogLevel=ERROR \
     "$WEB_SSH_USER@$WEB_SSH_HOST" "$@"
 }
-if ! server true < /dev/null > /dev/null 2> "$tmp/error"; then
+unreached="timed out|refused|unreachable|resolve|reset by|closed by"
+connected=0
+for try in 1 2 3 4; do
+  if server true < /dev/null > /dev/null 2> "$tmp/error"; then connected=1; break; fi
+  grep -qiE "$unreached" "$tmp/error" && [[ $try -lt 4 ]] || break
+  echo "সার্ভারে পৌঁছানো যায়নি, একটু পরে আবার চেষ্টা"
+  sleep 15
+done
+if [[ $connected == 0 ]]; then
   if grep -q "Permission denied" "$tmp/error"; then
     fail "সার্ভার key নেয়নি: cPanel → SSH Access-এ public key Authorize করা আছে কি না, আর WEB_SSH_USER ঠিক কি না দেখুন"
   elif grep -q "Host key verification failed" "$tmp/error"; then
     fail "সার্ভারের পরিচয় WEB_SSH_KNOWN_HOSTS-এর সাথে মেলেনি"
-  elif grep -qiE "timed out|refused|unreachable|resolve" "$tmp/error"; then
-    fail "সার্ভারে পৌঁছানো যায়নি: WEB_SSH_HOST ও WEB_SSH_PORT দেখুন"
+  elif grep -qiE "$unreached" "$tmp/error"; then
+    case "$(tr '[:upper:]' '[:lower:]' < "$tmp/error")" in
+      *resolve*) why="WEB_SSH_HOST ঠিকানাটাই পাওয়া যাচ্ছে না" ;;
+      *refused*) why="সার্ভার আছে, কিন্তু SSH বন্ধ (connection refused)" ;;
+      *"timed out"* | *unreachable*) why="কোনো উত্তর আসেনি (timeout)" ;;
+      *) why="সংযোগ হয়েই কেটে গেছে (connection closed)" ;;
+    esac
+    # Does the same server answer as a web server? Then only SSH is closed to GitHub.
+    if timeout 10 bash -c 'exec 3<> "/dev/tcp/$1/443"' _ "$WEB_SSH_HOST" 2> /dev/null; then
+      web="একই সার্ভারের ওয়েব (443) খোলা"
+    else
+      web="একই সার্ভারের ওয়েবও (443) এখান থেকে খোলে না"
+    fi
+    fail "সার্ভারে পৌঁছানো যায়নি: $why; $web"
   else
     fail "সার্ভারে ঢোকা গেলেও কমান্ড চলেনি: cPanel → Manage Shell চালু আছে কি না দেখুন"
   fi
