@@ -4,6 +4,7 @@
     $semester = (int) $site->get('fee_semester');
 @endphp
 <h2 class="quiet">{{ $title }}</h2>
+<x-under name="fees_text"/>
 <div class="feebeam"></div>
 <div class="feebars">
     <div><b>{{ Local::money($admission) }}</b>{{ __('Admission') }}</div>

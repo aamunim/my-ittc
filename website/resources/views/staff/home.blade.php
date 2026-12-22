@@ -1,24 +1,27 @@
 @extends('staff.layout')
-@section('title', 'হোম পেজ সাজানো')
+@section('title', 'হোম পেজ')
 @section('content')
-    <h1>হোম পেজ সাজানো</h1>
-    <p>কোন অংশ দেখাবে, কোনটা আগে থাকবে আর কী নামে থাকবে ঠিক করুন। ওপরের বড় শিরোনাম, ছবি আর ভর্তির খবর <a href="{{ route('staff.settings') }}">সেটিং</a> পাতায়।</p>
+    <h1>হোম পেজ</h1>
+    <p>হাতল ধরে টেনে অংশগুলো ওপরে-নিচে করুন। কোনটা দেখাবে তা সুইচে ঠিক করুন, আর লেখা বা ছবি বদলাতে "সম্পাদনা"য় চাপুন।</p>
     <form method="post" action="{{ route('staff.home') }}" data-guard>
         @csrf @method('PUT')
+        <div class="sections fixed"><div>
+            <b class="grow">ওপরের বড় অংশ<small>শিরোনাম, বড় ছবি, ভর্তির খবর। সব সময় সবার ওপরে।</small></b>
+            <a class="edit" href="{{ route('staff.section', 'hero') }}">সম্পাদনা</a>
+        </div></div>
         <ol class="sections">
             @foreach ($sections as $key => $s)
                 <li>
+                    <button type="button" class="grip" aria-label="{{ $s['bn'] }}: টেনে সরান, বা ওপরে-নিচে তীর চাপুন"><svg viewBox="0 0 16 24" aria-hidden="true"><path d="M5 5h.01M11 5h.01M5 12h.01M11 12h.01M5 19h.01M11 19h.01"/></svg></button>
+                    <b class="grow">{{ $s['bn'] }}<small>{{ $s['en'] }}</small></b>
+                    <a class="edit" href="{{ route('staff.section', $key) }}">সম্পাদনা</a>
                     <input type="hidden" name="sections[{{ $key }}][show]" value="0">
-                    <label class="check"><input type="checkbox" name="sections[{{ $key }}][show]" value="1" @checked($s['show'])> দেখান</label>
-                    <label class="grow"><span class="sr">ইংরেজি নাম</span><input name="sections[{{ $key }}][title_en]" value="{{ $s['en'] }}" maxlength="80" placeholder="English"></label>
-                    <label class="grow"><span class="sr">বাংলা নাম</span><input name="sections[{{ $key }}][title]" value="{{ $s['bn'] }}" maxlength="80" placeholder="বাংলা"></label>
-                    <label class="order"><span class="sr">ক্রম</span><input type="number" name="sections[{{ $key }}][position]" value="{{ $loop->iteration }}" min="1" max="99"></label>
-                    <span class="moves"><button type="button" data-move="-1" aria-label="ওপরে নিন">↑</button><button type="button" data-move="1" aria-label="নিচে নিন">↓</button></span>
+                    <label class="switch"><input type="checkbox" role="switch" name="sections[{{ $key }}][show]" value="1" @checked($s['show'])><span class="sr">{{ $s['bn'] }} দেখান</span></label>
+                    <input type="hidden" name="sections[{{ $key }}][position]" value="{{ $loop->iteration }}" data-position>
                 </li>
             @endforeach
         </ol>
-        <p class="hint">"সংখ্যায় কলেজ" আর "সাধারণ জিজ্ঞাসা" শুধু গ ডিজাইনের হোম পেজে আসে। সংখ্যাগুলো সব সময় বড় ছবির ঠিক নিচে থাকে, আর জিজ্ঞাসা দেখা যায় অন্তত একটা প্রশ্ন যোগ করলে।</p>
-        <p class="hint">খ ডিজাইনে কোর্স ফি ভর্তির টিকিটেই থাকে, তাই আলাদা করে আসে না। "MY ITTC অ্যাপ" আর রেটিংয়ের শিরোনাম সাইট নিজে বসায়।</p>
-        <button class="btn">সেভ করুন</button>
+        <p class="hint">"সংখ্যায় কলেজ" আর "সাধারণ জিজ্ঞাসা" শুধু গ ডিজাইনে আসে। সংখ্যাগুলো সব সময় বড় ছবির ঠিক নিচে থাকে। রিভিউ, ছবি আর জিজ্ঞাসা দেখা যায় অন্তত একটা যোগ করলে। খ ডিজাইনে কোর্স ফি থাকে ভর্তির টিকিটেই।</p>
+        <div class="save"><button class="btn">সেভ করুন</button>@include('staff.preview-buttons', ['to' => route('staff.home.preview')])</div>
     </form>
 @endsection

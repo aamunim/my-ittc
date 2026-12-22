@@ -66,14 +66,30 @@ return [
             'name' => ['কলেজের নাম', 'text', 'আইডিয়াল টিচার্স ট্রেনিং কলেজ', "Ideal Teachers' Training College"],
             'nu_code' => ['জাতীয় বিশ্ববিদ্যালয় কোড', 'text', '৬৫৩৪'],
             'eiin' => ['EIIN', 'text', '139150'],
-            'about_text' => ['হোম পেজে কলেজের পরিচয় (গ ডিজাইনে)', 'area', 'দেশে প্রশিক্ষিত শিক্ষকের ঘাটতি পূরণের লক্ষ্য নিয়ে কলেজের যাত্রা শুরু। পাঠদান অনুশীলনের জন্য আছে নিজস্ব ল্যাবরেটরি স্কুল।', "The college began with the aim of meeting the country's shortage of trained teachers. It has its own laboratory school for practice teaching."],
         ],
-        'হোম পেজের শুরু' => [
+        'যোগাযোগ' => [
+            'phone' => ['ফোন', 'phone', '01717-754741'],
+            'whatsapp' => ['WhatsApp', 'phone', '01717-754741'],
+            'email' => ['ইমেইল (যোগাযোগ ফর্মের চিঠি এখানেও যাবে)', 'email', null],
+            'address' => ['ঠিকানা', 'area', 'রোড ৬/এ, সেক্টর ৫, উত্তরা মডেল টাউন, ঢাকা ১২৩০', 'Road 6/A, Sector 5, Uttara Model Town, Dhaka 1230'],
+            'facebook' => ['Facebook লিংক', 'url', 'https://www.facebook.com/share/1CUV7yieiW/'],
+            'youtube' => ['YouTube লিংক', 'url', 'https://www.youtube.com/@Dr.TareqZayed'],
+        ],
+    ],
+
+    // The texts, pictures and numbers of the home page's sections and of its top ("hero"), as in "settings".
+    // More types here: count (1 to 12) and place (an address, of this site too).
+    'home' => [
+        'hero' => [
             'hero_title' => ['বড় শিরোনাম', 'text', 'যাঁরা পড়ান, তাঁদের কলেজ', 'The college for those who teach'],
             'hero_text' => ['শিরোনামের নিচের লেখা', 'area', 'জাতীয় বিশ্ববিদ্যালয়ের অধিভুক্ত এক বছরের বি.এড। উত্তরায়, ২০০২ সাল থেকে।', 'A one-year B.Ed. affiliated with the National University. In Uttara since 2002.'],
             'hero_image' => ['বড় ছবি (চওড়া, অন্তত ১৬০০ পিক্সেল)', 'image', null],
+            'admission_title' => ['ভর্তির খবর', 'text', '২০২৭ বি.এড ভর্তি চলছে', 'B.Ed. admission 2027 is open'],
+            'admission_batch' => ['ব্যাচ', 'text', '২৪তম ব্যাচ', '24th batch'],
+            'hero_button' => ['ভর্তির বোতামের লেখা', 'text', 'ভর্তির নিয়ম', 'How to apply'],
+            'hero_button_2' => ['প্রসপেক্টাসের বোতামের লেখা (গ ডিজাইনে)', 'text', 'ই-প্রসপেক্টাস', 'E-Prospectus'],
         ],
-        'হোম পেজের চারটা সংখ্যা (গ ডিজাইনে)' => [
+        'stats' => [
             'stat_1' => ['১ম সংখ্যা', 'text', '২০০২', '2002'],
             'stat_1_text' => ['১ম সংখ্যার নিচের লেখা', 'text', 'প্রতিষ্ঠার সাল', 'Year founded'],
             'stat_2' => ['২য় সংখ্যা (ফাঁকা রাখলে ভর্তির ব্যাচ)', 'text', null, null],
@@ -83,29 +99,61 @@ return [
             'stat_4' => ['৪র্থ সংখ্যা (ফাঁকা রাখলে রিভিউয়ের গড় রেটিং)', 'text', null, null],
             'stat_4_text' => ['৪র্থ সংখ্যার নিচের লেখা', 'text', null, null],
         ],
-        'ভর্তি ও ফি' => [
-            'admission_title' => ['ভর্তির খবর', 'text', '২০২৭ বি.এড ভর্তি চলছে', 'B.Ed. admission 2027 is open'],
-            'admission_batch' => ['ব্যাচ', 'text', '২৪তম ব্যাচ', '24th batch'],
+        'notices' => [
+            'glance_title' => ['পুরো অংশের শিরোনাম (গ ডিজাইনে)', 'text', 'একনজরে কলেজ', 'The college at a glance'],
+            'notices_text' => ['শিরোনামের নিচের লেখা (না দিলেও চলে)', 'text', null, null],
+            'notices_count' => ['কয়টা নোটিশ দেখাবে', 'count', '4'],
+            'notices_button' => ['বোতামের লেখা', 'text', 'সব নোটিশ', 'All notices'],
+            'glance_button' => ['ভর্তির কার্ডের বোতামের লেখা (গ ডিজাইনে)', 'text', 'যোগাযোগ করুন', 'Contact us'],
+        ],
+        'fees' => [
+            'fees_text' => ['শিরোনামের নিচের লেখা (না দিলেও চলে)', 'text', null, null],
             'fee_admission' => ['ভর্তি ফি (টাকা)', 'number', '5000'],
             'fee_semester' => ['প্রতি সেমিস্টারের টিউশন ফি (টাকা)', 'number', '15000'],
             'fee_note' => ['ফি-র নিচের লেখা', 'text', 'টিউশন ফি কিস্তিতে দেওয়া যায়', 'Tuition can be paid in instalments'],
         ],
-        'অধ্যক্ষ' => [
+        'resources' => [
+            'resources_text' => ['শিরোনামের নিচের লেখা (না দিলেও চলে)', 'text', null, null],
+            'resource_1' => ['১ নম্বর লিংকের লেখা (ফাঁকা রাখলে আসবে না)', 'text', 'আদর্শ পাঠ পরিকল্পনা', 'Model lesson plans'],
+            'resource_1_url' => ['কোথায় যাবে (https://… বা এই সাইটের /notices)', 'place', '/lesson-plans'],
+            'resource_1_note' => ['নিচের ছোট লেখা (ক ডিজাইনে)', 'text', 'বিষয় ধরে সাজানো', 'Arranged by subject'],
+            'resource_2' => ['২ নম্বর লিংকের লেখা (ফাঁকা রাখলে আসবে না)', 'text', 'শিক্ষা উপকরণ', 'Teaching aids'],
+            'resource_2_url' => ['কোথায় যাবে (https://… বা এই সাইটের /notices)', 'place', '/teaching-aids'],
+            'resource_2_note' => ['নিচের ছোট লেখা (ক ডিজাইনে)', 'text', 'ছবি আর বানানোর নিয়ম', 'Pictures and how to make them'],
+            'resource_3' => ['৩ নম্বর লিংকের লেখা (ফাঁকা রাখলে আসবে না)', 'text', 'পাঠদানের ভিডিও', 'Practice teaching videos'],
+            'resource_3_url' => ['কোথায় যাবে (https://… বা এই সাইটের /notices)', 'place', '/practice-demos'],
+            'resource_3_note' => ['নিচের ছোট লেখা (ক ডিজাইনে)', 'text', 'প্রশিক্ষণার্থীদের ডেমো ক্লাস', 'Demo classes by trainees'],
+            'resource_4' => ['৪ নম্বর লিংকের লেখা (ফাঁকা রাখলে আসবে না)', 'text', 'প্রশ্ন ব্যাংক', 'Question bank'],
+            'resource_4_url' => ['কোথায় যাবে (https://… বা এই সাইটের /notices)', 'place', '/question-bank'],
+            'resource_4_note' => ['নিচের ছোট লেখা (ক ডিজাইনে)', 'text', 'বি.এড-এর আগের বছরের প্রশ্ন', 'B.Ed. questions of past years'],
+        ],
+        'principal' => [
             'principal_name' => ['নাম', 'text', 'Dr. Tareq M Zayed', null],
             'principal_quote' => ['হোম পেজের উদ্ধৃতি', 'area', 'The role of the ideal teacher in nation-building is undeniable.', null],
             'principal_image' => ['ছবি', 'image', null],
+            'principal_button' => ['বোতামের লেখা (গ ডিজাইনে)', 'text', 'পুরো বাণী', 'Read the full message'],
+            'about_text' => ['পাশের লেখা: কলেজের পরিচয় (গ ডিজাইনে)', 'area', 'দেশে প্রশিক্ষিত শিক্ষকের ঘাটতি পূরণের লক্ষ্য নিয়ে কলেজের যাত্রা শুরু। পাঠদান অনুশীলনের জন্য আছে নিজস্ব ল্যাবরেটরি স্কুল।', "The college began with the aim of meeting the country's shortage of trained teachers. It has its own laboratory school for practice teaching."],
+            'about_button' => ['পাশের লেখার বোতাম (গ ডিজাইনে)', 'text', 'কলেজ সম্পর্কে', 'About the college'],
         ],
-        'MY ITTC অ্যাপ' => [
+        'gallery' => [
+            'gallery_text' => ['শিরোনামের নিচের লেখা (না দিলেও চলে)', 'text', null, null],
+            'gallery_button' => ['বোতামের লেখা', 'text', 'সব ছবি', 'All photos'],
+        ],
+        'app' => [
             'app_text' => ['লেখা', 'area', 'কিস্তি, রসিদ, আইডি কার্ড আর বকেয়ার হিসাব ফোনেই দেখা যায়।', 'See instalments, receipts, your ID card and dues on your phone.'],
             'app_url' => ['অ্যাপের লিংক (Play Store)', 'url', null],
+            'app_button' => ['বোতামের লেখা', 'text', 'অ্যাপ নিন', 'Get the app'],
         ],
-        'যোগাযোগ' => [
-            'phone' => ['ফোন', 'phone', '01717-754741'],
-            'whatsapp' => ['WhatsApp', 'phone', '01717-754741'],
-            'email' => ['ইমেইল (যোগাযোগ ফর্মের চিঠি এখানেও যাবে)', 'email', null],
-            'address' => ['ঠিকানা', 'area', 'রোড ৬/এ, সেক্টর ৫, উত্তরা মডেল টাউন, ঢাকা ১২৩০', 'Road 6/A, Sector 5, Uttara Model Town, Dhaka 1230'],
-            'facebook' => ['Facebook লিংক', 'url', 'https://www.facebook.com/share/1CUV7yieiW/'],
-            'youtube' => ['YouTube লিংক', 'url', 'https://www.youtube.com/@Dr.TareqZayed'],
+        'reviews' => [
+            'reviews_text' => ['শিরোনামের নিচের লেখা (না দিলেও চলে)', 'text', null, null],
+            'reviews_button' => ['বোতামের লেখা (গ ডিজাইনে)', 'text', 'সব রিভিউ', 'All reviews'],
+        ],
+        'faq' => [
+            'faq_text' => ['শিরোনামের নিচের লেখা (না দিলেও চলে)', 'text', null, null],
+            'faq_count' => ['কয়টা প্রশ্ন দেখাবে', 'count', '6'],
+            'ask_title' => ['নিচের কার্ডের শিরোনাম', 'text', 'আরও কিছু জানতে চান?', 'Want to know more?'],
+            'ask_text' => ['নিচের কার্ডের লেখা', 'text', 'কলেজের সাথে সরাসরি কথা বলুন', 'Talk to the college directly'],
+            'ask_button' => ['কার্ডের WhatsApp বোতামের লেখা', 'text', 'WhatsApp করুন', 'Message on WhatsApp'],
         ],
     ],
 ];

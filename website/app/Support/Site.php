@@ -56,7 +56,7 @@ class Site
 
     private function defaults(): array
     {
-        return $this->defaults ??= collect(config('site.settings'))->collapse()->all();
+        return $this->defaults ??= [...collect(config('site.settings'))->collapse(), ...collect(config('site.home'))->collapse()];
     }
 
     /** The name of a list or menu group from config/site.php, in the page's language. */
@@ -106,6 +106,12 @@ class Site
         return $this->saved ??= Setting::pluck('value', 'key')->all();
     }
 
+    /** Settings as they would be, for this request only: a preview. */
+    public function with(array $values): void
+    {
+        $this->saved = array_replace($this->saved(), $values);
+    }
+
     public function image(string $key): ?string
     {
         return ($path = $this->get($key)) ? Media::url($path) : null;
@@ -128,6 +134,20 @@ class Site
         }
 
         return array_map(fn ($s) => $s + ['title' => Local::pick($s['en'], $s['bn'])], $sections);
+    }
+
+    /** The home page's four links for the classroom: number => [text, url, note]. */
+    public function resources(): Collection
+    {
+        return collect(range(1, 4))->mapWithKeys(fn ($i) => [$i => [
+            'text' => $this->get("resource_$i"), 'url' => self::place($this->get("resource_{$i}_url")), 'note' => $this->get("resource_{$i}_note"),
+        ]])->filter(fn ($r) => filled($r['text']) && filled($r['url']));
+    }
+
+    /** An address staff wrote: "/notices" is this site's, in the visitor's language. */
+    public static function place(?string $address): string
+    {
+        return str_starts_with((string) $address, '/') ? url($address) : (string) $address;
     }
 
     /** Menu groups with their links: [label, items => [[label, url]]]. */

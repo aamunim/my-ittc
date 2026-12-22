@@ -53,8 +53,8 @@
         <h1>{{ $site->get('hero_title') }}</h1>
         <p>{{ $site->get('hero_text') }}</p>
         <p class="acts">
-            <a class="btn gold" href="{{ route('page', 'admission') }}">{{ __('How to apply') }} <x-arrow/></a>
-            <a class="btn clear" href="{{ route('page', 'e-prospectus') }}">{{ __('E-Prospectus') }}</a>
+            <x-to name="hero_button" class="btn gold" :href="route('page', 'admission')"/>
+            <x-to name="hero_button_2" class="btn clear" :href="route('page', 'e-prospectus')" :arrow="false"/>
         </p>
     </div>
     <div class="deck"><div class="wrap" role="group" aria-label="{{ __('News of the college') }}">
@@ -86,18 +86,19 @@
     @switch($key)
         @case('notices')
             <section class="sec"><div class="wrap">
-                <h2>{{ __('The college at a glance') }}</h2>
+                @if ($glance = $site->get('glance_title'))<h2>{{ $glance }}</h2>@endif
                 <div @class(['glance', 'two' => ! $questionCount])>
                     <div class="box navy">
                         <p class="kick">{{ $site->get('admission_batch') ?: __('Admission') }}</p>
                         <h3>{{ $site->get('admission_title') }}</h3>
                         <p>{{ $site->get('fee_note') }}</p>
-                        <a class="btn gold" href="{{ route('contact') }}">{{ __('Contact us') }}</a>
+                        <x-to name="glance_button" class="btn gold" :href="route('contact')" :arrow="false"/>
                     </div>
                     <div class="box">
                         <h3><i class="arch blue"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></i>{{ $title }}</h3>
+                        <x-under name="notices_text"/>
                         @include('parts.notices')
-                        <a class="end" href="{{ route('list', 'notices') }}">{{ __('All notices') }} <x-arrow/></a>
+                        <x-to name="notices_button" class="end" :href="route('list', 'notices')"/>
                     </div>
                     @if ($questionCount)
                         <div class="box">
@@ -117,6 +118,7 @@
                 @if ($pair || $key === 'fees')
                     <div>
                         <h2>{{ $sections['fees']['title'] }}</h2>
+                        <x-under name="fees_text"/>
                         <div class="box navy cost">
                             <p>{{ __('Whole course') }}</p>
                             <b>{{ Local::money($admission + 2 * $semester) }}</b>
@@ -133,11 +135,9 @@
                 @if ($pair || $key === 'resources')
                     <div>
                         <h2>{{ $sections['resources']['title'] }}</h2>
+                        <x-under name="resources_text"/>
                         <div class="box help">
-                            <a href="{{ route('list', 'lesson-plans') }}"><i class="arch"><svg class="i" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 9h6M9 13h6"/></svg></i>{{ __('Model lesson plans') }}</a>
-                            <a href="{{ route('list', 'teaching-aids') }}"><i class="arch"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 14l9 5 9-5"/></svg></i>{{ __('Teaching aids') }}</a>
-                            <a href="{{ route('list', 'practice-demos') }}"><i class="arch"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h13v12H3zM16 10l5-3v10l-5-3"/></svg></i>{{ __('Practice teaching videos') }}</a>
-                            <a href="{{ route('list', 'question-bank') }}"><i class="arch"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h7v15H4zM13 5h7v15h-7z"/></svg></i>{{ __('Question bank') }}</a>
+                            @foreach ($site->resources() as $i => $r)<a href="{{ $r['url'] }}"><i class="arch"><svg class="i" viewBox="0 0 24 24"><path d="{{ [1 => 'M5 4h14v16H5zM9 9h6M9 13h6', 2 => 'M12 3l9 5-9 5-9-5zM3 14l9 5 9-5', 3 => 'M3 6h13v12H3zM16 10l5-3v10l-5-3', 4 => 'M4 5h7v15H4zM13 5h7v15h-7z'][$i] }}"/></svg></i>{{ $r['text'] }}</a>@endforeach
                         </div>
                     </div>
                 @endif
@@ -148,7 +148,7 @@
                 <div>
                     <h2>{{ $site->get('name') }}</h2>
                     <p>{{ $site->get('about_text') }}</p>
-                    <a class="btn" href="{{ route('about') }}">{{ __('About the college') }} <x-arrow/></a>
+                    <x-to name="about_button" class="btn" :href="route('about')"/>
                 </div>
                 <div class="box navy head-of">
                     @if ($image = $site->image('principal_image'))<img src="{{ $image }}" alt="{{ $site->get('principal_name') }}" loading="lazy">@endif
@@ -156,25 +156,25 @@
                         <p class="kick">{{ $title }}</p>
                         <blockquote>“{{ $site->get('principal_quote') }}”</blockquote>
                         <p><b>{{ $site->get('principal_name') }}</b>{{ __('Principal') }}</p>
-                        <a class="end" href="{{ route('page', 'principal') }}">{{ __('Read the full message') }} <x-arrow/></a>
+                        <x-to name="principal_button" class="end" :href="route('page', 'principal')"/>
                     </div>
                 </div>
             </div></section>
             @break
         @case('gallery')
             <section class="sec"><div class="wrap">
-                <div class="over"><h2>{{ $title }}</h2><a class="end" href="{{ route('gallery') }}">{{ __('All photos') }} <x-arrow/></a></div>
+                <div class="over"><h2>{{ $title }}</h2><x-to name="gallery_button" class="end" :href="route('gallery')"/><x-under name="gallery_text"/></div>
                 <div class="trio n{{ min(3, $photos->count()) }}">
                     @foreach ($photos->take(3) as $photo)<img src="{{ Media::url($photo->path) }}" alt="{{ $photo->t('caption') ?? __('Photo of the college') }}" loading="lazy">@endforeach
                 </div>
             </div></section>
             @break
         @case('app')
-            <section class="sec"><div class="wrap"><div class="box navy app">@include('parts.app')</div></div></section>
+            <section class="sec"><div class="wrap"><div class="box navy app">@include('parts.app', ['title' => $title])</div></div></section>
             @break
         @case('reviews')
             <section class="sec"><div class="wrap">
-                <div class="over"><h2>{{ $title }}</h2><a class="end" href="{{ route('people', 'reviews') }}">{{ __('All reviews') }} <x-arrow/></a></div>
+                <div class="over"><h2>{{ $title }}</h2><x-to name="reviews_button" class="end" :href="route('people', 'reviews')"/><x-under name="reviews_text"/></div>
                 <div class="grid">
                     @foreach ($reviews as $review)
                         <article class="box say">
@@ -192,9 +192,10 @@
         @case('faq')
             <section class="sec"><div class="wrap thin">
                 <h2>{{ $title }}</h2>
+                <x-under name="faq_text"/>
                 @include('parts.answers')
                 @if ($wa = $site->get('whatsapp'))
-                    <div class="box more"><p><b>{{ __('Want to know more?') }}</b>{{ __('Talk to the college directly') }}</p><a class="btn" href="https://wa.me/{{ $site::dial($wa) }}">{{ __('Message on WhatsApp') }}</a></div>
+                    <div class="box more"><p><b>{{ $site->get('ask_title') }}</b>{{ $site->get('ask_text') }}</p><x-to name="ask_button" class="btn" :href="'https://wa.me/'.$site::dial($wa)" :arrow="false"/></div>
                 @endif
             </div></section>
             @break

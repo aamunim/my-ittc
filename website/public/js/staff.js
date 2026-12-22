@@ -67,23 +67,70 @@
       e.preventDefault();
       return;
     }
+    // A preview opens beside the form, which stays as it is, unsaved.
+    if (e.submitter?.formTarget === '_blank') return;
     changed = false;
     const button = e.target.querySelector('button:not([type=button])');
     if (button) setTimeout(() => (button.disabled = true));
   });
   addEventListener('pageshow', (e) => e.persisted && document.querySelectorAll('button:disabled').forEach((b) => (b.disabled = false)));
 
-  // The home page's sections: up and down.
-  document.querySelector('.sections')?.addEventListener('click', (e) => {
-    const button = e.target.closest('[data-move]');
-    if (!button) return;
-    const row = button.closest('li');
-    const other = button.dataset.move === '1' ? row.nextElementSibling : row.previousElementSibling;
+  // The home page's sections: moved by their handle, or by the arrow keys on it.
+  const list = document.querySelector('ol.sections');
+  const moved = () => {
+    list.querySelectorAll('[data-position]').forEach((input, i) => (input.value = i + 1));
+    touch({ target: list });
+  };
+  list?.addEventListener('keydown', (e) => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (!step || !e.target.closest('.grip')) return;
+    e.preventDefault();
+    const row = e.target.closest('li');
+    const other = step > 0 ? row.nextElementSibling : row.previousElementSibling;
     if (!other) return;
-    button.dataset.move === '1' ? other.after(row) : other.before(row);
-    row.parentElement.querySelectorAll('.order input').forEach((input, i) => (input.value = i + 1));
-    changed = true;
-    button.focus();
+    step > 0 ? other.after(row) : other.before(row);
+    e.target.closest('.grip').focus();
+    moved();
+  });
+  list?.addEventListener('pointerdown', (e) => {
+    const row = e.target.closest('.grip')?.closest('li');
+    if (!row || e.button) return;
+    e.preventDefault();
+    row.classList.add('held');
+    let y = e.clientY;
+    let frame = 0;
+    // The held row goes where the pointer is; near an edge of the window the page scrolls too.
+    const follow = () => {
+      const edge = y < 70 ? y - 70 : Math.max(0, y - innerHeight + 110);
+      if (edge) scrollBy(0, edge / 5);
+      const other = [...list.children].find((li) => {
+        const box = li.getBoundingClientRect();
+        return li !== row && y > box.top && y < box.bottom;
+      });
+      if (other) {
+        const down = row.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING;
+        // Rows differ in height: past the middle, so that the two do not swap back and forth.
+        const box = other.getBoundingClientRect();
+        const past = down ? y > box.bottom - row.offsetHeight : y < box.top + row.offsetHeight;
+        if (past) {
+          down ? other.after(row) : other.before(row);
+          moved();
+        }
+      }
+      frame = requestAnimationFrame(follow);
+    };
+    const move = (m) => (y = m.clientY);
+    const drop = () => {
+      cancelAnimationFrame(frame);
+      row.classList.remove('held');
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', drop);
+      removeEventListener('pointercancel', drop);
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', drop);
+    addEventListener('pointercancel', drop);
+    follow();
   });
 
   // An album's pictures, one after another.

@@ -38,7 +38,7 @@
         </div>
         <i class="tear"></i>
         <div>
-            <a class="yellow" href="{{ route('page', 'admission') }}">{{ __('How to apply') }} <x-arrow/></a>
+            <x-to name="hero_button" class="yellow" :href="route('page', 'admission')"/>
             <p>{{ $site->get('fee_note') }}</p>
         </div>
     </div>
@@ -53,18 +53,17 @@
             @case('notices')
                 <section class="tile s{{ $span }}">
                     <h2>{{ $title }}</h2>
+                    <x-under name="notices_text"/>
                     @include('parts.notices')
-                    <a class="end" href="{{ route('list', 'notices') }}">{{ __('All notices') }} <x-arrow/></a>
+                    <x-to name="notices_button" class="end" :href="route('list', 'notices')"/>
                 </section>
                 @break
             @case('resources')
                 <section class="tile blue s{{ $span }}">
                     <h2>{{ $title }}</h2>
+                    <x-under name="resources_text"/>
                     <div class="lines">
-                        <a href="{{ route('list', 'lesson-plans') }}">{{ __('Model lesson plans') }} <x-arrow/></a>
-                        <a href="{{ route('list', 'teaching-aids') }}">{{ __('Teaching aids') }} <x-arrow/></a>
-                        <a href="{{ route('list', 'practice-demos') }}">{{ __('Practice teaching videos') }} <x-arrow/></a>
-                        <a href="{{ route('list', 'question-bank') }}">{{ __('Question bank') }} <x-arrow/></a>
+                        @foreach ($site->resources() as $r)<a href="{{ $r['url'] }}">{{ $r['text'] }} <x-arrow/></a>@endforeach
                     </div>
                 </section>
                 @break
@@ -84,12 +83,13 @@
                 </a>
                 @break
             @case('app')
-                <section class="tile ink s{{ $span }}">@include('parts.app')</section>
+                <section class="tile ink s{{ $span }}">@include('parts.app', ['title' => $title])</section>
                 @break
             @case('reviews')
                 <section class="tile sun s{{ $span }}">
                     <b class="huge">{{ $rating }}</b>
                     <p>{{ trans_choice('From :count trainee review|From :count trainee reviews', $reviewCount, ['count' => Local::digits($reviewCount)]) }}</p>
+                    <x-under name="reviews_text"/>
                     <a class="end" href="{{ route('people', 'reviews') }}">{{ __('See the reviews') }} <x-arrow/></a>
                 </section>
                 @break
