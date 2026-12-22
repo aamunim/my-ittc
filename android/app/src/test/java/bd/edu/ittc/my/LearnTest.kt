@@ -7,7 +7,10 @@ import bd.edu.ittc.my.api.Student
 import bd.edu.ittc.my.learn.LearnClient
 import bd.edu.ittc.my.learn.LinkTo
 import bd.edu.ittc.my.learn.MemoryLearnStore
+import bd.edu.ittc.my.learn.News
 import bd.edu.ittc.my.learn.fileName
+import bd.edu.ittc.my.learn.isNight
+import bd.edu.ittc.my.learn.toTell
 import bd.edu.ittc.my.learn.learnPage
 import bd.edu.ittc.my.learn.linkTo
 import bd.edu.ittc.my.learn.startAt
@@ -84,6 +87,30 @@ class LearnTest {
         assertEquals("etc passwd.txt", fileName("attachment; filename=\"../../etc/passwd.txt\"", "u", null).trimStart('.', ' '))
         assertTrue('/' !in fileName("attachment; filename=\"../a/b.txt\"", "u", null))
         assertEquals(84, fileName("attachment; filename=\"${"a".repeat(300)}.pdf\"", "u", null).length)
+    }
+
+    @Test fun `news is told once, and not the old at first`() {
+        val news = (1L..8L).map { News(it, "n$it", "u") }.shuffled()
+        assertEquals(emptyList<News>(), toTell(null, news))
+        assertEquals(listOf(7L, 8L), toTell(6, news).map { it.id })
+        assertEquals(listOf(4L, 5L, 6L, 7L, 8L), toTell(0, news).map { it.id })
+        assertEquals(listOf(true, true, false, false, true), listOf(0, 6, 7, 21, 22).map(::isNight))
+    }
+
+    @Test fun `a pressed notification opens its page`() = runBlocking {
+        answers { MockResponse(body = "{\"open\":true,\"start\":\"https://college.test/t\",\"news\":[{\"id\":3,\"text\":\"x\",\"url\":\"y\"}],\"newest\":3}") }
+        val store = MemoryLearnStore()
+        val vm = vm(signedIn = true, store)
+        // The app has just been started by it: the LMS is not known to be open yet.
+        vm.openNews("learn/work/3")
+        assertEquals("https://college.test/t?to=learn%2Fwork%2F3", withTimeout(5000) { vm.learnDoor() }.first)
+        val home = vm.screen.value as Screen.Home
+        assertEquals(Page.Learn, home.page)
+        assertEquals("learn/work/3", vm.learnAt)
+        assertEquals(1, vm.learnTurn.value)
+        assertTrue(store.watching)
+        vm.openNews("learn/routine")
+        assertEquals("learn/routine" to 2, vm.learnAt to vm.learnTurn.value)
     }
 
     private fun answers(door: () -> MockResponse) {

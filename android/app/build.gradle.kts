@@ -101,6 +101,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.browser)
+    // Asks the LMS for news about every hour.
+    implementation(libs.androidx.work)
     // QR codes on the receipts the app saves (the receipt check link).
     implementation(libs.zxing.core)
     implementation(platform(libs.compose.bom))

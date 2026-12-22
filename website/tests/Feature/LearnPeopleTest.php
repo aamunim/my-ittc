@@ -41,7 +41,8 @@ class LearnPeopleTest extends LearnTestCase
 
         $student = Student::sole();
         $this->assertSame(['ITTC-0001', 3000, 20, 'B.Ed, 2026'], [$student->code, $student->overdue, $student->lateDays(), $student->batch->label()]);
-        $this->assertStringNotContainsString('a2', Login::sole()->getRawOriginal('access_token'));
+        // Kept encrypted. Two letters may stand in any cipher text by chance, so it is opened instead.
+        $this->assertSame('a2', decrypt(Login::sole()->getRawOriginal('access_token'), false));
         $this->get('/learn')->assertOk()->assertSee('Test')->assertSee('3,000')->assertHeader('Cache-Control', 'no-store, private');
         $this->get('/bn/learn')->assertOk()->assertSee('৩,০০০')->assertSee('এখনই দিন');
     }

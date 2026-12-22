@@ -8,6 +8,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import android.view.View
 import android.webkit.CookieManager
@@ -68,6 +69,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.edu.ittc.my.AppViewModel
 import bd.edu.ittc.my.BuildConfig
 import bd.edu.ittc.my.MyIttcApp
@@ -92,6 +94,7 @@ fun TeacherScreen(vm: AppViewModel) = LearnPage(vm, shown = true, teacher = true
 fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
     val context = LocalContext.current
     val files = remember { (context.applicationContext as MyIttcApp).learnFiles }
+    val news = remember { (context.applicationContext as MyIttcApp).news }
     val site = vm.learnSite
     val scope = rememberCoroutineScope()
     var web by remember { mutableStateOf<WebView?>(null) }
@@ -176,6 +179,15 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
     val follower by rememberUpdatedState(::follow)
     val fetcher by rememberUpdatedState(::fetch)
 
+    // The first time the LMS opens the phone is asked for its notifications (from Android 13).
+    val telling = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(shown && ready) {
+        if (shown && ready && !told && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            told = true
+            telling.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     if (shown) DarkStatusIcons()
     Box(Modifier.fillMaxSize().background(if (shown) Color.White else Color.Transparent)) {
         AndroidView(
@@ -210,7 +222,10 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
                         override fun onPageFinished(view: WebView, url: String) {
                             progress = 1f
                             if (problem == null) ready = true
-                            learnPage(url, site)?.let { vm.learnAt = it }
+                            learnPage(url, site)?.let {
+                                vm.learnAt = it
+                                news.bangla = it.startsWith("bn/")
+                            }
                         }
 
                         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
@@ -283,7 +298,8 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
                 it.destroy()
             },
         )
-        LaunchedEffect(web) { if (web != null) enter() }
+        val turn by vm.learnTurn.collectAsStateWithLifecycle()
+        LaunchedEffect(web, turn) { if (web != null) enter() }
         if (shown) {
             when {
                 problem != null -> NotOpen(problem!!, hasFiles = remember(problem) { files.all().isNotEmpty() }, onFiles = { showFiles = true }, onAgain = ::enter, onLeave = if (teacher) vm::leaveTeacher else null)
@@ -310,6 +326,9 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
     if (showFiles) FilesOnPhone(files.all(), onOpen = { if (!files.open(it)) tip = "This phone has no app that opens it." }) { showFiles = false }
     full?.let { (view, callback) -> FullScreen(view) { callback.onCustomViewHidden() } }
 }
+
+/** Asked for once while the app runs. The phone itself stops asking after two refusals. */
+private var told = false
 
 private val PICTURES = setOf(".jpg", ".jpeg", ".png", ".webp", ".heic")
 
