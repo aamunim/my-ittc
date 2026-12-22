@@ -62,7 +62,7 @@ fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
         modifier
             .fillMaxWidth()
             .height(52.dp)
-            .shadow(if (enabled) 10.dp else 0.dp, Round, ambientColor = Indigo, spotColor = Indigo)
+            .shadow(if (enabled) 10.dp else 0.dp, Round, ambientColor = Blue, spotColor = Blue)
             .clip(Round)
             .background(BrandGradient)
             .alpha(if (enabled) 1f else 0.6f)

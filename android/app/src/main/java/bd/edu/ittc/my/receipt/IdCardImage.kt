@@ -21,9 +21,9 @@ import java.io.ByteArrayOutputStream
 private const val CW = 720
 private const val CH = 1120
 
-/** The card colour: the office's card design, else the brand indigo. */
+/** The card colour: the office's card design, else the brand blue. */
 fun cardColor(hex: String?): Int =
-    hex?.takeIf { Regex("^#[0-9a-fA-F]{6}$").matches(it) }?.let { Color.parseColor(it) } ?: Color.rgb(67, 56, 202)
+    hex?.takeIf { Regex("^#[0-9a-fA-F]{6}$").matches(it) }?.let { Color.parseColor(it) } ?: Color.rgb(15, 117, 189)
 
 fun idCardBitmap(card: IdCardInfo, p: Profile, photo: ByteArray?, brand: Brand): Bitmap {
     val bmp = Bitmap.createBitmap(CW, CH, Bitmap.Config.ARGB_8888)
@@ -58,7 +58,7 @@ fun idCardBitmap(card: IdCardInfo, p: Profile, photo: ByteArray?, brand: Brand):
     var y = band + 44
     val photoBox = RectF(40f, y, 260f, y + 264)
     val pic = photo?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() }
-    c.drawRoundRect(photoBox, 22f, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(238, 242, 255) })
+    c.drawRoundRect(photoBox, 22f, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(230, 242, 251) })
     if (pic != null) {
         c.save()
         c.clipPath(Path().apply { addRoundRect(photoBox, 22f, 22f, Path.Direction.CW) })

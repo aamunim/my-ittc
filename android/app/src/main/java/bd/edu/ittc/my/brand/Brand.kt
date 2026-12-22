@@ -24,6 +24,19 @@ data class Brand(
     val logoBytes: ByteArray? by lazy { logoImage(profile.logo) }
 }
 
+/** The office's web address as an https link, or null. */
+fun webLink(web: String?): String? {
+    val host = web?.trim()?.replaceFirst(Regex("^https?://", RegexOption.IGNORE_CASE), "")?.trimEnd('/') ?: return null
+    return if (Regex("^[A-Za-z0-9.-]+\\.[A-Za-z]{2,}(/\\S*)?$").matches(host)) "https://$host" else null
+}
+
+/** A tel: link for the first of the office's phone numbers (Latin or Bangla digits), or null. */
+fun dialLink(phone: String?): String? {
+    val first = phone?.split(',', '/', ';', '|')?.firstOrNull() ?: return null
+    val number = first.mapNotNull { c -> if (c == '+') c else Character.digit(c, 10).takeIf { it >= 0 }?.digitToChar() }.joinToString("")
+    return if (number.length in 5..15) "tel:$number" else null
+}
+
 /** The image in a data: URL, for PNG and JPEG only; null for anything else. */
 fun logoImage(dataUrl: String?): ByteArray? {
     if (dataUrl == null) return null

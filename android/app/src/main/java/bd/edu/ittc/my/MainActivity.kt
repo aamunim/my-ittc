@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 val app = application as MyIttcApp
-                return AppViewModel(app.api, app.auth, BuildConfig.VERSION_CODE, app.brand) as T
+                return AppViewModel(app.api, app.auth, BuildConfig.VERSION_CODE, app.brand, app.offline) as T
             }
         }
     }
@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
     /** The payment page and receipts' check pages: a Custom Tab (the browser), never a WebView. */
     private fun openInTab(url: String) {
         val tab = CustomTabsIntent.Builder()
-            .setDefaultColorSchemeParams(CustomTabColorSchemeParams.Builder().setToolbarColor(0xFF4338CA.toInt()).build())
+            .setDefaultColorSchemeParams(CustomTabColorSchemeParams.Builder().setToolbarColor(0xFF0F75BD.toInt()).build())
             .setShowTitle(true)
             .build()
         try {

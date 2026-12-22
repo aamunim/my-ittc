@@ -118,12 +118,12 @@ fun Logo(size: Int = 56) {
                 modifier = Modifier.fillMaxSize().padding((size * 0.12).dp),
             )
         } else {
-            Text("ITTC", color = Indigo, fontWeight = FontWeight.Black, fontSize = (size * 0.27).sp)
+            Text("ITTC", color = Blue, fontWeight = FontWeight.Black, fontSize = (size * 0.27).sp)
         }
     }
 }
 
-/** "MY ITTC": MY small in a thin frame, ITTC big and bold with a soft white-to-lavender fill. */
+/** "MY ITTC": MY small in a thin frame, ITTC big and bold with a soft white-to-pale-blue fill. */
 @Composable
 fun Wordmark(big: Int = 34) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -140,7 +140,7 @@ fun Wordmark(big: Int = 34) {
         Text(
             "ITTC",
             style = TextStyle(
-                brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFC7D2FE))),
+                brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFCFE6F7))),
                 fontWeight = FontWeight.Black,
                 fontSize = big.sp,
                 letterSpacing = (big * 0.06).sp,
