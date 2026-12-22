@@ -122,6 +122,13 @@ if (strtolower($get('APP_DEBUG')) !== 'false') {
 if ($get('WEBSITE_API_KEY') !== '' && !preg_match('/^[0-9a-f]{64}$/i', $get('WEBSITE_API_KEY'))) {
     say('warn', 'WEBSITE_API_KEY ৬৪ অক্ষরের key নয়: PowerShell কমান্ডের পুরো লেখাটা বসেছে কি না দেখুন');
 }
+if ($get('SUPABASE_URL') === '' || $get('SUPABASE_ANON_KEY') === '') {
+    say('warn', '.env-এ SUPABASE_URL আর SUPABASE_ANON_KEY নেই: সাইট চলবে, কিন্তু Staff only-তে ঢোকা যাবে না');
+} elseif (!preg_match('~^https://[a-z0-9.-]+$~', rtrim($get('SUPABASE_URL'), '/'))) {
+    say('fail', '.env-এর SUPABASE_URL ঠিক নেই: https:// দিয়ে শুরু, পরে আর কিছু নয়');
+} elseif (preg_match('/^sb_secret_/', $get('SUPABASE_ANON_KEY')) || str_contains((string) base64_decode(strtr(explode('.', $get('SUPABASE_ANON_KEY') . '.')[1], '-_', '+/')), 'service_role')) {
+    say('fail', '.env-এর SUPABASE_ANON_KEY-তে service_role বা secret key বসেছে: anon (publishable) key দিন');
+}
 
 // The database
 $db = ['DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD'];

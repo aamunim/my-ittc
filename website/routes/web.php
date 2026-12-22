@@ -1,0 +1,67 @@
+<?php
+
+use App\Http\Controllers\ContactController;
+use App\Http\Controllers\SiteController;
+use App\Http\Controllers\Staff\AlbumPhotoController;
+use App\Http\Controllers\Staff\LoginController;
+use App\Http\Controllers\Staff\RecordController;
+use App\Http\Controllers\Staff\SettingsController;
+use Illuminate\Support\Facades\Route;
+
+// Staff only
+Route::middleware('web')->prefix('staff')->group(function () {
+    Route::get('login', [LoginController::class, 'show'])->name('staff.login');
+    Route::post('login', [LoginController::class, 'password']);
+    Route::get('login/code', [LoginController::class, 'showCode'])->name('staff.code');
+    Route::post('login/code', [LoginController::class, 'code']);
+    Route::post('logout', [LoginController::class, 'logout'])->name('staff.logout');
+
+    Route::middleware('staff')->name('staff.')->group(function () {
+        Route::get('/', [SettingsController::class, 'dashboard'])->name('dashboard');
+        Route::post('ping', fn () => response()->noContent())->name('ping');
+        Route::get('design', [SettingsController::class, 'design'])->name('design');
+        Route::put('design', [SettingsController::class, 'saveDesign']);
+        Route::get('preview/{design}', [SettingsController::class, 'preview'])->name('preview');
+        Route::get('home', [SettingsController::class, 'home'])->name('home');
+        Route::put('home', [SettingsController::class, 'saveHome']);
+        Route::get('settings', [SettingsController::class, 'settings'])->name('settings');
+        Route::put('settings', [SettingsController::class, 'saveSettings']);
+        Route::get('messages', [SettingsController::class, 'messages'])->name('messages');
+        Route::delete('messages/{message}', [SettingsController::class, 'deleteMessage'])->name('messages.delete');
+        Route::get('activity', [SettingsController::class, 'activity'])->name('activity');
+
+        Route::post('upload', [AlbumPhotoController::class, 'upload'])->name('upload');
+        Route::post('album/{album}/photos', [AlbumPhotoController::class, 'store'])->name('photos.store');
+        Route::put('photos/{photo}', [AlbumPhotoController::class, 'update'])->name('photos.update');
+        Route::delete('photos/{photo}', [AlbumPhotoController::class, 'destroy'])->name('photos.delete');
+
+        Route::prefix('content/{kind}')->name('records.')->controller(RecordController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('new', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::get('{id}', 'edit')->whereNumber('id')->name('edit');
+            Route::put('{id}', 'update')->whereNumber('id')->name('update');
+            Route::delete('{id}', 'destroy')->whereNumber('id')->name('delete');
+        });
+    });
+});
+
+// The form needs a session; the other public pages set no cookie.
+Route::middleware('web')->group(function () {
+    Route::get('contact', [ContactController::class, 'show'])->name('contact');
+    Route::post('contact', [ContactController::class, 'send'])->middleware('throttle:5,10');
+});
+
+Route::controller(SiteController::class)->group(function () {
+    Route::get('/', 'home')->name('home');
+    Route::get('about', 'about')->name('about');
+    Route::get('gallery', 'gallery')->name('gallery');
+    Route::get('gallery/{album}', 'album')->whereNumber('album')->name('album');
+    Route::get('sitemap.xml', 'sitemap')->name('sitemap');
+    Route::get('robots.txt', 'robots');
+    $lists = implode('|', array_column(config('site.lists'), 'path'));
+    Route::get('{list}', 'list')->where('list', $lists)->name('list');
+    Route::get('{list}/{item}', 'item')->where('list', $lists)->whereNumber('item')->name('item');
+    Route::get('{people}', 'people')->where('people', implode('|', array_column(config('site.people'), 'path')))->name('people');
+    Route::get('{slug}', 'page')->where('slug', '[a-z0-9-]+')->name('page');
+});

@@ -1,0 +1,47 @@
+@php $value = old($name, $value); $id = "f-$name"; @endphp
+<div class="field">
+    @if ($type === 'check')
+        <input type="hidden" name="{{ $name }}" value="0">
+        <label class="check"><input type="checkbox" name="{{ $name }}" value="1" @checked($value)> {{ $label }}</label>
+    @else
+        <label for="{{ $id }}">{{ $label }}</label>
+        @switch($type)
+            @case('area')
+                <textarea id="{{ $id }}" name="{{ $name }}" rows="3">{{ $value }}</textarea>
+                @break
+            @case('rich')
+                <input type="hidden" id="{{ $id }}-text" name="{{ $name }}" value="{{ $value }}">
+                <trix-editor id="{{ $id }}" input="{{ $id }}-text" class="prose" data-upload="{{ route('staff.upload') }}" aria-label="{{ $label }}"></trix-editor>
+                <p class="hint">Word থেকে কপি করে বসানো যায়। ছবি বা PDF যোগ করতে টুলবারের ক্লিপে চাপুন।</p>
+                @break
+            @case('image')
+            @case('pdf')
+                @if ($current = $record->$name ?? ($type === 'image' && ! isset($record) ? $site->get($name) : null))
+                    <div class="now">
+                        @if ($type === 'image')<img src="{{ App\Support\Media::url($current) }}" alt="এখনকার ছবি">@else<a href="{{ App\Support\Media::url($current) }}" target="_blank" rel="noopener">এখনকার PDF দেখুন</a>@endif
+                        <label class="check"><input type="checkbox" name="{{ $name }}_remove" value="1"> সরিয়ে দিন</label>
+                    </div>
+                @endif
+                <input id="{{ $id }}" type="file" name="{{ $name }}" accept="{{ $type === 'image' ? 'image/jpeg,image/png,image/webp' : 'application/pdf' }}">
+                @break
+            @case('menu')
+                <select id="{{ $id }}" name="{{ $name }}">
+                    <option value="">মেনুতে নয়, শুধু লিংক দিয়ে খোলা যাবে</option>
+                    @foreach (config('site.menu') as $key => $group)<option value="{{ $key }}" @selected($value === $key)>{{ $group['label'] }}</option>@endforeach
+                </select>
+                @break
+            @case('category')
+                <input id="{{ $id }}" name="{{ $name }}" value="{{ $value }}" list="{{ $id }}-list" autocomplete="off">
+                <datalist id="{{ $id }}-list">@foreach ($categories as $c)<option value="{{ $c }}">@endforeach</datalist>
+                @break
+            @case('date')
+                <input id="{{ $id }}" type="date" name="{{ $name }}" value="{{ $value instanceof DateTimeInterface ? $value->format('Y-m-d') : $value }}">
+                @break
+            @case('phone')
+                <input id="{{ $id }}" type="tel" name="{{ $name }}" value="{{ $value }}">
+                @break
+            @default
+                <input id="{{ $id }}" type="{{ in_array($type, ['number', 'email', 'url']) ? $type : 'text' }}" name="{{ $name }}" value="{{ $value }}">
+        @endswitch
+    @endif
+</div>

@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use RuntimeException;
+
+/** Uploaded pictures and PDFs, in storage/app/public. Names are random: never the visitor's own. */
+class Media
+{
+    public static function url(string $path): string
+    {
+        return Storage::disk('public')->url($path);
+    }
+
+    /**
+     * Saves a picture as WebP, no larger than needed. Drawing it anew drops everything else in the
+     * file, such as where a phone took it.
+     */
+    public static function image(string $file, int $max = 2000): string
+    {
+        $size = @getimagesize($file);
+        if (! $size || ! in_array($size[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
+            throw new RuntimeException('ছবিটা পড়া যায়নি। JPG, PNG বা WebP দিন।');
+        }
+        [$w, $h] = $size;
+        if ($w * $h > 36_000_000) {
+            throw new RuntimeException('ছবিটা খুব বড়। ৩৬ মেগাপিক্সেলের কম দিন।');
+        }
+        ini_set('memory_limit', '512M');
+        $from = @imagecreatefromstring((string) file_get_contents($file));
+        if (! $from) {
+            throw new RuntimeException('ছবিটা পড়া যায়নি। অন্য একটা ছবি দিন।');
+        }
+        $turn = $size[2] === IMAGETYPE_JPEG && function_exists('exif_read_data') ? (@exif_read_data($file)['Orientation'] ?? 1) : 1;
+        $scale = min(1, $max / max($w, $h));
+        $to = imagecreatetruecolor(max(1, (int) round($w * $scale)), max(1, (int) round($h * $scale)));
+        imagealphablending($to, false);
+        imagesavealpha($to, true);
+        imagecopyresampled($to, $from, 0, 0, 0, 0, imagesx($to), imagesy($to), $w, $h);
+        $angle = [3 => 180, 6 => -90, 8 => 90][$turn] ?? 0;
+        if ($angle) {
+            $to = imagerotate($to, $angle, 0);
+        }
+        ob_start();
+        imagewebp($to, null, 82);
+        $path = 'images/'.Str::lower(Str::random(24)).'.webp';
+        Storage::disk('public')->put($path, ob_get_clean());
+
+        return $path;
+    }
+
+    public static function pdf(string $file): string
+    {
+        if (file_get_contents($file, length: 5) !== '%PDF-') {
+            throw new RuntimeException('ফাইলটা PDF নয়।');
+        }
+        $path = 'files/'.Str::lower(Str::random(24)).'.pdf';
+        Storage::disk('public')->put($path, fopen($file, 'r'));
+
+        return $path;
+    }
+
+    public static function delete(?string $path): void
+    {
+        if ($path && preg_match('~^(images|files)/[a-z0-9]+\.(webp|pdf)$~', $path)) {
+            Storage::disk('public')->delete($path);
+        }
+    }
+}

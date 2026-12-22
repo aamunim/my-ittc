@@ -1,0 +1,78 @@
+name: Website
+
+# Tests the institute's website (website/) and, from main, puts it on the hosting server over SSH.
+# The server's folder, WEB_DEPLOY_PATH, is outside public_html: .env, storage/ (uploads) and
+# releases/<commit> with "current" pointing at the one in use. Only its public/ is linked into
+# public_html. A release that does not open is taken back. This repository is public, and so are its
+# logs: the server's own messages stay in storage/logs/deploy.log there.
+
+on:
+  push:
+    paths:
+      - 'website/**'
+      - '.github/workflows/website.yml'
+      - '.github/scripts/website-*'
+  pull_request:
+    paths:
+      - 'website/**'
+      - '.github/workflows/website.yml'
+      - '.github/scripts/website-*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Style
+        run: vendor/bin/pint --test
+
+      - name: Known security problems in packages
+        run: composer audit --no-dev --locked
+
+      - name: Test
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan test
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: website
+    concurrency:
+      group: website-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install
+        working-directory: website
+        run: composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader
+
+      - name: Check the server, then deploy
+        env:
+          WEB_SSH_HOST: ${{ secrets.WEB_SSH_HOST }}
+          WEB_SSH_USER: ${{ secrets.WEB_SSH_USER }}
+          WEB_SSH_KEY: ${{ secrets.WEB_SSH_KEY }}
+          WEB_SSH_PASSPHRASE: ${{ secrets.WEB_SSH_PASSPHRASE }}
+          WEB_SSH_KNOWN_HOSTS: ${{ secrets.WEB_SSH_KNOWN_HOSTS }}
+          WEB_SSH_PORT: ${{ vars.WEB_SSH_PORT }}
+          WEB_URL: ${{ vars.WEB_URL }}
+          WEB_DEPLOY_PATH: ${{ vars.WEB_DEPLOY_PATH }}
+        run: |
+          bash .github/scripts/website-check.sh
+          bash .github/scripts/website-deploy.sh "$GITHUB_SHA"
