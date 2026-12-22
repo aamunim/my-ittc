@@ -25,13 +25,17 @@ mkdir -p "$path/releases" "$path/storage/logs" "$path/storage/app/public" "$path
   "$path/storage/framework/cache/data" "$path/storage/framework/sessions" "$path/storage/framework/views"
 
 release=
-say() { echo "$1"; echo "$1" >> "$status"; }
+say() { echo "$1"; echo "$1" >> "$status" || true; }
 fail() {
   say "❌ $1"
   say "সাইট আগের মতোই আছে। ঠিক করার পর ১৫ মিনিটের মধ্যে নিজে থেকে আবার চেষ্টা হবে।"
-  echo "$release" > "$failed"
+  echo "$release" > "$failed" || true
+  # What was half put there would only take up room.
+  [[ -z "${new:-}" || "$(readlink "$path/current" 2> /dev/null || true)" == "$new" ]] || rm -rf "$new"
+  rm -f "$path/site.tar.gz"
   exit 1
 }
+full="হোস্টিংয়ের জায়গা বা ফাইলের সংখ্যার সীমা শেষ: cPanel → Statistics-এ Disk Usage আর File Usage দেখে জায়গা খালি করুন"
 step() {
   local name=$1
   shift
@@ -75,10 +79,21 @@ echo "== $(date) $release" >> "$log"
 [[ -n "$php" ]] || fail "PHP 8.3 বা তার বেশি পাওয়া যায়নি: cPanel → Select PHP Version"
 
 rm -rf "$new"
-mkdir -p "$new"
-fetch "site-$release.tar.gz" > "$path/site.tar.gz" 2>> "$log" || fail "GitHub থেকে ফাইল নামানো যায়নি"
+mkdir -p "$new" || fail "$full"
+got=0
+fetch "site-$release.tar.gz" > "$path/site.tar.gz" 2>> "$log" || got=$?
+[[ $got != 23 ]] || fail "$full" # curl could not write
+[[ $got == 0 ]] || fail "GitHub থেকে ফাইল নামানো যায়নি"
 echo "$sum  $path/site.tar.gz" | sha256sum -c --quiet - >> "$log" 2>&1 || fail "নামানো ফাইলটা ঠিক নেই"
-step "ফাইল নামানো ও খোলা" tar -xzf "$path/site.tar.gz" -C "$new"
+if ! tar -xzf "$path/site.tar.gz" -C "$new" > "$path/tar.out" 2>&1 < /dev/null; then
+  tail -n 20 "$path/tar.out" >> "$log" || true
+  why="নামানো ফাইল খোলা যায়নি (বিস্তারিত storage/logs/deploy.log-এ)"
+  if [[ ! -f "$path/tar.out" ]] || grep -qE 'quota exceeded|No space left' "$path/tar.out"; then why=$full; fi
+  rm -f "$path/tar.out"
+  fail "$why"
+fi
+rm -f "$path/tar.out"
+say "✅ ফাইল নামানো ও খোলা"
 rm -f "$path/site.tar.gz"
 
 # This script itself, for the next run: another file in its place, never this one changed. Before the
@@ -159,7 +174,7 @@ fi
 
 "$php" artisan site:import-old >> "$log" 2>&1 < /dev/null || say "⚠️ পুরোনো সাইটের সব ফাইল আসেনি, পরের বার আবার চেষ্টা হবে"
 
-# Keeps the newest three releases, and always the one that was online before this.
-find "$path/releases" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -rn | cut -d' ' -f2- | tail -n +4 \
+# Keeps this release and the one that was online before it: each is some 7,000 files of the host's limit.
+find "$path/releases" -mindepth 1 -maxdepth 1 -type d \
   | while IFS= read -r old; do [[ "$old" == "$new" || "$old" == "$current" ]] || rm -rf "$old"; done
 exit 0
