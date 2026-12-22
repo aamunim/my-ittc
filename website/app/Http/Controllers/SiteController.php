@@ -30,6 +30,7 @@ class SiteController extends Controller
             'reviewCount' => $reviews->count(),
             'rating' => Bn::digits(number_format((float) $reviews->avg('rating'), 1)),
         ] + (app(Site::class)->design === 'ga' ? [
+            'news' => Item::shown('news')->inOrder()->limit(50)->get(),
             'slides' => Item::shown('slide')->newest()->limit(6)->get(),
             'questions' => Item::shown('question')->whereNotNull('category')->selectRaw('category, count(*) as n')->groupBy('category')->orderByDesc('n')->limit(4)->pluck('n', 'category'),
             'questionCount' => Item::shown('question')->count(),

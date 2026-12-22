@@ -12,6 +12,11 @@
         $reviewCount ? [$rating.' রেটিং', Bn::digits($reviewCount).' জন প্রশিক্ষণার্থীর রিভিউ'] : [null, null],
     ])->map(fn ($own, $i) => filled($n = $site->get('stat_'.($i + 1))) ? [$n, $site->get('stat_'.($i + 1).'_text')] : $own)->filter(fn ($s) => filled($s[0]));
     $hero = $site->image('hero_image');
+    $news = $news->isEmpty() ? $notices->take(2) : $news;
+    // Until staff make slides, the newest pictures of the gallery turn.
+    $slides = $slides->isNotEmpty()
+        ? $slides->map(fn ($s) => ['image' => $s->image ? Media::url($s->image) : null, 'url' => $s->href(), 'small' => $s->category ?: 'কলেজ', 'title' => $s->title])
+        : $photos->take(3)->map(fn ($p) => ['image' => Media::url($p->path), 'url' => route('album', $p->album_id), 'small' => 'ক্যাম্পাস', 'title' => $p->caption ?: $p->album->title]);
     $empty = array_filter(['gallery' => $photos->isEmpty(), 'reviews' => ! $reviewCount, 'faq' => $faqs->isEmpty()]);
     $sections = array_diff_key($sections, $empty);
     // Fees and classroom help share a row when they are next to each other.
@@ -19,49 +24,57 @@
     $pair = in_array('fees', $keys) && in_array('resources', $keys) && abs(array_search('fees', $keys) - array_search('resources', $keys)) === 1;
     $second = $pair ? $keys[max(array_search('fees', $keys), array_search('resources', $keys))] : null;
 @endphp
-@if ($notices->isNotEmpty())
-    <div class="news"><div class="wrap">
-        <b><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11v3h4l7 4V7l-7 4zM18 9v7"/></svg>নতুন খবর</b>
-        @foreach ($notices->take(2) as $notice)<a href="{{ $notice->href() }}">{{ $notice->title }}</a>@endforeach
+@if ($news->isNotEmpty())
+    <div class="news" role="region" aria-label="নতুন খবর"><div class="wrap">
+        <b><i></i>নতুন খবর</b>
+        <ul>
+            @foreach ($news as $item)
+                <li @class(['on' => $loop->first])><{!! $item->href() ? 'a href="'.e($item->href()).'"' : 'span' !!}><time datetime="{{ $item->published_on->toDateString() }}">{{ Bn::shortDate($item->published_on) }}</time>{{ $item->title }}</{{ $item->href() ? 'a' : 'span' }}></li>
+            @endforeach
+        </ul>
+        @if ($news->count() > 1)
+            <div class="flip" hidden>
+                <button type="button" data-flip="-1" aria-label="আগের খবর"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+                <span aria-hidden="true"><i>{{ Bn::digits(1) }}</i> / {{ Bn::digits($news->count()) }}</span>
+                <button type="button" data-flip="1" aria-label="পরের খবর"><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+            </div>
+        @endif
     </div></div>
 @endif
 <div class="stage" data-slides>
     <div class="shots-behind" aria-hidden="true">
         @if ($hero)<img class="on" src="{{ $hero }}" alt="" fetchpriority="high">@endif
         @foreach ($slides as $slide)
-            @if ($slide->image)<img data-for="{{ $loop->iteration }}" src="{{ Media::url($slide->image) }}" alt="" loading="lazy">@endif
+            @if ($slide['image'])<img data-for="{{ $loop->iteration }}" src="{{ $slide['image'] }}" alt="" loading="lazy">@endif
         @endforeach
+        <svg viewBox="0 0 520 700"><path d="M20 700V260a240 240 0 0 1 480 0v440"/><path d="M80 700V270a180 180 0 0 1 360 0v430"/><path d="M140 700V280a120 120 0 0 1 240 0v420"/></svg>
     </div>
-    <div class="wrap">
-        <div class="intro">
-            <h1>{{ $site->get('hero_title') }}</h1>
-            <p>{{ $site->get('hero_text') }}</p>
-            <p class="acts">
-                <a class="btn gold" href="{{ route('page', 'admission') }}">ভর্তির নিয়ম <x-arrow/></a>
-                <a class="btn clear" href="{{ route('page', 'e-prospectus') }}">ই-প্রসপেক্টাস</a>
-            </p>
-        </div>
-        <div class="deck" role="group" aria-label="কলেজের খবর">
-            <a class="on" href="{{ route('page', 'admission') }}">
-                <small>ভর্তি</small>
-                <strong>{{ collect([$site->get('admission_title'), $site->get('admission_batch')])->filter()->join(', ') }}</strong>
-            </a>
-            @foreach ($slides as $slide)
-                <{!! $slide->link ? 'a href="'.e($slide->href()).'"' : 'div' !!} hidden>
-                    <small>{{ $slide->category ?: 'কলেজ' }}</small>
-                    <strong>{{ $slide->title }}</strong>
-                </{{ $slide->link ? 'a' : 'div' }}>
-            @endforeach
-            @if ($slides->isNotEmpty())
-                <div class="turn" hidden>
-                    <span class="ticks" aria-hidden="true">@foreach (range(0, $slides->count()) as $i)<i @class(['on' => $i === 0])></i>@endforeach</span>
-                    <button type="button" data-turn="-1" aria-label="আগের খবর"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-                    <button type="button" data-pause aria-label="থামান"><svg class="i" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg><svg class="i" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></button>
-                    <button type="button" data-turn="1" aria-label="পরের খবর"><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-                </div>
-            @endif
-        </div>
+    <div class="wrap intro">
+        <h1>{{ $site->get('hero_title') }}</h1>
+        <p>{{ $site->get('hero_text') }}</p>
+        <p class="acts">
+            <a class="btn gold" href="{{ route('page', 'admission') }}">ভর্তির নিয়ম <x-arrow/></a>
+            <a class="btn clear" href="{{ route('page', 'e-prospectus') }}">ই-প্রসপেক্টাস</a>
+        </p>
     </div>
+    <div class="deck"><div class="wrap" role="group" aria-label="কলেজের খবর">
+        <a class="card" href="{{ route('page', 'admission') }}">
+            <small>ভর্তি</small>
+            <strong>{{ collect([$site->get('admission_title'), $site->get('admission_batch')])->filter()->join(', ') }}</strong>
+        </a>
+        @foreach ($slides as $slide)
+            <{!! $slide['url'] ? 'a href="'.e($slide['url']).'"' : 'div' !!} class="card" hidden>
+                <small>{{ $slide['small'] }}</small>
+                <strong>{{ $slide['title'] }}</strong>
+            </{{ $slide['url'] ? 'a' : 'div' }}>
+        @endforeach
+        @if ($slides->isNotEmpty())
+            <span class="ticks" aria-hidden="true" hidden>@foreach (range(0, $slides->count()) as $i)<i @class(['on' => $i === 0])></i>@endforeach</span>
+            <button class="turn" type="button" data-turn="-1" aria-label="আগের ছবি" hidden><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <button class="turn" type="button" data-turn="1" aria-label="পরের ছবি" hidden><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        @endif
+        <button type="button" data-pause data-play="চালান" aria-label="থামান" hidden><svg class="i" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg><svg class="i" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></button>
+    </div></div>
 </div>
 @if (isset($sections['stats']) && $stats->isNotEmpty())
     <dl class="wrap stats" aria-label="{{ $sections['stats']['title'] }}">

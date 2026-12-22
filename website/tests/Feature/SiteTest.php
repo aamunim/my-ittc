@@ -108,9 +108,35 @@ class SiteTest extends TestCase
         Person::create(['kind' => 'review', 'name' => 'নমুনা', 'rating' => 4]);
         app(Site::class)->save('stat_2', '৯৯%');
         $this->app->forgetScopedInstances();
-        $this->get('/')->assertSee('data-turn', false)->assertSee('href="'.url('/notices').'" hidden', false)->assertDontSee('আগামী স্লাইড')
+        $this->get('/')->assertSee('data-turn', false)->assertSee('href="'.url('/notices').'" class="card" hidden', false)->assertDontSee('আগামী স্লাইড')
             ->assertSeeInOrder(['৯৯%', '৪.০ রেটিং', 'সব ১টা প্রশ্ন', 'প্রথম প্রশ্ন', 'দ্বিতীয় প্রশ্ন']);
         $this->get('/faq')->assertSeeInOrder(['প্রথম প্রশ্ন', 'দ্বিতীয় প্রশ্ন']);
+    }
+
+    public function test_ga_news_strip_keeps_staff_order_and_last_days(): void
+    {
+        app(Site::class)->save('design', 'ga');
+        $this->app->forgetScopedInstances();
+        $this->item(['title' => 'একটা নোটিশ']);
+        $this->get('/')->assertSee('class="news"', false)->assertDontSee('data-flip');
+
+        $this->item(['type' => 'news', 'title' => 'পুরোনো খবর', 'published_on' => today()->subDays(3)]);
+        $this->item(['type' => 'news', 'title' => 'নতুনতম খবর', 'link' => '/faq']);
+        $this->item(['type' => 'news', 'title' => 'প্রথম খবর', 'position' => 1, 'published_on' => today()->subDays(9), 'ends_on' => today()]);
+        $this->item(['type' => 'news', 'title' => 'শেষ হওয়া খবর', 'published_on' => today()->subDays(9), 'ends_on' => today()->subDay()]);
+        $this->get('/')->assertSee('/ ৩')->assertSeeInOrder(['প্রথম খবর', 'নতুনতম খবর', 'পুরোনো খবর'])
+            ->assertSee('<a href="'.url('/faq').'"><time', false)->assertDontSee('শেষ হওয়া খবর');
+    }
+
+    public function test_ga_shows_gallery_pictures_until_there_are_slides(): void
+    {
+        app(Site::class)->save('design', 'ga');
+        $this->app->forgetScopedInstances();
+        $album = Album::create(['title' => 'নমুনা অ্যালবাম']);
+        $album->photos()->create(['path' => 'images/a.webp']);
+        $this->get('/')->assertSee('href="'.route('album', $album).'" class="card" hidden', false);
+        $this->item(['type' => 'slide', 'title' => 'স্লাইড এক']);
+        $this->get('/')->assertDontSee('href="'.route('album', $album).'" class="card"', false)->assertSee('<div class="card" hidden', false);
     }
 
     public function test_contact_message_is_kept_and_mailed(): void

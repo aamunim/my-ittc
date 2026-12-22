@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'after_or_equal' => 'শেষ তারিখ শুরুর তারিখের আগে হতে পারে না।',
     'required' => ':attribute দিন।',
     'email' => ':attribute ঠিক নয়।',
     'url' => ':attribute https:// দিয়ে শুরু হবে।',

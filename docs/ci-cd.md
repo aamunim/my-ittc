@@ -74,7 +74,9 @@ It fetches the script once; after that every release brings its own. When there 
 4. points `current` at it. `public_html/<last part of APP_URL>` is a link to its `public/`. A real
    folder of that name with files in it is never touched;
 5. opens the page from outside, and goes back to the release before if it shows an error;
-6. copies the old website's files, each once (`php artisan site:import-old`).
+6. copies the old website's files, each once (`php artisan site:import-old`);
+7. keeps this release and the one before it. Each is some 7,000 files and 45 MB of the hosting plan's
+   limits, so during a deploy there must be room for a third. If there is none, `status.txt` says so.
 
 **What happened** is in `ittc-web/status.txt` (cPanel → File Manager), in Bangla; the details are in
 `ittc-web/storage/logs/deploy.log`. A release that failed is tried again after 15 minutes, or at once

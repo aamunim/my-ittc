@@ -139,7 +139,7 @@ class StaffTest extends TestCase
     public function test_every_kind_can_be_added_changed_and_deleted(): void
     {
         $this->signedIn();
-        foreach ([...array_keys(config('site.lists')), ...array_keys(config('site.people')), 'album', 'link', 'page', 'slide'] as $kind) {
+        foreach ([...array_keys(config('site.lists')), ...array_keys(config('site.people')), 'album', 'link', 'page', 'slide', 'news'] as $kind) {
             $data = ['title' => 'এক', 'name' => 'এক', 'label' => 'এক', 'slug' => 'new-page', 'menu' => 'college', 'url' => '/notices', 'body' => '<p>লেখা</p>',
                 'published_on' => '2026-12-01', 'is_published' => 1];
             $this->get("/staff/content/$kind/new")->assertOk();
@@ -149,7 +149,7 @@ class StaffTest extends TestCase
                 $kind === 'album' => Album::max('id'),
                 $kind === 'link' => Link::max('id'),
                 $kind === 'page' => Page::max('id'),
-                $kind === 'slide', isset(config('site.lists')[$kind]) => Item::max('id'),
+                in_array($kind, ['slide', 'news']), isset(config('site.lists')[$kind]) => Item::max('id'),
                 default => Person::max('id'),
             };
             $this->get("/staff/content/$kind/$id")->assertOk();
@@ -179,6 +179,7 @@ class StaffTest extends TestCase
         foreach (['javascript:alert(1)', '//evil.example', 'http://a.example'] as $url) {
             $this->post('/staff/content/link', ['label' => 'x', 'url' => $url])->assertSessionHasErrors('url');
             $this->post('/staff/content/slide', ['title' => 'x', 'published_on' => '2026-12-01', 'link' => $url])->assertSessionHasErrors('link');
+            $this->post('/staff/content/news', ['title' => 'x', 'published_on' => '2026-12-01', 'link' => $url])->assertSessionHasErrors('link');
         }
         $this->post('/staff/content/video', ['title' => 'x', 'published_on' => '2026-12-01', 'link' => 'javascript:x'])->assertSessionHasErrors('link');
     }

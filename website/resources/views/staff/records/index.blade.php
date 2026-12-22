@@ -3,9 +3,10 @@
 @section('content')
     <div class="title">
         <h1>{{ $spec['label'] }}</h1>
-        <a class="btn" href="{{ route('staff.records.create', $kind) }}">নতুন {{ $spec['one'] }}</a>
+        <a class="btn" href="{{ route('staff.records.create', $kind) }}">নতুন {{ $spec['one'] }} যোগ করুন</a>
     </div>
-    @if ($kind === 'slide')<p class="hint">গ ডিজাইনের বড় ছবিতে ভর্তির খবরের পরে একটার পর একটা দেখায়, একসাথে ছয়টা পর্যন্ত। ছবি না দিলে সেটিং পাতার বড় ছবিটাই থাকে।</p>@endif
+    @if ($kind === 'slide')<p class="hint">গ ডিজাইনের বড় ছবিতে ভর্তির খবরের পরে একটার পর একটা দেখায়, একসাথে ছয়টা পর্যন্ত। ছবি না দিলে সেটিং পাতার বড় ছবিটাই থাকে। কোনো স্লাইড না থাকলে গ্যালারির নতুন তিনটা ছবি ঘোরে।</p>@endif
+    @if ($kind === 'news')<p class="hint">গ ডিজাইনের হোম পেজে মেনুর নিচের সরু লাইনে একটার পর একটা দেখায়। এখানে কোনো খবর না থাকলে নতুন দুটো নোটিশ দেখায়।</p>@endif
     @if ($records->total() > 12 || $search !== '')
         <form class="find" role="search">
             <input type="search" name="q" value="{{ $search }}" placeholder="খুঁজুন" aria-label="খুঁজুন">
@@ -21,7 +22,7 @@
                     <a href="{{ route('staff.records.edit', [$kind, $r->id]) }}">{{ $r->{$spec['title']} }}</a>
                     <span>{{ collect([
                         $r->published_on || $r->held_on ? App\Support\Bn::date($r->published_on ?? $r->held_on) : null,
-                        $r->category, $r->session, $r->is_urgent ? 'জরুরি' : null, $r->is_pinned ? 'সবার ওপরে' : null,
+                        $r->position ? 'ক্রম '.App\Support\Bn::digits($r->position) : null, $r->category, $r->session, $r->is_urgent ? 'জরুরি' : null, $r->is_pinned ? 'সবার ওপরে' : null,
                         $r->ends_on ? App\Support\Bn::date($r->ends_on).' পর্যন্ত' : null,
                     ])->filter()->join(', ') }}</span>
                     @unless ($r->is_published)<em>সাইটে নেই</em>@endunless
