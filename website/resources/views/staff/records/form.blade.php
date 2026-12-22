@@ -10,7 +10,8 @@
 @section('content')
     <p class="crumb"><a href="{{ route('staff.records.index', $kind) }}">{{ $spec['label'] }}</a></p>
     <h1>{{ $record->exists ? $record->t($spec['title']) : 'নতুন '.$spec['one'] }}</h1>
-    <form method="post" enctype="multipart/form-data" data-guard
+    @include('staff.draft')
+    <form method="post" enctype="multipart/form-data" data-guard data-draft="{{ route('staff.drafts', $subject) }}"
         action="{{ $record->exists ? route('staff.records.update', [$kind, $record->id]) : route('staff.records.store', $kind) }}">
         @csrf
         @if ($record->exists) @method('PUT') @endif
@@ -31,8 +32,13 @@
                 default => $record->$name,
             }])
         @endforeach
-        <div class="save"><button class="btn">সেভ করুন</button> <a href="{{ route('staff.records.index', $kind) }}">ফিরে যান</a></div>
+        <div class="save"><button class="btn">সেভ করুন</button> <a href="{{ route('staff.records.index', $kind) }}">ফিরে যান</a>
+            @if (isset($fields['body']))@include('staff.preview-buttons', ['to' => route('staff.records.preview', array_filter([$kind, 'id' => $record->id]))])@endif
+            <span class="saved" data-saved></span></div>
+        @if (isset($fields['body']) && array_intersect(['image', 'file'], array_keys($fields)))<p class="hint">নতুন ছবি বা PDF সেভ করার পরেই দেখা যায়, আগে দেখে নেওয়ার পাতায় আসে না।</p>@endif
     </form>
+
+    @include('staff.versions', ['to' => fn ($v) => route('staff.records.restore', [$kind, $record->id, $v])])
 
     @if ($kind === 'album' && $record->exists)
         <section class="photos">

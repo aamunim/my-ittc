@@ -4,12 +4,14 @@ namespace Tests\Feature;
 
 use App\Models\Activity;
 use App\Models\Album;
+use App\Models\Draft;
 use App\Models\Item;
 use App\Models\Link;
 use App\Models\Message;
 use App\Models\Page;
 use App\Models\Person;
 use App\Models\Photo;
+use App\Models\Version;
 use App\Support\Site;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -543,5 +545,146 @@ class StaffTest extends TestCase
         $this->put('/staff/messages/replies', ['replies' => [['title' => '', 'text' => '']]])->assertSessionHasNoErrors();
         $this->app->forgetScopedInstances();
         $this->get("/staff/messages/$email->id")->assertDontSee('data-ready', false);
+    }
+
+    public function test_earlier_texts_come_back(): void
+    {
+        $this->signedIn();
+        $notice = Item::create(['type' => 'notice', 'title' => 'প্রথম', 'body' => '<p>এক</p>', 'published_on' => '2026-12-01']);
+        $url = "/staff/content/notice/$notice->id";
+        $this->get($url)->assertOk()->assertDontSee('আগের সংস্করণ');
+        $form = ['title' => 'দ্বিতীয়', 'body' => '<p>দুই</p>', 'published_on' => '2026-12-02', 'is_published' => 1];
+        $this->put($url, $form)->assertSessionHasNoErrors();
+        // Saved again with nothing new, or only a switch: no version of that.
+        $this->put($url, ['is_published' => 0] + $form)->assertSessionHasNoErrors();
+        $this->assertSame(1, Version::count());
+        $version = Version::sole();
+        $this->assertSame(["notice-$notice->id", 'নমুনা স্টাফ'], [$version->subject, $version->staff_name]);
+        $this->assertEqualsCanonicalizing(['title', 'body', 'published_on'], array_keys($version->changed));
+        $this->get($url)->assertSee('আগের সংস্করণ')->assertSee('এক');
+
+        $this->post("$url/versions/$version->id")->assertSessionHas('ok');
+        $notice->refresh();
+        $this->assertSame(['প্রথম', '<p>এক</p>', '2026-12-01', false], [$notice->title, $notice->body, $notice->published_on->toDateString(), $notice->is_published]);
+        $this->assertSame(2, Version::count());
+        $this->post("$url/versions/".Version::max('id'));
+        $this->assertSame('দ্বিতীয়', $notice->refresh()->title);
+
+        // Only of its own record, and the last twenty.
+        $other = Item::create(['type' => 'notice', 'title' => 'অন্য', 'published_on' => '2026-12-01']);
+        $this->post("/staff/content/notice/$other->id/versions/$version->id")->assertNotFound();
+        $this->post("/staff/settings/versions/$version->id")->assertNotFound();
+        foreach (range(1, 22) as $i) {
+            $this->put($url, ['title' => "লেখা $i"] + $form);
+        }
+        $this->assertSame(20, Version::where('subject', "notice-$notice->id")->count());
+        $this->delete($url);
+        $this->delete('/staff/trash', ['names' => ["notice-$notice->id"]]);
+        $this->assertSame(0, Version::count());
+    }
+
+    public function test_earlier_settings_come_back(): void
+    {
+        $this->signedIn();
+        $site = function () {
+            $this->app->forgetScopedInstances();
+
+            return app(Site::class);
+        };
+        [$title, $english] = [$site()->own('hero_title'), $site()->own('hero_title_en')];
+        $form = collect(config('site.home.hero'))->reject(fn ($f) => $f[1] === 'image')->map(fn ($f, $key) => $site()->own($key));
+        $this->put('/staff/home/hero', ['hero_title' => 'নতুন শিরোনাম', 'hero_title_en' => 'New title'] + $form->all())->assertSessionHasNoErrors();
+        $this->assertSame('New title', $site()->own('hero_title_en'));
+        $version = Version::sole();
+        $this->assertSame(['section-hero', ['hero_title', 'hero_title_en']], [$version->subject, array_keys($version->changed)]);
+        $this->get('/staff/home/hero')->assertSee('আগের সংস্করণ');
+        $site();
+        $this->post("/staff/settings/versions/$version->id")->assertSessionHas('ok');
+        $this->assertSame([$title, $english], [$site()->own('hero_title'), $site()->own('hero_title_en')]);
+        $this->get('/staff/settings')->assertOk()->assertDontSee('আগের সংস্করণ');
+    }
+
+    public function test_a_bad_picture_saves_no_text(): void
+    {
+        $this->signedIn();
+        $form = collect(config('site.home.hero'))->reject(fn ($f) => $f[1] === 'image')->map(fn ($f, $key) => app(Site::class)->own($key))->all();
+        $this->put('/staff/home/hero', ['hero_title' => 'নতুন', 'hero_image' => UploadedFile::fake()->createWithContent('a.png', 'x')] + $form)->assertSessionHasErrors('hero_image');
+        $this->assertDatabaseMissing('settings', ['key' => 'hero_title']);
+    }
+
+    public function test_a_section_name_comes_back_in_its_place(): void
+    {
+        $this->signedIn();
+        $site = function () {
+            $this->app->forgetScopedInstances();
+
+            return app(Site::class);
+        };
+        $this->get('/staff');
+        $form = collect(config('site.home.reviews'))->map(fn ($f, $key) => $site()->own($key))->all();
+        $before = $site()->sections();
+        $this->put('/staff/home/reviews', ['section_title' => 'অন্য নাম', 'section_title_en' => 'Another'] + $form)->assertSessionHasNoErrors();
+        $this->assertSame('Another', $site()->sections()['reviews']['en']);
+        $this->post('/staff/settings/versions/'.Version::max('id'));
+        $this->assertSame($before, $site()->sections());
+    }
+
+    public function test_a_form_keeps_a_draft(): void
+    {
+        $this->signedIn();
+        $this->post('/staff/drafts/notice-new', ['_token' => 'x', 'title' => 'আধা লেখা', 'title_en' => '', 'body' => '<p>শুরু</p>', 'is_published' => '0', 'more' => ['a']])->assertNoContent();
+        $this->assertSame(['title' => 'আধা লেখা', 'title_en' => null, 'body' => '<p>শুরু</p>', 'is_published' => '0'], Draft::sole()->data);
+        $this->get('/staff/content/notice/new')->assertSee('আধা লেখা')->assertSee('সেভ না করা খসড়া');
+        $this->get('/staff/content/blog/new')->assertDontSee('আধা লেখা')->assertDontSee('সেভ না করা খসড়া');
+        $this->get('/staff')->assertSee('নতুন নোটিশ')->assertSee('সেভ না করা খসড়া');
+        foreach (['nothing-new', 'notice-999', 'notice-x', 'notice', 'section-nothing', 'section', 'message-1'] as $subject) {
+            $this->post("/staff/drafts/$subject", ['title' => 'x'])->assertNotFound();
+        }
+
+        // Nobody else's.
+        $this->signedIn(['id' => '00000000-0000-4000-8000-000000000009'])->get('/staff/content/notice/new')->assertDontSee('আধা লেখা');
+        $this->signedIn();
+
+        // A mistake comes back with what was sent; once saved, the draft is gone.
+        $this->from('/staff/content/notice/new')->followingRedirects()->post('/staff/content/notice', ['title' => 'পাঠানো', 'published_on' => 'x'])->assertSee('পাঠানো')->assertDontSee('আধা লেখা');
+        $this->assertSame(1, Draft::count());
+        $this->post('/staff/content/notice', ['title' => 'শেষ', 'published_on' => '2026-12-01'])->assertSessionHasNoErrors();
+        $this->assertSame(0, Draft::count());
+
+        // Someone saved the record since: the draft says so.
+        $id = Item::max('id');
+        $this->post("/staff/drafts/notice-$id", ['title' => 'আমার'])->assertNoContent();
+        $this->get("/staff/content/notice/$id")->assertSee('আমার')->assertDontSee('এর মধ্যে আসল লেখাটা');
+        $this->travel(1)->minutes();
+        $this->signedIn(['id' => '00000000-0000-4000-8000-000000000009'])->put("/staff/content/notice/$id", ['title' => 'তাঁর', 'published_on' => '2026-12-01']);
+        $this->signedIn()->get("/staff/content/notice/$id")->assertSee('আমার')->assertSee('এর মধ্যে আসল লেখাটা');
+        $this->delete("/staff/drafts/notice-$id")->assertRedirect("/staff/content/notice/$id");
+        $this->get("/staff/content/notice/$id")->assertSee('তাঁর')->assertDontSee('আমার');
+
+        $this->post('/staff/drafts/settings', ['name' => 'খসড়া নাম'])->assertNoContent();
+        $this->get('/staff/settings')->assertSee('খসড়া নাম');
+        $this->get('/')->assertDontSee('খসড়া নাম');
+        $this->post('/staff/drafts/section-hero', ['hero_title' => 'খসড়া শিরোনাম'])->assertNoContent();
+        $this->get('/staff/home/hero')->assertSee('খসড়া শিরোনাম');
+        $this->travel(31)->days();
+        $this->artisan('site:empty-trash');
+        $this->assertSame(0, Draft::count());
+    }
+
+    public function test_texts_are_seen_before_they_are_saved(): void
+    {
+        $this->signedIn();
+        $new = ['title' => 'দেখার নোটিশ', 'title_en' => 'Notice to see', 'body' => '<p>লেখা</p><script>x()</script>', 'published_on' => '2026-12-01'];
+        $this->post('/staff/content/notice/preview', $new)->assertOk()->assertSee('Notice to see')->assertSee('শুধু আপনি দেখছেন')->assertDontSee('x()', false);
+        $this->post('/staff/content/notice/preview?lang=bn', $new)->assertSee('<h1>দেখার নোটিশ</h1>', false);
+        $this->post('/staff/content/blog/preview', ['title' => 'তারিখ ছাড়া', 'published_on' => 'x'])->assertOk()->assertSee('তারিখ ছাড়া');
+        $this->assertSame(0, Item::count());
+
+        $page = Page::where('slug', 'admission')->first() ?? Page::create(['title' => 'ভর্তি', 'slug' => 'admission', 'is_system' => true]);
+        $this->put("/staff/content/page/preview?id=$page->id", ['title' => 'বদলানো ভর্তি', 'title_en' => ''])->assertOk()->assertSee('বদলানো ভর্তি')->assertSee('class="admission"', false);
+        $this->assertNotSame('বদলানো ভর্তি', $page->refresh()->title);
+        $this->get("/staff/content/page/$page->id")->assertSee("preview?id=$page->id&amp;lang=bn", false);
+        $this->post('/staff/content/trainee/preview', ['name' => 'x'])->assertNotFound();
+        $this->put('/staff/content/notice/preview?id=999', $new)->assertNotFound();
     }
 }

@@ -3,6 +3,7 @@
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\Staff\AlbumPhotoController;
+use App\Http\Controllers\Staff\DraftController;
 use App\Http\Controllers\Staff\InboxController;
 use App\Http\Controllers\Staff\LoginController;
 use App\Http\Controllers\Staff\RecordController;
@@ -37,6 +38,9 @@ Route::middleware('web')->prefix('staff')->group(function () {
         });
         Route::get('settings', [SettingsController::class, 'settings'])->name('settings');
         Route::put('settings', [SettingsController::class, 'saveSettings']);
+        Route::post('settings/versions/{version}', [SettingsController::class, 'restore'])->name('settings.restore');
+        Route::post('drafts/{subject}', [DraftController::class, 'store'])->name('drafts');
+        Route::delete('drafts/{subject}', [DraftController::class, 'destroy']);
         Route::controller(InboxController::class)->prefix('messages')->group(function () {
             Route::get('/', 'index')->name('messages');
             Route::get('replies', 'replies')->name('replies');
@@ -64,6 +68,8 @@ Route::middleware('web')->prefix('staff')->group(function () {
             Route::get('new', 'create')->name('create');
             Route::post('/', 'store')->name('store');
             Route::post('bulk', 'bulk')->name('bulk');
+            Route::match(['post', 'put'], 'preview', 'preview')->name('preview');
+            Route::post('{id}/versions/{version}', 'restore')->whereNumber('id')->name('restore');
             Route::get('{id}', 'edit')->whereNumber('id')->name('edit');
             Route::put('{id}', 'update')->whereNumber('id')->name('update');
             Route::delete('{id}', 'destroy')->whereNumber('id')->name('delete');

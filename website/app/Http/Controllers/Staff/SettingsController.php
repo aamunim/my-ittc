@@ -6,12 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\SiteController;
 use App\Http\Middleware\PageLanguage;
 use App\Models\Activity;
+use App\Models\Draft;
+use App\Models\Version;
 use App\Support\Media;
 use App\Support\Panel;
 use App\Support\Site;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -72,17 +75,20 @@ class SettingsController extends Controller
         return view('staff.section', [
             'section' => $section, 'fields' => config("site.home.$section"),
             'of' => $this->site->sections()[$section] ?? null,
+            ...$this->kept("section-$section"),
         ]);
     }
 
     public function saveSection(Request $request, string $section): RedirectResponse
     {
         $renamed = $this->renamed($request, $section);
+        $before = $this->texts("section-$section");
         $changed = $this->store($request, config("site.home.$section"));
         if ($renamed && $renamed !== $this->named()) {
             $this->site->save('sections', $renamed);
             array_unshift($changed, 'শিরোনাম');
         }
+        $this->keep("section-$section", $before);
         $name = $this->site->sections()[$section]['bn'] ?? 'ওপরের বড় অংশ';
         if ($changed) {
             Activity::log('হোম পেজ বদলেছেন', "$name: ".implode(', ', $changed));
@@ -136,17 +142,89 @@ class SettingsController extends Controller
 
     public function settings(): View
     {
-        return view('staff.settings', ['groups' => config('site.settings')]);
+        return view('staff.settings', ['groups' => config('site.settings')] + $this->kept('settings'));
     }
 
     public function saveSettings(Request $request): RedirectResponse
     {
-        $changed = $this->store($request, collect(config('site.settings'))->collapse()->all());
+        $before = $this->texts('settings');
+        $changed = $this->store($request, $this->fieldsOf('settings'));
+        $this->keep('settings', $before);
         if ($changed) {
             Activity::log('সেটিং বদলেছেন', implode(', ', $changed));
         }
 
         return back()->with('ok', $changed ? 'সেটিং সেভ হয়েছে।' : 'কিছু বদলানো হয়নি।');
+    }
+
+    /** Puts back the settings of an earlier version. */
+    public function restore(Version $version): RedirectResponse
+    {
+        $subject = $version->subject;
+        abort_unless($subject === 'settings' || str_starts_with($subject, 'section-'), 404);
+        $before = $this->texts($subject);
+        $then = array_intersect_key($version->data, $before);
+        $differs = fn ($key) => array_key_exists($key, $then) && (string) $then[$key] !== (string) $before[$key];
+        foreach (array_keys($this->fieldsOf($subject)) as $key) {
+            if ($differs($key) || $differs("{$key}_en")) {
+                // Both languages, as when a form is saved.
+                foreach (array_intersect([$key, "{$key}_en"], array_keys($then)) as $one) {
+                    $this->site->save($one, $then[$one]);
+                }
+            }
+        }
+        if ($differs('section_title') || $differs('section_title_en')) {
+            $sections = $this->site->sections();
+            $section = substr($subject, 8);
+            $sections[$section] = ['bn' => $then['section_title'], 'en' => $then['section_title_en']] + $sections[$section];
+            $this->site->save('sections', $this->named($sections));
+        }
+        $this->keep($subject, $before);
+        Activity::log('আগের লেখা ফিরিয়েছেন', Draft::place($subject)[0]);
+
+        return back()->with('ok', 'আগের লেখা ফেরানো হয়েছে।');
+    }
+
+    /** What the form of these settings needs besides its fields. */
+    private function kept(string $subject): array
+    {
+        return ['subject' => $subject, 'draft' => Draft::open($subject), 'versions' => Version::of($subject)];
+    }
+
+    /** The settings are saved: their draft goes, and what they were is kept. */
+    private function keep(string $subject, array $before): void
+    {
+        $changed = [];
+        foreach (array_diff_assoc(array_map(strval(...), $this->texts($subject)), array_map(strval(...), $before)) as $key => $text) {
+            $base = Str::chopEnd($key, '_en');
+            $changed[$key] = ($base === 'section_title' ? 'শিরোনাম' : $this->fieldsOf($subject)[$base][0]).($base === $key ? '' : ' (ইংরেজি)');
+        }
+        Draft::drop($subject);
+        Version::keep($subject, $before, $changed);
+    }
+
+    private function fieldsOf(string $subject): array
+    {
+        return $subject === 'settings' ? collect(config('site.settings'))->collapse()->all() : config('site.home.'.substr($subject, 8), []);
+    }
+
+    /** The texts of these settings now, in both languages. Pictures are not among them. */
+    private function texts(string $subject): array
+    {
+        $texts = [];
+        foreach ($this->fieldsOf($subject) as $key => [, $type]) {
+            if ($type !== 'image') {
+                $texts[$key] = $this->site->own($key);
+                if ($this->site->isPair($key)) {
+                    $texts["{$key}_en"] = $this->site->own("{$key}_en");
+                }
+            }
+        }
+        if ($of = $this->site->sections()[substr($subject, 8)] ?? null) {
+            $texts += ['section_title' => $of['bn'], 'section_title_en' => (string) $of['en']];
+        }
+
+        return $texts;
     }
 
     /** The fields of a form, those in two languages as two, once what was written in them is found right. */
@@ -173,7 +251,8 @@ class SettingsController extends Controller
     /** Saves what changed and says which. */
     private function store(Request $request, array $fields): array
     {
-        $fields = $this->checked($request, $fields);
+        // Pictures first: one that cannot be read stops it before any text is saved.
+        $fields = $this->checked($request, $fields)->sortBy(fn ($f) => $f[1] !== 'image');
         $before = $fields->map(fn ($f, $key) => $this->site->own($key));
 
         $changed = [];

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Staff;
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
 use App\Models\Album;
+use App\Models\Draft;
 use App\Models\Item;
 use App\Models\Link;
 use App\Models\Message;
@@ -30,6 +31,12 @@ class StartController extends Controller
     {
         $todo = collect();
         $n = fn (int $count) => Local::digits($count).'টা';
+
+        foreach (Draft::mine()->latest('updated_at')->limit(3)->get(['subject', 'updated_at']) as $draft) {
+            if ($place = Draft::place($draft->subject)) {
+                $todo[] = ['text', '', $place[0], 'আপনার সেভ না করা খসড়া, '.Local::shortDate($draft->updated_at).' তারিখের', 'শেষ করুন', $place[1]];
+            }
+        }
 
         $waiting = Message::whereNull('answered_at');
         if ($count = $waiting->count()) {

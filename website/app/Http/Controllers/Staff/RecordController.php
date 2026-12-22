@@ -3,18 +3,24 @@
 namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\PageLanguage;
 use App\Models\Activity;
+use App\Models\Draft;
 use App\Models\Item;
+use App\Models\Version;
 use App\Support\Html;
 use App\Support\Local;
 use App\Support\Media;
 use App\Support\Panel;
+use App\Support\Site;
 use App\Support\Trash;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -120,6 +126,42 @@ class RecordController extends Controller
         return redirect($request->session()->get("list.$kind") ?? route('staff.records.index', $kind))->with('ok', 'সেভ হয়েছে।');
     }
 
+    /** The record's own page with what is in the form, before it is saved. */
+    public function preview(Request $request, string $kind): View
+    {
+        abort_unless(in_array('body', Panel::spec($kind)['fields']), 404);
+        $record = $request->query('id') ? Panel::query($kind)->findOrFail((int) $request->query('id')) : new (Panel::spec($kind)['model']);
+        $fields = $this->fields($kind, $record);
+        // A mistake in one field does not keep the others from being seen.
+        foreach ($this->validator($request, $kind, $record)->valid() as $name => $value) {
+            if (isset($fields[$name]) && ! in_array($fields[$name][1], ['image', 'pdf'])) {
+                $record->$name = $fields[$name][1] === 'rich' ? Html::clean($value) : $value;
+            }
+        }
+        foreach ($fields as $name => [, $type]) {
+            if (in_array($type, ['image', 'pdf']) && $request->boolean("{$name}_remove")) {
+                $record->$name = null;
+            }
+        }
+        PageLanguage::set($request->query('lang') === 'bn');
+
+        return view(...$kind === 'page' ? ['page', ['page' => $record]] : ['item', ['item' => $record, 'list' => config("site.lists.$kind")]])
+            ->with('preview', app(Site::class)->design);
+    }
+
+    /** Puts back the texts of an earlier version. */
+    public function restore(string $kind, int $id, Version $version): RedirectResponse
+    {
+        $spec = Panel::spec($kind);
+        $record = Panel::query($kind)->findOrFail($id);
+        abort_unless($version->subject === "$kind-$id", 404);
+        $this->saveTexts($kind, $record->forceFill(array_intersect_key($version->data, $this->texts($kind, $record))));
+        Draft::drop("$kind-$id");
+        Activity::log('আগের লেখা ফিরিয়েছেন', $spec['one'].': '.$record->t($spec['title']));
+
+        return back()->with('ok', 'আগের লেখা ফেরানো হয়েছে।');
+    }
+
     public function destroy(string $kind, int $id): RedirectResponse
     {
         $spec = Panel::spec($kind);
@@ -184,13 +226,17 @@ class RecordController extends Controller
 
     private function form(string $kind, Model $record): View
     {
+        $subject = $kind.'-'.($record->id ?? 'new');
+
         return view('staff.records.form', [
+            'subject' => $subject, 'draft' => Draft::open($subject), 'versions' => $record->exists ? Version::of($subject) : collect(),
             'kind' => $kind, 'spec' => Panel::spec($kind), 'record' => $record, 'fields' => $this->fields($kind, $record),
             'categories' => $record instanceof Item ? array_map(fn ($column) => Panel::query($kind)->whereNotNull($column)->distinct()->pluck($column), ['category' => 'category', 'category_en' => 'category_en']) : [],
         ]);
     }
 
-    private function save(Request $request, string $kind, Model $record): void
+    /** What may be written in a record's form. */
+    private function validator(Request $request, string $kind, Model $record): Validator
     {
         $fields = $this->fields($kind, $record);
         $rules = array_map(fn ($f) => $f[2], $fields);
@@ -212,8 +258,16 @@ class RecordController extends Controller
         if (isset($rules['url'])) {
             $rules['url'] = ['required', ...array_slice(Panel::PLACE, 1)];
         }
-        $data = $request->validate($rules, array_fill_keys(['url.regex', 'link.regex'], 'https:// দিয়ে শুরু করুন, অথবা এই সাইটের পাতা হলে / দিয়ে।')
+
+        return ValidatorFacade::make($request->all(), $rules, array_fill_keys(['url.regex', 'link.regex'], 'https:// দিয়ে শুরু করুন, অথবা এই সাইটের পাতা হলে / দিয়ে।')
             + ['slug.unique' => 'এই ঠিকানায় একটা পাতা আছে। তালিকায় না পেলে ট্র্যাশে দেখুন: সেখান থেকে ফেরানো বা একেবারে মোছা যায়।'], array_map(fn ($f) => $f[0], $fields));
+    }
+
+    private function save(Request $request, string $kind, Model $record): void
+    {
+        $fields = $this->fields($kind, $record);
+        $data = $this->validator($request, $kind, $record)->validate();
+        $new = ! $record->exists;
 
         // The Bangla column of a title is never null.
         $title = Panel::spec($kind)['title'];
@@ -243,7 +297,26 @@ class RecordController extends Controller
             array_map(Media::delete(...), $fresh);
             throw ValidationException::withMessages([$name => $e->getMessage()]);
         }
-        $record->fill($data)->save();
+        $this->saveTexts($kind, $record->fill($data));
         array_map(Media::delete(...), $old);
+        Draft::drop($new ? "$kind-new" : "$kind-$record->id");
+    }
+
+    /** Saves the record, and its texts from before when they change. */
+    private function saveTexts(string $kind, Model $record): void
+    {
+        $texts = $this->texts($kind, $record);
+        $before = array_map(fn ($name) => $record->getRawOriginal($name), array_combine(array_keys($texts), array_keys($texts)));
+        $changed = $record->exists ? array_filter(array_intersect_key($texts, $record->getDirty()), fn ($name) => (string) $before[$name] !== (string) $record->$name, ARRAY_FILTER_USE_KEY) : [];
+        $record->save();
+        Version::keep("$kind-$record->id", $before, $changed);
+    }
+
+    /** The fields earlier versions hold: name => label. Files are not kept, and an address or a switch is no text. */
+    private function texts(string $kind, Model $record): array
+    {
+        $fields = array_filter($this->fields($kind, $record), fn ($f, $name) => ! in_array($f[1], ['image', 'pdf', 'check', 'menu']) && $name !== 'slug', ARRAY_FILTER_USE_BOTH);
+
+        return collect($fields)->map(fn ($f, $name) => $f[0].(str_ends_with($name, '_en') ? ' (ইংরেজি)' : ''))->all();
     }
 }
