@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Item;
 use App\Models\Link;
 use App\Models\Page;
 use App\Models\Setting;
@@ -79,6 +80,7 @@ class Site
 
         return collect(config('site.menu'))->map(function ($group, $key) use ($pages, $bySlug, $fixed) {
             $items = collect($group['items'])->map(fn ($name) => match (true) {
+                $name === 'faq' && ! Item::shown('faq')->exists() => null,
                 $name === 'gallery' => ['ছবি', route('gallery')],
                 (bool) $list = config("site.lists.$name") => [$list['label'], route('list', $list['path'])],
                 (bool) $people = config("site.people.$name") => [$people['label'], route('people', $people['path'])],

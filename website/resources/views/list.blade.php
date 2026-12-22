@@ -35,6 +35,8 @@
                 </li>
             @endforeach
         </ul>
+    @elseif ($list['look'] === 'answers')
+        @include('parts.answers', ['faqs' => $items])
     @elseif ($list['look'] === 'videos')
         <div class="grid">
             @foreach ($items as $item)

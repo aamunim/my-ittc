@@ -37,6 +37,8 @@
         Header set Cache-Control "public, max-age=31536000"
     </FilesMatch>
     Header set X-Content-Type-Options "nosniff"
+    # As SecurityHeaders sends it: the .htaccess of public_html would put its own, weaker one in its place
+    Header set Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; style-src 'self' 'unsafe-inline'; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'"
 </IfModule>
 
 # Uploads are pictures and PDFs; nothing but index.php runs here

@@ -29,9 +29,18 @@ class Item extends Model
         $query->orderByDesc('is_pinned')->orderByDesc('published_on')->orderByDesc('id');
     }
 
+    /** Questions and answers read from the first one added. */
+    public function scopeAsked(Builder $query): void
+    {
+        $query->shown('faq')->orderByDesc('is_pinned')->orderBy('id');
+    }
+
     /** Where its title goes: its own page when it has text, else straight to the file or link. */
     public function href(): string
     {
+        if ($this->type === 'slide') {
+            return str_starts_with($this->link, '/') ? url($this->link) : $this->link;
+        }
         if (blank($this->body) && ($this->file || $this->link)) {
             return $this->file ? Media::url($this->file) : $this->link;
         }

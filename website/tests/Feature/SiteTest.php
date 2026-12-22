@@ -27,7 +27,7 @@ class SiteTest extends TestCase
         return Item::create($with + ['type' => 'notice', 'title' => 'নমুনা নোটিশ', 'body' => '<p>লেখা</p>', 'published_on' => today()]);
     }
 
-    public function test_every_page_opens_in_both_designs(): void
+    public function test_every_page_opens_in_every_design(): void
     {
         $this->item(['is_urgent' => true]);
         $this->item(['type' => 'video', 'body' => null, 'link' => 'https://youtu.be/AqpbHPyCmAA']);
@@ -36,7 +36,7 @@ class SiteTest extends TestCase
         $paths = collect(['/', '/about', '/gallery', '/gallery/1', '/contact', '/notices/1', '/sitemap.xml', '/robots.txt'])
             ->concat(array_map(fn ($l) => '/'.$l['path'], [...array_values(config('site.lists')), ...array_values(config('site.people'))]))
             ->concat(Page::pluck('slug')->map(fn ($s) => "/$s"));
-        foreach (['ko', 'kho'] as $design) {
+        foreach (array_keys(config('site.designs')) as $design) {
             app(Site::class)->save('design', $design);
             foreach ($paths as $path) {
                 $this->app->forgetScopedInstances();
@@ -50,7 +50,9 @@ class SiteTest extends TestCase
     {
         $this->get('/')->assertCookieMissing(config('session.cookie'))->assertHeader('X-Frame-Options', 'DENY')
             ->assertHeader('X-Robots-Tag', 'noindex, nofollow');
-        $this->assertStringContainsString("default-src 'self'", $this->get('/')->headers->get('Content-Security-Policy'));
+        $policy = $this->get('/')->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString("default-src 'self'", $policy);
+        $this->assertStringContainsString("Header set Content-Security-Policy \"$policy\"", file_get_contents(public_path('.htaccess')));
     }
 
     public function test_hidden_and_future_items_are_not_shown(): void
@@ -84,11 +86,31 @@ class SiteTest extends TestCase
     public function test_home_sections_can_be_hidden(): void
     {
         app(Site::class)->save('sections', json_encode([['key' => 'notices', 'title' => 'ঘোষণা', 'show' => true], ['key' => 'principal', 'title' => 'x', 'show' => false]]));
-        foreach (['ko', 'kho'] as $design) {
+        foreach (array_keys(config('site.designs')) as $design) {
             app(Site::class)->save('design', $design);
             $this->app->forgetScopedInstances();
             $this->get('/')->assertSee('ঘোষণা')->assertDontSee('nation-building');
         }
+    }
+
+    public function test_ga_home_shows_slides_numbers_and_answers_only_when_there_are_any(): void
+    {
+        app(Site::class)->save('design', 'ga');
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSee('২০০২')->assertSee('৳৩৫,০০০')->assertDontSee('data-turn')->assertDontSee('রেটিং')->assertDontSee('সাধারণ জিজ্ঞাসা');
+
+        $this->item(['type' => 'slide', 'title' => 'স্লাইড এক', 'link' => '/notices', 'image' => 'images/a.webp']);
+        $this->item(['type' => 'slide', 'title' => 'স্লাইড দুই']);
+        $this->item(['type' => 'slide', 'title' => 'আগামী স্লাইড', 'published_on' => today()->addDay()]);
+        $this->item(['type' => 'faq', 'title' => 'প্রথম প্রশ্ন', 'published_on' => today()->subDay()]);
+        $this->item(['type' => 'faq', 'title' => 'দ্বিতীয় প্রশ্ন']);
+        $this->item(['type' => 'question', 'title' => 'x', 'category' => 'আবশ্যিক']);
+        Person::create(['kind' => 'review', 'name' => 'নমুনা', 'rating' => 4]);
+        app(Site::class)->save('stat_2', '৯৯%');
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSee('data-turn', false)->assertSee('href="'.url('/notices').'" hidden', false)->assertDontSee('আগামী স্লাইড')
+            ->assertSeeInOrder(['৯৯%', '৪.০ রেটিং', 'সব ১টা প্রশ্ন', 'প্রথম প্রশ্ন', 'দ্বিতীয় প্রশ্ন']);
+        $this->get('/faq')->assertSeeInOrder(['প্রথম প্রশ্ন', 'দ্বিতীয় প্রশ্ন']);
     }
 
     public function test_contact_message_is_kept_and_mailed(): void
