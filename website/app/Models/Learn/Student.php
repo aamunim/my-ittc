@@ -29,6 +29,17 @@ class Student extends Model
         return $this->belongsTo(Batch::class);
     }
 
+    /** Where the Practice Teaching is done. */
+    public function school(): BelongsTo
+    {
+        return $this->belongsTo(School::class);
+    }
+
+    public function taught(): HasMany
+    {
+        return $this->hasMany(Taught::class);
+    }
+
     public function papers(): HasMany
     {
         return $this->hasMany(Paper::class);

@@ -57,6 +57,7 @@ class LearnTest {
 
     @Test fun `only pages of the LMS stay in the app`() {
         for (page in listOf("learn", "learn/materials?kind=pdf", "bn/learn/work/3")) assertEquals(LinkTo.Here, linkTo("$site/$page", site))
+        assertEquals(LinkTo.Print, linkTo("myittc://print", site))
         assertEquals(LinkTo.SignIn, linkTo("$site/learn/login", site))
         assertEquals(LinkTo.SignIn, linkTo("$site/bn/learn/login?x=1", site))
         assertEquals(LinkTo.Fees, linkTo("myittc://fees", site))

@@ -12,7 +12,7 @@
     <link rel="preload" href="{{ asset($bangla ? 'fonts/anek-bangla.woff2' : 'fonts/anek-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ asset('css/learn.css') }}?v={{ filemtime(public_path('css/learn.css')) }}">
 </head>
-<body @class(['app' => $app, 'dock' => $app && isset($me) && ! $me->isTeacher()])>
+<body @class(['app' => $app, 'dock' => $app && isset($me) && ! $me->isTeacher()]) @if (isset($me) && $me->isTeacher()) data-teacher="{{ $me->id }}" @endif>
 <header class="top">
     <a class="brand" href="{{ route('learn.today') }}"><img src="{{ asset('img/logo.png') }}" alt="" width="44" height="41"><span>ITTC Learn<small>{{ isset($me) ? ($me->isTeacher() ? __('For teachers') : __('For trainees')) : $site->get('name') }}</small></span></a>
     @isset($me)

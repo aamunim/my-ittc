@@ -12,11 +12,12 @@ use App\Models\Learn\Quiz;
 use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Task;
+use App\Models\Learn\Taught;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The in-course marks of a subject. Assignments and quizzes are counted from what is in the LMS, the rest is typed;
+ * The in-course marks of a subject. Assignments, quizzes and Practice Teaching are counted from what is in the LMS, the rest is typed;
  * what is typed goes before what is counted. Trainees see only what was published, as it was then.
  */
 class Gradebook
@@ -90,7 +91,7 @@ class Gradebook
         });
     }
 
-    /** From the assignments and quizzes that count: [student id => [[part => share from 0 to 1], papers waiting]]. */
+    /** From the assignments and quizzes that count, and the average of the observations: [student id => [[part => share from 0 to 1], papers waiting]]. */
     private static function counted(Subject $subject, Collection $students): array
     {
         $tasks = Task::where('subject_id', $subject->id)->where('is_published', true)->where('counts', true)->get();
@@ -98,6 +99,7 @@ class Gradebook
         Attempt::settle(Attempt::whereIn('quiz_id', $quizzes->modelKeys()));
         $papers = Paper::whereIn('task_id', $tasks->modelKeys())->whereIn('student_id', $students->modelKeys())->get(['student_id', 'task_id', 'state', 'score'])->groupBy('student_id');
         $attempts = Attempt::whereIn('quiz_id', $quizzes->modelKeys())->whereIn('student_id', $students->modelKeys())->get(['student_id', 'quiz_id', 'score', 'out_of', 'done_at'])->groupBy('student_id');
+        $taught = Taught::whereIn('student_id', $students->modelKeys())->whereNotNull('score')->selectRaw('student_id, avg(score) as average')->groupBy('student_id')->pluck('average', 'student_id');
         $all = [];
         foreach ($students as $student) {
             $of = fn ($x) => $x->batch_id === null || $x->batch_id === $student->batch_id;
@@ -122,7 +124,7 @@ class Gradebook
                     $most['quiz'] += $try->out_of ?? $quiz->size();
                 }
             }
-            $all[$student->id] = [array_filter(['task' => $most['task'] ? $got['task'] / $most['task'] : null, 'quiz' => $most['quiz'] ? $got['quiz'] / $most['quiz'] : null], fn ($x) => $x !== null), $waiting];
+            $all[$student->id] = [array_filter(['task' => $most['task'] ? $got['task'] / $most['task'] : null, 'quiz' => $most['quiz'] ? $got['quiz'] / $most['quiz'] : null, 'practice' => isset($taught[$student->id]) ? $taught[$student->id] / Taught::most() : null], fn ($x) => $x !== null), $waiting];
         }
 
         return $all;
