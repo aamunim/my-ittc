@@ -255,4 +255,12 @@ data class HomeData(
     val fees: Fees? = null,
     val profile: Profile? = null,
     val card: IdCardInfo? = null,
+    val helplines: List<Helpline>? = null,
 )
+
+/** A number the office put behind the dashboard's Helpline button. */
+@Serializable
+data class Helpline(val title: String, val name: String? = null, val phone: String)
+
+@Serializable
+data class Helplines(val helplines: List<Helpline> = emptyList())

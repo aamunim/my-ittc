@@ -22,6 +22,7 @@ import { supabaseEnv } from "@/lib/env";
 import { type GatewayStatus, GatewayForm } from "./gateway-form";
 import { GeneralForm } from "./general-form";
 import { AppLoginForm } from "./app-form";
+import { HelplineSettings } from "./helpline-form";
 import { SeriesForm } from "./series-form";
 import { type SeriesRow, type SeriesYear, groupSeries, nextReceiptNo, seriesLabel } from "@/lib/receipt-series";
 import { InstitutionForm } from "./institution-form";
@@ -87,6 +88,7 @@ export default async function SettingsPage({
     seriesYears,
     appLogin,
     appOverview,
+    helplines,
   ] = await Promise.all([
     getInstitution(),
     supabase.rpc("gateway_settings_status"),
@@ -136,6 +138,7 @@ export default async function SettingsPage({
     supabase.rpc("receipt_series_overview"),
     supabase.from("app_settings").select("app_password_login, app_otp_with_password").single(),
     supabase.rpc("app_login_overview"),
+    supabase.from("app_helplines").select("id, title, name, phone, sort_order, active").order("sort_order").order("title"),
   ]);
   for (const r of [
     gateway,
@@ -152,6 +155,7 @@ export default async function SettingsPage({
     seriesYears,
     appLogin,
     appOverview,
+    helplines,
   ])
     if (r.error) throw new Error(r.error.message);
   const security = sec.data!;
@@ -413,6 +417,7 @@ export default async function SettingsPage({
               <Card className="p-5">
                 <AppLoginForm passwordOn={app.app_password_login} otpWithPassword={app.app_otp_with_password} />
               </Card>
+              <HelplineSettings rows={helplines.data ?? []} />
             </>
           ) : null}
 

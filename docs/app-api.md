@@ -85,10 +85,17 @@ Turning a way off also ends what the sessions made through it can see: their `/v
 What the app shows on opening, in one request:
 
 ```json
-{ "config": { ... }, "students": [ { ... } ], "student_id": "...", "fees": { ... }, "profile": { ... }, "card": { ... } }
+{ "config": { ... }, "students": [ { ... } ], "student_id": "...", "fees": { ... }, "profile": { ... }, "card": { ... }, "helplines": [ ... ] }
 ```
 
 `config` is as `/v1/config`, `students` as `/v1/me`, `fees` as the fees route, `profile` and `card` as theirs (without the outer key). `student` is optional. The answer is for that student if the signed-in person may see them, else for their only student; with several and none asked for, `student_id` and the three after it are null. `profile` or `card` may be null if it could not be read. Errors are as for `/v1/me`; this route never answers `not_found`, so an app can take `not_found` to mean a server that does not have it yet and use the single routes.
+
+### `GET /v1/helplines` (signed in)
+The numbers the office set on the panel (Settings → App), in its order. Also in `/v1/home` as `helplines` (null if they could not be read).
+
+```json
+{ "helplines": [ { "title": "Principal", "name": "...", "phone": "01XXXXXXXXX" } ] }
+```
 
 ### `GET /v1/institution`
 The institute's profile, public (the same as on printed receipts and the receipt check page):

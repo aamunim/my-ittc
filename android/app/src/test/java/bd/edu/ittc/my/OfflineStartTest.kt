@@ -13,6 +13,7 @@ import bd.edu.ittc.my.session.MemorySnapshotStore
 import bd.edu.ittc.my.session.Snapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -61,6 +62,11 @@ class OfflineStartTest {
         }
     }
 
+    /** The copy is saved just after the screen changes, on another thread here: wait for it. */
+    private suspend fun savedPayable(offline: MemorySnapshotStore, want: Double) = withTimeout(5000) {
+        while (offline.load()?.fees?.totals?.payable != want) delay(10)
+    }
+
     private val down: (String) -> Pair<Int, String> = { 503 to """{"error":{"code":"unavailable"}}""" }
 
     @Test fun showsTheKeptCopyAtOnceAndDoesNotPayFromIt() = runBlocking {
@@ -79,7 +85,7 @@ class OfflineStartTest {
         serve { path ->
             asked += path
             when (path) {
-                "/v1/home" -> 200 to """{"config":{"min_version":1,"login":{"password":true,"otp":false}},"students":[{"id":"s1","student_code":"R-1","full_name":"Test Student"}],"student_id":"s1","fees":{"student":{"id":"s1","student_code":"R-1","full_name":"Test Student"},"totals":{"payable":0}},"profile":null,"card":{"status":"valid"}}"""
+                "/v1/home" -> 200 to """{"config":{"min_version":1,"login":{"password":true,"otp":false}},"students":[{"id":"s1","student_code":"R-1","full_name":"Test Student"}],"student_id":"s1","fees":{"student":{"id":"s1","student_code":"R-1","full_name":"Test Student"},"totals":{"payable":0}},"profile":null,"card":{"status":"valid"},"helplines":[{"title":"Principal","phone":"01700000000"}]}"""
                 else -> 503 to """{"error":{"code":"unavailable"}}"""
             }
         }
@@ -88,7 +94,9 @@ class OfflineStartTest {
 
         val home = withTimeout(5000) { vm.screen.first { it is Screen.Home && !it.stale && !it.loading } as Screen.Home }
         assertEquals("valid", home.card!!.status)
-        assertEquals(0.0, offline.load()!!.fees!!.totals.payable, 0.0)
+        assertEquals("Principal", home.helplines.single().title)
+        savedPayable(offline, 0.0)
+        assertEquals("01700000000", offline.load()!!.helplines.single().phone)
         // Nothing else was asked: not the config, the students or the fees on their own.
         assertEquals(listOf("/v1/home"), asked.filter { it != "/v1/institution" })
     }
@@ -107,7 +115,7 @@ class OfflineStartTest {
         val vm = vm(MemorySessionStore(session), offline)
 
         withTimeout(5000) { vm.screen.first { it is Screen.Home && !it.stale && !it.loading } }
-        assertEquals(0.0, offline.load()!!.fees!!.totals.payable, 0.0)
+        savedPayable(offline, 0.0)
     }
 
     @Test fun aCopyWithoutFeesStopsWaitingWhenTheServerIsDown() = runBlocking {

@@ -6,6 +6,7 @@ import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.ApiException
 import bd.edu.ittc.my.api.NO_NETWORK
 import bd.edu.ittc.my.api.Fees
+import bd.edu.ittc.my.api.Helpline
 import bd.edu.ittc.my.api.HomeData
 import bd.edu.ittc.my.api.IdCardInfo
 import bd.edu.ittc.my.api.Profile
@@ -148,6 +149,8 @@ sealed interface Screen {
         val stale: Boolean = false,
         /** When [fees] came from the server (epoch milliseconds). */
         val feesAt: Long = 0,
+        /** The office's numbers behind the Helpline button. */
+        val helplines: List<Helpline> = emptyList(),
     ) : Screen
 }
 
@@ -292,6 +295,7 @@ class AppViewModel(
                     feesAt = now(),
                     profile = answer.profile ?: it.profile,
                     card = answer.card ?: it.card,
+                    helplines = answer.helplines ?: it.helplines,
                 )
             } else {
                 it
@@ -354,6 +358,7 @@ class AppViewModel(
                 feesAt = home.feesAt,
                 profile = home.profile,
                 card = home.card,
+                helplines = home.helplines,
                 photoTag = home.photo?.tag,
                 photo = home.photo?.let { Base64.getEncoder().encodeToString(it.bytes) },
             ),
@@ -632,12 +637,28 @@ class AppViewModel(
             stale = kept.fees != null,
             profile = kept.profile,
             card = kept.card,
+            helplines = kept.helplines,
             photo = photo,
         )
     }
 
+    private fun loadHelplines(id: String) {
+        viewModelScope.launch {
+            try {
+                val list = auth.call { api.helplines(it) }
+                _screen.update { if (it is Screen.Home && it.student.id == id) it.copy(helplines = list) else it }
+                keep()
+            } catch (_: SignedOut) {
+                // The fees call shows the sign-in screen.
+            } catch (_: ApiException) {
+                // No button until the numbers can be read.
+            }
+        }
+    }
+
     /** The profile, card and photo, quietly: so the ID card opens at once, also without a network. */
     private fun prefetch(id: String) {
+        loadHelplines(id)
         viewModelScope.launch {
             try {
                 val (profile, card) = coroutineScope {
@@ -752,7 +773,7 @@ class AppViewModel(
         // Never pay against the kept copy.
         if (home.stale) return
         if (payOptions(fees).isEmpty()) return
-        _screen.value = Screen.Pay(home = home.copy(page = Page.Fees, notice = null), fees = fees)
+        _screen.value = Screen.Pay(home = home.copy(notice = null), fees = fees)
     }
 
     fun onPayChoice(index: Int) = _screen.update { if (it is Screen.Pay) it.copy(choice = index, error = null) else it }

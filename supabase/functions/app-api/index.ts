@@ -9,8 +9,9 @@
 //   POST /v1/auth/refresh           { refresh_token } -> { session }
 //   POST /v1/auth/logout            (signed in)      -> {}
 //   GET  /v1/me                     (signed in)      -> { students }
-//   GET  /v1/home?student=<id>      (signed in)      -> { config, students, student_id, fees, profile, card }
+//   GET  /v1/home?student=<id>      (signed in)      -> { config, students, student_id, fees, profile, card, helplines }
 //                                     what the app needs on opening, in one request
+//   GET  /v1/helplines              (signed in)      -> { helplines }   the numbers the office set
 //   GET  /v1/students/<id>/fees     (signed in)      -> { student, totals, installments, due_now, online }
 //   GET  /v1/students/<id>/receipts (signed in)      -> { receipts }
 //   GET  /v1/students/<id>/payments (signed in)      -> { payments }   online attempts, 90 days
@@ -294,12 +295,13 @@ async function home(e: Env, token: string, wanted: string | null): Promise<Respo
   if ("fail" in mine) return mine.fail;
   if (!conf) return fail("unavailable");
   const id = pickStudent(mine.students, wanted);
-  if (!id) return ok({ config: conf, students: mine.students, student_id: null, fees: null, profile: null, card: null });
+  if (!id) return ok({ config: conf, students: mine.students, student_id: null, fees: null, profile: null, card: null, helplines: null });
   const args = { p_student_id: id };
-  const [fees, profile, card] = await Promise.all([
+  const [fees, profile, card, help] = await Promise.all([
     userData(e, token, "app_fees", args),
     userData(e, token, "app_profile", args),
     userData(e, token, "app_id_card", args),
+    userData(e, token, "app_helplines", {}),
   ]);
   // Never "not_found" here: to the app that means a server without this route.
   if ("fail" in fees) return fees.fail.status === 401 ? fees.fail : fail("unavailable");
@@ -311,6 +313,7 @@ async function home(e: Env, token: string, wanted: string | null): Promise<Respo
     fees: fees.data,
     profile: "data" in profile && isRecord(profile.data) ? profile.data : null,
     card: "data" in card && isRecord(card.data) ? card.data : null,
+    helplines: "data" in help && Array.isArray(help.data) ? help.data : null,
   });
 }
 
@@ -440,6 +443,14 @@ Deno.serve(async (req) => {
       if (method !== "GET") return fail("method_not_allowed");
       const token = bearer(req.headers.get("Authorization"));
       return token ? await home(e, token, new URL(req.url).searchParams.get("student")) : fail("unauthorized");
+    }
+    if (route === "/v1/helplines") {
+      if (method !== "GET") return fail("method_not_allowed");
+      const token = bearer(req.headers.get("Authorization"));
+      if (!token) return fail("unauthorized");
+      const r = await userData(e, token, "app_helplines", {});
+      if ("fail" in r) return r.fail;
+      return Array.isArray(r.data) ? ok({ helplines: r.data }) : fail("unavailable");
     }
     if (route === "/v1/auth/logout") {
       if (method !== "POST") return fail("method_not_allowed");

@@ -63,6 +63,8 @@ class ApiClient(
     suspend fun home(token: String, studentId: String?): HomeData =
         get("/v1/home" + if (studentId == null) "" else "?student=${java.net.URLEncoder.encode(studentId, "UTF-8")}", token)
 
+    suspend fun helplines(token: String): List<Helpline> = get<Helplines>("/v1/helplines", token).helplines
+
     suspend fun fees(token: String, studentId: String): Fees = get("/v1/students/$studentId/fees", token)
 
     suspend fun receipts(token: String, studentId: String): Receipts = get("/v1/students/$studentId/receipts", token)
