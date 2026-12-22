@@ -7,6 +7,7 @@
     </div>
     @if ($kind === 'slide')<p class="hint">গ ডিজাইনের বড় ছবিতে ভর্তির খবরের পরে একটার পর একটা দেখায়, একসাথে ছয়টা পর্যন্ত। ছবি না দিলে সেটিং পাতার বড় ছবিটাই থাকে। কোনো স্লাইড না থাকলে গ্যালারির নতুন তিনটা ছবি ঘোরে।</p>@endif
     @if ($kind === 'news')<p class="hint">গ ডিজাইনের হোম পেজে মেনুর নিচের সরু লাইনে একটার পর একটা দেখায়। এখানে কোনো খবর না থাকলে নতুন দুটো নোটিশ দেখায়।</p>@endif
+    @if ($kind === 'review')<p class="hint">YouTube প্লেলিস্ট বা ভিডিওর লিংক দিয়ে <a href="{{ route('staff.reviews.import') }}">একসাথে অনেক রিভিউ আনা</a> যায়।</p>@endif
     @if ($records->total() > 12 || $search !== '')
         <form class="find" role="search">
             <input type="search" name="q" value="{{ $search }}" placeholder="খুঁজুন" aria-label="খুঁজুন">

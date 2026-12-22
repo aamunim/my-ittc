@@ -5,6 +5,7 @@ use App\Http\Controllers\SiteController;
 use App\Http\Controllers\Staff\AlbumPhotoController;
 use App\Http\Controllers\Staff\LoginController;
 use App\Http\Controllers\Staff\RecordController;
+use App\Http\Controllers\Staff\ReviewImportController;
 use App\Http\Controllers\Staff\SettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -35,6 +36,10 @@ Route::middleware('web')->prefix('staff')->group(function () {
         Route::get('messages', [SettingsController::class, 'messages'])->name('messages');
         Route::delete('messages/{message}', [SettingsController::class, 'deleteMessage'])->name('messages.delete');
         Route::get('activity', [SettingsController::class, 'activity'])->name('activity');
+
+        Route::get('reviews/import', [ReviewImportController::class, 'show'])->name('reviews.import');
+        Route::post('reviews/import', [ReviewImportController::class, 'store']);
+        Route::delete('reviews/daily', [ReviewImportController::class, 'stop'])->name('reviews.daily');
 
         Route::post('upload', [AlbumPhotoController::class, 'upload'])->name('upload');
         Route::post('album/{album}/photos', [AlbumPhotoController::class, 'store'])->name('photos.store');

@@ -75,14 +75,7 @@
                 <section class="half card blue">@include('parts.app', ['title' => $section['title']])</section>
                 @break
             @case('reviews')
-                @if ($reviewCount)
-                    <section class="half card pale">
-                        <h2>{{ __(':n rating', ['n' => $rating]) }}</h2>
-                        <p>{{ trans_choice('From :count trainee review|From :count trainee reviews', $reviewCount, ['count' => App\Support\Local::digits($reviewCount)]) }}. {{ __('Hear it in their own words.') }}</p>
-                        <x-under name="reviews_text"/>
-                        <a class="end" href="{{ route('people', 'reviews') }}">{{ __('See the reviews') }} <x-arrow/></a>
-                    </section>
-                @endif
+                @if ($reviews->isNotEmpty())<section>@include('parts.reviews', ['title' => $section['title']])</section>@endif
                 @break
         @endswitch
     @endforeach

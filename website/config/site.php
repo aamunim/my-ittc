@@ -43,7 +43,7 @@ return [
     'people' => [
         'trainee' => ['path' => 'trainees', 'label' => 'প্রশিক্ষণার্থী', 'en' => 'Trainees', 'one' => 'প্রশিক্ষণার্থী', 'fields' => ['session', 'photo']],
         'alumni' => ['path' => 'alumni', 'label' => 'প্রাক্তন প্রশিক্ষণার্থী', 'en' => 'Alumni', 'one' => 'প্রাক্তন প্রশিক্ষণার্থী', 'fields' => ['session', 'photo', 'note']],
-        'review' => ['path' => 'reviews', 'label' => 'প্রশিক্ষণার্থীদের রিভিউ', 'en' => 'Trainee Reviews', 'one' => 'রিভিউ', 'fields' => ['session', 'photo', 'rating', 'note', 'link']],
+        'review' => ['path' => 'reviews', 'label' => 'প্রশিক্ষণার্থীদের রিভিউ', 'en' => 'Trainee Reviews', 'one' => 'রিভিউ', 'fields' => ['session', 'photo', 'rating', 'note', 'link', 'is_pinned']],
     ],
 
     // The home page's sections below its top: shown, moved and renamed by staff. [Bangla, English]
@@ -146,7 +146,8 @@ return [
         ],
         'reviews' => [
             'reviews_text' => ['শিরোনামের নিচের লেখা (না দিলেও চলে)', 'text', null, null],
-            'reviews_button' => ['বোতামের লেখা (গ ডিজাইনে)', 'text', 'সব রিভিউ', 'All reviews'],
+            'reviews_count' => ['কয়টা রিভিউ দেখাবে', 'count', '12'],
+            'reviews_button' => ['বোতামের লেখা', 'text', 'সব রিভিউ', 'All reviews'],
         ],
         'faq' => [
             'faq_text' => ['শিরোনামের নিচের লেখা (না দিলেও চলে)', 'text', null, null],

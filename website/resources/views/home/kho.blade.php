@@ -2,8 +2,8 @@
     use App\Support\Local;
     // Tiles in rows of twelve: a wide one beside a narrow one, and one left alone takes its row.
     $shown = array_keys(array_filter($site->sections(), fn ($s) => $s['show']));
-    $shown = array_diff($shown, ['fees', 'stats', 'faq'], $reviewCount ? [] : ['reviews'], $photos->isEmpty() ? ['gallery'] : []);
-    $size = ['notices' => 7, 'resources' => 5, 'principal' => 8, 'gallery' => 8, 'app' => 4, 'reviews' => 4];
+    $shown = array_diff($shown, ['fees', 'stats', 'faq'], $reviews->isEmpty() ? ['reviews'] : [], $photos->isEmpty() ? ['gallery'] : []);
+    $size = ['notices' => 7, 'resources' => 5, 'principal' => 8, 'gallery' => 8, 'app' => 4, 'reviews' => 12];
     $tiles = [];
     $left = array_values($shown);
     while ($left) {
@@ -86,12 +86,7 @@
                 <section class="tile ink s{{ $span }}">@include('parts.app', ['title' => $title])</section>
                 @break
             @case('reviews')
-                <section class="tile sun s{{ $span }}">
-                    <b class="huge">{{ $rating }}</b>
-                    <p>{{ trans_choice('From :count trainee review|From :count trainee reviews', $reviewCount, ['count' => Local::digits($reviewCount)]) }}</p>
-                    <x-under name="reviews_text"/>
-                    <a class="end" href="{{ route('people', 'reviews') }}">{{ __('See the reviews') }} <x-arrow/></a>
-                </section>
+                <section class="tile s{{ $span }}">@include('parts.reviews', ['title' => $title])</section>
                 @break
         @endswitch
     @endforeach
