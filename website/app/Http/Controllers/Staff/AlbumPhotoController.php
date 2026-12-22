@@ -31,7 +31,7 @@ class AlbumPhotoController extends Controller
         $file = $request->validate(['file' => 'required|file|max:20480'])['file'];
         $album->photos()->create(['path' => $this->tryTo(fn () => Media::image($file->getRealPath()))]);
         if ($request->boolean('last')) {
-            Activity::log('ছবি যোগ করেছেন', $album->title);
+            Activity::log('ছবি যোগ করেছেন', $album->t('title'));
         }
 
         return response()->json(['ok' => true]);
@@ -39,7 +39,7 @@ class AlbumPhotoController extends Controller
 
     public function update(Request $request, Photo $photo): RedirectResponse
     {
-        $photo->update($request->validate(['caption' => 'nullable|string|max:200']));
+        $photo->update($request->validate(['caption' => 'nullable|string|max:200', 'caption_en' => 'nullable|string|max:200']));
 
         return back()->with('ok', 'ছবির লেখা সেভ হয়েছে।');
     }
@@ -48,7 +48,7 @@ class AlbumPhotoController extends Controller
     {
         $photo->delete();
         Media::delete($photo->path);
-        Activity::log('ছবি মুছেছেন', $photo->album->title);
+        Activity::log('ছবি মুছেছেন', $photo->album->t('title'));
 
         return back()->with('ok', 'ছবিটা মোছা হয়েছে।');
     }

@@ -9,14 +9,23 @@
 @endif
 @section('content')
     <p class="crumb"><a href="{{ route('staff.records.index', $kind) }}">{{ $spec['label'] }}</a></p>
-    <h1>{{ $record->exists ? $record->{$spec['title']} : 'নতুন '.$spec['one'] }}</h1>
+    <h1>{{ $record->exists ? $record->t($spec['title']) : 'নতুন '.$spec['one'] }}</h1>
     <form method="post" enctype="multipart/form-data" data-guard
         action="{{ $record->exists ? route('staff.records.update', [$kind, $record->id]) : route('staff.records.store', $kind) }}">
         @csrf
         @if ($record->exists) @method('PUT') @endif
+        @include('staff.languages')
         @foreach ($fields as $name => [$label, $type])
-            @include('staff.field', ['value' => match (true) {
-                $type === 'rich' => App\Support\Html::show($record->$name),
+            @continue(isset($fields[Str::chopEnd($name, '_en')]) && str_ends_with($name, '_en'))
+            @if (isset($fields["{$name}_en"]))
+                <div @class(['pair', 'tall' => $type === 'rich'])>
+                    @foreach (["{$name}_en" => 'ইংরেজি', $name => 'বাংলা'] as $name => $language)
+                        @include('staff.field', ['value' => $type === 'rich' ? App\Support\Html::show($record->$name) : $record->$name])
+                    @endforeach
+                </div>
+                @continue
+            @endif
+            @include('staff.field', ['language' => null, 'value' => match (true) {
                 $name === 'published_on' && ! $record->exists => today(),
                 $name === 'rating' && ! $record->exists => 5,
                 default => $record->$name,
@@ -38,7 +47,8 @@
                         <img src="{{ App\Support\Media::url($photo->path) }}" alt="" loading="lazy">
                         <form method="post" action="{{ route('staff.photos.update', $photo) }}">
                             @csrf @method('PUT')
-                            <input name="caption" value="{{ $photo->caption }}" placeholder="ছবির লেখা" aria-label="ছবির লেখা" maxlength="200">
+                            <input name="caption_en" value="{{ $photo->caption_en }}" placeholder="ছবির লেখা, ইংরেজি" aria-label="ছবির লেখা, ইংরেজি" maxlength="200">
+                            <input name="caption" value="{{ $photo->caption }}" placeholder="ছবির লেখা, বাংলা" aria-label="ছবির লেখা, বাংলা" maxlength="200">
                             <button class="link">সেভ</button>
                         </form>
                         <form method="post" action="{{ route('staff.photos.delete', $photo) }}" data-confirm="ছবিটা মুছে ফেলবেন?">@csrf @method('DELETE')<button class="link danger">মুছুন</button></form>

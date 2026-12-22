@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class Page extends Model
 {
+    use Bilingual;
+
     protected $guarded = [];
 
     protected $attributes = ['is_published' => true];

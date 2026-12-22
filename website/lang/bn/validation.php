@@ -3,6 +3,7 @@
 return [
     'after_or_equal' => 'শেষ তারিখ শুরুর তারিখের আগে হতে পারে না।',
     'required' => ':attribute দিন।',
+    'required_without' => ':attribute অন্তত একটা ভাষায় দিন।',
     'email' => ':attribute ঠিক নয়।',
     'url' => ':attribute https:// দিয়ে শুরু হবে।',
     'regex' => ':attribute ঠিক নয়।',

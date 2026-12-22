@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureStaff;
+use App\Http\Middleware\PageLanguage;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -16,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         using: fn () => Route::middleware(SubstituteBindings::class)->group(base_path('routes/web.php')),
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(PageLanguage::class);
         $middleware->append(SecurityHeaders::class);
         $middleware->alias(['staff' => EnsureStaff::class]);
     })
@@ -24,7 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (HttpException $e, $request) {
             if ($e->getPrevious() instanceof TokenMismatchException && ! $request->expectsJson()) {
                 return back()->withInput($request->except('password', 'code', '_token'))
-                    ->withErrors('পাতাটা অনেকক্ষণ খোলা ছিল। আবার জমা দিন।');
+                    ->withErrors(__('This page was open for too long. Please send it again.'));
             }
         });
     })->create();

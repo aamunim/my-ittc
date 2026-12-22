@@ -243,7 +243,41 @@ class StaffTest extends TestCase
         $all = collect(config('site.settings'))->collapse()->map(fn ($f) => $f[2])->all();
         $this->put('/staff/settings', ['fee_semester' => 20000, 'phone' => ''] + $all)->assertSessionHasNoErrors();
         $this->app->forgetScopedInstances();
-        $this->get('/admission')->assertSee('৳৪৫,০০০')->assertDontSee('ফোন:');
+        $this->get('/bn/admission')->assertSee('৳৪৫,০০০')->assertDontSee('ফোন:');
         $this->put('/staff/settings', ['facebook' => 'javascript:x'] + $all)->assertSessionHasErrors('facebook');
+    }
+
+    public function test_texts_are_written_in_two_languages(): void
+    {
+        $this->signedIn();
+        $data = ['published_on' => '2026-12-01', 'is_published' => 1];
+        $this->post('/staff/content/notice', $data)->assertSessionHasErrors(['title' => 'শিরোনাম অন্তত একটা ভাষায় দিন।']);
+        $this->post('/staff/content/notice', $data + ['title_en' => 'Holiday', 'body_en' => '<p onclick="x()">a</p>'])->assertSessionHasNoErrors();
+        $notice = Item::latest('id')->first();
+        $this->assertSame(['', 'Holiday', null, '<p>a</p>'], [$notice->title, $notice->title_en, $notice->body, $notice->body_en]);
+        $this->get('/staff/content/notice?q=holi')->assertSee('Holiday');
+        $this->post('/staff/content/page', ['title' => 'x', 'slug' => 'bn'])->assertSessionHasErrors('slug');
+        $this->get('/staff/preview/ga?lang=bn')->assertSee('<html lang="bn"', false)->assertSee('lang=en', false);
+        $this->get('/staff/preview/ga')->assertSee('<html lang="en"', false);
+    }
+
+    public function test_a_changed_setting_keeps_the_other_language_as_the_form_showed_it(): void
+    {
+        $this->signedIn();
+        $form = [];
+        foreach (collect(config('site.settings'))->collapse() as $key => $f) {
+            $form[$key] = $f[2];
+            if (array_key_exists(3, $f)) {
+                $form["{$key}_en"] = $f[3];
+            }
+        }
+        $this->put('/staff/settings', $form)->assertSessionHas('ok', 'কিছু বদলানো হয়নি।');
+        $this->put('/staff/settings', ['admission_title' => 'ভর্তি চলছে'] + $form)->assertSessionHasNoErrors();
+        $this->app->forgetScopedInstances();
+        $this->get('/admission')->assertSee('B.Ed. admission 2027 is open');
+        $this->get('/bn/admission')->assertSee('ভর্তি চলছে');
+        $this->put('/staff/settings', ['admission_title' => 'ভর্তি চলছে', 'admission_title_en' => ''] + $form);
+        $this->app->forgetScopedInstances();
+        $this->get('/admission')->assertSee('ভর্তি চলছে');
     }
 }

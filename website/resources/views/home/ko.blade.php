@@ -3,26 +3,26 @@
         <h1>{{ $site->get('hero_title') }}</h1>
         <div>
             <p>{{ $site->get('hero_text') }}</p>
-            <a class="go" href="{{ route('about') }}">কলেজ সম্পর্কে জানুন <x-arrow/></a>
+            <a class="go" href="{{ route('about') }}">{{ __('About the college') }} <x-arrow/></a>
         </div>
     </div>
     <div class="beam"></div>
     <div class="pillars">
         <div class="cut">
             @if ($image = $site->image('hero_image'))
-                <img src="{{ $image }}" alt="কলেজের ক্যাম্পাস" fetchpriority="high">
+                <img src="{{ $image }}" alt="{{ __('The college campus') }}" fetchpriority="high">
             @endif
         </div>
         <a class="red" href="{{ route('page', 'admission') }}">
             <b @class(['long' => mb_strlen($site->get('admission_title')) > 26])>{{ $site->get('admission_title') }}</b>
             <span>{{ $site->get('admission_batch') }}</span>
-            <strong>ভর্তির নিয়ম <x-arrow/></strong>
+            <strong>{{ __('How to apply') }} <x-arrow/></strong>
         </a>
     </div>
     <p class="facts">
-        <span>জাতীয় বিশ্ববিদ্যালয় কোড <b>{{ $site->get('nu_code') }}</b></span>
-        <span>EIIN <b>{{ $site->get('eiin') }}</b></span>
-        @if ($phone = $site->get('phone'))<span>ভর্তির ফোন <a href="tel:+{{ $site::dial($phone) }}"><b>{{ $phone }}</b></a></span>@endif
+        <span>{{ __('National University code') }} <b>{{ App\Support\Local::digits($site->get('nu_code')) }}</b></span>
+        <span>EIIN <b>{{ App\Support\Local::digits($site->get('eiin')) }}</b></span>
+        @if ($phone = $site->get('phone'))<span>{{ __('Admission phone') }} <a href="tel:+{{ $site::dial($phone) }}"><b>{{ $phone }}</b></a></span>@endif
     </p>
 </div>
 <div class="wrap flow">
@@ -33,7 +33,7 @@
                 <section class="half">
                     <h2>{{ $section['title'] }}</h2>
                     @include('parts.notices')
-                    <a class="go" href="{{ route('list', 'notices') }}">সব নোটিশ <x-arrow/></a>
+                    <a class="go" href="{{ route('list', 'notices') }}">{{ __('All notices') }} <x-arrow/></a>
                 </section>
                 @break
             @case('fees')
@@ -43,10 +43,10 @@
                 <section>
                     <h2>{{ $section['title'] }}</h2>
                     <div class="shelf">
-                        <a href="{{ route('list', 'lesson-plans') }}"><b>আদর্শ পাঠ পরিকল্পনা</b>বিষয় ধরে সাজানো <x-arrow/></a>
-                        <a href="{{ route('list', 'teaching-aids') }}"><b>শিক্ষা উপকরণ</b>ছবি আর বানানোর নিয়ম <x-arrow/></a>
-                        <a href="{{ route('list', 'practice-demos') }}"><b>পাঠদানের ভিডিও</b>প্রশিক্ষণার্থীদের ডেমো ক্লাস <x-arrow/></a>
-                        <a href="{{ route('list', 'question-bank') }}"><b>প্রশ্ন ব্যাংক</b>বি.এড-এর আগের বছরের প্রশ্ন <x-arrow/></a>
+                        <a href="{{ route('list', 'lesson-plans') }}"><b>{{ __('Model lesson plans') }}</b>{{ __('Arranged by subject') }} <x-arrow/></a>
+                        <a href="{{ route('list', 'teaching-aids') }}"><b>{{ __('Teaching aids') }}</b>{{ __('Pictures and how to make them') }} <x-arrow/></a>
+                        <a href="{{ route('list', 'practice-demos') }}"><b>{{ __('Practice teaching videos') }}</b>{{ __('Demo classes by trainees') }} <x-arrow/></a>
+                        <a href="{{ route('list', 'question-bank') }}"><b>{{ __('Question bank') }}</b>{{ __('B.Ed. questions of past years') }} <x-arrow/></a>
                     </div>
                 </section>
                 @break
@@ -55,7 +55,7 @@
                     @if ($image = $site->image('principal_image'))<img src="{{ $image }}" alt="{{ $site->get('principal_name') }}" loading="lazy">@endif
                     <div>
                         <blockquote>“{{ $site->get('principal_quote') }}”</blockquote>
-                        <p><b>{{ $site->get('principal_name') }}</b>অধ্যক্ষ</p>
+                        <p><b>{{ $site->get('principal_name') }}</b>{{ __('Principal') }}</p>
                         <a class="go" href="{{ route('page', 'principal') }}">{{ $section['title'] }} <x-arrow/></a>
                     </div>
                 </section>
@@ -65,9 +65,9 @@
                     <section>
                         <h2>{{ $section['title'] }}</h2>
                         <a class="mosaic n{{ $photos->count() }}" href="{{ route('gallery') }}">
-                            @foreach ($photos as $photo)<img src="{{ App\Support\Media::url($photo->path) }}" alt="{{ $photo->caption ?? 'কলেজের ছবি' }}" loading="lazy">@endforeach
+                            @foreach ($photos as $photo)<img src="{{ App\Support\Media::url($photo->path) }}" alt="{{ $photo->t('caption') ?? __('Photo of the college') }}" loading="lazy">@endforeach
                         </a>
-                        <a class="go" href="{{ route('gallery') }}">সব ছবি <x-arrow/></a>
+                        <a class="go" href="{{ route('gallery') }}">{{ __('All photos') }} <x-arrow/></a>
                     </section>
                 @endif
                 @break
@@ -77,9 +77,9 @@
             @case('reviews')
                 @if ($reviewCount)
                     <section class="half card pale">
-                        <h2>{{ $rating }} রেটিং</h2>
-                        <p>{{ App\Support\Bn::digits($reviewCount) }} জন প্রশিক্ষণার্থীর রিভিউ থেকে। তাঁদের কথা তাঁদের মুখেই শুনুন।</p>
-                        <a class="end" href="{{ route('people', 'reviews') }}">রিভিউ দেখুন <x-arrow/></a>
+                        <h2>{{ __(':n rating', ['n' => $rating]) }}</h2>
+                        <p>{{ trans_choice('From :count trainee review|From :count trainee reviews', $reviewCount, ['count' => App\Support\Local::digits($reviewCount)]) }}. {{ __('Hear it in their own words.') }}</p>
+                        <a class="end" href="{{ route('people', 'reviews') }}">{{ __('See the reviews') }} <x-arrow/></a>
                     </section>
                 @endif
                 @break

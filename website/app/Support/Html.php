@@ -46,7 +46,10 @@ class Html
 
     public static function show(?string $html): string
     {
-        return str_replace('site:/', self::base(), (string) $html);
+        // A link to one of this site's own pages stays in the visitor's language.
+        $html = preg_replace_callback('~href="site:(/[^"]*)"~', fn ($m) => 'href="'.e(url(html_entity_decode($m[1]))).'"', (string) $html);
+
+        return str_replace('site:/', self::base(), $html);
     }
 
     /** Plain text for lists and search results. */

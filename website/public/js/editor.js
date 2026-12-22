@@ -33,7 +33,7 @@ document.addEventListener('trix-attachment-add', async ({ target, attachment }) 
 });
 
 document.addEventListener('submit', (e) => {
-  if (e.target.querySelector('trix-editor')?.uploading) {
+  if ([...e.target.querySelectorAll('trix-editor')].some((editor) => editor.uploading)) {
     e.preventDefault();
     alert('ফাইল আপলোড শেষ হওয়া পর্যন্ত একটু অপেক্ষা করুন।');
   }

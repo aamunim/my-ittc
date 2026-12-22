@@ -1,4 +1,4 @@
-@php $value = old($name, $value); $id = "f-$name"; @endphp
+@php $value = old($name, $value); $id = "f-$name"; if (isset($language)) $label .= " ($language)"; @endphp
 <div class="field">
     @if ($type === 'check')
         <input type="hidden" name="{{ $name }}" value="0">
@@ -32,7 +32,7 @@
                 @break
             @case('category')
                 <input id="{{ $id }}" name="{{ $name }}" value="{{ $value }}" list="{{ $id }}-list" autocomplete="off">
-                <datalist id="{{ $id }}-list">@foreach ($categories as $c)<option value="{{ $c }}">@endforeach</datalist>
+                <datalist id="{{ $id }}-list">@foreach ($categories[$name] as $c)<option value="{{ $c }}">@endforeach</datalist>
                 @break
             @case('date')
                 <input id="{{ $id }}" type="date" name="{{ $name }}" value="{{ $value instanceof DateTimeInterface ? $value->format('Y-m-d') : $value }}">

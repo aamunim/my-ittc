@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Photo extends Model
 {
+    use Bilingual;
+
     protected $guarded = [];
 
     public function album(): BelongsTo

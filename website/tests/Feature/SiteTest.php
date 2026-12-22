@@ -8,8 +8,8 @@ use App\Models\Link;
 use App\Models\Message;
 use App\Models\Page;
 use App\Models\Person;
-use App\Support\Bn;
 use App\Support\Html;
+use App\Support\Local;
 use App\Support\Site;
 use App\Support\Video;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -41,8 +41,75 @@ class SiteTest extends TestCase
             foreach ($paths as $path) {
                 $this->app->forgetScopedInstances();
                 $this->get($path)->assertOk();
+                if (! str_contains($path, '.')) {
+                    $this->get(rtrim("/bn$path", '/'))->assertOk()->assertSee('<html lang="bn"', false);
+                }
             }
             $this->get('/')->assertSee('class="'.$design, false);
+        }
+    }
+
+    public function test_no_english_page_says_anything_in_bangla_but_the_name_and_the_switch(): void
+    {
+        Album::create(['title' => 'x', 'title_en' => 'Sample'])->photos()->create(['path' => 'images/a.webp']);
+        Item::create(['type' => 'question', 'title' => 'ক', 'title_en' => 'A', 'category' => 'খ', 'category_en' => 'B', 'published_on' => today()]);
+        $paths = collect(['/', '/about', '/gallery', '/gallery/1', '/contact', '/nothing-here'])
+            ->concat(array_map(fn ($l) => '/'.$l['path'], [...array_values(config('site.lists')), ...array_values(config('site.people'))]))
+            ->concat(Page::pluck('slug')->map(fn ($s) => "/$s"));
+        foreach (array_keys(config('site.designs')) as $design) {
+            app(Site::class)->save('design', $design);
+            $this->app->forgetScopedInstances();
+            foreach ($paths as $path) {
+                $html = str_replace([collect(config('site.settings'))->collapse()['name'][2], 'বাংলা'], '', $this->get($path)->getContent());
+                $this->assertDoesNotMatchRegularExpression('/[\x{0980}-\x{09F1}]/u', $html, "$design $path");
+            }
+        }
+    }
+
+    public function test_the_language_switch_keeps_the_page_and_links_keep_the_language(): void
+    {
+        $at = config('app.url');
+        $this->get('/notices?q=a%26b')->assertSee('href="'.url('/bn/notices').'?q=a%26b" lang="bn"', false)
+            ->assertSee('href="'.url('/history').'"', false);
+        $bangla = $this->get('/bn/notices?q=a%26b')->getContent();
+        $this->assertStringContainsString('href="'.$at.'/notices?q=a%26b" lang="en"', $bangla);
+        $this->assertStringContainsString('href="'.$at.'/bn/history"', $bangla);
+        $this->assertStringContainsString('href="'.$at.'/staff/login"', $bangla);
+        $this->assertStringNotContainsString('/bn/css', $bangla);
+        $this->get('/bn/nothing-here')->assertNotFound()->assertSee('পাতাটা পাওয়া যায়নি');
+        $this->get('/nothing-here')->assertNotFound()->assertSee('Page not found');
+        $this->get('/sitemap.xml')->assertSee('<loc>'.$at.'</loc>', false)->assertSee('<loc>'.$at.'/bn</loc>', false)
+            ->assertSee('<loc>'.$at.'/bn/history</loc>', false);
+        $this->post('/bn/contact', [])->assertSessionHasErrors(['name' => 'নাম দিন।']);
+        $this->post('/contact', [])->assertSessionHasErrors(['name' => 'Please fill in: Name.']);
+    }
+
+    public function test_a_text_in_one_language_is_shown_in_both(): void
+    {
+        $at = config('app.url');
+        $one = $this->item(['body' => '<p><a href="site:/faq">যান</a></p>']);
+        $this->get("/notices/$one->id")->assertSee('নমুনা নোটিশ')->assertSee('href="'.$at.'/faq"', false);
+        $this->get("/bn/notices/$one->id")->assertSee('href="'.$at.'/bn/faq"', false);
+        $two = $this->item(['title' => '', 'title_en' => 'Only English', 'body' => null, 'body_en' => '<p>Text</p>']);
+        $this->get('/bn/notices')->assertSee('Only English');
+        $this->get("/bn/notices/$two->id")->assertSee('Text');
+        $this->get('/notices?q=only')->assertSee('Only English')->assertDontSee('নমুনা নোটিশ');
+
+        // Changed by staff before there was English: not the old English beside it.
+        app(Site::class)->save('admission_title', 'ভর্তি শেষ');
+        $this->app->forgetScopedInstances();
+        $this->get('/admission')->assertSee('ভর্তি শেষ')->assertDontSee('2027 is open');
+    }
+
+    public function test_categories_are_one_in_both_languages(): void
+    {
+        $this->item(['type' => 'question', 'title' => 'এক', 'category' => 'বিজ্ঞান', 'category_en' => 'Science']);
+        $this->item(['type' => 'question', 'title' => 'দুই', 'category' => 'বিজ্ঞান']);
+        $this->item(['type' => 'question', 'title' => 'তিন', 'category_en' => 'Other']);
+        $this->assertSame(['Science' => 2, 'Other' => 1], Item::categories('question')->sortByDesc('n')->pluck('n', 'label')->all());
+        foreach (['', '/bn'] as $at) {
+            $this->get("$at/question-bank?category=বিজ্ঞান")->assertSee('এক')->assertSee('দুই')->assertDontSee('তিন');
+            $this->get("$at/question-bank?category=Other")->assertSee('তিন')->assertDontSee('দুই');
         }
     }
 
@@ -72,8 +139,8 @@ class SiteTest extends TestCase
     public function test_search_treats_wildcards_as_letters(): void
     {
         $this->item();
-        $this->get('/notices?q=নমুনা')->assertSee('নমুনা নোটিশ');
-        $this->get('/notices?q=%25')->assertDontSee('নমুনা নোটিশ')->assertSee('কিছু পাওয়া যায়নি');
+        $this->get('/bn/notices?q=নমুনা')->assertSee('নমুনা নোটিশ');
+        $this->get('/bn/notices?q=%25')->assertDontSee('নমুনা নোটিশ')->assertSee('কিছু পাওয়া যায়নি');
     }
 
     public function test_urgent_links_end_on_their_date(): void
@@ -97,7 +164,7 @@ class SiteTest extends TestCase
     {
         app(Site::class)->save('design', 'ga');
         $this->app->forgetScopedInstances();
-        $this->get('/')->assertSee('২০০২')->assertSee('৳৩৫,০০০')->assertDontSee('data-turn')->assertDontSee('রেটিং')->assertDontSee('সাধারণ জিজ্ঞাসা');
+        $this->get('/bn')->assertSee('২০০২')->assertSee('৳৩৫,০০০')->assertDontSee('data-turn')->assertDontSee('রেটিং')->assertDontSee('সাধারণ জিজ্ঞাসা');
 
         $this->item(['type' => 'slide', 'title' => 'স্লাইড এক', 'link' => '/notices', 'image' => 'images/a.webp']);
         $this->item(['type' => 'slide', 'title' => 'স্লাইড দুই']);
@@ -108,7 +175,7 @@ class SiteTest extends TestCase
         Person::create(['kind' => 'review', 'name' => 'নমুনা', 'rating' => 4]);
         app(Site::class)->save('stat_2', '৯৯%');
         $this->app->forgetScopedInstances();
-        $this->get('/')->assertSee('data-turn', false)->assertSee('href="'.url('/notices').'" class="card" hidden', false)->assertDontSee('আগামী স্লাইড')
+        $this->get('/bn')->assertSee('data-turn', false)->assertSee('href="'.url('/bn/notices').'" class="card" hidden', false)->assertDontSee('আগামী স্লাইড')
             ->assertSeeInOrder(['৯৯%', '৪.০ রেটিং', 'সব ১টা প্রশ্ন', 'প্রথম প্রশ্ন', 'দ্বিতীয় প্রশ্ন']);
         $this->get('/faq')->assertSeeInOrder(['প্রথম প্রশ্ন', 'দ্বিতীয় প্রশ্ন']);
     }
@@ -124,8 +191,8 @@ class SiteTest extends TestCase
         $this->item(['type' => 'news', 'title' => 'নতুনতম খবর', 'link' => '/faq']);
         $this->item(['type' => 'news', 'title' => 'প্রথম খবর', 'position' => 1, 'published_on' => today()->subDays(9), 'ends_on' => today()]);
         $this->item(['type' => 'news', 'title' => 'শেষ হওয়া খবর', 'published_on' => today()->subDays(9), 'ends_on' => today()->subDay()]);
-        $this->get('/')->assertSee('/ ৩')->assertSeeInOrder(['প্রথম খবর', 'নতুনতম খবর', 'পুরোনো খবর'])
-            ->assertSee('<a href="'.url('/faq').'"><time', false)->assertDontSee('শেষ হওয়া খবর');
+        $this->get('/bn')->assertSee('/ ৩')->assertSeeInOrder(['প্রথম খবর', 'নতুনতম খবর', 'পুরোনো খবর'])
+            ->assertSee('<a href="'.url('/bn/faq').'"><time', false)->assertDontSee('শেষ হওয়া খবর');
     }
 
     public function test_ga_shows_gallery_pictures_until_there_are_slides(): void
@@ -167,11 +234,16 @@ class SiteTest extends TestCase
 
     public function test_bangla_numbers_dates_and_phones(): void
     {
-        $this->assertSame('৳৫,০০০', Bn::money(5000));
-        $this->assertSame('৳১,৫০,০০০', Bn::money(150000));
-        $this->assertSame('৳১,২৩,৪৫,৬৭৮', Bn::money(12345678));
-        $this->assertSame('৳৫০০', Bn::money(500));
-        $this->assertSame('২২ নভেম্বর ২০২৬', Bn::date(now()->setDate(2026, 11, 22)));
+        app()->setLocale('bn');
+        $this->assertSame('৳৫,০০০', Local::money(5000));
+        $this->assertSame('৳১,৫০,০০০', Local::money(150000));
+        $this->assertSame('৳১,২৩,৪৫,৬৭৮', Local::money(12345678));
+        $this->assertSame('৳৫০০', Local::money(500));
+        $this->assertSame('২২ নভেম্বর ২০২৬', Local::date(now()->setDate(2026, 11, 22)));
+        app()->setLocale('en');
+        $this->assertSame('৳1,50,000', Local::money(150000));
+        $this->assertSame('22 November 2026', Local::date(now()->setDate(2026, 11, 22)));
+        $this->assertSame('6534', Local::digits('৬৫৩৪'));
         $this->assertSame('8801717754741', Site::dial('০১৭১৭-৭৫৪৭৪১'));
         $this->assertSame('8801717754741', Site::dial('+880 1717-754741'));
     }

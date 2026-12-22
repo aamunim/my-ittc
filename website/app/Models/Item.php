@@ -2,13 +2,17 @@
 
 namespace App\Models;
 
+use App\Support\Local;
 use App\Support\Media;
 use App\Support\Video;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 
 class Item extends Model
 {
+    use Bilingual;
+
     protected $guarded = [];
 
     protected $attributes = ['is_published' => true];
@@ -48,11 +52,37 @@ class Item extends Model
         if (in_array($this->type, ['slide', 'news'])) {
             return str_starts_with((string) $this->link, '/') ? url($this->link) : (string) $this->link;
         }
-        if (blank($this->body) && ($this->file || $this->link)) {
+        if (blank($this->t('body')) && ($this->file || $this->link)) {
             return $this->file ? Media::url($this->file) : $this->link;
         }
 
         return route('item', [config("site.lists.$this->type.path"), $this]);
+    }
+
+    /**
+     * The categories in use: key => [label, n]. The key, which names one in an address, is its Bangla,
+     * or its English when there is no Bangla.
+     */
+    public static function categories(string $type): Collection
+    {
+        return static::shown($type)->where(fn ($q) => $q->whereNotNull('category')->orWhereNotNull('category_en'))
+            ->selectRaw('category, category_en, count(*) as n')->groupBy('category', 'category_en')
+            ->orderBy('category')->orderBy('category_en')->get()
+            ->groupBy(fn ($item) => $item->categoryKey())
+            ->map(fn ($same) => [
+                'label' => Local::pick($same->pluck('category_en')->filter()->first(), $same[0]->category),
+                'n' => (int) $same->sum('n'),
+            ]);
+    }
+
+    public function categoryKey(): ?string
+    {
+        return $this->category ?? $this->category_en;
+    }
+
+    public function scopeInCategory(Builder $query, string $key): void
+    {
+        $query->where(fn ($q) => $q->where('category', $key)->orWhere(fn ($q) => $q->whereNull('category')->where('category_en', $key)));
     }
 
     public function video(): ?string

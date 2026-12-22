@@ -1,1 +1,1 @@
-@include('errors.plain', ['title' => 'কিছু একটা সমস্যা হয়েছে', 'text' => 'একটু পরে আবার চেষ্টা করুন।'])
+@include('errors.plain', ['title' => __('Something went wrong'), 'text' => __('Please try again shortly.')])

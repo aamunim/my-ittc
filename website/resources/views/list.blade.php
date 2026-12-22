@@ -1,37 +1,37 @@
 @extends('layout')
-@section('title', $list['label'])
+@section('title', $site::label($list))
 @section('head')
-    <h1>{{ $list['label'] }}</h1>
+    <h1>{{ $site::label($list) }}</h1>
     @if ($items->total() > 8 || $search !== '' || $category !== '')
         <form class="find" role="search">
-            <input type="search" name="q" value="{{ $search }}" placeholder="শিরোনাম দিয়ে খুঁজুন" aria-label="শিরোনাম দিয়ে খুঁজুন">
+            <input type="search" name="q" value="{{ $search }}" placeholder="{{ __('Search by title') }}" aria-label="{{ __('Search by title') }}">
             @if ($category !== '')<input type="hidden" name="category" value="{{ $category }}">@endif
-            <button class="btn">খুঁজুন</button>
+            <button class="btn">{{ __('Search') }}</button>
         </form>
     @endif
 @endsection
 @section('content')
     @if ($categories->count() > 1)
         <p class="chips">
-            <a href="{{ request()->fullUrlWithQuery(['category' => null, 'page' => null]) }}" @if ($category === '') aria-current="true" @endif>সব</a>
-            @foreach ($categories as $c)
-                <a href="{{ request()->fullUrlWithQuery(['category' => $c, 'page' => null]) }}" @if ($category === $c) aria-current="true" @endif>{{ $c }}</a>
+            <a href="{{ request()->fullUrlWithQuery(['category' => null, 'page' => null]) }}" @if ($category === '') aria-current="true" @endif>{{ __('All') }}</a>
+            @foreach ($categories as $c => $of)
+                <a href="{{ request()->fullUrlWithQuery(['category' => $c, 'page' => null]) }}" @if ($category === $c) aria-current="true" @endif>{{ $of['label'] }}</a>
             @endforeach
         </p>
     @endif
     @if ($items->isEmpty())
-        <p class="none">{{ $search !== '' || $category !== '' ? 'এই নামে কিছু পাওয়া যায়নি।' : 'এখানে এখনো কিছু যোগ করা হয়নি।' }}</p>
+        <p class="none">{{ $search !== '' || $category !== '' ? __('Nothing was found by that name.') : __('Nothing has been added here yet.') }}</p>
     @elseif ($list['look'] === 'rows')
         <ul class="rows big">
             @foreach ($items as $item)
                 <li>
                     @if ($type === 'notice' || $type === 'publication')
-                        <time datetime="{{ $item->published_on->toDateString() }}">{{ App\Support\Bn::date($item->published_on) }}</time>
+                        <time datetime="{{ $item->published_on->toDateString() }}">{{ App\Support\Local::date($item->published_on) }}</time>
                     @else
-                        <time>{{ $item->category }}</time>
+                        <time>{{ $categories[$item->categoryKey()]['label'] ?? '' }}</time>
                     @endif
-                    <a href="{{ $item->href() }}">{{ $item->title }}@if ($item->author)<small>{{ $item->author }}</small>@endif</a>
-                    @if ($item->is_urgent)<em class="hot">জরুরি</em>@elseif ($item->file)<em>PDF</em>@endif
+                    <a href="{{ $item->href() }}">{{ $item->t('title') }}@if ($item->t('author'))<small>{{ $item->t('author') }}</small>@endif</a>
+                    @if ($item->is_urgent)<em class="hot">{{ __('Urgent') }}</em>@elseif ($item->file)<em>PDF</em>@endif
                 </li>
             @endforeach
         </ul>
@@ -41,9 +41,9 @@
         <div class="grid">
             @foreach ($items as $item)
                 <article class="tilecard">
-                    <x-video :id="$item->video()" :href="$item->href()" :title="$item->title"/>
-                    <h2><a href="{{ filled($item->body) || ! $item->video() ? $item->href() : $item->link }}">{{ $item->title }}</a></h2>
-                    <p>{{ collect([$item->author, $item->category])->filter()->join(', ') }}</p>
+                    <x-video :id="$item->video()" :href="$item->href()" :title="$item->t('title')"/>
+                    <h2><a href="{{ filled($item->t('body')) || ! $item->video() ? $item->href() : $item->link }}">{{ $item->t('title') }}</a></h2>
+                    <p>{{ collect([$item->t('author'), $item->t('category')])->filter()->join(', ') }}</p>
                 </article>
             @endforeach
         </div>
@@ -52,9 +52,9 @@
             @foreach ($items as $item)
                 <article class="tilecard">
                     @if ($item->image)<img src="{{ App\Support\Media::url($item->image) }}" alt="" loading="lazy">@endif
-                    <h2><a href="{{ $item->href() }}">{{ $item->title }}</a></h2>
-                    <p>{{ App\Support\Html::excerpt($item->body, 110) }}</p>
-                    <p class="by">{{ collect([$item->author, App\Support\Bn::date($item->published_on)])->filter()->join(', ') }}</p>
+                    <h2><a href="{{ $item->href() }}">{{ $item->t('title') }}</a></h2>
+                    <p>{{ App\Support\Html::excerpt($item->t('body'), 110) }}</p>
+                    <p class="by">{{ collect([$item->t('author'), App\Support\Local::date($item->published_on)])->filter()->join(', ') }}</p>
                 </article>
             @endforeach
         </div>

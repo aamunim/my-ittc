@@ -1,5 +1,6 @@
+@php $bangla = App\Support\Local::bangla(); @endphp
 <!doctype html>
-<html lang="bn" data-release="{{ config('site.release') }}">
+<html lang="{{ app()->getLocale() }}" data-release="{{ config('site.release') }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,13 +12,17 @@
     <meta name="theme-color" content="{{ ['kho' => '#0F75BD', 'ga' => '#0B2440'][$site->design] ?? '#FFFFFF' }}">
     <link rel="icon" href="{{ asset('img/icon.png') }}">
     <link rel="apple-touch-icon" href="{{ asset('img/icon.png') }}">
-    <link rel="preload" href="{{ asset('fonts/anek-bangla.woff2') }}" as="font" type="font/woff2" crossorigin>
+    @unless (isset($preview) || isset($exception))
+        <link rel="alternate" hreflang="{{ $bangla ? 'bn' : 'en' }}" href="{{ url()->full() }}">
+        <link rel="alternate" hreflang="{{ $bangla ? 'en' : 'bn' }}" href="{{ $site->otherLanguage() }}">
+    @endunless
+    <link rel="preload" href="{{ asset($bangla ? 'fonts/anek-bangla.woff2' : 'fonts/anek-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ asset('css/site.css') }}?v={{ filemtime(public_path('css/site.css')) }}">
     @if ($site->design === 'ga')<link rel="stylesheet" href="{{ asset('css/ga.css') }}?v={{ filemtime(public_path('css/ga.css')) }}">@endif
     <script src="{{ asset('js/site.js') }}?v={{ filemtime(public_path('js/site.js')) }}" defer></script>
 </head>
 <body class="{{ $site->design }} @yield('body')">
-<a class="skip" href="#main">মূল লেখায় যান</a>
+<a class="skip" href="#main">{{ __('Skip to the text') }}</a>
 @isset($preview)
     <div class="preview">
         <span>{{ config("site.designs.$preview.name") }}: শুধু আপনি দেখছেন।</span>
@@ -25,7 +30,7 @@
     </div>
 @endisset
 @foreach ($site->links(urgent: true) as $link)
-    <a class="urgent" href="{{ $link->href() }}">{{ $link->label }} <x-arrow/></a>
+    <a class="urgent" href="{{ $link->href() }}">{{ $link->t('label') }} <x-arrow/></a>
 @endforeach
 @if ($site->design === 'ga')
 @include('parts.ga-top')
@@ -34,9 +39,10 @@
     <div class="wrap bar">
         <a class="brand" href="{{ route('home') }}">
             <img src="{{ asset('img/logo.png') }}" alt="" width="50" height="50">
-            <span>{{ $site->get('name') }}<small lang="en">{{ $site->get('name_en') }}</small></span>
+            <span>{{ $site->get('name') }}<small lang="{{ $bangla ? 'en' : 'bn' }}">{{ $site->otherName() }}</small></span>
         </a>
-        <button class="burger" type="button" aria-expanded="false" aria-controls="nav" aria-label="মেনু">
+        <x-lang/>
+        <button class="burger" type="button" aria-expanded="false" aria-controls="nav" aria-label="{{ __('Menu') }}">
             <svg class="i" viewBox="0 0 24 24"><path d="M3 7h18M3 13h18M3 19h12"/></svg>
         </button>
         @include('parts.nav')
@@ -58,28 +64,28 @@
                 <img src="{{ asset('img/logo.png') }}" alt="" width="50" height="50">
                 <span>{{ $site->get('name') }}<small>{{ $site->get('address') }}</small></span>
             </a>
-            <p class="codes">জাতীয় বিশ্ববিদ্যালয় কোড {{ $site->get('nu_code') }}<br>EIIN {{ $site->get('eiin') }}</p>
+            <p class="codes">{{ __('National University code') }} {{ App\Support\Local::digits($site->get('nu_code')) }}<br>EIIN {{ App\Support\Local::digits($site->get('eiin')) }}</p>
         </div>
         <div>
-            <h2>কলেজ</h2>
+            <h2>{{ __('College') }}</h2>
             <ul>
-                <li><a href="{{ route('about') }}">কলেজ সম্পর্কে</a></li>
-                <li><a href="{{ route('people', 'trainees') }}">প্রশিক্ষণার্থী</a></li>
-                <li><a href="{{ route('gallery') }}">গ্যালারি</a></li>
-                <li><a href="{{ route('list', 'blog') }}">ব্লগ</a></li>
+                <li><a href="{{ route('about') }}">{{ __('About the college') }}</a></li>
+                <li><a href="{{ route('people', 'trainees') }}">{{ __('Trainees') }}</a></li>
+                <li><a href="{{ route('gallery') }}">{{ __('Gallery') }}</a></li>
+                <li><a href="{{ route('list', 'blog') }}">{{ __('Blog') }}</a></li>
             </ul>
         </div>
         <div>
-            <h2>একাডেমিক</h2>
+            <h2>{{ __('Academic') }}</h2>
             <ul>
-                <li><a href="{{ route('page', 'admission') }}">ভর্তি ও ফি</a></li>
-                <li><a href="{{ route('list', 'question-bank') }}">প্রশ্ন ব্যাংক</a></li>
-                <li><a href="{{ route('list', 'lesson-plans') }}">পাঠ পরিকল্পনা</a></li>
-                <li><a href="{{ route('list', 'notices') }}">নোটিশ</a></li>
+                <li><a href="{{ route('page', 'admission') }}">{{ __('Admission and fees') }}</a></li>
+                <li><a href="{{ route('list', 'question-bank') }}">{{ __('Question bank') }}</a></li>
+                <li><a href="{{ route('list', 'lesson-plans') }}">{{ __('Lesson plans') }}</a></li>
+                <li><a href="{{ route('list', 'notices') }}">{{ __('Notices') }}</a></li>
             </ul>
         </div>
         <div>
-            <h2>যোগাযোগ</h2>
+            <h2>{{ __('Contact') }}</h2>
             <ul>
                 @if ($phone = $site->get('phone'))<li><a href="tel:+{{ $site::dial($phone) }}">{{ $phone }}</a></li>@endif
                 @if ($url = $site->get('facebook'))<li><a href="{{ $url }}">Facebook</a></li>@endif

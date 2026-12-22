@@ -1,7 +1,7 @@
 @extends('layout')
-@section('title', 'কলেজ সম্পর্কে')
+@section('title', __('About the college'))
 @section('head')
-    <h1>কলেজ সম্পর্কে</h1>
+    <h1>{{ __('About the college') }}</h1>
     <p>{{ $site->get('hero_text') }}</p>
 @endsection
 @section('content')
