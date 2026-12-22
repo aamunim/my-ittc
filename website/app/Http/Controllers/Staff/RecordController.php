@@ -9,6 +9,7 @@ use App\Models\Draft;
 use App\Models\Item;
 use App\Models\Version;
 use App\Support\Html;
+use App\Support\Library;
 use App\Support\Local;
 use App\Support\Media;
 use App\Support\Panel;
@@ -139,8 +140,8 @@ class RecordController extends Controller
             }
         }
         foreach ($fields as $name => [, $type]) {
-            if (in_array($type, ['image', 'pdf']) && $request->boolean("{$name}_remove")) {
-                $record->$name = null;
+            if (in_array($type, ['image', 'pdf']) && (($pick = Library::picked($request, $name, $type)) || $request->boolean("{$name}_remove"))) {
+                $record->$name = $pick;
             }
         }
         PageLanguage::set($request->query('lang') === 'bn');
@@ -279,8 +280,9 @@ class RecordController extends Controller
                 if ($type === 'image' || $type === 'pdf') {
                     unset($data[$name]);
                     if ($request->hasFile($name)) {
-                        $path = $request->file($name)->getRealPath();
-                        $data[$name] = $fresh[] = $type === 'pdf' ? Media::pdf($path) : Media::image($path, $name === 'photo' ? 800 : 1600);
+                        $data[$name] = $fresh[] = Library::add($request->file($name), $type === 'pdf', $name === 'photo' ? 800 : 1600);
+                    } elseif ($pick = Library::picked($request, $name, $type)) {
+                        $data[$name] = $pick;
                     } elseif ($request->boolean("{$name}_remove")) {
                         $data[$name] = null;
                     }

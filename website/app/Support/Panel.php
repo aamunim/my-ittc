@@ -114,6 +114,7 @@ class Panel
             ['star', 'রিভিউ', route('staff.records.index', 'review')],
             ['people', 'প্রশিক্ষণার্থী', array_map($list, array_diff(array_keys(config('site.people')), ['review']))],
             ['picture', ...$list('album')],
+            ['folder', 'ফাইলের লাইব্রেরি', route('staff.files')],
             null,
             ['tune', 'সেটিং', [['সাইটের সেটিং', route('staff.settings')], $list('link')]],
             ['clock', 'কে কী বদলেছেন', route('staff.activity')],

@@ -28,6 +28,9 @@ is no Node build. The database holds everything visitors read; staff change it f
   until it is deleted for good: by staff, or after 30 days by `php artisan site:empty-trash`, once a day.
 - Forms save themselves as a draft while staff write (`Draft`, one per person and form, gone when saved or after
   30 days). The texts from before each change are kept (`Version`, the last 20 of each record or settings form).
+- One uploaded file may be used in many places (Staff only → ফাইলের লাইব্রেরি). `App\Support\Library` finds where, by
+  the file's random name; `Media::delete` leaves a file that is still used. A new table or column that may name a file
+  goes in `Library::PLACES` and `Library::uses()`.
 - `php artisan site:import-old` copies the old website's pictures, question papers, prospectus,
   videos and reviews. The deploy runs it; each thing comes once.
 - Text staff write is cleaned by `App\Support\Html` and stored with `site:/` for the site's address, so

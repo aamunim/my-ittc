@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Activity;
 use App\Models\Album;
 use App\Models\Photo;
+use App\Support\Library;
 use App\Support\Media;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -20,16 +21,20 @@ class AlbumPhotoController extends Controller
     {
         $file = $request->validate(['file' => 'required|file|max:20480'])['file'];
         $pdf = $file->getMimeType() === 'application/pdf';
-        $path = $this->tryTo(fn () => $pdf ? Media::pdf($file->getRealPath()) : Media::image($file->getRealPath(), 1600));
+        $path = $this->tryTo(fn () => Library::add($file, $pdf, 1600));
 
         return response()->json(['url' => Media::url($path)]);
     }
 
-    /** One picture at a time: the page sends them one after another. */
+    /** One picture at a time, sent or chosen from the library: the page sends them one after another. */
     public function store(Request $request, Album $album): JsonResponse
     {
-        $file = $request->validate(['file' => 'required|file|max:20480'])['file'];
-        $album->photos()->create(['path' => $this->tryTo(fn () => Media::image($file->getRealPath()))]);
+        $path = Library::picked($request, 'file', 'image');
+        if (! $path) {
+            $file = $request->validate(['file' => 'required|file|max:20480'])['file'];
+            $path = $this->tryTo(fn () => Library::add($file));
+        }
+        $album->photos()->create(['path' => $path]);
         if ($request->boolean('last')) {
             Activity::log('ছবি যোগ করেছেন', $album->t('title'));
         }
@@ -42,6 +47,18 @@ class AlbumPhotoController extends Controller
         $photo->update($request->validate(['caption' => 'nullable|string|max:200', 'caption_en' => 'nullable|string|max:200']) + ['is_pinned' => $request->boolean('is_pinned')]);
 
         return back()->with('ok', 'ছবিটা সেভ হয়েছে।');
+    }
+
+    /** The same picture, cropped or turned. */
+    public function replace(Request $request, Photo $photo): JsonResponse
+    {
+        $file = $request->validate(['file' => 'required|file|max:20480'])['file'];
+        $old = $photo->path;
+        $photo->update(['path' => $this->tryTo(fn () => Library::add($file))]);
+        Media::delete($old);
+        Activity::log('ছবি কেটেছেন বা ঘুরিয়েছেন', (string) $photo->album?->t('title'));
+
+        return response()->json(['ok' => true]);
     }
 
     public function destroy(Photo $photo): RedirectResponse

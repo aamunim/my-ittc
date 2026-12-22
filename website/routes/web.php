@@ -4,6 +4,7 @@ use App\Http\Controllers\ContactController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\Staff\AlbumPhotoController;
 use App\Http\Controllers\Staff\DraftController;
+use App\Http\Controllers\Staff\FileController;
 use App\Http\Controllers\Staff\InboxController;
 use App\Http\Controllers\Staff\LoginController;
 use App\Http\Controllers\Staff\RecordController;
@@ -52,6 +53,8 @@ Route::middleware('web')->prefix('staff')->group(function () {
         Route::get('trash', [TrashController::class, 'index'])->name('trash');
         Route::post('trash/restore', [TrashController::class, 'restore'])->name('trash.restore');
         Route::delete('trash', [TrashController::class, 'destroy']);
+        Route::get('files', [FileController::class, 'index'])->name('files');
+        Route::delete('files', [FileController::class, 'destroy']);
         Route::get('activity', [SettingsController::class, 'activity'])->name('activity');
 
         Route::get('reviews/import', [ReviewImportController::class, 'show'])->name('reviews.import');
@@ -61,6 +64,7 @@ Route::middleware('web')->prefix('staff')->group(function () {
         Route::post('upload', [AlbumPhotoController::class, 'upload'])->name('upload');
         Route::post('album/{album}/photos', [AlbumPhotoController::class, 'store'])->name('photos.store');
         Route::put('photos/{photo}', [AlbumPhotoController::class, 'update'])->name('photos.update');
+        Route::post('photos/{photo}/picture', [AlbumPhotoController::class, 'replace'])->name('photos.replace');
         Route::delete('photos/{photo}', [AlbumPhotoController::class, 'destroy'])->name('photos.delete');
 
         Route::prefix('content/{kind}')->name('records.')->controller(RecordController::class)->group(function () {

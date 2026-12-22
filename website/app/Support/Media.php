@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Upload;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -62,10 +63,14 @@ class Media
         return $path;
     }
 
-    public static function delete(?string $path): void
+    /** Deletes a file that is used nowhere any more. Says whether it did. */
+    public static function delete(?string $path): bool
     {
-        if ($path && preg_match('~^(images|files)/[a-z0-9]+\.(webp|pdf)$~', $path)) {
-            Storage::disk('public')->delete($path);
+        if (! $path || ! preg_match('~^(images|files)/[a-z0-9]+\.(webp|pdf)$~', $path) || Library::isUsed($path)) {
+            return false;
         }
+        Upload::whereKey($path)->delete();
+
+        return Storage::disk('public')->exists($path) && Storage::disk('public')->delete($path);
     }
 }

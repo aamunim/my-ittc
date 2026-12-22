@@ -8,6 +8,7 @@ use App\Http\Middleware\PageLanguage;
 use App\Models\Activity;
 use App\Models\Draft;
 use App\Models\Version;
+use App\Support\Library;
 use App\Support\Media;
 use App\Support\Panel;
 use App\Support\Site;
@@ -99,8 +100,8 @@ class SettingsController extends Controller
 
     public function previewSection(Request $request, string $section): View
     {
-        $fields = $this->checked($request, config("site.home.$section"))->reject(fn ($f) => $f[1] === 'image');
-        $this->site->with($request->only($fields->keys()->all()) + array_filter(['sections' => $this->renamed($request, $section)]));
+        [$images, $fields] = $this->checked($request, config("site.home.$section"))->partition(fn ($f) => $f[1] === 'image');
+        $this->site->with($images->map(fn ($f, $key) => Library::picked($request, $key, 'image'))->filter()->all() + $request->only($fields->keys()->all()) + array_filter(['sections' => $this->renamed($request, $section)]));
 
         return $this->preview($request, $this->site->design);
     }
@@ -261,10 +262,12 @@ class SettingsController extends Controller
             if ($type === 'image') {
                 if ($request->hasFile($key)) {
                     try {
-                        $new = Media::image($request->file($key)->getRealPath());
+                        $new = Library::add($request->file($key));
                     } catch (RuntimeException $e) {
                         throw ValidationException::withMessages([$key => $e->getMessage()]);
                     }
+                } elseif ($pick = Library::picked($request, $key, 'image')) {
+                    $new = $pick;
                 } elseif ($request->boolean("{$key}_remove")) {
                     $new = null;
                 } else {

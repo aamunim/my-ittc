@@ -24,7 +24,7 @@
 
   window.ittcSend = async (url, file, more = {}) => {
     const body = new FormData();
-    body.append('file', await shrink(file), file.name || 'file');
+    if (file) body.append('file', await shrink(file), file.name || 'file');
     Object.entries(more).forEach(([k, v]) => body.append(k, v));
     let answer;
     try {
@@ -137,6 +137,7 @@
       const n = ticks.filter((t) => t.checked).length;
       bar.hidden = !n;
       bar.querySelector('b').textContent = `${n.toLocaleString('bn-BD')}টা বাছাই`;
+      if (!all) return;
       all.checked = n === ticks.length;
       all.indeterminate = n > 0 && !all.checked;
     };
@@ -161,7 +162,7 @@
       });
     };
     document.addEventListener('change', (e) => {
-      if (e.target === all) ticks.forEach((t) => (t.checked = all.checked));
+      if (all && e.target === all) ticks.forEach((t) => (t.checked = all.checked));
       if (e.target.dataset.show) flip(e.target);
       else count();
     });
@@ -324,14 +325,14 @@
     const failed = [];
     target.disabled = true;
     for (const [i, file] of files.entries()) {
-      progress.textContent = `${bn(files.length)}টার মধ্যে ${bn(i + 1)} নম্বর ছবি উঠছে…`;
+      progress.textContent = `${bn(files.length)}টার মধ্যে ${bn(i + 1)} নম্বরটা উঠছে…`;
       try {
         await window.ittcSend(target.dataset.photos, file, { last: i === files.length - 1 ? 1 : 0 });
       } catch (error) {
         failed.push(`${file.name}: ${error.message}`);
       }
     }
-    if (failed.length) alert(`এই ছবিগুলো ওঠেনি:\n${failed.join('\n')}`);
+    if (failed.length) alert(`এগুলো ওঠেনি:\n${failed.join('\n')}`);
     location.reload();
   });
 })();

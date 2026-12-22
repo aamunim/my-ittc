@@ -46,6 +46,12 @@ class Local
         return $date ? self::shortDate($date).' '.self::digits($date->year) : '';
     }
 
+    /** A file's size: ১.২ MB */
+    public static function size(int $bytes): string
+    {
+        return $bytes < 1_048_576 ? self::digits((int) ceil($bytes / 1024)).' KB' : self::digits(number_format($bytes / 1_048_576, 1)).' MB';
+    }
+
     public static function shortDate(CarbonInterface $date): string
     {
         return self::digits($date->day).' '.(self::bangla() ? self::MONTHS[$date->month - 1] : $date->format('F'));
