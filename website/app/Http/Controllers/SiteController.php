@@ -24,19 +24,21 @@ class SiteController extends Controller
     public static function homeView(): View
     {
         $site = app(Site::class);
-        $reviews = Person::shown('review')->whereNotNull('rating');
+        $rated = Person::shown('review')->whereNotNull('rating');
+        $average = (float) $rated->avg('rating');
 
         return view('home', [
             'notices' => Item::shown('notice')->newest()->limit((int) $site->get('notices_count') ?: 4)->get(),
             'photos' => Album::shown()->with('photos')->limit(4)->get()->flatMap->photos->take(4),
-            'reviewCount' => $reviews->count(),
-            'rating' => Local::digits(number_format((float) $reviews->avg('rating'), 1)),
+            'reviewCount' => $rated->count(),
+            'average' => $average,
+            'rating' => Local::digits(number_format($average, 1)),
+            'reviews' => Person::shown('review')->newest()->limit((int) $site->get('reviews_count') ?: 12)->get(),
         ] + ($site->design === 'ga' ? [
             'news' => Item::shown('news')->inOrder()->limit(50)->get(),
             'slides' => Item::shown('slide')->newest()->limit(6)->get(),
             'questions' => Item::categories('question')->sortByDesc('n')->take(4),
             'questionCount' => Item::shown('question')->count(),
-            'reviews' => $reviews->orderByDesc('id')->limit(3)->get(),
             'faqs' => Item::asked()->limit((int) $site->get('faq_count') ?: 6)->get(),
         ] : []));
     }
@@ -80,6 +82,9 @@ class SiteController extends Controller
     public function people(Request $request, string $path): View
     {
         $kind = $this->key('people', $path);
+        if ($kind === 'review') {
+            return $this->reviews($request);
+        }
         $session = (string) $request->string('session');
 
         return view('people', [
@@ -89,6 +94,32 @@ class SiteController extends Controller
                 ->orderByDesc('session')->orderBy('name')->paginate(48)->withQueryString(),
             'sessions' => Person::shown($kind)->whereNotNull('session')->distinct()->orderByDesc('session')->pluck('session'),
             'session' => $session,
+        ]);
+    }
+
+    private function reviews(Request $request): View
+    {
+        $type = (string) $request->string('type');
+        $filter = [
+            'type' => in_array($type, ['video', 'written']) ? $type : '',
+            'session' => (string) $request->string('session'),
+            'q' => mb_substr(trim((string) $request->string('q')), 0, 80),
+        ];
+        $stars = Person::shown('review')->whereNotNull('rating')->selectRaw('rating, count(*) as n')->groupBy('rating')->pluck('n', 'rating');
+
+        return view('reviews', [
+            'list' => config('site.people.review'),
+            'filter' => $filter,
+            'total' => Person::shown('review')->count(),
+            'stars' => $stars,
+            'average' => $stars->map(fn ($n, $rating) => $n * $rating)->sum() / max(1, $stars->sum()),
+            'sessions' => Person::shown('review')->whereNotNull('session')->distinct()->orderByDesc('session')->pluck('session'),
+            'reviews' => Person::shown('review')->newest()
+                ->when($filter['type'] === 'video', fn ($q) => $q->where('link', 'like', '%youtu%'))
+                ->when($filter['type'] === 'written', fn ($q) => $q->where(fn ($q) => $q->where('note', '<>', '')->orWhere('note_en', '<>', '')))
+                ->when($filter['session'] !== '', fn ($q) => $q->where('session', $filter['session']))
+                ->when($filter['q'] !== '', fn ($q) => $q->whereAny(['name', 'name_en'], 'like', '%'.addcslashes($filter['q'], '%_\\').'%'))
+                ->paginate(24)->withQueryString(),
         ]);
     }
 

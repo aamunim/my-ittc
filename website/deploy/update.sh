@@ -58,6 +58,12 @@ if [[ -n "$current" && -n "$php" && "$path/.env" -nt "$current/bootstrap/cache/c
   (cd "$current" && "$php" artisan optimize) >> "$log" 2>&1 < /dev/null || true
 fi
 
+# Once a day: new videos of the reviews' playlist, for staff to turn on.
+if [[ -n "$current" && -n "$php" && -z "$(find "$path/daily" -mmin -1435 2> /dev/null)" ]]; then
+  touch "$path/daily"
+  "$php" "$current/artisan" site:fetch-reviews >> "$log" 2>&1 < /dev/null || true
+fi
+
 # latest.txt: the release's commit and its file's sha256. For a moment while a new one is being put
 # there it is missing: the next run finds it.
 read -r release sum <<< "$(fetch latest.txt 2> /dev/null || true)" || true

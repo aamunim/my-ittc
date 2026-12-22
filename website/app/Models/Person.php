@@ -18,12 +18,18 @@ class Person extends Model
 
     protected function casts(): array
     {
-        return ['is_published' => 'boolean', 'rating' => 'integer'];
+        return ['is_pinned' => 'boolean', 'is_published' => 'boolean', 'rating' => 'integer'];
     }
 
     public function scopeShown(Builder $query, string $kind): void
     {
         $query->where('kind', $kind)->where('is_published', true);
+    }
+
+    /** Reviews: the pinned ones first, then the newest. */
+    public function scopeNewest(Builder $query): void
+    {
+        $query->orderByDesc('is_pinned')->orderByDesc('id');
     }
 
     public function video(): ?string

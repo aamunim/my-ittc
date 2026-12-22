@@ -324,4 +324,58 @@ class StaffTest extends TestCase
         $this->app->forgetScopedInstances();
         $this->get('/bn')->assertSee('href="'.url('/bn/faq').'"', false)->assertSee('খাতা');
     }
+
+    private function feed(array $videos): string
+    {
+        $entries = collect($videos)->map(fn ($title, $id) => "<entry><yt:videoId>$id</yt:videoId><title>$title</title></entry>")->join('');
+
+        return '<?xml version="1.0"?><feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns="http://www.w3.org/2005/Atom">'.$entries.'</feed>';
+    }
+
+    public function test_reviews_come_from_a_youtube_playlist(): void
+    {
+        $feed = $this->feed(['aaaaaaaaaaa' => 'আগের ভিডিও', 'bbbbbbbbbbb' => 'Review &amp; thanks', 'ccccccccccc' => 'নমুনা প্রশিক্ষণার্থী', 'ddddddddddd' => 'বাদ']);
+        $later = $this->feed(['eeeeeeeeeee' => 'নতুন ভিডিও', 'ddddddddddd' => 'বাদ', 'ccccccccccc' => 'মুছে ফেলা']);
+        Http::fake(['www.youtube.com/feeds/*' => Http::sequence()->push($feed)->push($later)->push($later)->push('', 404)]);
+        Person::create(['kind' => 'review', 'name' => 'আছে', 'link' => 'https://youtu.be/aaaaaaaaaaa']);
+        $list = 'https://www.youtube.com/playlist?list=PLsample-12345';
+        $this->signedIn();
+
+        $this->get('/staff/reviews/import?from='.urlencode($list))->assertOk()->assertSee('৩টা নতুন ভিডিও')->assertSee('Review &amp; thanks', false)->assertDontSee('আগের ভিডিও');
+        Http::assertSent(fn ($r) => $r['playlist_id'] === 'PLsample-12345');
+
+        $this->post('/staff/reviews/import', ['list' => $list, 'daily' => '1', 'videos' => [
+            'bbbbbbbbbbb' => ['add' => '1', 'name' => 'Sample', 'rating' => '5'],
+            'ccccccccccc' => ['add' => '1', 'name' => 'নমুনা', 'rating' => ''],
+            'ddddddddddd' => ['name' => 'বাদ', 'rating' => ''],
+            'aaaaaaaaaaa' => ['add' => '1', 'name' => 'দ্বিতীয়বার'],
+        ]])->assertSessionHasNoErrors()->assertSessionHas('ok', '২টা রিভিউ যোগ হয়েছে। এখন থেকে রোজ এই প্লেলিস্ট দেখা হবে।');
+        $this->assertSame(3, Person::where('kind', 'review')->count());
+        $added = Person::where('name_en', 'Sample')->first();
+        $this->assertSame(['bbbbbbbbbbb', 5, true, ''], [$added->video(), $added->rating, $added->is_published, $added->name]);
+        $this->assertGreaterThan(Person::where('name', 'নমুনা')->value('id'), $added->id);
+
+        // Every day: only what staff have not been shown, not what they left out or deleted, and hidden.
+        Person::where('name', 'নমুনা')->delete();
+        $this->artisan('site:fetch-reviews')->assertSuccessful();
+        $this->artisan('site:fetch-reviews')->assertSuccessful();
+        $this->assertSame(['নতুন ভিডিও'], Person::where('is_published', false)->pluck('name')->all());
+        $this->assertSame(1, Activity::where('staff_name', 'YouTube প্লেলিস্ট')->count());
+        $this->artisan('site:fetch-reviews')->assertFailed();
+
+        $this->delete('/staff/reviews/daily')->assertRedirect('/staff/reviews/import');
+        $this->artisan('site:fetch-reviews')->assertSuccessful();
+    }
+
+    public function test_reviews_come_from_video_links(): void
+    {
+        Http::fake([
+            '*oembed*bbbbbbbbbbb*' => Http::response(['title' => 'Sample']),
+            '*oembed*' => Http::response('Unauthorized', 401),
+        ]);
+        $this->signedIn();
+        $this->get('/staff/reviews/import?from='.urlencode("https://youtu.be/bbbbbbbbbbb\nhttps://youtu.be/ccccccccccc"))->assertOk()->assertSee('১টা নতুন ভিডিও')->assertSee('Sample')->assertDontSee('name="daily"', false);
+        $this->get('/staff/reviews/import?from='.urlencode('https://example.com/x'))->assertOk()->assertSee('প্লেলিস্ট বা ভিডিওর লিংক নয়');
+        $this->post('/staff/reviews/import', ['videos' => ['bbbbbbbbbbb' => ['add' => '1', 'name' => '']]])->assertSessionHasErrors();
+    }
 }

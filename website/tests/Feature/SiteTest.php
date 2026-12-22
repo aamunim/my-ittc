@@ -256,4 +256,25 @@ class SiteTest extends TestCase
         $this->assertNull(Video::id('https://evil.example/watch?v=AqpbHPyCmAA'));
         $this->assertNull(Video::id(null));
     }
+
+    public function test_reviews_are_sorted_out_and_twelve_are_on_the_home_page(): void
+    {
+        foreach (range(1, 14) as $n) {
+            Person::create(['kind' => 'review', 'name_en' => "Person $n.", 'name' => '', 'rating' => $n === 1 ? 3 : 5, 'session' => $n < 3 ? '2025' : '2026',
+                'link' => $n % 2 ? 'https://youtu.be/AqpbHPyCmAA' : null, 'note_en' => $n % 2 ? null : 'Some words', 'is_pinned' => $n === 2]);
+        }
+        Person::create(['kind' => 'review', 'name' => '', 'name_en' => 'Unrated person', 'link' => 'https://youtu.be/AqpbHPyCmAA']);
+        Person::create(['kind' => 'review', 'name' => '', 'name_en' => 'Waiting person', 'is_published' => false]);
+        foreach (['ko', 'kho', 'ga'] as $design) {
+            app(Site::class)->save('design', $design);
+            $this->app->forgetScopedInstances();
+            $home = $this->get('/')->assertOk()->assertSeeInOrder(['4.9', 'Person 2.', 'Unrated person', 'Person 14.', 'Person 5.'])->assertDontSee('Person 4.')->assertDontSee('Waiting');
+            $this->assertSame(12, substr_count($home->getContent(), '<article class="review">'));
+        }
+        $this->get('/reviews')->assertOk()->assertSee('Play all')->assertSeeInOrder(['Person 2.', 'Unrated person', 'Person 1.'])->assertDontSee('Waiting');
+        $this->get('/reviews?type=video')->assertSee('Person 3.')->assertSee('Unrated')->assertDontSee('Person 2.');
+        $this->get('/reviews?type=written&session=2025')->assertSee('Person 2.')->assertDontSee('Person 1.')->assertDontSee('Person 4.');
+        $this->get('/reviews?q=Person+14')->assertSee('Person 14.')->assertDontSee('Person 13.');
+        $this->get('/bn/reviews?q=zzz')->assertSee('এমন কোনো রিভিউ পাওয়া যায়নি')->assertSee('৪.৯');
+    }
 }

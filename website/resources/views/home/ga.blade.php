@@ -17,7 +17,7 @@
     $slides = $slides->isNotEmpty()
         ? $slides->map(fn ($s) => ['image' => $s->image ? Media::url($s->image) : null, 'url' => $s->href(), 'small' => $s->t('category') ?: __('College'), 'title' => $s->t('title')])
         : $photos->take(3)->map(fn ($p) => ['image' => Media::url($p->path), 'url' => route('album', $p->album_id), 'small' => __('Campus'), 'title' => $p->t('caption') ?: $p->album->t('title')]);
-    $empty = array_filter(['gallery' => $photos->isEmpty(), 'reviews' => ! $reviewCount, 'faq' => $faqs->isEmpty()]);
+    $empty = array_filter(['gallery' => $photos->isEmpty(), 'reviews' => $reviews->isEmpty(), 'faq' => $faqs->isEmpty()]);
     $sections = array_diff_key($sections, $empty);
     // Fees and classroom help share a row when they are next to each other.
     $keys = array_keys($sections);
@@ -173,21 +173,7 @@
             <section class="sec"><div class="wrap"><div class="box navy app">@include('parts.app', ['title' => $title])</div></div></section>
             @break
         @case('reviews')
-            <section class="sec"><div class="wrap">
-                <div class="over"><h2>{{ $title }}</h2><x-to name="reviews_button" class="end" :href="route('people', 'reviews')"/><x-under name="reviews_text"/></div>
-                <div class="grid">
-                    @foreach ($reviews as $review)
-                        <article class="box say">
-                            <x-video :id="$review->video()" :href="$review->link" :title="$review->t('name')"/>
-                            <div>
-                                <p class="stars" role="img" aria-label="{{ __(':n out of 5', ['n' => Local::digits($review->rating)]) }}">{{ str_repeat('★', $review->rating) }}<s>{{ str_repeat('★', 5 - $review->rating) }}</s></p>
-                                @if ($review->t('note'))<p>{{ str($review->t('note'))->limit(180) }}</p>@endif
-                                <h3>{{ $review->t('name') }}</h3>
-                            </div>
-                        </article>
-                    @endforeach
-                </div>
-            </div></section>
+            <section class="sec"><div class="wrap">@include('parts.reviews', ['title' => $title])</div></section>
             @break
         @case('faq')
             <section class="sec"><div class="wrap thin">
