@@ -278,5 +278,18 @@
     "Links": "লিংক",
     "Video from YouTube": "ভিডিও (YouTube লিংক)",
     "Text only": "শুধু লেখা",
-    "Continue learning": "যেখানে থেমেছিলেন"
+    "Continue learning": "যেখানে থেমেছিলেন",
+    "Online": "অনলাইন",
+    "Room :room": "কক্ষ :room",
+    "Cancelled": "বাতিল",
+    "Join": "ক্লাসে যোগ দিন",
+    "Now": "এখন",
+    "Class routine": "ক্লাস রুটিন",
+    ":from to :to": ":from থেকে :to",
+    "Previous week": "আগের সপ্তাহ",
+    "Next week": "পরের সপ্তাহ",
+    "No classes in this week.": "এই সপ্তাহে কোনো ক্লাস নেই।",
+    "Today's classes": "আজকের ক্লাস",
+    "No classes today.": "আজ কোনো ক্লাস নেই।",
+    "Whole week": "পুরো সপ্তাহ"
 }

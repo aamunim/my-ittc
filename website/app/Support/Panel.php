@@ -121,6 +121,7 @@ class Panel
                 ['কোর্স ম্যাটেরিয়াল', route('staff.lms.materials')],
                 ['প্রশিক্ষণার্থী', route('staff.lms.students')],
                 ['শিক্ষক', route('staff.lms.teachers')],
+                ['রুটিন', route('staff.lms.routine')],
                 ['LMS সেটিং', route('staff.lms.settings')],
             ]],
             null,
