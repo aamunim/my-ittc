@@ -69,7 +69,7 @@ class StaffTest extends TestCase
     public function test_every_staff_page_needs_a_login(): void
     {
         foreach (app('router')->getRoutes() as $route) {
-            if (! str_starts_with($route->uri(), 'staff') || str_contains($route->uri(), 'login') || str_contains($route->uri(), 'logout')) {
+            if (! str_starts_with($route->uri(), 'staff') || str_contains($route->uri(), 'login') || str_contains($route->uri(), 'logout') || $route->uri() === 'staff/language') {
                 continue;
             }
             $this->assertContains('staff', $route->gatherMiddleware(), $route->uri());
@@ -886,7 +886,7 @@ class StaffTest extends TestCase
         $this->get('/staff/health')->assertOk()->assertSee('লিংক এখনো দেখা হয়নি');
         $this->artisan('site:check-links')->assertSuccessful();
         $broken = fn () => collect(app(LinkCheck::class)->last()['broken'])->mapWithKeys(fn ($b) => [$b[2] => $b[1]])->sortKeys()->all();
-        $expected = ['লেখা: ভিডিও' => 'ভিডিওটা Private, বা অন্য সাইটে দেখানো বন্ধ', 'লেখা: মরা লিংক' => 'পাতাটা আর নেই', 'লেখা: হারানো ফাইল' => 'ফাইলটা সার্ভারে নেই'];
+        $expected = ['Text: ভিডিও' => 'The video is Private, or not allowed on other sites', 'Text: মরা লিংক' => 'The page is gone', 'Text: হারানো ফাইল' => 'The file is not on the server'];
         ksort($expected);
         $this->app->forgetScopedInstances();
         $this->assertSame($expected, $broken());

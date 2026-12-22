@@ -45,6 +45,7 @@ Route::middleware('web')->prefix('staff')->group(function () {
     Route::get('login/code', [LoginController::class, 'showCode'])->name('staff.code');
     Route::post('login/code', [LoginController::class, 'code']);
     Route::post('logout', [LoginController::class, 'logout'])->name('staff.logout');
+    Route::post('language', [LoginController::class, 'language'])->name('staff.language');
 
     Route::middleware('staff')->name('staff.')->group(function () {
         Route::get('/', [StartController::class, 'show'])->name('dashboard');

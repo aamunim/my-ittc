@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(PageLanguage::class);
+        $middleware->encryptCookies(except: [PageLanguage::STAFF]);
         $middleware->append(SecurityHeaders::class);
         $middleware->alias(['staff' => EnsureStaff::class, 'learn' => EnsureLearner::class]);
     })

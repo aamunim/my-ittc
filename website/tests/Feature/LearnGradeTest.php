@@ -116,7 +116,7 @@ class LearnGradeTest extends LearnTestCase
 
         $this->fee('limit', ['lesson']);
         $this->me->update(['overdue' => 3000, 'overdue_since' => today()->subDays(20)]);
-        $this->get('/learn/marks')->assertDontSee('83')->assertSee('Closed until the fee is paid');
+        $this->get('/learn/marks')->assertDontSeeText('83')->assertSee('Closed until the fee is paid');
         $this->as($this->teacher(['phone' => '01800000000']))->put($page, ['marks' => []])->assertNotFound();
     }
 

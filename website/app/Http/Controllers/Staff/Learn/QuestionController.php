@@ -30,16 +30,16 @@ class QuestionController extends Controller
     public function delete(Question $question): RedirectResponse
     {
         $question->erase();
-        Activity::log('মুছেছেন', 'LMS প্রশ্ন: '.Str::limit($question->body, 80));
+        Activity::log('deleted', __('LMS question: :body', ['body' => Str::limit($question->body, 80)]));
 
-        return back()->with('ok', 'প্রশ্নটা মোছা হয়েছে।');
+        return back()->with('ok', __('The question is deleted.'));
     }
 
     public function deleteAnswer(Answer $answer): RedirectResponse
     {
         $answer->erase();
-        Activity::log('মুছেছেন', 'LMS উত্তর: '.Str::limit((string) $answer->body, 80));
+        Activity::log('deleted', __('LMS answer: :body', ['body' => Str::limit((string) $answer->body, 80)]));
 
-        return back()->with('ok', 'উত্তরটা মোছা হয়েছে।');
+        return back()->with('ok', __('The answer is deleted.'));
     }
 }

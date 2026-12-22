@@ -6,15 +6,18 @@ is no Node build. The database holds everything visitors read; staff change it f
 
 - `config/site.php`: the menu, the lists (notices, blog, question bank...), the settings and their
   defaults. A new list or setting is a line here.
-- Three designs, `ko`, `kho` and `ga`, switched in Staff only → ডিজাইন. They share every page; only
+- Three designs, `ko`, `kho` and `ga`, switched in Staff only → Design. They share every page; only
   `resources/views/home/<design>.blade.php` and the `.ko` / `.kho` rules of `public/css/site.css` differ; `ga` has its own `public/css/ga.css`, loaded after it,
   and its own header, `resources/views/parts/ga-top.blade.php`: the top part scrolls away and the menu stays.
 - English at `/`, Bangla at `/bn`: `PageLanguage` picks the language from the address and puts `/bn` in
   every link of a Bangla page. In views, `__('English')` with its Bangla in `lang/bn.json`; numbers and
   dates by `App\Support\Local`; texts from the database by `$record->t('title')`, kept in `title` (Bangla)
   and `title_en`, and `$site->get('key')` for settings. When one language is empty, the other shows.
-  Staff only is in Bangla.
-- The home page is arranged and written in Staff only → হোম পেজ. `sections` in `config/site.php` names its
+  Staff only opens in English too; its language button keeps the choice in the `staff_language` cookie.
+  Its scripts speak through `ittcText()`, with the Bangla in `public/js/staff-bn.js`. Labels that are kept in
+  Bangla (constants, `config/site.php`) have their English in `lang/en.json` and are shown with `__()`; what
+  staff did (`Activity::log`) is kept in English. `StaffLanguageTest` opens every page and looks for left-over Bangla.
+- The home page is arranged and written in Staff only → Home page. `sections` in `config/site.php` names its
   parts and `home` lists what can be written in each; both are read like the settings, by `$site->get()`.
   `<x-to name="...">` is a link staff can rename or, by emptying it, remove. A preview sends the unsaved
   form to `/staff/home/.../preview`, which shows it and saves nothing.
@@ -24,11 +27,11 @@ is no Node build. The database holds everything visitors read; staff change it f
   playlist's public feed (15 videos at most, no key) or, for videos' own links, oEmbed. With "daily" on,
   `deploy/update.sh` runs `php artisan site:fetch-reviews` once a day; what it adds stays hidden until
   staff turn it on.
-- What staff delete is soft-deleted and listed in Staff only → ট্র্যাশ (`App\Support\Trash`). Its files stay
+- What staff delete is soft-deleted and listed in Staff only → Trash (`App\Support\Trash`). Its files stay
   until it is deleted for good: by staff, or after 30 days by `php artisan site:empty-trash`, once a day.
 - Forms save themselves as a draft while staff write (`Draft`, one per person and form, gone when saved or after
   30 days). The texts from before each change are kept (`Version`, the last 20 of each record or settings form).
-- One uploaded file may be used in many places (Staff only → ফাইলের লাইব্রেরি). `App\Support\Library` finds where, by
+- One uploaded file may be used in many places (Staff only → File library). `App\Support\Library` finds where, by
   the file's random name; `Media::delete` leaves a file that is still used. A new table or column that may name a file
   goes in `Library::PLACES` and `Library::uses()`.
 - **Excel থেকে আনা:** প্রশিক্ষণার্থী আর প্রাক্তনদের তালিকায়। `.xlsx`, CSV বা কপি করা ঘর (`app/Support/Sheet.php`)। কোন কলামে কী আছে স্টাফ মিলিয়ে নেন, একই সেশনে একই নাম দ্বিতীয়বার ঢোকে না। `.xlsx`-এর জন্য সার্ভারে PHP-র `zip` লাগে, না থাকলে কপি করে বসানো যায়।

@@ -1,27 +1,27 @@
 @extends('staff.layout')
-@section('title', 'হোম পেজ')
+@section('title', __('Home page'))
 @section('content')
-    <h1>হোম পেজ</h1>
-    <p>হাতল ধরে টেনে অংশগুলো ওপরে-নিচে করুন। কোনটা দেখাবে তা সুইচে ঠিক করুন, আর লেখা বা ছবি বদলাতে "সম্পাদনা"য় চাপুন।</p>
+    <h1>{{ __('Home page') }}</h1>
+    <p>{{ __('Drag a section by its handle to move it up or down. The switch shows or hides it, and "Edit" changes its texts and pictures.') }}</p>
     <form method="post" action="{{ route('staff.home') }}" data-guard>
         @csrf @method('PUT')
         <div class="sections fixed"><div>
-            <b class="grow">ওপরের বড় অংশ<small>শিরোনাম, বড় ছবি, ভর্তির খবর। সব সময় সবার ওপরে।</small></b>
-            <a class="edit" href="{{ route('staff.section', 'hero') }}">সম্পাদনা</a>
+            <b class="grow">{{ __('The large part at the top') }}<small>{{ __('Title, large picture, admission news. Always first.') }}</small></b>
+            <a class="edit" href="{{ route('staff.section', 'hero') }}">{{ __('Edit') }}</a>
         </div></div>
         <ol class="sections">
             @foreach ($sections as $key => $s)
                 <li>
-                    <button type="button" class="grip" aria-label="{{ $s['bn'] }}: টেনে সরান, বা ওপরে-নিচে তীর চাপুন"><svg viewBox="0 0 16 24" aria-hidden="true"><path d="M5 5h.01M11 5h.01M5 12h.01M11 12h.01M5 19h.01M11 19h.01"/></svg></button>
-                    <b class="grow">{{ $s['bn'] }}<small>{{ $s['en'] }}</small></b>
-                    <a class="edit" href="{{ route('staff.section', $key) }}">সম্পাদনা</a>
+                    <button type="button" class="grip" aria-label="{{ __(':bn: drag to move, or press the up and down arrows', ['bn' => $s['title']]) }}"><svg viewBox="0 0 16 24" aria-hidden="true"><path d="M5 5h.01M11 5h.01M5 12h.01M11 12h.01M5 19h.01M11 19h.01"/></svg></button>
+                    <b class="grow">{{ $s['title'] }}<small>{{ $s['title'] === $s['bn'] ? $s['en'] : $s['bn'] }}</small></b>
+                    <a class="edit" href="{{ route('staff.section', $key) }}">{{ __('Edit') }}</a>
                     <input type="hidden" name="sections[{{ $key }}][show]" value="0">
-                    <label class="switch"><input type="checkbox" role="switch" name="sections[{{ $key }}][show]" value="1" @checked($s['show'])><span class="sr">{{ $s['bn'] }} দেখান</span></label>
+                    <label class="switch"><input type="checkbox" role="switch" name="sections[{{ $key }}][show]" value="1" @checked($s['show'])><span class="sr">{{ __('Show :bn', ['bn' => $s['title']]) }}</span></label>
                     <input type="hidden" name="sections[{{ $key }}][position]" value="{{ $loop->iteration }}" data-position>
                 </li>
             @endforeach
         </ol>
-        <p class="hint">"সংখ্যায় কলেজ" আর "সাধারণ জিজ্ঞাসা" শুধু গ ডিজাইনে আসে। সংখ্যাগুলো সব সময় বড় ছবির ঠিক নিচে থাকে। রিভিউ, ছবি আর জিজ্ঞাসা দেখা যায় অন্তত একটা যোগ করলে। খ ডিজাইনে কোর্স ফি থাকে ভর্তির টিকিটেই।</p>
-        <div class="save"><button class="btn">সেভ করুন</button>@include('staff.preview-buttons', ['to' => route('staff.home.preview')])</div>
+        <p class="hint">{{ __('"The College in Numbers" and "Frequently Asked Questions" are only in the Gold design. The numbers are always just below the large picture. Reviews, photos and questions appear once at least one is added. In the Blue ticket design the course fees are on the admission ticket.') }}</p>
+        <div class="save"><button class="btn">{{ __('Save') }}</button>@include('staff.preview-buttons', ['to' => route('staff.home.preview')])</div>
     </form>
 @endsection

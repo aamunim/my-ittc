@@ -65,9 +65,9 @@ class RecordController extends Controller
         $spec = Panel::spec($kind);
         $search = mb_substr(trim((string) $request->string('q')), 0, 80);
         $shows = [
-            '' => ['সব', fn ($q) => $q],
-            'off' => ['সাইটে নেই', fn ($q) => $q->where('is_published', false)],
-            'en' => ['ইংরেজি নেই', fn ($q) => Panel::withoutEnglish($q, $spec)],
+            '' => [__('All'), fn ($q) => $q],
+            'off' => [__('Not on the site'), fn ($q) => $q->where('is_published', false)],
+            'en' => [__('No English'), fn ($q) => Panel::withoutEnglish($q, $spec)],
         ];
         $show = isset($shows[(string) $request->string('show')]) ? (string) $request->string('show') : '';
 
@@ -110,11 +110,11 @@ class RecordController extends Controller
             $record->{$spec['column']} = $kind;
         }
         $this->save($request, $kind, $record);
-        Activity::log('যোগ করেছেন', $spec['one'].': '.$record->t($spec['title']));
+        Activity::log('added', $spec['one'].': '.$record->t($spec['title']));
 
         // An album is of no use before its pictures: on to those.
         return ($kind === 'album' ? redirect()->route('staff.records.edit', [$kind, $record->id]) : redirect()->route('staff.records.index', $kind))
-            ->with('ok', 'সেভ হয়েছে।');
+            ->with('ok', __('Saved.'));
     }
 
     public function update(Request $request, string $kind, int $id): RedirectResponse
@@ -122,9 +122,9 @@ class RecordController extends Controller
         $spec = Panel::spec($kind);
         $record = Panel::query($kind)->findOrFail($id);
         $this->save($request, $kind, $record);
-        Activity::log('বদলেছেন', $spec['one'].': '.$record->t($spec['title']));
+        Activity::log('changed', $spec['one'].': '.$record->t($spec['title']));
 
-        return redirect($request->session()->get("list.$kind") ?? route('staff.records.index', $kind))->with('ok', 'সেভ হয়েছে।');
+        return redirect($request->session()->get("list.$kind") ?? route('staff.records.index', $kind))->with('ok', __('Saved.'));
     }
 
     /** The record's own page with what is in the form, before it is saved. */
@@ -158,9 +158,9 @@ class RecordController extends Controller
         abort_unless($version->subject === "$kind-$id", 404);
         $this->saveTexts($kind, $record->forceFill(array_intersect_key($version->data, $this->texts($kind, $record))));
         Draft::drop("$kind-$id");
-        Activity::log('আগের লেখা ফিরিয়েছেন', $spec['one'].': '.$record->t($spec['title']));
+        Activity::log('brought back an earlier text of', $spec['one'].': '.$record->t($spec['title']));
 
-        return back()->with('ok', 'আগের লেখা ফেরানো হয়েছে।');
+        return back()->with('ok', __('The earlier text is back.'));
     }
 
     public function destroy(string $kind, int $id): RedirectResponse
@@ -169,16 +169,16 @@ class RecordController extends Controller
         $record = Panel::query($kind)->findOrFail($id);
         abort_if($kind === 'page' && $record->is_system, 403);
         $record->delete();
-        Activity::log('ট্র্যাশে রেখেছেন', $spec['one'].': '.$record->t($spec['title']));
+        Activity::log('moved to trash', $spec['one'].': '.$record->t($spec['title']));
 
-        return redirect()->route('staff.records.index', $kind)->with('ok', 'ট্র্যাশে রাখা হয়েছে।')->with('undo', [Trash::name($kind, $record)]);
+        return redirect()->route('staff.records.index', $kind)->with('ok', __('Moved to the trash.'))->with('undo', [Trash::name($kind, $record)]);
     }
 
     /** Puts the ticked records on the site, takes them off it, or puts them in the trash. One switch of the list comes here too. */
     public function bulk(Request $request, string $kind): RedirectResponse|JsonResponse
     {
         $spec = Panel::spec($kind);
-        $data = $request->validate(['do' => 'required|in:on,off,delete', 'ids' => 'required|array|max:100', 'ids.*' => 'integer'], [], ['ids' => 'বাছাই']);
+        $data = $request->validate(['do' => 'required|in:on,off,delete', 'ids' => 'required|array|max:100', 'ids.*' => 'integer'], [], ['ids' => __('Select')]);
         $records = Panel::query($kind)->whereKey($data['ids'])->get();
         $kept = 0;
         if ($data['do'] === 'delete') {
@@ -190,18 +190,19 @@ class RecordController extends Controller
             $records->each->update(['is_published' => $data['do'] === 'on']);
         }
 
-        [$done, $did] = ['on' => ['সাইটে চালু হয়েছে', 'সাইটে চালু করেছেন'], 'off' => ['সাইট থেকে সরানো হয়েছে', 'সাইট থেকে সরিয়েছেন'], 'delete' => ['ট্র্যাশে রাখা হয়েছে', 'ট্র্যাশে রেখেছেন']][$data['do']];
-        $count = Local::digits($records->count()).'টা';
+        [$done, $did] = ['on' => [__('Now on the site'), 'put on the site'], 'off' => [__('Taken off the site'), 'took off the site'], 'delete' => [__('Moved to the trash'), 'moved to trash']][$data['do']];
+        $count = trans_choice(':records item|:records items', $records->count(), ['records' => Local::digits($records->count())]);
+        $stop = Local::bangla() ? '।' : '.';
         if ($records->isNotEmpty()) {
             Activity::log($did, $spec['one'].': '.($records->count() === 1 ? $records->first()->t($spec['title']) : $count));
         }
         if ($request->expectsJson()) {
             abort_if($records->isEmpty(), 404);
 
-            return response()->json(['message' => "{$done}।"]);
+            return response()->json(['message' => $done.$stop]);
         }
 
-        return back()->with($records->isEmpty() ? 'notice' : 'ok', trim(($records->isEmpty() ? '' : "$count {$done}। ").($kept ? 'সাইটের নিজের '.Local::digits($kept).'টা পাতা মোছা যায় না, শুধু বন্ধ রাখা যায়।' : ($records->isEmpty() ? 'এগুলো আগেই মোছা হয়েছে।' : ''))))
+        return back()->with($records->isEmpty() ? 'notice' : 'ok', trim(($records->isEmpty() ? '' : (Local::bangla() ? "$count " : "$count: ").$done.$stop.' ').($kept ? __(':kept of the site\'s own pages cannot be deleted, only switched off.', ['kept' => Local::digits($kept)]) : ($records->isEmpty() ? __('These were already deleted.') : ''))))
             ->with('undo', $data['do'] === 'delete' ? $records->map(fn ($r) => Trash::name($kind, $r))->values()->all() : null);
     }
 
@@ -222,7 +223,7 @@ class RecordController extends Controller
             }
         }
 
-        return $fields;
+        return Panel::named($fields);
     }
 
     private function form(string $kind, Model $record): View
@@ -260,8 +261,8 @@ class RecordController extends Controller
             $rules['url'] = ['required', ...array_slice(Panel::PLACE, 1)];
         }
 
-        return ValidatorFacade::make($request->all(), $rules, array_fill_keys(['url.regex', 'link.regex'], 'https:// দিয়ে শুরু করুন, অথবা এই সাইটের পাতা হলে / দিয়ে।')
-            + ['slug.unique' => 'এই ঠিকানায় একটা পাতা আছে। তালিকায় না পেলে ট্র্যাশে দেখুন: সেখান থেকে ফেরানো বা একেবারে মোছা যায়।'], array_map(fn ($f) => $f[0], $fields));
+        return ValidatorFacade::make($request->all(), $rules, array_fill_keys(['url.regex', 'link.regex'], __('Begin with https://, or with / for a page of this site.'))
+            + ['slug.unique' => __('There is already a page at this address. If it is not in the list, look in the trash: bring it back or delete it for good there.')], array_map(fn ($f) => $f[0], $fields));
     }
 
     private function save(Request $request, string $kind, Model $record): void
@@ -319,6 +320,6 @@ class RecordController extends Controller
     {
         $fields = array_filter($this->fields($kind, $record), fn ($f, $name) => ! in_array($f[1], ['image', 'pdf', 'check', 'menu']) && $name !== 'slug', ARRAY_FILTER_USE_BOTH);
 
-        return collect($fields)->map(fn ($f, $name) => $f[0].(str_ends_with($name, '_en') ? ' (ইংরেজি)' : ''))->all();
+        return collect($fields)->map(fn ($f, $name) => $f[0].(str_ends_with($name, '_en') ? ' '.__('(English)') : ''))->all();
     }
 }

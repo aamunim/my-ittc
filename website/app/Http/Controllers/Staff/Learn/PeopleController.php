@@ -47,20 +47,20 @@ class PeopleController extends Controller
         } catch (ConnectionException|RequestException $e) {
             report($e);
 
-            return back()->with('notice', 'MY ITTC থেকে আনা যায়নি। একটু পরে আবার চেষ্টা করুন।');
+            return back()->with('notice', __('MY ITTC could not be reached. Try again in a little while.'));
         }
         Learn::save('fetched_at', now()->toDateTimeString());
 
-        return back()->with($count ? 'ok' : 'notice', $count ? Local::digits($count).' জন প্রশিক্ষণার্থীর নাম, ব্যাচ আর ফি-র অবস্থা এসেছে।' : 'MY ITTC-তে কোনো চালু প্রশিক্ষণার্থী পাওয়া যায়নি। আপনার অ্যাকাউন্টে ছাত্রদের তালিকা দেখার অনুমতি আছে কি না দেখুন।');
+        return back()->with($count ? 'ok' : 'notice', $count ? trans_choice(':count trainee came with the name, batch and fees.|:count trainees came with their names, batches and fees.', $count, ['count' => Local::digits($count)]) : __('No active trainees were found in MY ITTC. See whether your account may see the list of students.'));
     }
 
     public function exempt(Request $request, Student $student): RedirectResponse
     {
         $on = $request->boolean('exempt');
         $student->update(['is_exempt' => $on]);
-        Activity::log($on ? 'ছাড় দিয়েছেন' : 'ছাড় তুলে নিয়েছেন', "LMS, ফি-র নিয়ম: রোল $student->code");
+        Activity::log($on ? 'gave an exemption' : 'ended an exemption', __('LMS, fee rule: roll :code', ['code' => $student->code]));
 
-        return back()->with('ok', "$student->name: ".($on ? 'ফি-র নিয়ম থেকে ছাড় দেওয়া হয়েছে।' : 'ছাড় তুলে নেওয়া হয়েছে।'));
+        return back()->with('ok', "$student->name: ".($on ? __('exempted from the fee rule.') : __('exemption ended.')));
     }
 
     public function teachers(): View
@@ -72,7 +72,7 @@ class PeopleController extends Controller
     {
         $data = $this->teacher($request);
         $teacher = Teacher::create($data + ['password' => $password = self::password()]);
-        Activity::log('যোগ করেছেন', "LMS শিক্ষক: $teacher->name");
+        Activity::log('added', __('LMS teacher: :name', ['name' => $teacher->name]));
 
         return back()->with('login', [$teacher->name, $teacher->phone, $password]);
     }
@@ -80,16 +80,16 @@ class PeopleController extends Controller
     public function saveTeacher(Request $request, Teacher $teacher): RedirectResponse
     {
         $teacher->update($this->teacher($request, $teacher) + ['is_active' => $request->boolean('is_active')]);
-        Activity::log('বদলেছেন', "LMS শিক্ষক: $teacher->name");
+        Activity::log('changed', __('LMS teacher: :name', ['name' => $teacher->name]));
 
-        return back()->with('ok', "$teacher->name: সেভ হয়েছে।");
+        return back()->with('ok', __(':name: saved.', ['name' => $teacher->name]));
     }
 
     /** A first password again, for one who forgot theirs. Ends their logins. */
     public function newPassword(Teacher $teacher): RedirectResponse
     {
         $teacher->update(['password' => $password = self::password(), 'must_change' => true]);
-        Activity::log('নতুন পাসওয়ার্ড দিয়েছেন', "LMS শিক্ষক: $teacher->name");
+        Activity::log('gave a new password', __('LMS teacher: :name', ['name' => $teacher->name]));
 
         return back()->with('login', [$teacher->name, $teacher->phone, $password]);
     }
@@ -100,7 +100,7 @@ class PeopleController extends Controller
         $data = $request->validate([
             'name' => 'required|string|max:200', 'name_en' => 'nullable|string|max:200',
             'phone' => ['required', Rule::unique('learn_teachers')->ignore($teacher?->id)],
-        ], ['phone.required' => 'মোবাইল নম্বরটা ঠিক নেই। যেমন 01XXXXXXXXX।', 'phone.unique' => 'এই নম্বরে একজন শিক্ষক আগে থেকেই আছেন।'], ['name' => 'নাম', 'name_en' => 'নাম (ইংরেজি)', 'phone' => 'মোবাইল নম্বর']);
+        ], ['phone.required' => __('The mobile number is not right. For example 01XXXXXXXXX.'), 'phone.unique' => __('There is already a teacher with this number.')], ['name' => __('Name'), 'name_en' => __('Name (English)'), 'phone' => __('Mobile number')]);
 
         return $data;
     }

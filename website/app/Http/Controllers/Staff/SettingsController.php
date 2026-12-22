@@ -34,9 +34,9 @@ class SettingsController extends Controller
     {
         $design = $request->validate(['design' => ['required', Rule::in(array_keys(config('site.designs')))]])['design'];
         $this->site->save('design', $design);
-        Activity::log('ডিজাইন বদলেছেন', config("site.designs.$design.name"));
+        Activity::log('changed the design', __(config("site.designs.$design.name")));
 
-        return back()->with('ok', config("site.designs.$design.name").' চালু হয়েছে।');
+        return back()->with('ok', __(':design is now in use.', ['design' => __(config("site.designs.$design.name"))]));
     }
 
     /** The home page in a design, before visitors see it. */
@@ -58,9 +58,9 @@ class SettingsController extends Controller
     public function saveHome(Request $request): RedirectResponse
     {
         $this->site->save('sections', $this->arranged($request));
-        Activity::log('সাজিয়েছেন', 'হোম পেজ');
+        Activity::log('arranged', __('Home page'));
 
-        return back()->with('ok', 'হোম পেজ সেভ হয়েছে।');
+        return back()->with('ok', __('The home page is saved.'));
     }
 
     public function previewHome(Request $request): View
@@ -74,7 +74,7 @@ class SettingsController extends Controller
     public function section(string $section): View
     {
         return view('staff.section', [
-            'section' => $section, 'fields' => config("site.home.$section"),
+            'section' => $section, 'fields' => Panel::named(config("site.home.$section")),
             'of' => $this->site->sections()[$section] ?? null,
             ...$this->kept("section-$section"),
         ]);
@@ -87,15 +87,15 @@ class SettingsController extends Controller
         $changed = $this->store($request, config("site.home.$section"));
         if ($renamed && $renamed !== $this->named()) {
             $this->site->save('sections', $renamed);
-            array_unshift($changed, 'শিরোনাম');
+            array_unshift($changed, __('Title'));
         }
         $this->keep("section-$section", $before);
-        $name = $this->site->sections()[$section]['bn'] ?? 'ওপরের বড় অংশ';
+        $name = $this->site->sections()[$section]['title'] ?? __('The large part at the top');
         if ($changed) {
-            Activity::log('হোম পেজ বদলেছেন', "$name: ".implode(', ', $changed));
+            Activity::log('changed the home page', "$name: ".implode(', ', $changed));
         }
 
-        return back()->with('ok', $changed ? "\"$name\" সেভ হয়েছে।" : 'কিছু বদলানো হয়নি।');
+        return back()->with('ok', $changed ? __('":name" is saved.', ['name' => $name]) : __('Nothing was changed.'));
     }
 
     public function previewSection(Request $request, string $section): View
@@ -127,7 +127,7 @@ class SettingsController extends Controller
         if (! isset($sections[$section])) {
             return null;
         }
-        $request->validate(['section_title' => 'nullable|string|max:80', 'section_title_en' => 'nullable|string|max:80'], [], ['section_title' => 'শিরোনাম', 'section_title_en' => 'শিরোনাম (ইংরেজি)']);
+        $request->validate(['section_title' => 'nullable|string|max:80', 'section_title_en' => 'nullable|string|max:80'], [], ['section_title' => __('Title'), 'section_title_en' => __('Title (English)')]);
         $sections[$section]['bn'] = trim((string) $request->input('section_title')) ?: config("site.sections.$section.0");
         $sections[$section]['en'] = trim((string) $request->input('section_title_en'));
 
@@ -143,7 +143,7 @@ class SettingsController extends Controller
 
     public function settings(): View
     {
-        return view('staff.settings', ['groups' => config('site.settings')] + $this->kept('settings'));
+        return view('staff.settings', ['groups' => array_map(Panel::named(...), config('site.settings'))] + $this->kept('settings'));
     }
 
     public function saveSettings(Request $request): RedirectResponse
@@ -152,10 +152,10 @@ class SettingsController extends Controller
         $changed = $this->store($request, $this->fieldsOf('settings'));
         $this->keep('settings', $before);
         if ($changed) {
-            Activity::log('সেটিং বদলেছেন', implode(', ', $changed));
+            Activity::log('changed settings', implode(', ', $changed));
         }
 
-        return back()->with('ok', $changed ? 'সেটিং সেভ হয়েছে।' : 'কিছু বদলানো হয়নি।');
+        return back()->with('ok', $changed ? __('The settings are saved.') : __('Nothing was changed.'));
     }
 
     /** Puts back the settings of an earlier version. */
@@ -181,9 +181,9 @@ class SettingsController extends Controller
             $this->site->save('sections', $this->named($sections));
         }
         $this->keep($subject, $before);
-        Activity::log('আগের লেখা ফিরিয়েছেন', Draft::place($subject)[0]);
+        Activity::log('brought back an earlier text of', Draft::place($subject)[0]);
 
-        return back()->with('ok', 'আগের লেখা ফেরানো হয়েছে।');
+        return back()->with('ok', __('The earlier text is back.'));
     }
 
     /** What the form of these settings needs besides its fields. */
@@ -198,7 +198,7 @@ class SettingsController extends Controller
         $changed = [];
         foreach (array_diff_assoc(array_map(strval(...), $this->texts($subject)), array_map(strval(...), $before)) as $key => $text) {
             $base = Str::chopEnd($key, '_en');
-            $changed[$key] = ($base === 'section_title' ? 'শিরোনাম' : $this->fieldsOf($subject)[$base][0]).($base === $key ? '' : ' (ইংরেজি)');
+            $changed[$key] = ($base === 'section_title' ? __('Title') : $this->fieldsOf($subject)[$base][0]).($base === $key ? '' : ' '.__('(English)'));
         }
         Draft::drop($subject);
         Version::keep($subject, $before, $changed);
@@ -206,7 +206,7 @@ class SettingsController extends Controller
 
     private function fieldsOf(string $subject): array
     {
-        return $subject === 'settings' ? collect(config('site.settings'))->collapse()->all() : config('site.home.'.substr($subject, 8), []);
+        return Panel::named($subject === 'settings' ? collect(config('site.settings'))->collapse()->all() : config('site.home.'.substr($subject, 8), []));
     }
 
     /** The texts of these settings now, in both languages. Pictures are not among them. */
@@ -232,8 +232,8 @@ class SettingsController extends Controller
     private function checked(Request $request, array $fields): Collection
     {
         // An English box missing from the form is not an emptied one.
-        $fields = collect($fields)->flatMap(fn ($f, $key) => [$key => $f]
-            + ($this->site->isPair($key) && $request->exists("{$key}_en") ? ["{$key}_en" => [$f[0].' (ইংরেজি)', $f[1]]] : []));
+        $fields = collect(Panel::named($fields))->flatMap(fn ($f, $key) => [$key => $f]
+            + ($this->site->isPair($key) && $request->exists("{$key}_en") ? ["{$key}_en" => [__(':f (English)', ['f' => $f[0]]), $f[1]]] : []));
         $request->validate($fields->map(fn ($f) => match ($f[1]) {
             'number' => 'required|integer|min:0|max:10000000',
             'count' => 'required|integer|min:1|max:12',

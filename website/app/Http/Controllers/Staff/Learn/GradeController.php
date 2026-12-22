@@ -31,28 +31,28 @@ class GradeController extends Controller
         if ($wrong = Gradebook::type($subject, Gradebook::students($subject, $batch), $request->input('marks'))) {
             return back()->withInput()->withErrors(['marks' => $wrong]);
         }
-        Activity::log('বদলেছেন', 'LMS নম্বর: '.$subject->t('name').', '.$batch->label());
+        Activity::log('changed', __('LMS marks: :name, :batch', ['name' => $subject->t('name'), 'batch' => $batch->label()]));
 
-        return back()->with('ok', 'সেভ হয়েছে। প্রকাশ না করা পর্যন্ত ছাত্ররা দেখবেন না।');
+        return back()->with('ok', __('Saved. Trainees do not see them until they are published.'));
     }
 
     public function publish(Request $request, Subject $subject, Batch $batch): RedirectResponse
     {
         $rows = Gradebook::rows($subject, Gradebook::students($subject, $batch));
-        $data = $request->validate(['why' => [$rows->contains(fn ($r) => $r->changed && $r->total !== null) ? 'required' : 'nullable', 'string', 'max:300']], ['why.required' => 'প্রকাশিত নম্বর বদলাচ্ছে, তাই কারণটা লিখুন।']);
+        $data = $request->validate(['why' => [$rows->contains(fn ($r) => $r->changed && $r->total !== null) ? 'required' : 'nullable', 'string', 'max:300']], ['why.required' => __('Published marks are changing, so write why.')]);
         $n = Gradebook::publish($subject, $rows, session('staff.name'), $data['why'] ?? null);
         $left = $rows->whereNull('total')->count();
         if ($n) {
-            Activity::log('প্রকাশ করেছেন', 'LMS ফল: '.$subject->t('name').', '.$batch->label().', '.Local::digits($n).' জন');
+            Activity::log('published', __('LMS results: :name, :batch, :n trainees', ['name' => $subject->t('name'), 'batch' => $batch->label(), 'n' => Local::digits($n)]));
         }
 
-        return back()->with($n ? 'ok' : 'notice', collect([$n ? Local::digits($n).' জনের ফল প্রকাশ হয়েছে।' : 'নতুন কিছু প্রকাশ করার ছিল না।', $left ? Local::digits($left).' জনের সব ঘর পূরণ হয়নি, তাঁদেরটা প্রকাশ হয়নি।' : null])->filter()->join(' '));
+        return back()->with($n ? 'ok' : 'notice', collect([$n ? __('Results published: :n.', ['n' => Local::digits($n)]) : __('There was nothing new to publish.'), $left ? __('Not published because of empty boxes: :left.', ['left' => Local::digits($left)]) : null])->filter()->join(' '));
     }
 
     public function excel(Subject $subject, Batch $batch): BinaryFileResponse
     {
         $split = Gradebook::split($subject);
-        $rows = [['রোল', 'নাম', ...array_map(fn ($part, $most) => Gradebook::names()[$part]." ($most)", array_keys($split), $split), 'মোট (100)', 'প্রকাশিত মোট']];
+        $rows = [[__('Roll'), __('Name'), ...array_map(fn ($part, $most) => Gradebook::names()[$part]." ($most)", array_keys($split), $split), __('Total (100)'), __('Published total')]];
         foreach (Gradebook::rows($subject, Gradebook::students($subject, $batch)) as $row) {
             $rows[] = [$row->student->code, $row->student->name, ...array_map(fn ($m) => $m ?? '', array_values($row->parts)), $row->total ?? '', $row->grade?->published['total'] ?? ''];
         }
@@ -70,11 +70,11 @@ class GradeController extends Controller
             return back()->withInput()->withErrors(['split' => $next]);
         }
         if (Gradebook::tooMuch($next, $subject)) {
-            return back()->withInput()->withErrors(['split' => 'এর চেয়ে বেশি নম্বর আগেই লেখা আছে। আগে সেগুলো ঠিক করুন।']);
+            return back()->withInput()->withErrors(['split' => __('Higher marks than this are already written. Correct those first.')]);
         }
         $subject->update(['split' => $split]);
-        Activity::log('বদলেছেন', 'LMS নম্বরের ভাগ: '.$subject->t('name'));
+        Activity::log('changed', __('LMS parts of the marks: :name', ['name' => $subject->t('name')]));
 
-        return back()->with('ok', 'নম্বরের ভাগ সেভ হয়েছে।');
+        return back()->with('ok', __('The parts of the marks are saved.'));
     }
 }

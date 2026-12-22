@@ -31,9 +31,9 @@ class ContactController extends Controller
         Message::create($data);
 
         if ($to = $site->get('email')) {
-            $text = "নাম: {$data['name']}\nফোন বা ইমেইল: {$data['contact']}\n\n{$data['body']}";
+            $text = "Name: {$data['name']}\nPhone or email: {$data['contact']}\n\n{$data['body']}";
             // The message is already kept for the staff: a mail problem is not the visitor's.
-            rescue(fn () => Mail::raw($text, fn ($mail) => $mail->to($to)->subject('ওয়েবসাইট থেকে নতুন বার্তা')));
+            rescue(fn () => Mail::raw($text, fn ($mail) => $mail->to($to)->subject('New message from the website')));
         }
 
         return $done;

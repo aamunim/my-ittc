@@ -26,6 +26,6 @@ class DraftController extends Controller
     {
         Draft::drop($subject);
 
-        return redirect(Draft::place($subject)[1] ?? route('staff.dashboard'))->with('ok', 'খসড়াটা বাদ দেওয়া হয়েছে।');
+        return redirect(Draft::place($subject)[1] ?? route('staff.dashboard'))->with('ok', __('The draft is discarded.'));
     }
 }

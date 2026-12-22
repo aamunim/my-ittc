@@ -13,8 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureStaff
 {
     private const REASONS = [
-        'locked' => 'অনেকক্ষণ কোনো কাজ হয়নি, তাই বের করে দেওয়া হয়েছে। আবার ঢুকুন।',
-        'not_staff' => 'আপনার স্টাফ অ্যাকাউন্ট এখন চালু নেই।',
+        'locked' => 'You were signed out after a long time without any work. Please sign in again.',
+        'not_staff' => 'Your staff account is not active now.',
     ];
 
     public function __construct(private StaffAuth $auth) {}
@@ -64,13 +64,13 @@ class EnsureStaff
             $request->session()->regenerateToken();
         }
         if ($request->expectsJson()) {
-            return response()->json(['message' => 'আবার লগইন করুন।'], 401);
+            return response()->json(['message' => __('Please sign in again.')], 401);
         }
         if ($request->isMethod('GET')) {
             $request->session()->put('url.intended', $request->fullUrl());
         }
 
         return redirect()->route('staff.login')
-            ->with('notice', $state ? (self::REASONS[$state] ?? 'লগইনের মেয়াদ শেষ। আবার ঢুকুন।') : null);
+            ->with('notice', $state ? __(self::REASONS[$state] ?? 'Your sign-in has ended. Please sign in again.') : null);
     }
 }

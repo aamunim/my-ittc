@@ -6,10 +6,13 @@ use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Traits\Localizable;
 
 /** The links and files staff put on the site: which of them no longer open. */
 class LinkCheck
 {
+    use Localizable;
+
     private const KEY = 'links_checked';
 
     public function __construct(private Site $site) {}
@@ -23,6 +26,12 @@ class LinkCheck
     /** Looks at as many as it can in the time given; of the rest what was known before stays. */
     public function run(int $seconds): array
     {
+        // Kept in English for all staff; the page shows the reasons in its own language.
+        return $this->withLocale('en', fn () => $this->look($seconds));
+    }
+
+    private function look(int $seconds): array
+    {
         $until = microtime(true) + $seconds;
         $links = $this->links();
         $before = collect($this->last()['broken'] ?? [])->keyBy(0);
@@ -33,7 +42,7 @@ class LinkCheck
                 $seen[$link] = true;
                 $path = explode('/storage/', $link, 2)[1] ?? $link;
                 if (! Storage::disk('public')->exists($path)) {
-                    $broken[$link] = 'ফাইলটা সার্ভারে নেই';
+                    $broken[$link] = __('The file is not on the server');
                 }
             }
         }
@@ -85,13 +94,13 @@ class LinkCheck
     private function why(mixed $answer, bool $video): ?string
     {
         if (! $answer instanceof Response) {
-            return str_contains((string) $answer?->getMessage(), 'Could not resolve host') ? 'এই নামের কোনো সাইট নেই' : null;
+            return str_contains((string) $answer?->getMessage(), 'Could not resolve host') ? __('There is no site of this name') : null;
         }
 
         return match (true) {
-            $video && in_array($answer->status(), [400, 404]) => 'ভিডিওটা আর নেই',
-            $video && in_array($answer->status(), [401, 403]) => 'ভিডিওটা Private, বা অন্য সাইটে দেখানো বন্ধ',
-            ! $video && in_array($answer->status(), [404, 410]) => 'পাতাটা আর নেই',
+            $video && in_array($answer->status(), [400, 404]) => __('The video is gone'),
+            $video && in_array($answer->status(), [401, 403]) => __('The video is Private, or not allowed on other sites'),
+            ! $video && in_array($answer->status(), [404, 410]) => __('The page is gone'),
             default => null,
         };
     }
@@ -134,7 +143,7 @@ class LinkCheck
             $groups["section-$section"] = $fields;
         }
         foreach ($groups as $subject => $fields) {
-            [$where, $url] = [$subject === 'settings' ? 'সাইটের সেটিং' : 'হোম পেজ: '.($this->site->sections()[substr($subject, 8)]['bn'] ?? 'ওপরের বড় অংশ'), $subject === 'settings' ? route('staff.settings') : route('staff.section', substr($subject, 8))];
+            [$where, $url] = [$subject === 'settings' ? __('Site settings') : __('Home page: :the', ['the' => $this->site->sections()[substr($subject, 8)]['title'] ?? __('The large part at the top')]), $subject === 'settings' ? route('staff.settings') : route('staff.section', substr($subject, 8))];
             foreach ($fields as $key => [$label, $type]) {
                 $value = $this->site->own($key);
                 if (in_array($type, ['url', 'place'])) {

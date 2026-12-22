@@ -9,7 +9,7 @@
 @endif
 @section('content')
     <p class="crumb"><a href="{{ route('staff.records.index', $kind) }}">{{ $spec['label'] }}</a></p>
-    <h1>{{ $record->exists ? $record->t($spec['title']) : 'নতুন '.$spec['one'] }}</h1>
+    <h1>{{ $record->exists ? $record->t($spec['title']) : __('New: :one', ['one' => $spec['one']]) }}</h1>
     @include('staff.draft')
     <form method="post" enctype="multipart/form-data" data-guard data-draft="{{ route('staff.drafts', $subject) }}"
         action="{{ $record->exists ? route('staff.records.update', [$kind, $record->id]) : route('staff.records.store', $kind) }}">
@@ -20,7 +20,7 @@
             @continue(isset($fields[Str::chopEnd($name, '_en')]) && str_ends_with($name, '_en'))
             @if (isset($fields["{$name}_en"]))
                 <div @class(['pair', 'tall' => $type === 'rich'])>
-                    @foreach (["{$name}_en" => 'ইংরেজি', $name => 'বাংলা'] as $name => $language)
+                    @foreach (["{$name}_en" => __('English'), $name => __('Bangla')] as $name => $language)
                         @include('staff.field', ['value' => $type === 'rich' ? App\Support\Html::show($record->$name) : $record->$name])
                     @endforeach
                 </div>
@@ -32,35 +32,35 @@
                 default => $record->$name,
             }])
         @endforeach
-        <div class="save"><button class="btn">সেভ করুন</button> <a href="{{ route('staff.records.index', $kind) }}">ফিরে যান</a>
+        <div class="save"><button class="btn">{{ __('Save') }}</button> <a href="{{ route('staff.records.index', $kind) }}">{{ __('Go back') }}</a>
             @if (isset($fields['body']))@include('staff.preview-buttons', ['to' => route('staff.records.preview', array_filter([$kind, 'id' => $record->id]))])@endif
             <span class="saved" data-saved></span></div>
-        @if (isset($fields['body']) && array_intersect(['image', 'file'], array_keys($fields)))<p class="hint">ফোন বা কম্পিউটার থেকে নতুন তোলা ছবি বা PDF সেভ করার পরেই দেখা যায়। লাইব্রেরি থেকে বাছলে আগে দেখে নেওয়ার পাতাতেও আসে।</p>@endif
+        @if (isset($fields['body']) && array_intersect(['image', 'file'], array_keys($fields)))<p class="hint">{{ __('New pictures or PDFs from this phone or computer are seen only after saving. Those chosen from the library also show in the preview.') }}</p>@endif
     </form>
 
     @include('staff.versions', ['to' => fn ($v) => route('staff.records.restore', [$kind, $record->id, $v])])
 
     @if ($kind === 'album' && $record->exists)
         <section class="photos">
-            <h2>ছবি</h2>
-            <label class="btn line upload">ছবি বেছে নিন
+            <h2>{{ __('Photo') }}</h2>
+            <label class="btn line upload">{{ __('Choose pictures') }}
                 <input type="file" multiple accept="image/jpeg,image/png,image/webp" data-photos="{{ route('staff.photos.store', $record) }}">
             </label>
-            <button type="button" class="btn line" data-library="image" data-album="{{ route('staff.photos.store', $record) }}">লাইব্রেরি থেকে বাছুন</button>
-            <p class="hint" data-progress role="status">একসাথে অনেকগুলো বাছা যায়।</p>
+            <button type="button" class="btn line" data-library="image" data-album="{{ route('staff.photos.store', $record) }}">{{ __('Choose from the library') }}</button>
+            <p class="hint" data-progress role="status">{{ __('You can choose many at once.') }}</p>
             <ul>
                 @foreach ($record->photos as $photo)
                     <li>
                         <img src="{{ App\Support\Media::url($photo->path) }}" alt="" loading="lazy">
                         <form method="post" action="{{ route('staff.photos.update', $photo) }}">
                             @csrf @method('PUT')
-                            <input name="caption_en" value="{{ $photo->caption_en }}" placeholder="ছবির লেখা, ইংরেজি" aria-label="ছবির লেখা, ইংরেজি" maxlength="200">
-                            <input name="caption" value="{{ $photo->caption }}" placeholder="ছবির লেখা, বাংলা" aria-label="ছবির লেখা, বাংলা" maxlength="200">
-                            <label class="check"><input type="checkbox" name="is_pinned" value="1" @checked($photo->is_pinned)> হোম পেজে সবার আগে</label>
-                            <button class="link">সেভ</button>
+                            <input name="caption_en" value="{{ $photo->caption_en }}" placeholder="{{ __('Caption, English') }}" aria-label="{{ __('Caption, English') }}" maxlength="200">
+                            <input name="caption" value="{{ $photo->caption }}" placeholder="{{ __('Caption, Bangla') }}" aria-label="{{ __('Caption, Bangla') }}" maxlength="200">
+                            <label class="check"><input type="checkbox" name="is_pinned" value="1" @checked($photo->is_pinned)> {{ __('First on the home page') }}</label>
+                            <button class="link">{{ __('Save') }}</button>
                         </form>
-                        <button type="button" class="link" data-turn="{{ route('staff.photos.replace', $photo) }}" data-src="{{ App\Support\Media::url($photo->path) }}">কাটুন বা ঘোরান</button>
-                        <form method="post" action="{{ route('staff.photos.delete', $photo) }}">@csrf @method('DELETE')<button class="link danger">ট্র্যাশে রাখুন</button></form>
+                        <button type="button" class="link" data-turn="{{ route('staff.photos.replace', $photo) }}" data-src="{{ App\Support\Media::url($photo->path) }}">{{ __('Crop or rotate') }}</button>
+                        <form method="post" action="{{ route('staff.photos.delete', $photo) }}">@csrf @method('DELETE')<button class="link danger">{{ __('Move to trash') }}</button></form>
                     </li>
                 @endforeach
             </ul>
@@ -70,8 +70,8 @@
     @if ($record->exists && ! $record->is_system)
         <form class="delete" method="post" action="{{ route('staff.records.delete', [$kind, $record->id]) }}">
             @csrf @method('DELETE')
-            <button class="link danger">এই {{ $spec['one'] }} ট্র্যাশে রাখুন</button>
-            <p class="hint">সাইট থেকে সরে যাবে{{ $kind === 'album' ? ', সব ছবিসহ' : '' }}। ৩০ দিনের মধ্যে ট্র্যাশ থেকে ফেরানো যায়।</p>
+            <button class="link danger">{{ __('Move this to trash (:one)', ['one' => $spec['one']]) }}</button>
+            <p class="hint">{{ __('It leaves the site:album. It can be brought back from the trash for 30 days.', ['album' => $kind === 'album' ? __(', with all its photos') : '']) }}</p>
         </form>
     @endif
 @endsection

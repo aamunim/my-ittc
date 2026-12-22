@@ -48,7 +48,7 @@ class StaffAuth
     /** The database's own check: active staff, 2FA done, not idle, not signed out elsewhere. */
     public function check(string $token, ?string $ip, ?string $agent): string
     {
-        $answer = $this->http($token)->post('/rest/v1/rpc/staff_session_check', ['p_ip' => $ip, 'p_user_agent' => mb_substr("$agent (ওয়েবসাইট)", 0, 300)]);
+        $answer = $this->http($token)->post('/rest/v1/rpc/staff_session_check', ['p_ip' => $ip, 'p_user_agent' => mb_substr($agent.' (website)', 0, 300)]);
 
         return $answer->status() === 401 ? 'expired' : (string) $answer->throw()->json('state');
     }

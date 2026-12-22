@@ -42,8 +42,8 @@ class Trash
     public static function describe(string $kind, Model $record): array
     {
         return match ($kind) {
-            'photo' => ['picture', 'ছবি', $record->t('caption') ?: 'অ্যালবাম: '.$record->album->t('title')],
-            'message' => ['mail', 'বার্তা', $record->name],
+            'photo' => ['picture', __('Photo'), $record->t('caption') ?: __('Album: :title', ['title' => $record->album->t('title')])],
+            'message' => ['mail', __('Messages'), $record->name],
             default => [Panel::icon($kind), Panel::spec($kind)['one'], $record->t(Panel::spec($kind)['title'])],
         };
     }

@@ -48,18 +48,18 @@ class Draft extends Model
     public static function place(string $subject): ?array
     {
         if ($subject === 'settings') {
-            return ['সাইটের সেটিং', route('staff.settings')];
+            return [__('Site settings'), route('staff.settings')];
         }
         [$kind, $id] = explode('-', $subject, 2) + [1 => ''];
         if ($kind === 'section' && config("site.home.$id")) {
-            return ['হোম পেজ: '.(app(Site::class)->sections()[$id]['bn'] ?? 'ওপরের বড় অংশ'), route('staff.section', $id)];
+            return [__('Home page: :the', ['the' => app(Site::class)->sections()[$id]['title'] ?? __('The large part at the top')]), route('staff.section', $id)];
         }
         if (! in_array($kind, Panel::kinds(), true)) {
             return null;
         }
         $spec = Panel::spec($kind);
         if ($id === 'new') {
-            return ['নতুন '.$spec['one'], route('staff.records.create', $kind)];
+            return [__('New: :one', ['one' => $spec['one']]), route('staff.records.create', $kind)];
         }
         $record = ctype_digit($id) ? Panel::query($kind)->find($id) : null;
 
