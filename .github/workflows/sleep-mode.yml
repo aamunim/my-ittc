@@ -1,0 +1,46 @@
+name: Sleep mode
+
+# The owner's switch: while it is ON, Claude merges and deploys the work the owner has listed in
+# the chat (docs/ci-cd.md, "Sleep mode"). The run itself changes nothing: the newest run on main
+# is the switch, read by .github/scripts/sleep-mode.sh, and an ON ends by itself.
+
+run-name: ${{ inputs.mode == 'ON' && format('Sleep mode ON, {0} hours', inputs.hours) || 'Sleep mode OFF' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: ON or OFF
+        type: choice
+        options: ['ON', 'OFF']
+        default: 'ON'
+      hours:
+        description: Hours until it turns off by itself (OFF ignores this)
+        type: choice
+        options: ['2', '4', '6', '8', '10', '12']
+        default: '8'
+
+permissions:
+  contents: read
+
+jobs:
+  switch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Only from main, and only by the owner
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main || "$GITHUB_TRIGGERING_ACTOR" != "$GITHUB_REPOSITORY_OWNER" ]]; then
+            echo "::error::Sleep mode is switched from main, by the repository's owner. This run does not count."
+            exit 1
+          fi
+      - name: Say what it is now
+        env:
+          MODE: ${{ inputs.mode }}
+          HOURS: ${{ inputs.hours }}
+        run: |
+          if [[ "$MODE" == ON ]]; then
+            echo "## 🌙 Sleep mode ON, $(TZ=Asia/Dhaka date -d "+$HOURS hours" '+%-I:%M %p, %-d %b') পর্যন্ত (ঢাকার সময়)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## ☀️ Sleep mode OFF" >> "$GITHUB_STEP_SUMMARY"
+          fi

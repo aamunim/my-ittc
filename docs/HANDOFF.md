@@ -36,6 +36,7 @@ ITTC (একটা প্রশিক্ষণ প্রতিষ্ঠান) �
 
 **Git আর PR**
 - কাজ হবে ফিচার ব্রাঞ্চে। ব্যবহারকারী নিজে PR merge করেন।
+- **ব্যতিক্রম, স্লিপ মোড:** ব্যবহারকারী Actions → Sleep mode `ON` করলে চ্যাটে দেওয়া তালিকার কাজ Claude নিজে merge ও deploy করবে। প্রতিবার আগে `.github/scripts/sleep-mode.sh` চালিয়ে দেখতে হবে। নিয়ম: `docs/ci-cd.md`-এর "Sleep mode"। সুইচ কখনো নিজে ON করবেন না।
 - PR merge হলে ব্রাঞ্চটা `origin/main`-এ reset করে নিন।
 - commit, PR বা কোডে কোনো model-এর নাম লিখবেন না।
 
