@@ -31,42 +31,89 @@
     frame.focus();
   });
 
-  // The home page's slides (ga): every seven seconds, unless paused, pointed at or not wanted.
-  const stage = document.querySelector('[data-slides]');
-  const turn = stage?.querySelector('.turn');
-  if (turn) {
-    const cards = [...stage.querySelectorAll('.deck > :not(.turn)')];
-    const pictures = [...stage.querySelectorAll('.shots-behind img')];
-    const ticks = turn.querySelectorAll('i');
-    const pause = turn.querySelector('[data-pause]');
-    const deck = stage.querySelector('.deck');
+  // The ga design: once its header has scrolled away, the menu that stays carries the college's name.
+  const strip = document.querySelector('.strip');
+  if (strip) new IntersectionObserver(([e]) => strip.classList.toggle('on', !e.isIntersecting)).observe(document.querySelector('.top'));
+
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Someone is reading: a finger leaves its :hover behind, so only a mouse counts.
+  const mouse = matchMedia('(hover: hover)').matches;
+  const held = (texts) => document.hidden || texts.some((t) => (mouse && t.matches(':hover')) || t.matches(':focus-visible') || t.querySelector(':focus-visible'));
+
+  // Its news: one line at a time. A line too long for the screen slides along to its end.
+  const news = document.querySelector('.news');
+  if (news) {
+    const lines = [...news.querySelectorAll('li')];
+    const flip = news.querySelector('.flip');
+    const digits = (n) => String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
     let at = 0;
-    let still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let timer;
+    const show = (n) => {
+      const last = lines[at];
+      at = (n + lines.length) % lines.length;
+      lines.forEach((line) => line.classList.remove('off'));
+      last.classList.remove('on');
+      if (last !== lines[at]) last.classList.add('off');
+      lines[at].classList.add('on');
+      if (flip) flip.querySelector('i').textContent = digits(at + 1);
+      if (calm) return;
+      const text = lines[at].firstElementChild;
+      const over = Math.max(0, text.scrollWidth - lines[at].clientWidth);
+      text.getAnimations().forEach((a) => a.cancel());
+      if (over) text.animate([{ transform: 'none' }, { transform: `translateX(-${over}px)` }], { delay: 1500, duration: over * 25, fill: 'forwards' });
+      clearTimeout(timer);
+      if (lines.length > 1) timer = setTimeout(next, over ? 3500 + over * 25 : 4500);
+    };
+    const next = () => (held(lines) ? (timer = setTimeout(next, 1000)) : show(at + 1));
+    flip?.addEventListener('click', (e) => {
+      const button = e.target.closest('button');
+      if (button) show(at + Number(button.dataset.flip));
+    });
+    if (flip) flip.hidden = false;
+    if (!calm) news.classList.add('rolls');
+    document.fonts.ready.then(() => show(0));
+  }
+
+  // Its big picture: the next one every seven seconds. The pause button stills all of its movement.
+  const stage = document.querySelector('[data-slides]');
+  if (stage) {
+    const deck = stage.querySelector('.deck');
+    const cards = [...deck.querySelectorAll('.card')];
+    const pictures = [...stage.querySelectorAll('.shots-behind img')];
+    const ticks = [...deck.querySelectorAll('.ticks i')];
+    const pause = deck.querySelector('[data-pause]');
+    const words = [pause.getAttribute('aria-label'), pause.dataset.play];
+    let at = 0;
+    let still = calm;
+    let timer;
+    const wait = (ms) => {
+      clearTimeout(timer);
+      if (!still && cards.length > 1) timer = setTimeout(() => (held(cards) ? wait(1000) : show(at + 1)), ms);
+    };
     const show = (n) => {
       at = (n + cards.length) % cards.length;
       cards.forEach((card, i) => (card.hidden = i !== at));
       ticks.forEach((tick, i) => tick.classList.toggle('on', i === at));
       const own = pictures.find((p) => p.dataset.for === String(at)) ?? pictures.find((p) => !p.dataset.for);
       pictures.forEach((p) => p.classList.toggle('on', p === own));
+      wait(7000);
     };
     const label = () => {
-      pause.classList.toggle('still', still);
-      pause.setAttribute('aria-label', still ? 'চালান' : 'থামান');
+      stage.classList.toggle('still', still);
+      pause.setAttribute('aria-label', words[Number(still)]);
     };
-    turn.addEventListener('click', (e) => {
+    deck.addEventListener('click', (e) => {
       const button = e.target.closest('button');
       if (!button) return;
-      if (button === pause) still = !still;
-      else {
-        still = true;
-        show(at + Number(button.dataset.turn));
-      }
-      label();
+      if (button === pause) {
+        still = !still;
+        label();
+        show(at);
+      } else show(at + Number(button.dataset.turn));
     });
-    setInterval(() => {
-      if (!still && !document.hidden && !deck.matches(':hover') && !deck.querySelector(':focus-visible')) show(at + 1);
-    }, 7000);
     label();
-    turn.hidden = false;
+    wait(7000);
+    deck.querySelectorAll('.ticks, .turn').forEach((el) => (el.hidden = false));
+    pause.hidden = calm && cards.length < 2;
   }
 })();

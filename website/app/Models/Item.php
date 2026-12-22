@@ -15,18 +15,25 @@ class Item extends Model
 
     protected function casts(): array
     {
-        return ['published_on' => 'date', 'is_urgent' => 'boolean', 'is_pinned' => 'boolean', 'is_published' => 'boolean'];
+        return ['published_on' => 'date', 'ends_on' => 'date', 'is_urgent' => 'boolean', 'is_pinned' => 'boolean', 'is_published' => 'boolean'];
     }
 
-    /** What visitors see: published, and dated today or before. */
+    /** What visitors see: published, dated today or before, and not past its last day. */
     public function scopeShown(Builder $query, string $type): void
     {
-        $query->where('type', $type)->where('is_published', true)->whereDate('published_on', '<=', today());
+        $query->where('type', $type)->where('is_published', true)->whereDate('published_on', '<=', today())
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', today()));
     }
 
     public function scopeNewest(Builder $query): void
     {
         $query->orderByDesc('is_pinned')->orderByDesc('published_on')->orderByDesc('id');
+    }
+
+    /** The news strip: numbered ones first, then the newest. */
+    public function scopeInOrder(Builder $query): void
+    {
+        $query->orderByRaw('position is null')->orderBy('position')->orderByDesc('published_on')->orderByDesc('id');
     }
 
     /** Questions and answers read from the first one added. */
@@ -38,8 +45,8 @@ class Item extends Model
     /** Where its title goes: its own page when it has text, else straight to the file or link. */
     public function href(): string
     {
-        if ($this->type === 'slide') {
-            return str_starts_with($this->link, '/') ? url($this->link) : $this->link;
+        if (in_array($this->type, ['slide', 'news'])) {
+            return str_starts_with((string) $this->link, '/') ? url($this->link) : (string) $this->link;
         }
         if (blank($this->body) && ($this->file || $this->link)) {
             return $this->file ? Media::url($this->file) : $this->link;

@@ -48,6 +48,7 @@ class RecordController extends Controller
         'published_on' => ['তারিখ (পরের তারিখ দিলে সেদিন দেখাবে)', 'date', 'required|date_format:Y-m-d'],
         'held_on' => ['তারিখ', 'date', 'nullable|date_format:Y-m-d'],
         'ends_on' => ['কত তারিখ পর্যন্ত দেখাবে (ফাঁকা রাখলে সব সময়)', 'date', 'nullable|date_format:Y-m-d'],
+        'position' => ['ক্রম (১ দিলে সবার আগে; ফাঁকা রাখলে তারিখ অনুযায়ী)', 'number', 'nullable|integer|min:1|max:999'],
         'is_urgent' => ['জরুরি', 'check', 'boolean'],
         'is_pinned' => ['সবার ওপরে রাখুন', 'check', 'boolean'],
         'is_published' => ['সাইটে দেখান', 'check', 'boolean'],
@@ -60,7 +61,12 @@ class RecordController extends Controller
         $title = $spec['title'];
         $records = $this->query($kind)
             ->when($search !== '', fn ($q) => $q->whereLike($title, '%'.addcslashes($search, '%_\\').'%'));
-        $records = $kind === 'page' ? $records->orderBy('id') : $records->orderByDesc(in_array('published_on', $spec['fields']) ? 'published_on' : 'id')->orderByDesc('id');
+        match (true) {
+            $kind === 'page' => $records->orderBy('id'),
+            $kind === 'news' => $records->inOrder(),
+            in_array('published_on', $spec['fields']) => $records->orderByDesc('published_on')->orderByDesc('id'),
+            default => $records->orderByDesc('id'),
+        };
 
         return view('staff.records.index', [
             'kind' => $kind, 'spec' => $spec, 'search' => $search,
@@ -133,6 +139,8 @@ class RecordController extends Controller
             'page' => ['model' => Page::class, 'column' => null, 'title' => 'title', 'label' => 'পাতার লেখা', 'one' => 'পাতা', 'fields' => ['title', 'slug', 'menu', 'body', 'is_published']],
             'slide' => ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => 'হোম পেজের স্লাইড', 'one' => 'স্লাইড', 'fields' => ['title', 'category', 'image', 'link', 'is_pinned', 'published_on', 'is_published'],
                 'own' => ['category' => ['ওপরের ছোট লেখা (যেমন ভর্তি)', 'text', 'nullable|string|max:40'], 'image' => ['বড় ছবি (চওড়া, অন্তত ১৬০০ পিক্সেল)', 'image', 'nullable|file|max:20480'], 'link' => ['কোথায় যাবে (https://… বা এই সাইটের /notices)', 'text', self::PLACE]]],
+            'news' => ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => 'নতুন খবর', 'one' => 'খবর', 'fields' => ['title', 'link', 'position', 'published_on', 'ends_on', 'is_published'],
+                'own' => ['title' => ['খবর (এক লাইনে)', 'text', 'required|string|max:200'], 'link' => ['কোথায় যাবে (https://… বা এই সাইটের /notices, না দিলেও চলে)', 'text', self::PLACE], 'ends_on' => ['কত তারিখ পর্যন্ত দেখাবে (ফাঁকা রাখলে সব সময়)', 'date', 'nullable|date_format:Y-m-d|after_or_equal:published_on']]],
             'link' => ['model' => Link::class, 'column' => null, 'title' => 'label', 'label' => 'জরুরি মেনু', 'one' => 'মেনু', 'fields' => ['label', 'url', 'ends_on', 'is_urgent', 'is_published']],
             default => abort(404),
         };
