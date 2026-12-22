@@ -10,7 +10,11 @@ root=$(cd "$here/../.." && pwd)
 
 tmp=$(mktemp -d)
 # shellcheck disable=SC2329 # the trap below calls it
-cleanup() { [[ -n "${SSH_AGENT_PID:-}" ]] && ssh-agent -k > /dev/null; rm -rf "$tmp"; }
+cleanup() {
+  [[ ! -S "$tmp/ssh" ]] || ssh -o ControlPath="$tmp/ssh" -O exit "$WEB_SSH_HOST" 2> /dev/null
+  [[ -n "${SSH_AGENT_PID:-}" ]] && ssh-agent -k > /dev/null
+  rm -rf "$tmp"
+}
 trap cleanup EXIT
 umask 077
 printf '%s\n' "$WEB_SSH_KEY" | tr -d '\r' > "$tmp/key"
@@ -27,7 +31,7 @@ SSH_ASKPASS="$tmp/askpass" SSH_ASKPASS_REQUIRE=force ssh-add "$tmp/key" < /dev/n
 
 server() {
   ssh -p "$WEB_SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
-    -o ServerAliveInterval=20 -o UserKnownHostsFile="$tmp/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+    -o ServerAliveInterval=20 -o ControlMaster=auto -o ControlPath="$tmp/ssh" -o ControlPersist=60 -o UserKnownHostsFile="$tmp/known_hosts" -o GlobalKnownHostsFile=/dev/null \
     -o LogLevel=ERROR "$WEB_SSH_USER@$WEB_SSH_HOST" "$@"
 }
 
