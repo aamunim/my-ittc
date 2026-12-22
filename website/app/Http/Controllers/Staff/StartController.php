@@ -33,7 +33,7 @@ class StartController extends Controller
 
         $waiting = Message::whereNull('answered_at');
         if ($count = $waiting->count()) {
-            $todo[] = ['mail', 'late', $n($count).' বার্তার উত্তর বাকি', 'সবচেয়ে পুরোনোটা '.Local::date($waiting->oldest('id')->first()->created_at).' তারিখের', 'উত্তর দিন', route('staff.messages')];
+            $todo[] = ['mail', 'late', $n($count).' বার্তার উত্তর বাকি', 'সবচেয়ে পুরোনোটা '.Local::date($waiting->oldest('id')->first()->created_at).' তারিখের', 'উত্তর দিন', route('staff.messages', ['show' => 'waiting'])];
         }
         if ($count = Person::where('kind', 'review')->where('is_published', false)->count()) {
             $todo[] = ['star', '', $n($count).' রিভিউ সাইটে নেই', 'নাম আর রেটিং দেখে চালু করুন', 'দেখে চালু করুন', route('staff.records.index', ['review', 'show' => 'off'])];
@@ -106,8 +106,8 @@ class StartController extends Controller
         return $found
             ->concat(Panel::like(Photo::query(), ['caption', 'caption_en'], $words)->latest('id')->limit(5)->get()
                 ->map(fn ($p) => ['picture', $p->t('caption'), 'ছবি', route('staff.records.edit', ['album', $p->album_id])]))
-            ->concat(Panel::like(Message::query(), ['name', 'contact', 'body'], $words)->latest('id')->limit(5)->get()
-                ->map(fn ($m) => ['mail', $m->name, 'বার্তা', route('staff.messages', ['q' => $words]).'#m-'.$m->id]));
+            ->concat(Panel::like(Message::query(), ['name', 'contact', 'body', 'note'], $words)->latest('id')->limit(5)->get()
+                ->map(fn ($m) => ['mail', $m->name, 'বার্তা', route('staff.message', $m)]));
     }
 
     private function has(string $text, string $words): bool

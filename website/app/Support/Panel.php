@@ -117,6 +117,7 @@ class Panel
             null,
             ['tune', 'সেটিং', [['সাইটের সেটিং', route('staff.settings')], $list('link')]],
             ['clock', 'কে কী বদলেছেন', route('staff.activity')],
+            ['bin', 'ট্র্যাশ', route('staff.trash')],
         ];
     }
 

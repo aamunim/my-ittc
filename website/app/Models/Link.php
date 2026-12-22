@@ -5,10 +5,11 @@ namespace App\Models;
 use App\Support\Site;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Link extends Model
 {
-    use Bilingual;
+    use Bilingual, SoftDeletes;
 
     protected $guarded = [];
 

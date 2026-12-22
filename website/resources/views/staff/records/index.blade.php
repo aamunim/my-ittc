@@ -57,7 +57,7 @@
             <b></b>
             <button class="btn small" form="bulk" name="do" value="on">চালু</button>
             <button class="btn small" form="bulk" name="do" value="off">বন্ধ</button>
-            <button class="btn small" form="bulk" name="do" value="delete" data-confirm="{{ $kind === 'album' ? 'বাছাই করা অ্যালবাম আর এদের সব ছবি মুছে যাবে, আর ফেরানো যাবে না। মুছবেন?' : 'বাছাই করাগুলো মুছে ফেলবেন? আর ফেরানো যাবে না।' }}">মুছুন</button>
+            <button class="btn small" form="bulk" name="do" value="delete">ট্র্যাশে</button>
         </div>
         {{ $records->links('parts.pages') }}
     @endif

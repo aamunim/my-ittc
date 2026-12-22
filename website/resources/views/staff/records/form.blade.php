@@ -52,7 +52,7 @@
                             <label class="check"><input type="checkbox" name="is_pinned" value="1" @checked($photo->is_pinned)> হোম পেজে সবার আগে</label>
                             <button class="link">সেভ</button>
                         </form>
-                        <form method="post" action="{{ route('staff.photos.delete', $photo) }}" data-confirm="ছবিটা মুছে ফেলবেন?">@csrf @method('DELETE')<button class="link danger">মুছুন</button></form>
+                        <form method="post" action="{{ route('staff.photos.delete', $photo) }}">@csrf @method('DELETE')<button class="link danger">ট্র্যাশে রাখুন</button></form>
                     </li>
                 @endforeach
             </ul>
@@ -60,10 +60,10 @@
     @endif
 
     @if ($record->exists && ! $record->is_system)
-        <form class="delete" method="post" action="{{ route('staff.records.delete', [$kind, $record->id]) }}"
-            data-confirm="{{ $kind === 'album' ? 'অ্যালবাম আর এর সব ছবি মুছে যাবে। মুছবেন?' : 'মুছে ফেলবেন? আর ফেরানো যাবে না।' }}">
+        <form class="delete" method="post" action="{{ route('staff.records.delete', [$kind, $record->id]) }}">
             @csrf @method('DELETE')
-            <button class="link danger">এই {{ $spec['one'] }} মুছুন</button>
+            <button class="link danger">এই {{ $spec['one'] }} ট্র্যাশে রাখুন</button>
+            <p class="hint">সাইট থেকে সরে যাবে{{ $kind === 'album' ? ', সব ছবিসহ' : '' }}। ৩০ দিনের মধ্যে ট্র্যাশ থেকে ফেরানো যায়।</p>
         </form>
     @endif
 @endsection

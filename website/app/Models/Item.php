@@ -8,11 +8,12 @@ use App\Support\Site;
 use App\Support\Video;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
 
 class Item extends Model
 {
-    use Bilingual;
+    use Bilingual, SoftDeletes;
 
     protected $guarded = [];
 

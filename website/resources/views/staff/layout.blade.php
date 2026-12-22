@@ -58,7 +58,18 @@
     </dialog>
 @endif
 <main @class(['alone' => ! session('staff')])>
-    @if (session('ok'))<p class="ok" role="status">{{ session('ok') }}</p>@endif
+    @if (session('ok'))
+        <div class="ok" role="status">
+            <p>{{ session('ok') }}</p>
+            @if (session('undo'))
+                <form method="post" action="{{ route('staff.trash.restore') }}">
+                    @csrf
+                    @foreach (session('undo') as $name)<input type="hidden" name="names[]" value="{{ $name }}">@endforeach
+                    <button class="link">ফেরান</button>
+                </form>
+            @endif
+        </div>
+    @endif
     @if (session('notice'))<p class="note" role="status">{{ session('notice') }}</p>@endif
     @if ($errors->any())
         <div class="bad" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>
