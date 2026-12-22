@@ -40,6 +40,8 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 - The kept copy is removed on sign-out. Nothing is paid from it: paying opens only after the server
   has answered.
 - HTTPS only.
+- News of the LMS: no push service. While the LMS is open to this student or teacher, `learn/News.kt` asks
+  the website about every hour (not from 10 pm to 7 am) and shows what is new. Android may delay it.
 - The LMS's WebView shows only `/learn` pages of the college's website. Everything else opens in the
   browser, and paying is always the app's own fees page. Signing out removes its cookies and files.
 - Paying online: the payment page opens in a Custom Tab (never a WebView). `myittc://payment?tran=…`

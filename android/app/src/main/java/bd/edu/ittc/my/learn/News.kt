@@ -1,0 +1,122 @@
+package bd.edu.ittc.my.learn
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.webkit.CookieManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import bd.edu.ittc.my.BuildConfig
+import bd.edu.ittc.my.MainActivity
+import bd.edu.ittc.my.MyIttcApp
+import bd.edu.ittc.my.R
+import bd.edu.ittc.my.api.ApiException
+import bd.edu.ittc.my.session.SignedOut
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.concurrent.TimeUnit
+
+/**
+ * News of the LMS as notifications of the phone. There is no push service: while the LMS is open to
+ * this student or teacher, the phone asks the website about every hour, except at night.
+ */
+class NewsWatch(private val context: Context) {
+    private val prefs = context.getSharedPreferences("news", Context.MODE_PRIVATE)
+
+    /** The newest already told, or null before the first time. */
+    var last: Long?
+        get() = prefs.getLong("last", -1).takeIf { it >= 0 }
+        set(value) = prefs.edit { putLong("last", value ?: -1) }
+
+    var bangla: Boolean
+        get() = prefs.getBoolean("bangla", false)
+        set(value) {
+            if (value != bangla) prefs.edit { putBoolean("bangla", value) }
+        }
+
+    fun start() {
+        val work = PeriodicWorkRequestBuilder<NewsWorker>(1, TimeUnit.HOURS)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setInitialDelay(30, TimeUnit.MINUTES)
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, work)
+    }
+
+    /** The LMS closed, or signed out: nothing more is asked, and what was shown goes. */
+    fun stop() {
+        WorkManager.getInstance(context).cancelUniqueWork(NAME)
+        NotificationManagerCompat.from(context).cancelAll()
+        prefs.edit { clear() }
+    }
+
+    fun show(news: List<News>) {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "LMS", NotificationManager.IMPORTANCE_DEFAULT))
+        for (one in news) {
+            val open = Intent(context, MainActivity::class.java).setAction("learn.${one.id}").putExtra(PAGE, one.page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val note = NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_news)
+                .setColor(0xFF0F75BD.toInt())
+                .setContentTitle(one.text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(one.text))
+                .setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                .build()
+            NotificationManagerCompat.from(context).notify(one.id.toInt(), note)
+        }
+    }
+
+    companion object {
+        private const val NAME = "learn-news"
+        private const val CHANNEL = "learn"
+        const val PAGE = "learn_page"
+    }
+}
+
+/** What to tell of an answer, at most five at once. Nothing the first time: that is old news. */
+fun toTell(last: Long?, news: List<News>): List<News> = if (last == null) emptyList() else news.filter { it.id > last }.sortedBy { it.id }.takeLast(5)
+
+/** From ten at night to seven in the morning the phone stays quiet. */
+fun isNight(hour: Int): Boolean = hour >= 22 || hour < 7
+
+class NewsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val app = applicationContext as MyIttcApp
+        if (isNight(LocalTime.now(ZoneId.of("Asia/Dhaka")).hour)) return Result.success()
+        val watch = app.news
+        val door = try {
+            if (app.auth.signedIn) {
+                val id = app.offline.load()?.studentId ?: return Result.success()
+                app.auth.call { app.learn.enter(it, id, watch.last, watch.bangla) }
+            } else if (app.learnFiles.teacher) {
+                app.learn.news(CookieManager.getInstance().getCookie("${app.learn.site}/learn").orEmpty(), watch.last, watch.bangla, "MyIttcApp/${BuildConfig.VERSION_NAME}")
+            } else {
+                watch.stop()
+                return Result.success()
+            }
+        } catch (_: SignedOut) {
+            watch.stop()
+            return Result.success()
+        } catch (_: ApiException) {
+            // The next hour asks again.
+            return Result.success()
+        }
+        watch.show(toTell(watch.last, door.news).mapNotNull { one -> learnPage(one.url, app.learn.site)?.let { one.copy(page = it) } })
+        door.newest?.let { watch.last = maxOf(it, watch.last ?: 0) }
+        return Result.success()
+    }
+}

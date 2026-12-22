@@ -7,6 +7,7 @@ import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
 import android.webkit.WebStorage
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -20,6 +21,9 @@ interface LearnStore {
     /** A teacher uses this phone: the app opens on the LMS. */
     var teacher: Boolean
 
+    /** It is open to this one: ask for its news from now on. Or not any more. */
+    fun watch(open: Boolean)
+
     /** On signing out: nothing of the LMS stays on the phone. */
     fun clear()
 }
@@ -27,6 +31,10 @@ interface LearnStore {
 /** For tests. */
 class MemoryLearnStore(override var teacher: Boolean = false) : LearnStore {
     var cleared = 0
+    var watching = false
+    override fun watch(open: Boolean) {
+        watching = open
+    }
     override fun clear() {
         teacher = false
         cleared++
@@ -37,7 +45,7 @@ class MemoryLearnStore(override var teacher: Boolean = false) : LearnStore {
  * The files brought from the LMS, kept in the app's own folder so that they open without a network.
  * Other apps see one only when the student opens it with them.
  */
-class LearnFiles(private val context: Context) : LearnStore {
+class LearnFiles(private val context: Context, private val news: () -> NewsWatch) : LearnStore {
     private val dir = File(context.filesDir, "learn")
     private val shots = File(context.cacheDir, "shots")
     private val prefs = context.getSharedPreferences("learn", Context.MODE_PRIVATE)
@@ -45,7 +53,9 @@ class LearnFiles(private val context: Context) : LearnStore {
 
     override var teacher: Boolean
         get() = prefs.getBoolean("teacher", false)
-        set(value) = prefs.edit().putBoolean("teacher", value).apply()
+        set(value) = prefs.edit { putBoolean("teacher", value) }
+
+    override fun watch(open: Boolean) = if (open) news().start() else news().stop()
 
     /** The newest first. */
     fun all(): List<File> = dir.listFiles { f -> f.isFile && !f.name.endsWith(PART) }.orEmpty().sortedByDescending { it.lastModified() }
@@ -94,6 +104,7 @@ class LearnFiles(private val context: Context) : LearnStore {
 
     override fun clear() {
         teacher = false
+        news().stop()
         dir.deleteRecursively()
         shots.deleteRecursively()
         CookieManager.getInstance().run {

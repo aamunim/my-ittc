@@ -233,7 +233,9 @@ class AppViewModel(
         val door = auth.call { (learn ?: return@call null).enter(it, id) } ?: return null
         _screen.update { if (it is Screen.Home && it.student.id == id) it.copy(learn = door.open) else it }
         learnAskedAt = now()
+        learnStore.watch(door.open)
         keep()
+        if (door.open) turnToNews()
         return door
     }
 
@@ -252,6 +254,29 @@ class AppViewModel(
         }
     }
 
+    /** A page of the LMS a notification was pressed for, until it can be opened. */
+    private var newsPage: String? = null
+
+    private val _learnTurn = MutableStateFlow(0)
+
+    /** Changes when the LMS is to open again at [learnAt]. */
+    val learnTurn: StateFlow<Int> = _learnTurn.asStateFlow()
+
+    /** A notification of the LMS was pressed: open its page, now or when the student is known. */
+    fun openNews(page: String) {
+        newsPage = page
+        turnToNews()
+    }
+
+    private fun turnToNews() {
+        val page = newsPage ?: return
+        val s = _screen.value
+        if (s is Screen.Home && s.learn) showPage(Page.Learn) else if (s != Screen.Teacher) return
+        newsPage = null
+        learnAt = page
+        _learnTurn.value++
+    }
+
     /** The app's fees page, from a link in the LMS. */
     fun showFees() {
         if (_screen.value is Screen.Home) showPage(Page.Fees)
@@ -262,6 +287,7 @@ class AppViewModel(
     fun openTeacher() {
         countdown?.cancel()
         learnStore.teacher = true
+        learnStore.watch(true)
         learnAt = null
         _screen.value = Screen.Teacher
     }
@@ -280,6 +306,7 @@ class AppViewModel(
         syncing?.cancel()
         if (!auth.signedIn && learnStore.teacher) {
             _screen.value = Screen.Teacher
+            turnToNews()
             return
         }
         val kept = if (auth.signedIn) offline.load() else null
@@ -708,6 +735,7 @@ class AppViewModel(
         val home = homeOf(student)
         learnAt = null
         _screen.value = home
+        turnToNews()
         if (load) {
             loadFees()
             prefetch(student.id)

@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Learn;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\PageLanguage;
 use App\Models\Learn\Login;
+use App\Models\Learn\Notice;
 use App\Models\Learn\Student;
+use App\Models\Learn\Teacher;
 use App\Support\AppApi;
 use App\Support\Learn;
 use App\Support\LearnSync;
@@ -57,7 +60,25 @@ class AppController extends Controller
         $ticket = Str::random(48);
         Cache::put('learn-ticket-'.hash('sha256', $ticket), ['student' => $student->id, 'token' => encrypt($token)], 120);
 
-        return response()->json(['open' => true, 'start' => route('learn.app.start', $ticket)]);
+        $start = route('learn.app.start', $ticket);
+        PageLanguage::set($request->boolean('bangla'));
+        Notice::remind($student);
+
+        return response()->json(['open' => true, 'start' => $start] + $this->since($student, $request));
+    }
+
+    /** A teacher's news for the phone's notifications: with the sign-in of the pages themselves. */
+    public function news(Request $request): JsonResponse
+    {
+        return response()->json(['open' => true] + $this->since(Learn::me(), $request));
+    }
+
+    /** What is new after the last one the phone told, and not read yet. */
+    private function since(Student|Teacher $who, Request $request): array
+    {
+        $news = ! $who->isTeacher() && $who->feeAct() === 'lock' ? collect() : Notice::of($who)->where('id', '>', $request->integer('after'))->whereNull('read_at')->latest('id')->limit(5)->get();
+
+        return ['news' => $news->map(fn ($n) => ['id' => $n->id, 'text' => $n->words(), 'url' => $n->url()])->values(), 'newest' => (int) Notice::of($who)->max('id')];
     }
 
     /** Opens the LMS in the app, at the page asked for. */

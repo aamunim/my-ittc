@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Learn\Login;
+use App\Models\Learn\Notice;
 use App\Models\Learn\Student;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -55,6 +56,30 @@ class LearnAppTest extends LearnTestCase
         $this->get('/learn')->assertSee('myittc://fees');
         $this->travel(13)->hours();
         $this->get('/learn')->assertRedirect('/learn/login');
+    }
+
+    public function test_the_phone_is_told_what_is_new(): void
+    {
+        Http::fake(['*/home*' => Http::response($this->home())]);
+        $this->enter()->assertJson(['news' => [], 'newest' => 0]);
+        $me = Student::sole();
+        foreach (['ক', 'খ'] as $name) {
+            Notice::tell('student', [$me->id], 'marks', ['name' => [$name, null], 'go' => ['task', 7]]);
+        }
+        [$first, $second] = Notice::pluck('id')->all();
+        $answer = $this->withToken($this->token(time() + 60))->postJson('/learn/app', ['student' => self::ID, 'after' => $first, 'bangla' => true]);
+        $answer->assertJsonCount(1, 'news')->assertJson(['newest' => $second, 'news' => [['id' => $second, 'text' => 'নম্বর প্রকাশ হয়েছে: খ']]]);
+        $this->assertStringEndsWith('/bn/learn/work/7', $answer->json('news.0.url'));
+        $this->assertStringContainsString('/learn/app/', $answer->json('start'));
+        $this->assertStringNotContainsString('/bn/', $answer->json('start'));
+        // Read in the LMS: not told again.
+        Notice::query()->update(['read_at' => now()]);
+        $this->enter()->assertJson(['news' => [], 'newest' => $second]);
+
+        $teacher = $this->teacher();
+        $this->getJson('/learn/news')->assertUnauthorized();
+        Notice::tell('teacher', [$teacher->id], 'question', ['name' => ['মনোবিজ্ঞান', 'Psychology'], 'go' => ['question', 3]]);
+        $this->as($teacher)->getJson('/learn/news?after=0')->assertJsonCount(1, 'news')->assertJson(['news' => [['text' => 'A new question in Psychology']]]);
     }
 
     public function test_the_door_stays_shut(): void

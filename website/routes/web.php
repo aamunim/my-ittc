@@ -190,6 +190,7 @@ $learn = function () {
             Route::get('materials/{id}', 'material')->name('material');
             Route::get('materials/{id}/file', 'materialFile')->name('material.file');
         });
+        Route::get('news', [LearnAppController::class, 'news'])->name('news');
         Route::get('notices', [QuestionController::class, 'notices'])->name('notices');
         Route::controller(QuestionController::class)->prefix('questions')->whereNumber('id')->group(function () {
             Route::get('/', 'index')->name('questions');

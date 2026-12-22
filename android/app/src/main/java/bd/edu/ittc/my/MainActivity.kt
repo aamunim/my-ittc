@@ -18,6 +18,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import bd.edu.ittc.my.ui.App
+import bd.edu.ittc.my.learn.NewsWatch
+import bd.edu.ittc.my.learn.learnPage
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -36,7 +38,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // Opened by the pay page's link while the app was not running: check that payment once
         // signed in.
-        if (savedInstanceState == null) paymentLink(intent)?.let(vm::onPaymentReturn)
+        if (savedInstanceState == null) {
+            paymentLink(intent)?.let(vm::onPaymentReturn)
+            newsPage(intent)?.let(vm::openNews)
+        }
         setContent {
             val screen by vm.screen.collectAsStateWithLifecycle()
             App(vm, screen, onUpdate = ::openStore)
@@ -52,12 +57,17 @@ class MainActivity : ComponentActivity() {
         // myittc://payment?tran=... from the pay page. singleTask: the link comes back to this
         // activity (closing the payment tab over it), not to a new copy.
         paymentLink(intent)?.let(vm::onPaymentReturn)
+        newsPage(intent)?.let(vm::openNews)
     }
 
     override fun onResume() {
         super.onResume()
         vm.onResumed()
     }
+
+    /** The LMS page of a pressed notification. Any app can start this one: only a page of the LMS counts. */
+    private fun newsPage(intent: Intent?): String? =
+        intent?.getStringExtra(NewsWatch.PAGE)?.takeIf { learnPage("${BuildConfig.SITE_URL}/$it", BuildConfig.SITE_URL) == it }
 
     /** The tran id of myittc://payment?tran=..., "" when it has none, or null for any other intent. */
     private fun paymentLink(intent: Intent?): String? {
