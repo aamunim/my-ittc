@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\Learn\LoginController as LearnLoginController;
+use App\Http\Controllers\Learn\MarkController;
 use App\Http\Controllers\Learn\SubjectController;
 use App\Http\Controllers\Learn\TodayController;
 use App\Http\Controllers\Learn\WorkController;
@@ -181,6 +182,7 @@ $learn = function () {
             Route::get('work/{id}/file', 'file')->name('task.file');
             Route::get('work/paper/{id}/{file}', 'page')->name('paper.page');
         });
+        Route::get('work/paper/{id}/voice', [MarkController::class, 'voice'])->whereNumber('id')->name('paper.voice');
     });
     Route::middleware('learn:student')->group(function () {
         Route::controller(SubjectController::class)->whereNumber('id')->group(function () {
@@ -195,7 +197,11 @@ $learn = function () {
         Route::controller(WorkController::class)->whereNumber('id')->group(function () {
             Route::match(['get', 'post'], 'work/edit/{id?}', 'edit')->name('task.edit');
             Route::delete('work/{id}', 'delete')->name('task.delete');
-            Route::get('work/paper/{id}', 'read')->name('paper');
+        });
+        Route::controller(MarkController::class)->whereNumber('id')->group(function () {
+            Route::get('work/paper/{id}', 'show')->name('paper');
+            Route::post('work/paper/{id}', 'save');
+            Route::post('work/{id}/publish', 'publish')->name('task.publish');
         });
         Route::controller(SubjectController::class)->whereNumber(['id', 'subject'])->group(function () {
             Route::match(['get', 'post'], 'subjects/{subject}/edit-lesson/{id?}', 'editLesson')->name('lesson.edit');

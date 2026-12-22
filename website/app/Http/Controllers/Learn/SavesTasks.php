@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Learn;
 
 use App\Models\Learn\File;
 use App\Models\Learn\Task;
+use App\Support\Learn;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -41,6 +42,13 @@ trait SavesTasks
         }
         $task->fill(['title' => $data['title'] ?? '', 'rubric' => $rubric, 'counts' => $request->boolean('counts'), 'is_published' => $request->boolean('is_published')] + Arr::only($data, ['title_en', 'subject_id', 'batch_id', 'body', 'due_on']))->save();
         $old?->delete();
+        // Another last day: what was cut for being late is counted again.
+        if ($task->wasChanged('due_on')) {
+            foreach ($task->papers()->whereNotNull('marks')->with('task')->get() as $paper) {
+                $paper->score($paper->marks, Learn::me()?->name ?? (string) session('staff.name'));
+                $paper->save();
+            }
+        }
 
         return $task;
     }

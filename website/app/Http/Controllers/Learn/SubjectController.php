@@ -45,7 +45,7 @@ class SubjectController extends Controller
             'subject' => $subject, 'tab' => $tab, 'adds' => $me->isTeacher() && Learn::teachersAdd(),
             'chapters' => $tab === 'lessons' ? $subject->chapters()->with(['lessons' => fn ($q) => $me->isTeacher() ? $q : $q->where('is_published', true)])->get()->filter(fn ($c) => $c->lessons->isNotEmpty()) : collect(),
             'finished' => $me->isTeacher() ? [] : Progress::where('student_id', $me->id)->whereNotNull('done_at')->pluck('lesson_id')->all(),
-            'tasks' => $tab !== 'work' ? collect() : ($me->isTeacher() ? Task::of($me)->withCount(['papers', 'papers as new_count' => fn ($q) => $q->where('state', 'sent')]) : Task::withMine($me))->where('subject_id', $id)->latest('due_on')->get(),
+            'tasks' => $tab !== 'work' ? collect() : ($me->isTeacher() ? Task::of($me)->withCount(Task::counts()) : Task::withMine($me))->where('subject_id', $id)->latest('due_on')->get(),
             'materials' => $tab === 'materials' ? Material::of($me)->where('subject_id', $id)->latest('id')->get() : collect(),
         ]);
     }

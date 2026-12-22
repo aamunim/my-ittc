@@ -5,7 +5,7 @@
     <div class="two">
     <div class="stk">
     <section>
-        <a class="go" href="{{ route('learn.work') }}"><span><small>{{ __('Assignments') }}</small><b>{{ $papers ? trans_choice(':n paper to mark|:n papers to mark', $papers, ['n' => App\Support\Local::digits($papers)]) : __('All papers are marked') }}</b></span><span class="play pen"><x-icon name="pen"/></span></a>
+        <a class="go" href="{{ $first ? route('learn.paper', $first) : route('learn.work') }}"><span><small>{{ __('Assignments') }}</small><b>{{ $papers ? trans_choice(':n paper to mark|:n papers to mark', $papers, ['n' => App\Support\Local::digits($papers)]) : __('All papers are marked') }}</b></span><span class="play pen"><x-icon name="pen"/></span></a>
     </section>
     <section>
         <h2>{{ __('My subjects') }}</h2>

@@ -58,7 +58,7 @@ class Task extends Model
     /** With the trainee's own paper in "mine". */
     public static function withMine(Student $me): Builder
     {
-        return self::of($me)->with(['subject', 'papers' => fn ($q) => $q->where('student_id', $me->id)]);
+        return self::of($me)->with(['subject', 'papers' => fn ($q) => $q->where('student_id', $me->id)->with('task', 'student')]);
     }
 
     /** What a trainee still has to hand in, the nearest day first. */
@@ -67,6 +67,12 @@ class Task extends Model
         return self::withMine($me)->whereDoesntHave('papers', fn ($q) => $q->where('student_id', $me->id)->where('state', '!=', 'back'))
             ->when(Learn::late() === 'no', fn ($q) => $q->where(fn ($q) => $q->where('due_on', '>=', today()->toDateString())->orWhereHas('papers', fn ($q) => $q->where('student_id', $me->id))))
             ->orderBy('due_on')->orderBy('id');
+    }
+
+    /** For withCount: its papers, those that wait, and the marks not yet published. */
+    public static function counts(): array
+    {
+        return ['papers', 'papers as new_count' => fn ($q) => $q->where('state', 'sent'), 'papers as draft_count' => fn ($q) => $q->where('state', 'draft')];
     }
 
     public function mine(): ?Paper
