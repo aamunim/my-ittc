@@ -1,0 +1,1 @@
+<li class="why"><div class="grow"><b>{{ $s->name }}</b><small>{{ collect(['রোল '.App\Support\Local::digits($s->code), $s->batch?->label()])->filter()->join(', ') }}</small></div>@foreach ($s->why as $why)<span class="tag {{ $loop->count > 1 ? 'r' : 'y' }}">{{ $why }}</span>@endforeach</li>

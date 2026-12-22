@@ -8,6 +8,7 @@ use App\Models\Learn\Paper;
 use App\Models\Learn\Question;
 use App\Models\Learn\Student;
 use App\Models\Learn\Teacher;
+use App\Support\AtRisk;
 use App\Support\Gradebook;
 use App\Support\Learn;
 use Illuminate\Http\RedirectResponse;
@@ -21,9 +22,6 @@ use Illuminate\View\View;
 /** The LMS's first page for staff, and its settings. */
 class SettingController extends Controller
 {
-    // After so many days without a visit someone is worth a call.
-    private const AWAY = 14;
-
     public function home(): View
     {
         $active = Student::where('is_active', true);
@@ -37,8 +35,7 @@ class SettingController extends Controller
                 ['এই সপ্তাহে ঢুকেছেন', (clone $active)->where('seen_at', '>=', now()->subDays(7))->count(), route('staff.lms.students')],
             ],
             'owing' => $this->owing(),
-            'away' => (clone $active)->whereNotNull('seen_at')->where('seen_at', '<', now()->subDays(self::AWAY))->orderBy('seen_at')->limit(8)->get(),
-            'days' => self::AWAY,
+            'away' => AtRisk::all(),
         ]);
     }
 
