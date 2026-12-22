@@ -28,17 +28,17 @@ class TeachingController extends Controller
 
     public function goal(Request $request): RedirectResponse
     {
-        Learn::save('classes', $request->validate(['classes' => 'required|integer|between:1,200'], [], ['classes' => 'কয়টা ক্লাস'])['classes']);
-        Activity::log('বদলেছেন', 'LMS: Practice Teaching-এর ক্লাসের সংখ্যা');
+        Learn::save('classes', $request->validate(['classes' => 'required|integer|between:1,200'], [], ['classes' => __('Number of classes')])['classes']);
+        Activity::log('changed', __('LMS: number of Practice Teaching classes'));
 
-        return back()->with('ok', 'সেভ হয়েছে।');
+        return back()->with('ok', __('Saved.'));
     }
 
     public function edit(?School $school = null): View
     {
         return view('staff.lms.school', [
             'school' => $school ?? new School, 'teachers' => Teacher::where('is_active', true)->orderBy('name')->get(),
-            'batches' => Student::where('is_active', true)->with('batch', 'school')->withCount(['taught', 'taught as observed_count' => fn ($q) => $q->whereNotNull('observed_at')])->orderBy('code')->get()->groupBy(fn ($s) => $s->batch?->label() ?? 'ব্যাচ ছাড়া')->sortKeysDesc(),
+            'batches' => Student::where('is_active', true)->with('batch', 'school')->withCount(['taught', 'taught as observed_count' => fn ($q) => $q->whereNotNull('observed_at')])->orderBy('code')->get()->groupBy(fn ($s) => $s->batch?->label() ?? __('Without a batch'))->sortKeysDesc(),
         ]);
     }
 
@@ -47,24 +47,24 @@ class TeachingController extends Controller
         $data = $request->validate([
             'name' => 'required|string|max:200', 'name_en' => 'nullable|string|max:200', 'address' => 'nullable|string|max:300', 'teacher_id' => ['nullable', Rule::exists('learn_teachers', 'id')],
             'students' => 'array|max:900', 'students.*' => 'integer',
-        ], [], ['name' => 'স্কুলের নাম']);
+        ], [], ['name' => __('Name of the school')]);
         $new = ! $school;
         $school ??= new School;
         $school->fill(collect($data)->except('students')->all())->save();
         $ids = array_map(intval(...), $data['students'] ?? []);
         Student::where('school_id', $school->id)->where('is_active', true)->whereKeyNot($ids)->update(['school_id' => null]);
         Student::whereKey($ids)->where('is_active', true)->update(['school_id' => $school->id]);
-        Activity::log($new ? 'যোগ করেছেন' : 'বদলেছেন', 'LMS স্কুল: '.$school->name);
+        Activity::log($new ? 'added' : 'changed', __('LMS school: :name', ['name' => $school->name]));
 
-        return redirect()->route('staff.lms.schools')->with('ok', 'সেভ হয়েছে।');
+        return redirect()->route('staff.lms.schools')->with('ok', __('Saved.'));
     }
 
     public function delete(School $school): RedirectResponse
     {
         $school->delete();
-        Activity::log('মুছেছেন', 'LMS স্কুল: '.$school->name);
+        Activity::log('deleted', __('LMS school: :name', ['name' => $school->name]));
 
-        return redirect()->route('staff.lms.schools')->with('ok', 'স্কুলটা মোছা হয়েছে। ছাত্রদের ডায়েরি ঠিক আছে।');
+        return redirect()->route('staff.lms.schools')->with('ok', __('The school is deleted. The trainees\' diaries are safe.'));
     }
 
     public function portfolio(Student $student): View

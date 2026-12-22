@@ -50,7 +50,7 @@ class ReportController extends Controller
             }
         }
         foreach (Album::whereBetween('held_on', [$start->toDateString(), $end->endOfDay()->toDateTimeString()])->get() as $album) {
-            $on[$album->held_on->toDateString()][] = ['title' => $album->t('title'), 'what' => 'অ্যালবাম, অনুষ্ঠানের দিন', 'url' => route('staff.records.edit', ['album', $album->id]), 'ends' => false, 'off' => ! $album->is_published];
+            $on[$album->held_on->toDateString()][] = ['title' => $album->t('title'), 'what' => __('Album, day of the event'), 'url' => route('staff.records.edit', ['album', $album->id]), 'ends' => false, 'off' => ! $album->is_published];
         }
 
         return view('staff.calendar', ['month' => $month, 'days' => collect($start->daysUntil($end))->map(fn ($d) => $d->startOfDay()), 'on' => $on]);
@@ -75,6 +75,6 @@ class ReportController extends Controller
         set_time_limit(90);
         $check->run(15);
 
-        return back()->with('ok', 'লিংকগুলো দেখা হয়েছে।');
+        return back()->with('ok', __('The links have been checked.'));
     }
 }

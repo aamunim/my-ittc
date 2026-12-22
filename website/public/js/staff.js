@@ -1,4 +1,12 @@
+// The panel's language: English here, Bangla from staff-bn.js.
+const ittcBangla = document.documentElement.lang === 'bn';
+window.ittcText = (text, of = {}) => {
+  const said = Object.entries(of).reduce((all, [k, v]) => all.replace(`{${k}}`, v), window.ittcBn?.[text] ?? text);
+  return ittcBangla ? said.replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : said;
+};
+
 (() => {
+  const t = window.ittcText;
   const token = document.querySelector('meta[name=csrf-token]').content;
   const headers = { 'X-CSRF-TOKEN': token, Accept: 'application/json' };
 
@@ -30,12 +38,12 @@
     try {
       answer = await fetch(url, { method: 'POST', headers, body });
     } catch {
-      throw new Error('আপলোড হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।');
+      throw new Error(t('Not uploaded. Check the internet and try again.'));
     }
     const data = await answer.json().catch(() => ({}));
     if (!answer.ok) {
-      const text = answer.status === 419 ? 'পাতাটা আবার খুলে চেষ্টা করুন।' : answer.status < 500 && data.message;
-      throw new Error(text || 'আপলোড হয়নি। আবার চেষ্টা করুন।');
+      const text = answer.status === 419 ? t('Open the page again and try.') : answer.status < 500 && data.message;
+      throw new Error(text || t('Not uploaded. Try again.'));
     }
     return data;
   };
@@ -70,7 +78,7 @@
     let turn = 0;
     const look = async () => {
       const mine = ++turn;
-      let html = '<p>খোঁজা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।</p>';
+      let html = `<p>${t('Search does not work now. Try again in a little while.')}</p>`;
       try {
         const answer = await fetch(`${search.querySelector('form').action}?q=${encodeURIComponent(box.value)}`, { headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html, application/json' } });
         if (answer.status === 401 || answer.redirected) return location.reload();
@@ -121,7 +129,7 @@
       toast.setAttribute('role', 'status');
     }
     toast.replaceChildren(Object.assign(document.createElement('span'), { textContent: text }));
-    if (undo) toast.append(Object.assign(document.createElement('button'), { type: 'button', textContent: 'ফেরান', onclick: undo }));
+    if (undo) toast.append(Object.assign(document.createElement('button'), { type: 'button', textContent: t('Bring back'), onclick: undo }));
     toast.hidden = false;
     clearTimeout(gone);
     gone = setTimeout(() => (toast.hidden = true), 6000);
@@ -136,7 +144,7 @@
     const count = () => {
       const n = ticks.filter((t) => t.checked).length;
       bar.hidden = !n;
-      bar.querySelector('b').textContent = `${n.toLocaleString('bn-BD')}টা বাছাই`;
+      bar.querySelector('b').textContent = t('{n} selected', { n });
       if (!all) return;
       all.checked = n === ticks.length;
       all.indeterminate = n > 0 && !all.checked;
@@ -147,16 +155,16 @@
       body.append('ids[]', input.dataset.show);
       body.append('do', on ? 'on' : 'off');
       input.disabled = true;
-      let problem = 'বদলানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।';
+      let problem = t('Not changed. Check the internet and try again.');
       try {
         const answer = await fetch(bulk.action, { method: 'POST', headers, body });
         if (answer.ok) problem = '';
-        else if ([401, 419].includes(answer.status)) problem = 'বদলানো যায়নি। পাতাটা আবার খুলে চেষ্টা করুন।';
-        else if (answer.status === 404) problem = 'এটা আগেই মোছা হয়েছে।';
+        else if ([401, 419].includes(answer.status)) problem = t('Not changed. Open the page again and try.');
+        else if (answer.status === 404) problem = t('This was already deleted.');
       } catch {}
       input.disabled = false;
       if (problem) input.checked = !on;
-      say(problem || (on ? 'সাইটে চালু হয়েছে' : 'সাইট থেকে সরানো হয়েছে'), problem || undone ? null : () => {
+      say(problem || (on ? t('Now on the site') : t('Taken off the site')), problem || undone ? null : () => {
         input.checked = !on;
         flip(input, true);
       });
@@ -215,8 +223,8 @@
     saving = fetch(work.dataset.draft, { method: 'POST', headers, body }).then((answer) => answer.ok, () => false).then((ok) => {
       saving = null;
       if (ok && !chosen && !later) changed = false;
-      const time = new Date().toLocaleTimeString('bn-BD', { hour: 'numeric', minute: '2-digit' });
-      work.querySelector('[data-saved]').textContent = ok ? `খসড়া সেভ হয়েছে, ${time}${chosen ? ' (বাছা ফাইল ছাড়া)' : ''}` : 'খসড়া সেভ হচ্ছে না। ইন্টারনেট দেখুন, পাতাটা বন্ধ করবেন না।';
+      const time = new Date().toLocaleTimeString(ittcBangla ? 'bn-BD' : 'en-US', { hour: 'numeric', minute: '2-digit' });
+      work.querySelector('[data-saved]').textContent = ok ? t(chosen ? 'Draft saved, {time} (without the chosen file)' : 'Draft saved, {time}', { time }) : t('The draft is not being saved. Check the internet and keep this page open.');
     });
   };
   const touch = (e) => {
@@ -325,18 +333,17 @@
   document.querySelector('[data-photos]')?.addEventListener('change', async ({ target }) => {
     const files = [...target.files];
     const progress = document.querySelector('[data-progress]');
-    const bn = (n) => String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
     const failed = [];
     target.disabled = true;
     for (const [i, file] of files.entries()) {
-      progress.textContent = `${bn(files.length)}টার মধ্যে ${bn(i + 1)} নম্বরটা উঠছে…`;
+      progress.textContent = t('Uploading {i} of {n}…', { i: i + 1, n: files.length });
       try {
         await window.ittcSend(target.dataset.photos, file, { last: i === files.length - 1 ? 1 : 0 });
       } catch (error) {
         failed.push(`${file.name}: ${error.message}`);
       }
     }
-    if (failed.length) alert(`এগুলো ওঠেনি:\n${failed.join('\n')}`);
+    if (failed.length) alert(`${t('These were not uploaded:')}\n${failed.join('\n')}`);
     location.reload();
   });
 })();

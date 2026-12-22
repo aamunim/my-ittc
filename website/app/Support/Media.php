@@ -23,16 +23,16 @@ class Media
     {
         $size = @getimagesize($file);
         if (! $size || ! in_array($size[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
-            throw new RuntimeException('ছবিটা পড়া যায়নি। JPG, PNG বা WebP দিন।');
+            throw new RuntimeException(__('The picture could not be read. Use JPG, PNG or WebP.'));
         }
         [$w, $h] = $size;
         if ($w * $h > 36_000_000) {
-            throw new RuntimeException('ছবিটা খুব বড়। ৩৬ মেগাপিক্সেলের কম দিন।');
+            throw new RuntimeException(__('The picture is too large. Use one under 36 megapixels.'));
         }
         ini_set('memory_limit', '512M');
         $from = @imagecreatefromstring((string) file_get_contents($file));
         if (! $from) {
-            throw new RuntimeException('ছবিটা পড়া যায়নি। অন্য একটা ছবি দিন।');
+            throw new RuntimeException(__('The picture could not be read. Use another one.'));
         }
         $turn = $size[2] === IMAGETYPE_JPEG && function_exists('exif_read_data') ? (@exif_read_data($file)['Orientation'] ?? 1) : 1;
         $scale = min(1, $max / max($w, $h));
@@ -61,7 +61,7 @@ class Media
     public static function pdf(string $file): string
     {
         if (file_get_contents($file, length: 5) !== '%PDF-') {
-            throw new RuntimeException('ফাইলটা PDF নয়।');
+            throw new RuntimeException(__('The file is not a PDF.'));
         }
         $path = 'files/'.Str::lower(Str::random(24)).'.pdf';
         Storage::disk('public')->put($path, fopen($file, 'r'));

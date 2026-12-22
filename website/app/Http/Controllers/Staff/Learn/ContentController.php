@@ -38,7 +38,7 @@ class ContentController extends Controller
         $data = $request->validate([
             'name' => 'required_without:name_en|nullable|string|max:200', 'name_en' => 'nullable|string|max:200',
             'teachers' => 'array', 'teachers.*' => Rule::exists('learn_teachers', 'id'), 'batches' => 'array', 'batches.*' => Rule::exists('learn_batches', 'id'),
-        ], ['name.required_without' => 'বিষয়ের নাম লিখুন।']);
+        ], ['name.required_without' => __('Write the name of the subject.')]);
         $new = ! $subject?->exists;
         $subject ??= new Subject;
         $subject->fill(['name' => $data['name'] ?? '', 'name_en' => $data['name_en'] ?? null, 'is_published' => $new || $request->boolean('is_published')]);
@@ -48,9 +48,9 @@ class ContentController extends Controller
         $subject->save();
         $subject->teachers()->sync($data['teachers'] ?? []);
         $subject->batches()->sync($data['batches'] ?? []);
-        Activity::log($new ? 'যোগ করেছেন' : 'বদলেছেন', 'LMS বিষয়: '.$subject->t('name'));
+        Activity::log($new ? 'added' : 'changed', __('LMS subject: :name', ['name' => $subject->t('name')]));
 
-        return redirect()->route('staff.lms.subject', $subject)->with('ok', $new ? 'বিষয় যোগ হয়েছে। এখন পাঠ যোগ করুন।' : 'সেভ হয়েছে।');
+        return redirect()->route('staff.lms.subject', $subject)->with('ok', $new ? __('The subject is added. Now add lessons.') : __('Saved.'));
     }
 
     public function subject(Subject $subject): View
@@ -66,12 +66,12 @@ class ContentController extends Controller
     public function deleteSubject(Subject $subject): RedirectResponse
     {
         if ($subject->chapters()->exists() || $subject->materials()->exists() || Task::where('subject_id', $subject->id)->exists() || ClassTime::where('subject_id', $subject->id)->exists()) {
-            return back()->with('notice', 'এই বিষয়ে পাঠ, ম্যাটেরিয়াল, অ্যাসাইনমেন্ট বা রুটিনে ক্লাস আছে। আগে সেগুলো মুছুন, বা বিষয়টা শুধু লুকিয়ে রাখুন।');
+            return back()->with('notice', __('This subject has lessons, materials, assignments or classes in the routine. Delete those first, or only hide the subject.'));
         }
         $subject->delete();
-        Activity::log('মুছেছেন', 'LMS বিষয়: '.$subject->t('name'));
+        Activity::log('deleted', __('LMS subject: :name', ['name' => $subject->t('name')]));
 
-        return redirect()->route('staff.lms.subjects')->with('ok', 'বিষয়টা মোছা হয়েছে।');
+        return redirect()->route('staff.lms.subjects')->with('ok', __('The subject is deleted.'));
     }
 
     /** Moves a subject, chapter or lesson one place up among its own. */
@@ -93,10 +93,10 @@ class ContentController extends Controller
 
     public function saveChapter(Request $request, Chapter $chapter): RedirectResponse
     {
-        $data = $request->validate(['title' => 'required_without:title_en|nullable|string|max:200', 'title_en' => 'nullable|string|max:200'], ['title.required_without' => 'অধ্যায়ের নাম লিখুন।']);
+        $data = $request->validate(['title' => 'required_without:title_en|nullable|string|max:200', 'title_en' => 'nullable|string|max:200'], ['title.required_without' => __('Write the name of the chapter.')]);
         $chapter->update(['title' => $data['title'] ?? '', 'title_en' => $data['title_en'] ?? null]);
 
-        return back()->with('ok', 'সেভ হয়েছে।');
+        return back()->with('ok', __('Saved.'));
     }
 
     public function lesson(Subject $subject, ?Lesson $lesson = null): View
@@ -114,9 +114,9 @@ class ContentController extends Controller
         $lesson->is_published = $request->boolean('is_published');
         $lesson = $this->saveLesson($request, $subject, $lesson);
         $subject->chapters()->doesntHave('lessons')->delete();
-        Activity::log($new ? 'যোগ করেছেন' : 'বদলেছেন', 'LMS পাঠ: '.$lesson->t('title'));
+        Activity::log($new ? 'added' : 'changed', __('LMS lesson: :title', ['title' => $lesson->t('title')]));
 
-        return redirect()->route('staff.lms.subject', $subject)->with('ok', $new ? 'পাঠ যোগ হয়েছে।' : 'সেভ হয়েছে।');
+        return redirect()->route('staff.lms.subject', $subject)->with('ok', $new ? __('The lesson is added.') : __('Saved.'));
     }
 
     public function deleteLesson(Lesson $lesson): RedirectResponse
@@ -126,9 +126,9 @@ class ContentController extends Controller
         $lesson->delete();
         $file?->delete();
         $chapter->lessons()->exists() || $chapter->delete();
-        Activity::log('মুছেছেন', 'LMS পাঠ: '.$lesson->t('title'));
+        Activity::log('deleted', __('LMS lesson: :title', ['title' => $lesson->t('title')]));
 
-        return redirect()->route('staff.lms.subject', $chapter->subject_id)->with('ok', 'পাঠটা মোছা হয়েছে।');
+        return redirect()->route('staff.lms.subject', $chapter->subject_id)->with('ok', __('The lesson is deleted.'));
     }
 
     // ---- materials
@@ -155,15 +155,15 @@ class ContentController extends Controller
 
     public function storeMaterial(Request $request, ?Material $material = null): RedirectResponse
     {
-        $request->validate(['place' => ['required', 'regex:/^\d+:\d*$/']], ['place.*' => 'কোন বিষয়ের জন্য তা বেছে দিন।']);
+        $request->validate(['place' => ['required', 'regex:/^\d+:\d*$/']], ['place.*' => __('Choose the subject it is for.')]);
         [$subject, $lesson] = explode(':', $request->input('place'));
         $request->merge(['lesson' => $lesson]);
         $new = ! $material?->exists;
         $material ??= new Material;
         $count = $this->saveMaterial($request, Subject::findOrFail($subject), $material);
-        Activity::log($new ? 'যোগ করেছেন' : 'বদলেছেন', 'LMS ম্যাটেরিয়াল: '.($count > 1 ? Local::digits($count).'টা ফাইল' : $material->t('title')));
+        Activity::log($new ? 'added' : 'changed', __('LMS material: :title', ['title' => $count > 1 ? trans_choice(':count file|:count files', $count, ['count' => Local::digits($count)]) : $material->t('title')]));
 
-        return redirect()->route('staff.lms.materials')->with('ok', $new ? Local::digits($count).'টা ম্যাটেরিয়াল যোগ হয়েছে।' : 'সেভ হয়েছে।');
+        return redirect()->route('staff.lms.materials')->with('ok', $new ? trans_choice(':count material added.|:count materials added.', $count, ['count' => Local::digits($count)]) : __('Saved.'));
     }
 
     /** The switches in the lists: shown or not, downloaded or not. */
@@ -174,7 +174,7 @@ class ContentController extends Controller
         $flag = $request->validate(['flag' => ['required', Rule::in($what === 'material' ? ['is_published', 'is_downloadable'] : ['is_published'])]])['flag'];
         $one->update([$flag => ! $one->$flag]);
 
-        return back()->with('ok', 'সেভ হয়েছে।');
+        return back()->with('ok', __('Saved.'));
     }
 
     public function deleteMaterial(Material $material): RedirectResponse
@@ -182,9 +182,9 @@ class ContentController extends Controller
         $files = array_filter([$material->file, $material->source]);
         $material->delete();
         array_map(fn ($file) => $file->delete(), $files);
-        Activity::log('মুছেছেন', 'LMS ম্যাটেরিয়াল: '.$material->t('title'));
+        Activity::log('deleted', __('LMS material: :title', ['title' => $material->t('title')]));
 
-        return redirect()->route('staff.lms.materials')->with('ok', 'ম্যাটেরিয়ালটা মোছা হয়েছে।');
+        return redirect()->route('staff.lms.materials')->with('ok', __('The material is deleted.'));
     }
 
     public function file(Request $request, File $file): BinaryFileResponse

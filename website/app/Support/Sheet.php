@@ -24,7 +24,7 @@ class Sheet
             return self::tidy(self::excel($path));
         }
         if ($start === "\xD0\xCF\x11\xE0") {
-            throw new RuntimeException('এটা পুরোনো ধরনের Excel ফাইল (.xls)। Excel-এ খুলে Save As দিয়ে .xlsx করে দিন।');
+            throw new RuntimeException(__('This is an old kind of Excel file (.xls). Open it in Excel and use Save As to make it .xlsx.'));
         }
 
         return self::text((string) file_get_contents($path));
@@ -38,7 +38,7 @@ class Sheet
         }
         $text = preg_replace('/^\xEF\xBB\xBF/', '', $text);
         if (! mb_check_encoding($text, 'UTF-8') || str_contains($text, "\0")) {
-            throw new RuntimeException('ফাইলটা পড়া যায়নি। Excel (.xlsx) ফাইল দিন, বা Excel থেকে কপি করে বসান।');
+            throw new RuntimeException(__('The file could not be read. Use an Excel (.xlsx) file, or copy from Excel and paste.'));
         }
         $first = strtok($text, "\r\n") ?: '';
         $between = collect(["\t", ';', ','])->sortByDesc(fn ($c) => substr_count($first, $c))->first();
@@ -99,11 +99,11 @@ class Sheet
     private static function excel(string $path): array
     {
         if (! class_exists(ZipArchive::class)) {
-            throw new RuntimeException('সার্ভারে Excel ফাইল পড়ার ব্যবস্থা (PHP-র zip) চালু নেই। Excel থেকে ঘরগুলো কপি করে নিচের ঘরে বসান।');
+            throw new RuntimeException(__('The server cannot read Excel files (PHP\'s zip is off). Copy the cells from Excel and paste them in the box below.'));
         }
         $zip = new ZipArchive;
         if ($zip->open($path, ZipArchive::RDONLY) !== true) {
-            throw new RuntimeException('Excel ফাইলটা খোলা যায়নি।');
+            throw new RuntimeException(__('The Excel file could not be opened.'));
         }
         try {
             $shared = [];
@@ -166,11 +166,11 @@ class Sheet
             return null;
         }
         if ($about['size'] > self::TOO_BIG) {
-            throw new RuntimeException('Excel ফাইলটা খুব বড়। শুধু দরকারি সারিগুলো আলাদা ফাইলে দিন।');
+            throw new RuntimeException(__('The Excel file is too large. Put only the rows you need in a separate file.'));
         }
         $xml = new DOMDocument;
         if (! @$xml->loadXML((string) $zip->getFromName($name), LIBXML_NONET | LIBXML_COMPACT)) {
-            throw new RuntimeException('Excel ফাইলটা পড়া যায়নি।');
+            throw new RuntimeException(__('The Excel file could not be read.'));
         }
 
         return $xml;
@@ -204,10 +204,10 @@ class Sheet
         $rows = array_map(fn ($row) => array_map(fn ($cell) => mb_substr(trim(preg_replace('/[\s\x{00A0}\x{200B}\x{FEFF}]+/u', ' ', (string) $cell)), 0, 2000), array_slice($row, 0, self::COLUMNS)), $rows);
         $rows = array_values(array_filter($rows, fn ($row) => implode('', $row) !== ''));
         if (! $rows) {
-            throw new RuntimeException('কোনো লেখা পাওয়া যায়নি।');
+            throw new RuntimeException(__('No text was found.'));
         }
         if (count($rows) > self::MOST + 1) {
-            throw new RuntimeException('একবারে '.Local::digits(self::MOST).'টা সারি পর্যন্ত আনা যায়। বাকিগুলো পরের বারে দিন।');
+            throw new RuntimeException(__('Up to :x rows at a time. Give the rest next time.', ['x' => Local::digits(self::MOST)]));
         }
         $wide = max(array_map(fn ($row) => max([0, ...array_keys(array_filter($row, fn ($cell) => $cell !== ''))]) + 1, $rows));
 

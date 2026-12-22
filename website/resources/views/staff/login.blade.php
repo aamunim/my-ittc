@@ -1,18 +1,18 @@
 @extends('staff.layout')
-@section('title', 'লগইন')
+@section('title', __('Sign in'))
 @section('content')
     <img src="{{ asset('img/logo.png') }}" alt="" width="64" height="59">
     <h1>Staff only</h1>
     @if (! $ready)
-        <p class="note">লগইন এখনো চালু হয়নি: সার্ভারের .env-এ SUPABASE_URL আর SUPABASE_ANON_KEY বসাতে হবে।</p>
+        <p class="note">{{ __('Sign-in is not set up yet: SUPABASE_URL and SUPABASE_ANON_KEY are needed in the server\'s .env.') }}</p>
     @else
-        <p>MY ITTC অ্যাডমিন প্যানেলের ইমেইল আর পাসওয়ার্ড দিয়ে ঢুকুন।</p>
+        <p>{{ __('Use the email and password of the MY ITTC admin panel.') }}</p>
         <form method="post" action="{{ route('staff.login') }}">
             @csrf
-            <label>ইমেইল<input type="email" name="email" value="{{ old('email') }}" autocomplete="username" required autofocus></label>
-            <label>পাসওয়ার্ড<input type="password" name="password" autocomplete="current-password" required></label>
-            <button class="btn">এগিয়ে যান</button>
+            <label>{{ __('Email') }}<input type="email" name="email" value="{{ old('email') }}" autocomplete="username" required autofocus></label>
+            <label>{{ __('Password') }}<input type="password" name="password" autocomplete="current-password" required></label>
+            <button class="btn">{{ __('Continue') }}</button>
         </form>
     @endif
-    <p><a href="{{ route('home') }}">সাইটে ফিরুন</a></p>
+    <p><a href="{{ route('home') }}">{{ __('Back to the site') }}</a></p>
 @endsection

@@ -99,7 +99,7 @@ class WorkController extends Controller
     public function edit(Request $request, ?int $id = null): View|RedirectResponse
     {
         $subjects = Subject::of(Learn::me());
-        $task = $id ? Task::of(Learn::me())->findOrFail($id) : new Task(['rubric' => Task::RUBRIC, 'counts' => true, 'is_published' => true, 'subject_id' => $request->integer('subject') ?: null]);
+        $task = $id ? Task::of(Learn::me())->findOrFail($id) : new Task(['rubric' => Task::rubric(), 'counts' => true, 'is_published' => true, 'subject_id' => $request->integer('subject') ?: null]);
         if ($request->isMethod('GET')) {
             return view('learn.teacher.edit-task', ['task' => $task, 'subjects' => $subjects->with('batches')->get(), 'batches' => Batch::orderBy('course')->orderByDesc('name')->get()]);
         }

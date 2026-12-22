@@ -45,12 +45,12 @@ class Gradebook
         foreach (self::SPLIT as $part => $most) {
             $value = Local::latin((string) ($given[$part] ?? ''));
             if (! preg_match('/^\d{1,3}$/', $value === '' ? $value = '0' : $value)) {
-                return 'প্রতিটা ঘরে ০ থেকে ১০০-র মধ্যে পূর্ণসংখ্যা লিখুন।';
+                return __('Write a whole number from 0 to 100 in each box.');
             }
             $split[$part] = (int) $value;
         }
 
-        return array_sum($split) === 100 ? $split : 'চার ভাগের যোগফল ১০০ হতে হবে। এখন '.Local::digits(array_sum($split)).'।';
+        return array_sum($split) === 100 ? $split : __('The four parts must add up to 100. Now it is :split.', ['split' => Local::digits(array_sum($split))]);
     }
 
     /** Is something already typed that is more than this split allows? */

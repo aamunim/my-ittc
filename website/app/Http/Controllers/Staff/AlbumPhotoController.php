@@ -36,7 +36,7 @@ class AlbumPhotoController extends Controller
         }
         $album->photos()->create(['path' => $path]);
         if ($request->boolean('last')) {
-            Activity::log('ছবি যোগ করেছেন', $album->t('title'));
+            Activity::log('added a photo', $album->t('title'));
         }
 
         return response()->json(['ok' => true]);
@@ -46,7 +46,7 @@ class AlbumPhotoController extends Controller
     {
         $photo->update($request->validate(['caption' => 'nullable|string|max:200', 'caption_en' => 'nullable|string|max:200']) + ['is_pinned' => $request->boolean('is_pinned')]);
 
-        return back()->with('ok', 'ছবিটা সেভ হয়েছে।');
+        return back()->with('ok', __('The photo is saved.'));
     }
 
     /** The same picture, cropped or turned. */
@@ -56,7 +56,7 @@ class AlbumPhotoController extends Controller
         $old = $photo->path;
         $photo->update(['path' => $this->tryTo(fn () => Library::add($file))]);
         Media::delete($old);
-        Activity::log('ছবি কেটেছেন বা ঘুরিয়েছেন', (string) $photo->album?->t('title'));
+        Activity::log('cropped or rotated a photo', (string) $photo->album?->t('title'));
 
         return response()->json(['ok' => true]);
     }
@@ -64,9 +64,9 @@ class AlbumPhotoController extends Controller
     public function destroy(Photo $photo): RedirectResponse
     {
         $photo->delete();
-        Activity::log('ছবি ট্র্যাশে রেখেছেন', (string) $photo->album?->t('title'));
+        Activity::log('moved a photo to trash', (string) $photo->album?->t('title'));
 
-        return back()->with('ok', 'ছবিটা ট্র্যাশে রাখা হয়েছে।')->with('undo', ["photo-$photo->id"]);
+        return back()->with('ok', __('The photo is in the trash.'))->with('undo', ["photo-$photo->id"]);
     }
 
     private function tryTo(callable $save): string

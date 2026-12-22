@@ -33,24 +33,30 @@ class Panel
     public static function spec(string $kind): array
     {
         if ($list = config("site.lists.$kind")) {
-            return ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => $list['label'], 'one' => $list['one'],
+            return ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => Site::label($list), 'one' => __($list['one']),
                 'fields' => ['title', ...$list['fields'], 'published_on', 'is_published']];
         }
         if ($people = config("site.people.$kind")) {
-            return ['model' => Person::class, 'column' => 'kind', 'title' => 'name', 'label' => $people['label'], 'one' => $people['one'],
+            return ['model' => Person::class, 'column' => 'kind', 'title' => 'name', 'label' => Site::label($people), 'one' => __($people['one']),
                 'fields' => ['name', ...$people['fields'], 'is_published']];
         }
 
         return match ($kind) {
-            'album' => ['model' => Album::class, 'column' => null, 'title' => 'title', 'label' => 'ছবির গ্যালারি', 'one' => 'অ্যালবাম', 'fields' => ['title', 'held_on', 'is_published']],
-            'page' => ['model' => Page::class, 'column' => null, 'title' => 'title', 'label' => 'পাতার লেখা', 'one' => 'পাতা', 'fields' => ['title', 'slug', 'menu', 'body', 'is_published']],
-            'slide' => ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => 'হোম পেজের স্লাইড', 'one' => 'স্লাইড', 'fields' => ['title', 'category', 'image', 'link', 'is_pinned', 'published_on', 'is_published'],
-                'own' => ['category' => ['ওপরের ছোট লেখা (যেমন ভর্তি)', 'text', 'nullable|string|max:40'], 'image' => ['বড় ছবি (চওড়া, অন্তত ১৬০০ পিক্সেল)', 'image', 'nullable|file|max:20480'], 'link' => ['কোথায় যাবে (https://… বা এই সাইটের /notices)', 'text', self::PLACE]]],
-            'news' => ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => 'নতুন খবর', 'one' => 'খবর', 'fields' => ['title', 'link', 'position', 'published_on', 'ends_on', 'is_published'],
-                'own' => ['title' => ['খবর (এক লাইনে)', 'text', 'required|string|max:200'], 'link' => ['কোথায় যাবে (https://… বা এই সাইটের /notices, না দিলেও চলে)', 'text', self::PLACE], 'ends_on' => ['কত তারিখ পর্যন্ত দেখাবে (ফাঁকা রাখলে সব সময়)', 'date', 'nullable|date_format:Y-m-d|after_or_equal:published_on']]],
-            'link' => ['model' => Link::class, 'column' => null, 'title' => 'label', 'label' => 'জরুরি মেনু', 'one' => 'মেনু', 'fields' => ['label', 'url', 'ends_on', 'is_urgent', 'is_published']],
+            'album' => ['model' => Album::class, 'column' => null, 'title' => 'title', 'label' => __('Photo gallery'), 'one' => __('Album'), 'fields' => ['title', 'held_on', 'is_published']],
+            'page' => ['model' => Page::class, 'column' => null, 'title' => 'title', 'label' => __('Page texts'), 'one' => __('Page'), 'fields' => ['title', 'slug', 'menu', 'body', 'is_published']],
+            'slide' => ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => __('Home page slides'), 'one' => __('Slide'), 'fields' => ['title', 'category', 'image', 'link', 'is_pinned', 'published_on', 'is_published'],
+                'own' => ['category' => [__('Small text above (such as Admission)'), 'text', 'nullable|string|max:40'], 'image' => [__('Large picture (wide, at least 1600 pixels)'), 'image', 'nullable|file|max:20480'], 'link' => [__('Where it leads (https://… or /notices of this site)'), 'text', self::PLACE]]],
+            'news' => ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => __('News'), 'one' => __('News item'), 'fields' => ['title', 'link', 'position', 'published_on', 'ends_on', 'is_published'],
+                'own' => ['title' => [__('News (one line)'), 'text', 'required|string|max:200'], 'link' => [__('Where it leads (https://… or /notices of this site; optional)'), 'text', self::PLACE], 'ends_on' => [__('Show until (empty means always)'), 'date', 'nullable|date_format:Y-m-d|after_or_equal:published_on']]],
+            'link' => ['model' => Link::class, 'column' => null, 'title' => 'label', 'label' => __('Quick links'), 'one' => __('Menu'), 'fields' => ['label', 'url', 'ends_on', 'is_urgent', 'is_published']],
             default => abort(404),
         };
+    }
+
+    /** The fields of config/site.php and the like, with their names in the panel's language. */
+    public static function named(iterable $fields): array
+    {
+        return collect($fields)->map(fn ($f) => [__($f[0])] + $f)->all();
     }
 
     public static function query(string $kind): Builder
@@ -105,40 +111,40 @@ class Panel
         $list = fn (string $kind) => [self::spec($kind)['label'], route('staff.records.index', $kind)];
 
         return [
-            ['home', 'শুরু', route('staff.dashboard')],
-            ['mail', 'আসা বার্তা', route('staff.messages')],
+            ['home', __('Dashboard'), route('staff.dashboard')],
+            ['mail', __('Messages'), route('staff.messages')],
             null,
-            ['layout', 'হোম পেজ ও ডিজাইন', [['হোম পেজ সাজান', route('staff.home')], $list('slide'), $list('news'), ['ডিজাইন', route('staff.design')]]],
+            ['layout', __('Home page and design'), [[__('Arrange home page'), route('staff.home')], $list('slide'), $list('news'), [__('Design'), route('staff.design')]]],
             ['text', ...$list('notice')],
-            ['book', 'লেখা ও ফাইল', array_map($list, ['page', ...array_diff(array_keys(config('site.lists')), ['notice'])])],
-            ['star', 'রিভিউ', route('staff.records.index', 'review')],
-            ['people', 'প্রশিক্ষণার্থী', array_map($list, array_diff(array_keys(config('site.people')), ['review']))],
+            ['book', __('Texts and files'), array_map($list, ['page', ...array_diff(array_keys(config('site.lists')), ['notice'])])],
+            ['star', __('Reviews'), route('staff.records.index', 'review')],
+            ['people', __('Trainees'), array_map($list, array_diff(array_keys(config('site.people')), ['review']))],
             ['picture', ...$list('album')],
             null,
             ['school', 'LMS', [
-                ['সারকথা', route('staff.lms.home')],
-                ['বিষয় ও পাঠ', route('staff.lms.subjects')],
-                ['কোর্স ম্যাটেরিয়াল', route('staff.lms.materials')],
-                ['প্রশিক্ষণার্থী', route('staff.lms.students')],
-                ['শিক্ষক', route('staff.lms.teachers')],
-                ['অ্যাসাইনমেন্ট', route('staff.lms.tasks')],
-                ['কুইজ ও প্রশ্নব্যাংক', route('staff.lms.quizzes')],
-                ['নম্বর ও ফল', route('staff.lms.grades')],
-                ['প্রশ্নোত্তর', route('staff.lms.questions')],
-                ['উপস্থিতি', route('staff.lms.attendance')],
+                [__('Overview'), route('staff.lms.home')],
+                [__('Subjects and lessons'), route('staff.lms.subjects')],
+                [__('Course materials'), route('staff.lms.materials')],
+                [__('Trainees'), route('staff.lms.students')],
+                [__('Teachers'), route('staff.lms.teachers')],
+                [__('Assignments'), route('staff.lms.tasks')],
+                [__('Quizzes and question bank'), route('staff.lms.quizzes')],
+                [__('Marks and results'), route('staff.lms.grades')],
+                [__('Questions and answers'), route('staff.lms.questions')],
+                [__('Attendance'), route('staff.lms.attendance')],
                 ['Practice Teaching', route('staff.lms.schools')],
-                ['রুটিন', route('staff.lms.routine')],
-                ['LMS সেটিং', route('staff.lms.settings')],
+                [__('Routine'), route('staff.lms.routine')],
+                [__('LMS settings'), route('staff.lms.settings')],
             ]],
             null,
-            ['folder', 'ফাইলের লাইব্রেরি', route('staff.files')],
+            ['folder', __('File library'), route('staff.files')],
             null,
-            ['calendar', 'ক্যালেন্ডার', route('staff.calendar')],
-            ['eye', 'ভিজিটর', route('staff.visits')],
-            ['pulse', 'সাইটের স্বাস্থ্য', route('staff.health')],
-            ['tune', 'সেটিং', [['সাইটের সেটিং', route('staff.settings')], $list('link')]],
-            ['clock', 'কে কী বদলেছেন', route('staff.activity')],
-            ['bin', 'ট্র্যাশ', route('staff.trash')],
+            ['calendar', __('Calendar'), route('staff.calendar')],
+            ['eye', __('Visitors'), route('staff.visits')],
+            ['pulse', __('Site health'), route('staff.health')],
+            ['tune', __('Settings'), [[__('Site settings'), route('staff.settings')], $list('link')]],
+            ['clock', __('Who changed what'), route('staff.activity')],
+            ['bin', __('Trash'), route('staff.trash')],
         ];
     }
 

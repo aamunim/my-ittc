@@ -14,7 +14,6 @@ class CheckLinks extends Command
 
     public function handle(LinkCheck $check): int
     {
-        app()->setLocale('bn');
         $result = $check->run(90);
         $this->info("Links: {$result['count']}, broken: ".count($result['broken']));
 

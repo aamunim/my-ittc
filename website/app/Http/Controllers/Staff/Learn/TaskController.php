@@ -31,7 +31,7 @@ class TaskController extends Controller
     public function edit(?Task $task = null): View
     {
         return view('staff.lms.task', [
-            'task' => $task ?? new Task(['rubric' => Task::RUBRIC, 'counts' => true, 'is_published' => true]), 'subjects' => Subject::orderBy('position')->get(), 'batches' => Batch::orderBy('course')->orderByDesc('name')->get(),
+            'task' => $task ?? new Task(['rubric' => Task::rubric(), 'counts' => true, 'is_published' => true]), 'subjects' => Subject::orderBy('position')->get(), 'batches' => Batch::orderBy('course')->orderByDesc('name')->get(),
             'papers' => $task?->papers()->with('student', 'task')->withCount('files')->orderBy('sent_at')->get() ?? collect(),
             'missing' => $task?->students()->whereDoesntHave('papers', fn ($q) => $q->where('task_id', $task->id))->orderBy('code')->get() ?? collect(),
         ]);
@@ -41,19 +41,19 @@ class TaskController extends Controller
     {
         $new = ! $task?->exists;
         $task = $this->saveTask($request, $task ?? new Task, Subject::query());
-        Activity::log($new ? 'যোগ করেছেন' : 'বদলেছেন', 'LMS অ্যাসাইনমেন্ট: '.$task->t('title'));
+        Activity::log($new ? 'added' : 'changed', __('LMS assignment: :title', ['title' => $task->t('title')]));
 
-        return redirect()->route('staff.lms.task', $task)->with('ok', 'সেভ হয়েছে।');
+        return redirect()->route('staff.lms.task', $task)->with('ok', __('Saved.'));
     }
 
     public function delete(Task $task): RedirectResponse
     {
         if (! $this->dropTask($task)) {
-            return back()->with('notice', 'এতে খাতা জমা পড়েছে, তাই মোছা যাবে না। চাইলে লুকিয়ে রাখুন।');
+            return back()->with('notice', __('Papers have been handed in for it, so it cannot be deleted. You can hide it.'));
         }
-        Activity::log('মুছেছেন', 'LMS অ্যাসাইনমেন্ট: '.$task->t('title'));
+        Activity::log('deleted', __('LMS assignment: :title', ['title' => $task->t('title')]));
 
-        return redirect()->route('staff.lms.tasks')->with('ok', 'অ্যাসাইনমেন্ট মোছা হয়েছে।');
+        return redirect()->route('staff.lms.tasks')->with('ok', __('The assignment is deleted.'));
     }
 
     public function page(Paper $paper, int $file): BinaryFileResponse

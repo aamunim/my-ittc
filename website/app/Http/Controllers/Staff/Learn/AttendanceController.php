@@ -24,7 +24,7 @@ class AttendanceController extends Controller
             ->when($data['from'] ?? null, fn ($q, $day) => $q->where('day', '>=', $day))->when($data['to'] ?? null, fn ($q, $day) => $q->whereDate('day', '<=', $day)));
         $students = Student::where('is_active', true)->whereKey($sums->keys())->when($data['batch'] ?? null, fn ($q, $id) => $q->where('batch_id', $id))->with('batch')->orderBy('code');
         if ($request->has('excel')) {
-            $rows = [['রোল', 'নাম', 'ব্যাচ', 'উপস্থিত', 'দেরিতে', 'অনুপস্থিত', 'মোট ক্লাস', 'হার (%)']];
+            $rows = [[__('Roll'), __('Name'), __('Batch'), __('Here'), __('Late'), __('Absent'), __('Classes'), __('Rate (%)')]];
             foreach ($students->get() as $s) {
                 $x = $sums[$s->id];
                 $rows[] = [$s->code, $s->name, $s->batch?->label() ?? '', $x->here, $x->late, $x->absent, $x->all, $x->percent];

@@ -38,19 +38,19 @@ class QuizController extends Controller
     {
         $new = ! $quiz?->exists;
         $quiz = $this->saveQuiz($request, $quiz ?? new Quiz, $quiz->subject ?? Subject::findOrFail($request->integer('subject')));
-        Activity::log($new ? 'যোগ করেছেন' : 'বদলেছেন', 'LMS কুইজ: '.$quiz->t('title'));
+        Activity::log($new ? 'added' : 'changed', __('LMS quiz: :title', ['title' => $quiz->t('title')]));
 
-        return redirect()->route('staff.lms.quiz', $quiz)->with('ok', 'সেভ হয়েছে।');
+        return redirect()->route('staff.lms.quiz', $quiz)->with('ok', __('Saved.'));
     }
 
     public function delete(Quiz $quiz): RedirectResponse
     {
         if (! $this->dropQuiz($quiz)) {
-            return back()->with('notice', 'কেউ কুইজটা দিয়েছেন, তাই মোছা যাবে না। চাইলে লুকিয়ে রাখুন।');
+            return back()->with('notice', __('Someone has taken the quiz, so it cannot be deleted. You can hide it.'));
         }
-        Activity::log('মুছেছেন', 'LMS কুইজ: '.$quiz->t('title'));
+        Activity::log('deleted', __('LMS quiz: :title', ['title' => $quiz->t('title')]));
 
-        return redirect()->route('staff.lms.quizzes')->with('ok', 'কুইজ মোছা হয়েছে।');
+        return redirect()->route('staff.lms.quizzes')->with('ok', __('The quiz is deleted.'));
     }
 
     public function bank(Request $request): View
@@ -70,24 +70,24 @@ class QuizController extends Controller
         abort_if($question && $question->subject_id !== $subject->id, 404);
         if (! $question && $request->has('many')) {
             $n = $this->pasteBank($request, $subject);
-            Activity::log('যোগ করেছেন', 'LMS প্রশ্নব্যাংক: '.$subject->t('name').', '.Local::digits($n).'টি প্রশ্ন');
+            Activity::log('added', __('LMS question bank: :name, :n questions', ['name' => $subject->t('name'), 'n' => Local::digits($n)]));
 
-            return redirect()->route('staff.lms.bank', ['subject' => $subject->id])->with('ok', Local::digits($n).'টি প্রশ্ন যোগ হয়েছে।');
+            return redirect()->route('staff.lms.bank', ['subject' => $subject->id])->with('ok', trans_choice(':n question added.|:n questions added.', $n, ['n' => Local::digits($n)]));
         }
         $this->saveBank($request, $question ?? new BankQuestion, $subject);
-        Activity::log($question ? 'বদলেছেন' : 'যোগ করেছেন', 'LMS প্রশ্নব্যাংক: '.$subject->t('name').', ১টি প্রশ্ন');
+        Activity::log($question ? 'changed' : 'added', __('LMS question bank: :name, 1 question', ['name' => $subject->t('name')]));
 
-        return ($question ? redirect()->route('staff.lms.bank', ['subject' => $subject->id]) : redirect()->route('staff.lms.bank.question', $subject))->with('ok', $question ? 'সেভ হয়েছে।' : 'যোগ হয়েছে। পরের প্রশ্নটা লিখতে পারেন।');
+        return ($question ? redirect()->route('staff.lms.bank', ['subject' => $subject->id]) : redirect()->route('staff.lms.bank.question', $subject))->with('ok', $question ? __('Saved.') : __('Added. You can write the next question.'));
     }
 
     public function deleteQuestion(Subject $subject, BankQuestion $question): RedirectResponse
     {
         abort_if($question->subject_id !== $subject->id, 404);
         if (! $this->dropBank($question)) {
-            return back()->with('notice', 'এটা এমন কুইজে আছে যা শেষ হয়নি, তাই এখন মোছা যাবে না।');
+            return back()->with('notice', __('It is in a quiz that has not ended, so it cannot be deleted now.'));
         }
-        Activity::log('মুছেছেন', 'LMS প্রশ্নব্যাংক: '.$subject->t('name').', ১টি প্রশ্ন');
+        Activity::log('deleted', __('LMS question bank: :name, 1 question', ['name' => $subject->t('name')]));
 
-        return redirect()->route('staff.lms.bank', ['subject' => $subject->id])->with('ok', 'প্রশ্নটা মোছা হয়েছে।');
+        return redirect()->route('staff.lms.bank', ['subject' => $subject->id])->with('ok', __('The question is deleted.'));
     }
 }

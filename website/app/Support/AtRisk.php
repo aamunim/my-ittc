@@ -31,14 +31,14 @@ class AtRisk
         return $students->each(function (Student $s) use ($tasks, $papers, $calls) {
             $why = [];
             if ($s->seen_at && ($days = (int) $s->seen_at->diffInDays(now())) >= self::AWAY) {
-                $why[] = Local::digits($days).' দিন LMS-এ ঢোকেননি';
+                $why[] = trans_choice(':days day away from the LMS|:days days away from the LMS', $days, ['days' => Local::digits($days)]);
             }
             $missed = $tasks->filter(fn ($t) => ($t->batch_id === null || $t->batch_id === $s->batch_id) && ($t->subject->batches->isEmpty() || $t->subject->batches->contains('id', $s->batch_id)) && ! isset($papers[$s->id][$t->id]))->count();
             if ($missed >= self::MISSED) {
-                $why[] = Local::digits($missed).'টা অ্যাসাইনমেন্ট জমা দেননি';
+                $why[] = trans_choice(':missed assignment not handed in|:missed assignments not handed in', $missed, ['missed' => Local::digits($missed)]);
             }
             if (($c = $calls[$s->id] ?? null) && $c->all >= self::CLASSES && $c->percent < RollCall::LOW) {
-                $why[] = 'উপস্থিতি '.Local::digits($c->percent).'%';
+                $why[] = __('Attendance :percent%', ['percent' => Local::digits($c->percent)]);
             }
             $s->setAttribute('why', $why);
         })->filter(fn ($s) => $s->why)->sortByDesc(fn ($s) => count($s->why))->values();

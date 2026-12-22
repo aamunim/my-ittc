@@ -3,28 +3,28 @@
 @section('content')
     <div class="title">
         <h1>{{ $spec['label'] }}</h1>
-        @if ($kind === 'review')<a class="btn line" href="{{ route('staff.reviews.import') }}">YouTube থেকে আনুন</a>@endif
-        @if (in_array($kind, ['trainee', 'alumni']))<a class="btn line" href="{{ route('staff.people.import', $kind) }}">Excel থেকে আনুন</a>@endif
-        <a class="btn blue" href="{{ route('staff.records.create', $kind) }}"><x-icon name="plus"/>নতুন {{ $spec['one'] }}</a>
+        @if ($kind === 'review')<a class="btn line" href="{{ route('staff.reviews.import') }}">{{ __('Get from YouTube') }}</a>@endif
+        @if (in_array($kind, ['trainee', 'alumni']))<a class="btn line" href="{{ route('staff.people.import', $kind) }}">{{ __('Get from Excel') }}</a>@endif
+        <a class="btn blue" href="{{ route('staff.records.create', $kind) }}"><x-icon name="plus"/>{{ __('New: :one', ['one' => $spec['one']]) }}</a>
     </div>
-    @if ($kind === 'slide')<p class="hint">গ ডিজাইনের বড় ছবিতে ভর্তির খবরের পরে একটার পর একটা দেখায়, একসাথে ছয়টা পর্যন্ত। ছবি না দিলে সেটিং পাতার বড় ছবিটাই থাকে। কোনো স্লাইড না থাকলে গ্যালারির নতুন তিনটা ছবি ঘোরে।</p>@endif
-    @if ($kind === 'news')<p class="hint">গ ডিজাইনের হোম পেজে মেনুর নিচের সরু লাইনে একটার পর একটা দেখায়। এখানে কোনো খবর না থাকলে নতুন দুটো নোটিশ দেখায়।</p>@endif
+    @if ($kind === 'slide')<p class="hint">{{ __('In the Gold design these follow the admission news in the large picture one after another, up to six. Without a picture, the large picture of the settings is used. With no slides, the three newest gallery photos take turns.') }}</p>@endif
+    @if ($kind === 'news')<p class="hint">{{ __('In the Gold design these take turns in the thin line below the menu of the home page. With no news here, the two newest notices are shown.') }}</p>@endif
     <div class="bar">
-        <nav class="tabs" aria-label="কোনগুলো দেখাবে">
+        <nav class="tabs" aria-label="{{ __('Which to show') }}">
             @foreach ($shows as $key => [$label, $count])
                 <a href="{{ route('staff.records.index', array_filter([$kind, 'show' => $key])) }}" @if ($show === $key) aria-current="true" @endif>{{ $label }} {{ App\Support\Local::digits($count) }}</a>
             @endforeach
         </nav>
         <form class="find" role="search">
             @if ($show)<input type="hidden" name="show" value="{{ $show }}">@endif
-            <input type="search" name="q" value="{{ $search }}" placeholder="{{ $spec['title'] === 'name' ? 'নাম' : 'শিরোনাম' }} দিয়ে খুঁজুন" aria-label="খুঁজুন">
+            <input type="search" name="q" value="{{ $search }}" placeholder="{{ __('Search by :title', ['title' => $spec['title'] === 'name' ? __('Name') : __('Title')]) }}" aria-label="{{ __('Search') }}">
         </form>
     </div>
     @if ($records->isEmpty())
-        <p>{{ match (true) { $search !== '' => 'এই নামে কিছু পাওয়া যায়নি।', $show !== '' => 'এমন কিছু নেই।', default => 'এখনো কিছু যোগ করা হয়নি।' } }}</p>
+        <p>{{ match (true) { $search !== '' => __('Nothing found with this name.'), $show !== '' => __('There is none like this.'), default => __('Nothing has been added yet.') } }}</p>
     @else
         <form id="bulk" method="post" action="{{ route('staff.records.bulk', $kind) }}">@csrf</form>
-        <label class="check all"><input type="checkbox" data-all autocomplete="off"> এই পাতার সব বাছুন</label>
+        <label class="check all"><input type="checkbox" data-all autocomplete="off"> {{ __('Select all on this page') }}</label>
         <ul class="records box">
             @foreach ($records as $r)
                 @php
@@ -33,7 +33,7 @@
                     $picture = $picture ? App\Support\Media::url($picture) : (($video = App\Support\Video::id($r->link)) ? "https://i.ytimg.com/vi/$video/mqdefault.jpg" : null);
                 @endphp
                 <li>
-                    <input type="checkbox" form="bulk" name="ids[]" value="{{ $r->id }}" aria-label="{{ $title }}: বাছুন" autocomplete="off">
+                    <input type="checkbox" form="bulk" name="ids[]" value="{{ $r->id }}" aria-label="{{ __('Select :title', ['title' => $title]) }}" autocomplete="off">
                     @if (array_intersect(['image', 'photo', 'link'], $spec['fields']) && $kind !== 'news' || $kind === 'album')
                         <span class="pic">@if ($picture)<img src="{{ $picture }}" alt="" loading="lazy">@else<x-icon :name="App\Support\Panel::icon($kind)"/>@endif</span>
                     @endif
@@ -41,24 +41,24 @@
                         <a href="{{ route('staff.records.edit', [$kind, $r->id]) }}">{{ $title }}</a>
                         <small>{{ collect([
                             $r->published_on || $r->held_on ? App\Support\Local::date($r->published_on ?? $r->held_on) : null,
-                            $kind === 'album' ? App\Support\Local::digits($r->photos_count).'টা ছবি' : null,
-                            $r->position && $kind === 'news' ? 'ক্রম '.App\Support\Local::digits($r->position) : null, $r->t('category'), $r->session, $r->rating ? 'রেটিং '.App\Support\Local::digits($r->rating) : null,
-                            $r->is_urgent ? 'জরুরি' : null, $r->is_pinned ? 'সবার ওপরে' : null, $r->ends_on ? App\Support\Local::date($r->ends_on).' পর্যন্ত' : null,
+                            $kind === 'album' ? trans_choice(':photoscount photo|:photoscount photos', $r->photos_count, ['photoscount' => App\Support\Local::digits($r->photos_count)]) : null,
+                            $r->position && $kind === 'news' ? __('Order :position', ['position' => App\Support\Local::digits($r->position)]) : null, $r->t('category'), $r->session, $r->rating ? __('Rating :rating', ['rating' => App\Support\Local::digits($r->rating)]) : null,
+                            $r->is_urgent ? __('Urgent') : null, $r->is_pinned ? __('On top') : null, $r->ends_on ? __('until :endson', ['endson' => App\Support\Local::date($r->ends_on)]) : null,
                         ])->filter()->join(', ') }}</small>
-                        <em class="off">সাইটে নেই</em>
-                        @if ($r->published_on?->isFuture())<em>এখনো দিন আসেনি</em>@elseif ($r->ends_on?->lt(today()))<em>দিন শেষ</em>@endif
-                        @if (App\Support\Panel::lacksEnglish($r, $spec))<em class="en">ইংরেজি নেই</em>@endif
+                        <em class="off">{{ __('Not on the site') }}</em>
+                        @if ($r->published_on?->isFuture())<em>{{ __('Its day has not come') }}</em>@elseif ($r->ends_on?->lt(today()))<em>{{ __('Past') }}</em>@endif
+                        @if (App\Support\Panel::lacksEnglish($r, $spec))<em class="en">{{ __('No English') }}</em>@endif
                     </div>
-                    <label class="switch"><input type="checkbox" role="switch" data-show="{{ $r->id }}" autocomplete="off" @checked($r->is_published)><span class="sr">{{ $title }}: সাইটে দেখান</span></label>
-                    <a class="btn line small" href="{{ route('staff.records.edit', [$kind, $r->id]) }}" aria-label="{{ $title }}: বদলান">বদলান</a>
+                    <label class="switch"><input type="checkbox" role="switch" data-show="{{ $r->id }}" autocomplete="off" @checked($r->is_published)><span class="sr">{{ __(':title: show on the site', ['title' => $title]) }}</span></label>
+                    <a class="btn line small" href="{{ route('staff.records.edit', [$kind, $r->id]) }}" aria-label="{{ __('Change :title', ['title' => $title]) }}">{{ __('Change') }}</a>
                 </li>
             @endforeach
         </ul>
         <div class="bulk" hidden>
             <b></b>
-            <button class="btn small" form="bulk" name="do" value="on">চালু</button>
-            <button class="btn small" form="bulk" name="do" value="off">বন্ধ</button>
-            <button class="btn small" form="bulk" name="do" value="delete">ট্র্যাশে</button>
+            <button class="btn small" form="bulk" name="do" value="on">{{ __('On') }}</button>
+            <button class="btn small" form="bulk" name="do" value="off">{{ __('Close') }}</button>
+            <button class="btn small" form="bulk" name="do" value="delete">{{ __('To trash') }}</button>
         </div>
         {{ $records->links('parts.pages') }}
     @endif

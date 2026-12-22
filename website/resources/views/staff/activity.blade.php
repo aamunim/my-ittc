@@ -1,7 +1,7 @@
 @extends('staff.layout')
-@section('title', 'কে কী বদলেছেন')
+@section('title', __('Who changed what'))
 @section('content')
-    <h1>কে কী বদলেছেন</h1>
+    <h1>{{ __('Who changed what') }}</h1>
     @include('staff.log')
     {{ $activities->links('parts.pages') }}
 @endsection

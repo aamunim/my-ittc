@@ -74,11 +74,11 @@ class Visits
         [$first, $id] = explode('/', trim($page, '/'), 2) + ['', null];
         $list = collect([...config('site.lists'), ...config('site.people')])->firstWhere('path', $first);
         $name = match (true) {
-            $first === '' => 'হোম পেজ',
-            $first === 'about' => 'কলেজ পরিচিতি',
-            $first === 'contact' => 'যোগাযোগ',
-            $first === 'gallery' => $id ? Album::withTrashed()->find($id)?->t('title') : 'ছবির গ্যালারি',
-            $list !== null => $id ? Item::withTrashed()->find($id)?->t('title') : $list['label'],
+            $first === '' => __('Home page'),
+            $first === 'about' => __('About the college'),
+            $first === 'contact' => __('Contact'),
+            $first === 'gallery' => $id ? Album::withTrashed()->find($id)?->t('title') : __('Photo gallery'),
+            $list !== null => $id ? Item::withTrashed()->find($id)?->t('title') : Site::label($list),
             default => Page::withTrashed()->where('slug', $first)->first()?->t('title'),
         };
 

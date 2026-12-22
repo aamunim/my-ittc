@@ -33,23 +33,23 @@ class TrashController extends Controller
     {
         $records = $this->chosen($request);
         $records->each->restore();
-        $this->log('ট্র্যাশ থেকে ফিরিয়েছেন', $records);
+        $this->log('brought back from trash', $records);
 
-        return back()->with(...$this->said($records, 'ফেরানো হয়েছে'));
+        return back()->with(...$this->said($records, __('Brought back')));
     }
 
     public function destroy(Request $request): RedirectResponse
     {
         $records = $this->chosen($request);
-        $this->log('একেবারে মুছেছেন', $records);
+        $this->log('deleted for good', $records);
         $records->each(Trash::wipe(...));
 
-        return back()->with(...$this->said($records, 'একেবারে মোছা হয়েছে'));
+        return back()->with(...$this->said($records, __('Deleted for good')));
     }
 
     private function chosen(Request $request): Collection
     {
-        return Trash::find($request->validate(['names' => 'required|array|max:100', 'names.*' => 'string|max:40'], [], ['names' => 'বাছাই'])['names']);
+        return Trash::find($request->validate(['names' => 'required|array|max:100', 'names.*' => 'string|max:40'], [], ['names' => __('Select')])['names']);
     }
 
     private function log(string $did, Collection $records): void
@@ -58,12 +58,12 @@ class TrashController extends Controller
             [, $what, $title] = Trash::describe(explode('-', $records->keys()[0])[0], $records->first());
             Activity::log($did, "$what: $title");
         } elseif ($records->isNotEmpty()) {
-            Activity::log($did, Local::digits($records->count()).'টা জিনিস');
+            Activity::log($did, trans_choice(':records thing|:records things', $records->count(), ['records' => Local::digits($records->count())]));
         }
     }
 
     private function said(Collection $records, string $done): array
     {
-        return $records->isEmpty() ? ['notice', 'এগুলো আর ট্র্যাশে নেই।'] : ['ok', Local::digits($records->count())."টা {$done}।"];
+        return $records->isEmpty() ? ['notice', __('These are no longer in the trash.')] : ['ok', __(':done: :records.', ['records' => Local::digits($records->count()), 'done' => $done])];
     }
 }

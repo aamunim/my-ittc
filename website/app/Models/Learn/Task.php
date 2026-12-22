@@ -17,7 +17,13 @@ class Task extends Model
     use Bilingual;
 
     // What a new one is marked by, until its teacher changes it.
-    public const RUBRIC = [['বিষয়বস্তু', 10], ['উপস্থাপনা', 5], ['ভাষা', 5]];
+    public const RUBRIC = [['Content', 10], ['Presentation', 5], ['Language', 5]];
+
+    /** The same, in the language of the one who gives the task. */
+    public static function rubric(): array
+    {
+        return array_map(fn ($line) => [__($line[0]), $line[1]], self::RUBRIC);
+    }
 
     protected $table = 'learn_tasks';
 

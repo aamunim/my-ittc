@@ -28,11 +28,11 @@ class SettingController extends Controller
 
         return view('staff.lms.home', [
             'figures' => [
-                ['প্রশিক্ষণার্থী', (clone $active)->count(), route('staff.lms.students')],
-                ['শিক্ষক', Teacher::where('is_active', true)->count(), route('staff.lms.teachers')],
-                ['খাতা দেখা বাকি', Paper::where('state', 'sent')->count(), route('staff.lms.tasks')],
-                ['উত্তর বাকি প্রশ্ন', Question::doesntHave('answers')->count(), route('staff.lms.questions', ['open' => 1])],
-                ['এই সপ্তাহে ঢুকেছেন', (clone $active)->where('seen_at', '>=', now()->subDays(7))->count(), route('staff.lms.students')],
+                [__('Trainees'), (clone $active)->count(), route('staff.lms.students')],
+                [__('Teachers'), Teacher::where('is_active', true)->count(), route('staff.lms.teachers')],
+                [__('Papers to mark'), Paper::where('state', 'sent')->count(), route('staff.lms.tasks')],
+                [__('Questions to answer'), Question::doesntHave('answers')->count(), route('staff.lms.questions', ['open' => 1])],
+                [__('Here this week'), (clone $active)->where('seen_at', '>=', now()->subDays(7))->count(), route('staff.lms.students')],
             ],
             'owing' => $this->owing(),
             'away' => AtRisk::all(),
@@ -72,10 +72,10 @@ class SettingController extends Controller
             'cap' => 'required|integer|between:1,'.Learn::MOST,
             'open' => 'array',
             'open.*' => Rule::in(array_keys(Learn::PARTS)),
-        ], [], ['days' => 'কত দিন', 'min' => 'কত টাকা', 'testers' => 'রোল', 'cap' => 'সর্বোচ্চ MB']);
+        ], [], ['days' => __('Number of days'), 'min' => __('Amount'), 'testers' => __('Roll'), 'cap' => __('Most MB')]);
         $split = $request->has('split') ? Gradebook::readSplit($request->input('split')) : Gradebook::split() + array_fill_keys(array_keys(Gradebook::SPLIT), 0);
         if (is_string($split) || Gradebook::tooMuch($split)) {
-            throw ValidationException::withMessages(['split' => is_string($split) ? $split : 'কোনো বিষয়ে এর চেয়ে বেশি নম্বর আগেই লেখা আছে। আগে সেগুলো ঠিক করুন, বা সেই বিষয়ের আলাদা ভাগ দিন।']);
+            throw ValidationException::withMessages(['split' => is_string($split) ? $split : __('A subject already has higher marks than this. Correct those first, or give that subject its own parts.')]);
         }
         $was = Learn::state();
         Learn::save('state', $data['state']);
@@ -86,8 +86,8 @@ class SettingController extends Controller
         Learn::save('cap', $data['cap']);
         Learn::save('anonymous', $request->boolean('anonymous') ? '1' : '0');
         Learn::save('teachers_add', $request->boolean('teachers_add') ? '1' : null);
-        Activity::log('বদলেছেন', 'LMS সেটিং'.($was !== $data['state'] ? ': '.Learn::STATES[$data['state']] : ''));
+        Activity::log('changed', __('LMS settings:state', ['state' => $was !== $data['state'] ? ': '.__(Learn::STATES[$data['state']]) : '']));
 
-        return back()->with('ok', 'সেভ হয়েছে।');
+        return back()->with('ok', __('Saved.'));
     }
 }

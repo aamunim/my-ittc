@@ -1,4 +1,4 @@
-<span class="look">আগে দেখে নিন:
+<span class="look">{{ __('Preview:') }}
     <button class="link" formaction="{{ $to }}" formtarget="_blank">English</button>
-    <button class="link" formaction="{{ $to.(str_contains($to, '?') ? '&' : '?') }}lang=bn" formtarget="_blank">বাংলা</button>
+    <button class="link" formaction="{{ $to.(str_contains($to, '?') ? '&' : '?') }}lang=bn" formtarget="_blank">{{ __('Bangla') }}</button>
 </span>

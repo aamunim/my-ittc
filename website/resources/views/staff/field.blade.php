@@ -12,28 +12,28 @@
             @case('rich')
                 <input type="hidden" id="{{ $id }}-text" name="{{ $name }}" value="{{ $value }}">
                 <trix-editor id="{{ $id }}" input="{{ $id }}-text" class="prose" data-upload="{{ route('staff.upload') }}" aria-label="{{ $label }}"></trix-editor>
-                <p class="hint">Word থেকে কপি করে বসানো যায়। ছবি বা PDF যোগ করতে টুলবারের ক্লিপে চাপুন।</p>
+                <p class="hint">{{ __('You can paste from Word. Press the clip in the toolbar to add a picture or PDF.') }}</p>
                 @break
             @case('image')
             @case('pdf')
                 @if ($current = $record->$name ?? ($type === 'image' && ! isset($record) ? $site->get($name) : null))
                     <div class="now">
-                        @if ($type === 'image')<img src="{{ App\Support\Media::url($current) }}" alt="এখনকার ছবি">@else<a href="{{ App\Support\Media::url($current) }}" target="_blank" rel="noopener">এখনকার PDF দেখুন</a>@endif
-                        <label class="check"><input type="checkbox" name="{{ $name }}_remove" value="1"> সরিয়ে দিন</label>
+                        @if ($type === 'image')<img src="{{ App\Support\Media::url($current) }}" alt="{{ __('The picture now') }}">@else<a href="{{ App\Support\Media::url($current) }}" target="_blank" rel="noopener">{{ __('See the PDF now in use') }}</a>@endif
+                        <label class="check"><input type="checkbox" name="{{ $name }}_remove" value="1"> {{ __('Remove') }}</label>
                     </div>
                 @endif
                 <input id="{{ $id }}" type="file" name="{{ $name }}" accept="{{ $type === 'image' ? 'image/jpeg,image/png,image/webp' : 'application/pdf' }}">
                 <input type="hidden" name="{{ $name }}_pick" value="{{ old("{$name}_pick") }}" data-base="{{ App\Support\Media::url('') }}">
                 <div class="chosen" data-chosen hidden></div>
                 <p class="row tools">
-                    <button type="button" class="btn line small" data-library="{{ $type }}">লাইব্রেরি থেকে বাছুন</button>
-                    @if ($type === 'image')<button type="button" class="btn line small" data-crop hidden>কাটুন বা ঘোরান</button>@endif
+                    <button type="button" class="btn line small" data-library="{{ $type }}">{{ __('Choose from the library') }}</button>
+                    @if ($type === 'image')<button type="button" class="btn line small" data-crop hidden>{{ __('Crop or rotate') }}</button>@endif
                 </p>
                 @break
             @case('menu')
                 <select id="{{ $id }}" name="{{ $name }}">
-                    <option value="">মেনুতে নয়, শুধু লিংক দিয়ে খোলা যাবে</option>
-                    @foreach (config('site.menu') as $key => $group)<option value="{{ $key }}" @selected($value === $key)>{{ $group['label'] }}</option>@endforeach
+                    <option value="">{{ __('Not in the menu, opens by link only') }}</option>
+                    @foreach (config('site.menu') as $key => $group)<option value="{{ $key }}" @selected($value === $key)>{{ App\Support\Site::label($group) }}</option>@endforeach
                 </select>
                 @break
             @case('category')

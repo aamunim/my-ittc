@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\PageLanguage;
 use App\Models\Activity;
 use App\Support\Local;
 use App\Support\StaffAuth;
@@ -16,7 +17,7 @@ use Illuminate\View\View;
 
 class LoginController extends Controller
 {
-    private const DOWN = 'এখন MY ITTC সার্ভারে পৌঁছানো যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।';
+    private const DOWN = 'The MY ITTC server cannot be reached now. Try again in a little while.';
 
     public function __construct(private StaffAuth $auth) {}
 
@@ -41,28 +42,28 @@ class LoginController extends Controller
         try {
             $answer = $this->auth->password($data['email'], $data['password']);
         } catch (ConnectionException) {
-            $this->fail(self::DOWN);
+            $this->fail(__(self::DOWN));
         }
         if ($answer->status() === 429 || $answer->serverError()) {
-            $this->fail(self::DOWN);
+            $this->fail(__(self::DOWN));
         }
         if (! $answer->successful()) {
             foreach ($keys as $key => $max) {
                 RateLimiter::hit($key, 900);
             }
-            $this->fail('ইমেইল বা পাসওয়ার্ড ভুল।');
+            $this->fail(__('Wrong email or password.'));
         }
         RateLimiter::clear(array_key_first($keys));
 
         $user = $answer->json('user');
         if ($user['app_metadata']['must_change_password'] ?? false) {
             $this->auth->signOut($answer->json('access_token'));
-            $this->fail('আগে MY ITTC অ্যাডমিন প্যানেলে ঢুকে নিজের পাসওয়ার্ড বসান।');
+            $this->fail(__('First sign in to the MY ITTC admin panel and set your own password.'));
         }
         $factor = collect($user['factors'] ?? [])->first(fn ($f) => $f['factor_type'] === 'totp' && $f['status'] === 'verified');
         if (! $factor) {
             $this->auth->signOut($answer->json('access_token'));
-            $this->fail('আগে MY ITTC অ্যাডমিন প্যানেলে ঢুকে 2FA চালু করুন।');
+            $this->fail(__('First sign in to the MY ITTC admin panel and turn on 2FA.'));
         }
 
         $request->session()->regenerate();
@@ -86,12 +87,12 @@ class LoginController extends Controller
     {
         $login = $this->pending($request);
         if (! $login) {
-            return redirect()->route('staff.login')->with('notice', 'সময় শেষ। আবার শুরু করুন।');
+            return redirect()->route('staff.login')->with('notice', __('Time is up. Please start again.'));
         }
         $code = strtr((string) $request->input('code'), array_combine(['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'], range(0, 9)));
         $code = preg_replace('/\s/', '', $code);
         if (! preg_match('/^\d{6}$/', $code)) {
-            $this->fail('৬ সংখ্যার কোড দিন।', 'code');
+            $this->fail(__('Enter the 6-digit code.'), 'code');
         }
         $key = 'code:'.$login['id'];
         $this->limit($key, 5, 'code');
@@ -100,18 +101,18 @@ class LoginController extends Controller
         try {
             $new = $this->auth->verify($login['token'], $login['factor'], $code);
             if (! $new) {
-                $this->fail('কোড মেলেনি। অ্যাপে এখন যে কোড দেখাচ্ছে সেটা দিন।', 'code');
+                $this->fail(__('The code did not match. Enter the one the app shows now.'), 'code');
             }
             $state = $this->auth->check($new['access_token'], $request->ip(), $request->userAgent());
             if ($state !== 'ok') {
                 $this->auth->signOut($new['access_token']);
                 $request->session()->forget('login');
 
-                return redirect()->route('staff.login')->with('notice', 'এই অ্যাকাউন্টটা চালু স্টাফ অ্যাকাউন্ট নয়।');
+                return redirect()->route('staff.login')->with('notice', __('This account is not an active staff account.'));
             }
             $name = $this->auth->name($new['access_token'], $login['id']);
         } catch (ConnectionException|RequestException) {
-            $this->fail(self::DOWN, 'code');
+            $this->fail(__(self::DOWN), 'code');
         }
         RateLimiter::clear($key);
 
@@ -125,7 +126,7 @@ class LoginController extends Controller
             'expires_at' => time() + $new['expires_in'],
             'checked_at' => time(),
         ]);
-        Activity::log('ঢুকেছেন', 'Staff only');
+        Activity::log('signed in', 'Staff only');
 
         return redirect()->intended(route('staff.dashboard'));
     }
@@ -138,7 +139,7 @@ class LoginController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('staff.login')->with('notice', 'বের হয়েছেন।');
+        return redirect()->route('staff.login')->with('notice', __('You are signed out.'));
     }
 
     private function pending(Request $request): ?array
@@ -151,8 +152,14 @@ class LoginController extends Controller
     private function limit(string $key, int $max, string $field = 'email'): void
     {
         if (RateLimiter::tooManyAttempts($key, $max)) {
-            $this->fail('অনেকবার ভুল হয়েছে। '.Local::digits((int) ceil(RateLimiter::availableIn($key) / 60)).' মিনিট পরে আবার চেষ্টা করুন।', $field);
+            $this->fail(trans_choice('Too many wrong tries. Try again in :key minute.|Too many wrong tries. Try again in :key minutes.', (int) ceil(RateLimiter::availableIn($key) / 60), ['key' => Local::digits((int) ceil(RateLimiter::availableIn($key) / 60))]), $field);
         }
+    }
+
+    /** Staff only in the other language, on this device from now on. */
+    public function language(Request $request): RedirectResponse
+    {
+        return back()->withCookie(cookie()->forever(PageLanguage::STAFF, $request->input('to') === 'bn' ? 'bn' : 'en'));
     }
 
     private function fail(string $text, string $field = 'email'): never

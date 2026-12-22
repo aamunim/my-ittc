@@ -33,8 +33,8 @@ class ReviewImportController extends Controller
             try {
                 $found = match (true) {
                     $list !== null => YouTube::inPlaylist($list),
-                    ! $ids => throw new RuntimeException('এটা YouTube-এর প্লেলিস্ট বা ভিডিওর লিংক নয়। https:// সহ পুরো লিংক দিন।'),
-                    count($ids) > self::MOST => throw new RuntimeException('একবারে '.Local::digits(self::MOST).'টা পর্যন্ত লিংক দিন।'),
+                    ! $ids => throw new RuntimeException(__('This is not a link of a YouTube playlist or video. Give the full link with https://.')),
+                    count($ids) > self::MOST => throw new RuntimeException(__('Give up to :x links at a time.', ['x' => Local::digits(self::MOST)])),
                     default => YouTube::videos($ids),
                 };
                 $new = $this->playlist->missing($found);
@@ -56,7 +56,7 @@ class ReviewImportController extends Controller
             'videos.*.name' => 'required_with:videos.*.add|nullable|string|max:200',
             'videos.*.rating' => 'nullable|integer|min:1|max:5',
             'list' => 'nullable|url:https|max:500',
-        ], attributes: ['videos.*.name' => 'নাম', 'videos.*.rating' => 'রেটিং']);
+        ], attributes: ['videos.*.name' => __('Name'), 'videos.*.rating' => __('Rating')]);
 
         $videos = array_filter($data['videos'] ?? [], fn ($id) => preg_match('/^[\w-]{11}$/', (string) $id), ARRAY_FILTER_USE_KEY);
         $ticked = $this->playlist->missing(array_filter($videos, fn ($v) => $v['add'] ?? false));
@@ -66,22 +66,22 @@ class ReviewImportController extends Controller
         }
         $said = [];
         if ($ticked) {
-            $said[] = Local::digits(count($ticked)).'টা রিভিউ যোগ হয়েছে।';
-            Activity::log('YouTube থেকে এনেছেন', Local::digits(count($ticked)).'টা রিভিউ');
+            $said[] = trans_choice(':ticked review added.|:ticked reviews added.', count($ticked), ['ticked' => Local::digits(count($ticked))]);
+            Activity::log('got from YouTube', trans_choice(':ticked review|:ticked reviews', count($ticked), ['ticked' => Local::digits(count($ticked))]));
         }
         if ($id = YouTube::playlist($data['list'] ?? null)) {
             $this->playlist->markSeen(array_map(strval(...), array_keys($videos)));
             $was = $this->playlist->daily()['id'] ?? null;
             if ($request->boolean('daily') && $was !== $id) {
                 $this->playlist->setDaily(['id' => $id, 'url' => $data['list']]);
-                $said[] = 'এখন থেকে রোজ এই প্লেলিস্ট দেখা হবে।';
-                Activity::log('চালু করেছেন', 'রোজ YouTube প্লেলিস্ট দেখা');
+                $said[] = __('This playlist will now be checked every day.');
+                Activity::log('switched on', __('Daily check of the YouTube playlist'));
             } elseif (! $request->boolean('daily') && $was === $id) {
                 $said[] = $this->end();
             }
         }
 
-        return redirect()->route('staff.records.index', 'review')->with('ok', implode(' ', $said) ?: 'কোনো ভিডিও বাছাই করা হয়নি।');
+        return redirect()->route('staff.records.index', 'review')->with('ok', implode(' ', $said) ?: __('No video was selected.'));
     }
 
     public function stop(): RedirectResponse
@@ -92,8 +92,8 @@ class ReviewImportController extends Controller
     private function end(): string
     {
         $this->playlist->setDaily(null);
-        Activity::log('বন্ধ করেছেন', 'রোজ YouTube প্লেলিস্ট দেখা');
+        Activity::log('switched off', __('Daily check of the YouTube playlist'));
 
-        return 'রোজ প্লেলিস্ট দেখা বন্ধ হয়েছে।';
+        return __('The daily check of the playlist is off.');
     }
 }

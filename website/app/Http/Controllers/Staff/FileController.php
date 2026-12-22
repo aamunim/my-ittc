@@ -21,7 +21,7 @@ class FileController extends Controller
     public function index(Request $request): View
     {
         $words = mb_substr(trim((string) $request->string('q')), 0, 80);
-        $shows = ['' => 'সব', 'image' => 'ছবি', 'pdf' => 'PDF', 'unused' => 'অব্যবহৃত'];
+        $shows = ['' => __('All'), 'image' => __('Pictures'), 'pdf' => 'PDF', 'unused' => __('Not used')];
         $show = isset($shows[(string) $request->string('show')]) ? (string) $request->string('show') : '';
         $all = Library::all();
         $spellings = Panel::spellings($words);
@@ -43,13 +43,13 @@ class FileController extends Controller
     /** Deletes for good those that are used nowhere. */
     public function destroy(Request $request): RedirectResponse
     {
-        $paths = $request->validate(['paths' => 'required|array|max:100', 'paths.*' => 'string|max:60'], [], ['paths' => 'বাছাই'])['paths'];
+        $paths = $request->validate(['paths' => 'required|array|max:100', 'paths.*' => 'string|max:60'], [], ['paths' => __('Select')])['paths'];
         $gone = count(array_filter($paths, Media::delete(...)));
         if ($gone) {
-            Activity::log('একেবারে মুছেছেন', Local::digits($gone).'টা অব্যবহৃত ফাইল');
+            Activity::log('deleted for good', trans_choice(':gone unused file|:gone unused files', $gone, ['gone' => Local::digits($gone)]));
         }
         $kept = count($paths) - $gone;
 
-        return back()->with($gone ? 'ok' : 'notice', trim(($gone ? Local::digits($gone).'টা ফাইল একেবারে মোছা হয়েছে। ' : '').($kept ? Local::digits($kept).'টা মোছা হয়নি: কোথাও ব্যবহার হচ্ছে, বা আগেই মোছা।' : '')));
+        return back()->with($gone ? 'ok' : 'notice', trim(($gone ? trans_choice(':gone file deleted for good.|:gone files deleted for good.', $gone, ['gone' => Local::digits($gone)]).' ' : '').($kept ? __(':kept not deleted: in use somewhere, or already deleted.', ['kept' => Local::digits($kept)]) : '')));
     }
 }

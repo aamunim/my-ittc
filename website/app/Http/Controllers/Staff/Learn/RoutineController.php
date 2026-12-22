@@ -65,7 +65,7 @@ class RoutineController extends Controller
             'subject_id' => ['required', Rule::exists('learn_subjects', 'id')], 'batch_id' => ['nullable', Rule::exists('learn_batches', 'id')], 'teacher_id' => ['nullable', Rule::exists('learn_teachers', 'id')],
             'every' => ['required', Rule::in(['week', 'once'])], 'weekday' => 'required_if:every,week|nullable|integer|between:0,6', 'on_day' => 'required_if:every,once|nullable|date',
             'starts_at' => 'required|date_format:H:i', 'ends_at' => 'required|date_format:H:i|after:starts_at', 'room' => 'nullable|string|max:100', 'link' => 'nullable|string|max:500|url:https',
-        ], ['ends_at.after' => 'শেষের সময় শুরুর পরে হতে হবে।', 'on_day.required_if' => 'কোন দিন তা দিন।'], ['subject_id' => 'বিষয়', 'starts_at' => 'শুরু', 'ends_at' => 'শেষ', 'link' => 'অনলাইন ক্লাসের লিংক', 'on_day' => 'দিন']);
+        ], ['ends_at.after' => __('The end must be after the start.'), 'on_day.required_if' => __('Give the day.')], ['subject_id' => __('Subject'), 'starts_at' => __('Begins'), 'ends_at' => __('Ends'), 'link' => __('Link of the online class'), 'on_day' => __('Day')]);
         $class ??= new ClassTime;
         $new = ! $class->exists;
         $weekly = $data['every'] === 'week';
@@ -73,17 +73,17 @@ class RoutineController extends Controller
         $class->fill(['weekday' => $weekly ? $data['weekday'] : null, 'on_day' => $weekly ? null : $data['on_day']] + $data)->save();
         // Days off that no longer fall on it.
         $class->offs()->get()->reject(fn ($off) => $class->falls($off->day))->each->delete();
-        Activity::log($new ? 'যোগ করেছেন' : 'বদলেছেন', 'LMS রুটিন: '.$class->subject->t('name'));
+        Activity::log($new ? 'added' : 'changed', __('LMS routine: :name', ['name' => $class->subject->t('name')]));
 
-        return redirect()->route('staff.lms.routine', array_filter(['batch' => $class->batch_id, 'from' => $class->on_day?->toDateString()]))->with('ok', $new ? 'ক্লাস যোগ হয়েছে।' : 'সেভ হয়েছে।');
+        return redirect()->route('staff.lms.routine', array_filter(['batch' => $class->batch_id, 'from' => $class->on_day?->toDateString()]))->with('ok', $new ? __('The class is added.') : __('Saved.'));
     }
 
     public function delete(ClassTime $class): RedirectResponse
     {
         $class->delete();
-        Activity::log('মুছেছেন', 'LMS রুটিন: '.$class->subject->t('name'));
+        Activity::log('deleted', __('LMS routine: :name', ['name' => $class->subject->t('name')]));
 
-        return redirect()->route('staff.lms.routine')->with('ok', 'ক্লাসটা রুটিন থেকে মোছা হয়েছে।');
+        return redirect()->route('staff.lms.routine')->with('ok', __('The class is deleted from the routine.'));
     }
 
     /** Calls a class off on one day, or takes that back. */
@@ -92,13 +92,13 @@ class RoutineController extends Controller
         $data = $request->validate(['day' => 'required|date_format:Y-m-d', 'why' => 'nullable|string|max:200']);
         $day = CarbonImmutable::parse($data['day']);
         if (! $class->falls($day)) {
-            return back()->with('notice', 'ওই দিন এই ক্লাস নেই।');
+            return back()->with('notice', __('This class is not held on that day.'));
         }
         $on = $request->boolean('back');
         $on ? $class->offs()->whereDate('day', $day)->delete() : $this->cancel($class, $day, $data['why'] ?? null);
-        Activity::log($on ? 'ফিরিয়ে এনেছেন' : 'বাতিল করেছেন', 'LMS ক্লাস: '.$class->subject->t('name').', '.Local::date($day));
+        Activity::log($on ? 'brought back' : 'cancelled', __('LMS class: :name, :day', ['name' => $class->subject->t('name'), 'day' => Local::date($day)]));
 
-        return redirect()->route('staff.lms.routine', ['from' => $data['day']])->with('ok', $on ? 'ক্লাসটা আবার হবে।' : 'ক্লাসটা বাতিল হয়েছে।');
+        return redirect()->route('staff.lms.routine', ['from' => $data['day']])->with('ok', $on ? __('The class will be held after all.') : __('The class is cancelled.'));
     }
 
     /** Calls it off and tells those who would come. */
@@ -116,16 +116,16 @@ class RoutineController extends Controller
     /** A holiday: every class of the day is off. */
     public function holiday(Request $request): RedirectResponse
     {
-        $data = $request->validate(['day' => 'required|date_format:Y-m-d', 'why' => 'nullable|string|max:200'], [], ['day' => 'দিন']);
+        $data = $request->validate(['day' => 'required|date_format:Y-m-d', 'why' => 'nullable|string|max:200'], [], ['day' => __('Day')]);
         $day = CarbonImmutable::parse($data['day']);
         $classes = ClassTime::all()->filter(fn ($c) => $c->falls($day));
         foreach ($classes as $class) {
             $this->cancel($class, $day, $data['why'] ?? null);
         }
         if ($classes->isNotEmpty()) {
-            Activity::log('বাতিল করেছেন', 'LMS: '.Local::date($day).' তারিখের সব ক্লাস');
+            Activity::log('cancelled', __('LMS: all classes of :day', ['day' => Local::date($day)]));
         }
 
-        return redirect()->route('staff.lms.routine', ['from' => $data['day']])->with($classes->isEmpty() ? 'notice' : 'ok', $classes->isEmpty() ? 'ওই দিন কোনো ক্লাস নেই।' : Local::digits($classes->count()).'টা ক্লাস বাতিল হয়েছে।');
+        return redirect()->route('staff.lms.routine', ['from' => $data['day']])->with($classes->isEmpty() ? 'notice' : 'ok', $classes->isEmpty() ? __('There are no classes on that day.') : trans_choice(':classes class cancelled.|:classes classes cancelled.', $classes->count(), ['classes' => Local::digits($classes->count())]));
     }
 }

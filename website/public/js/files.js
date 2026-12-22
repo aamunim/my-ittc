@@ -1,5 +1,6 @@
 // Choosing a file from the library, and cropping or turning a picture before it is uploaded.
 (() => {
+  const t = window.ittcText;
   const make = (tag, props = {}, ...inside) => {
     const node = Object.assign(document.createElement(tag), props);
     node.append(...inside);
@@ -9,7 +10,7 @@
   const dialog = (title, look) => {
     const box = make('dialog', { className: `sheet ${look}` });
     box.setAttribute('aria-label', title);
-    box.append(make('header', {}, make('h2', { textContent: title }), button('বন্ধ করুন', 'link', () => box.close())));
+    box.append(make('header', {}, make('h2', { textContent: title }), button(t('Close'), 'link', () => box.close())));
     box.addEventListener('close', () => box.remove());
     document.body.append(box);
     box.showModal();
@@ -18,15 +19,15 @@
 
   /** Shows the library's pictures or PDFs ("" is both), and gives the one chosen to then(). */
   const choose = (type, then) => {
-    const box = dialog('লাইব্রেরি থেকে বাছুন', 'library');
-    const find = make('input', { type: 'search', placeholder: 'ফাইলের নাম বা যেখানে আছে', maxLength: 80 });
-    find.setAttribute('aria-label', 'খুঁজুন');
+    const box = dialog(t('Choose from the library'), 'library');
+    const find = make('input', { type: 'search', placeholder: t('File name, or where it is used'), maxLength: 80 });
+    find.setAttribute('aria-label', t('Search'));
     const list = make('div', { className: 'choices' });
     box.append(find, list);
     let turn = 0;
     const load = async (page) => {
       const mine = ++turn;
-      let html = '<p>লাইব্রেরি খোলা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।</p>';
+      let html = `<p>${t('The library could not be opened. Check the internet and try again.')}</p>`;
       try {
         const answer = await fetch(`${document.body.dataset.files}?${new URLSearchParams({ show: type, q: find.value, page })}`, { headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html, application/json' } });
         if (answer.ok && !answer.redirected) html = await answer.text();
@@ -52,7 +53,7 @@
     load(1);
   };
 
-  const SHAPES = [['যেমন খুশি', 0], ['চওড়া ১৬:৯', 16 / 9], ['৪:৩', 4 / 3], ['বর্গ', 1]];
+  const SHAPES = [[t('Free'), 0], [t('Wide 16:9'), 16 / 9], [t('4:3'), 4 / 3], [t('Square'), 1]];
 
   /** Shows a picture to crop and turn, and gives the new file to then(). */
   const crop = async (file, then) => {
@@ -60,14 +61,14 @@
     try {
       picture = await createImageBitmap(file, { imageOrientation: 'from-image' });
     } catch {
-      alert('ছবিটা খোলা যায়নি। অন্য একটা ছবি দিন।');
+      alert(t('The picture could not be opened. Use another one.'));
       return;
     }
-    const box = dialog('ছবি কাটুন বা ঘোরান', 'crop');
+    const box = dialog(t('Crop or rotate the picture'), 'crop');
     const view = make('canvas');
     const frame = make('div', { className: 'frame', tabIndex: 0 });
     frame.setAttribute('role', 'group');
-    frame.setAttribute('aria-label', 'যে অংশ থাকবে। তীর চেপে সরান, Shift চেপে তীর দিয়ে ছোট-বড় করুন।');
+    frame.setAttribute('aria-label', t('The part to keep. Move it with the arrows, resize it with Shift and the arrows.'));
     ['nw', 'ne', 'sw', 'se'].forEach((corner) => frame.append(make('i', { className: corner })));
     const stage = make('div', { className: 'stage' }, view, frame);
     let shape = 0;
@@ -150,7 +151,7 @@
       whole();
     }));
     shapes.forEach((b, i) => b.setAttribute('aria-pressed', String(!i)));
-    const done = button('ঠিক আছে', 'btn', () => {
+    const done = button(t('Done'), 'btn', () => {
       const [x, y, w, h] = [part.x * view.width, part.y * view.height, part.w * view.width, part.h * view.height].map(Math.round);
       const result = make('canvas', { width: Math.max(1, w), height: Math.max(1, h) });
       result.getContext('2d').drawImage(view, x, y, w, h, 0, 0, result.width, result.height);
@@ -158,12 +159,12 @@
       result.toBlob((blob) => {
         box.close();
         if (blob) then(new File([blob], file.name || 'photo', { type: blob.type }));
-        else alert('ছবিটা কাটা যায়নি। আবার চেষ্টা করুন।');
+        else alert(t('The picture could not be cropped. Try again.'));
       }, file.type === 'image/jpeg' ? 'image/jpeg' : 'image/webp', 0.92);
     });
     box.append(
       make('div', { className: 'hold' }, stage),
-      make('div', { className: 'row' }, button('বাঁয়ে ঘোরান', 'btn line small', () => paint(view, -1)), button('ডানে ঘোরান', 'btn line small', () => paint(view, 1)), make('div', { className: 'tabs' }, ...shapes), done),
+      make('div', { className: 'row' }, button(t('Turn left'), 'btn line small', () => paint(view, -1)), button(t('Turn right'), 'btn line small', () => paint(view, 1)), make('div', { className: 'tabs' }, ...shapes), done),
     );
     paint(picture, 0);
     frame.focus();
@@ -189,7 +190,7 @@
       URL.revokeObjectURL(shown);
       shown = file && cropper ? URL.createObjectURL(file) : '';
       const url = shown || (pick.value && cropper ? pick.dataset.base + pick.value : '');
-      chosen.replaceChildren(...(url ? [make('img', { src: url, alt: '' })] : []), make('span', { textContent: name || file?.name || 'লাইব্রেরি থেকে বাছা' }), button('বাদ দিন', 'link', () => {
+      chosen.replaceChildren(...(url ? [make('img', { src: url, alt: '' })] : []), make('span', { textContent: name || file?.name || t('Chosen from the library') }), button(t('Leave out'), 'link', () => {
         input.value = pick.value = '';
         show();
         input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -219,7 +220,7 @@
           input.dispatchEvent(new Event('input', { bubbles: true }));
         });
       } catch {
-        alert('ছবিটা খোলা যায়নি। আবার চেষ্টা করুন।');
+        alert(t('The picture could not be opened. Try again.'));
       }
     });
     show();
@@ -239,7 +240,7 @@
     try {
       crop(await fetched(b.dataset.src), (file) => send(b.dataset.turn, file));
     } catch {
-      alert('ছবিটা খোলা যায়নি। আবার চেষ্টা করুন।');
+      alert(t('The picture could not be opened. Try again.'));
     }
   }));
 
@@ -247,7 +248,7 @@
   document.addEventListener('trix-initialize', ({ target }) => {
     const group = target.toolbarElement?.querySelector('[data-trix-button-group=file-tools]');
     if (!group || group.querySelector('.from-library')) return;
-    const open = button('লাইব্রেরি', 'trix-button from-library', () => choose('', (file) => {
+    const open = button(t('Library'), 'trix-button from-library', () => choose('', (file) => {
       const pdf = file.path.endsWith('.pdf');
       target.editor.insertAttachment(new window.Trix.Attachment({ url: file.url, href: file.url, contentType: pdf ? 'application/pdf' : 'image/webp', filename: file.name, filesize: Number(file.size) }));
     }));

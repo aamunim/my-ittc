@@ -7,9 +7,12 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
 use Symfony\Component\HttpFoundation\Response;
 
-/** English at /, Bangla at /bn, and links that stay in the page's language. Staff only is in Bangla. */
+/** English at /, Bangla at /bn, and links that stay in the page's language. Staff only is in English unless a staff member has chosen Bangla. */
 class PageLanguage
 {
+    // Holds the language of Staff only. Not a secret, and read before cookies are decrypted.
+    public const STAFF = 'staff_language';
+
     // Addresses that are the same for both.
     private const SHARED = '~^/(?:bn|staff|storage|css|js|img|fonts|vendor|sitemap\.xml|robots\.txt)(?:/|$)~';
 
@@ -18,7 +21,7 @@ class PageLanguage
         $bangla = $request->is('bn', 'bn/*');
         self::set($bangla);
         if ($request->is('staff', 'staff/*')) {
-            app()->setLocale('bn');
+            app()->setLocale($request->cookie(self::STAFF) === 'bn' ? 'bn' : 'en');
         }
 
         return $next($request);

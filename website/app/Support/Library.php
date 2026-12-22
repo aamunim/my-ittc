@@ -85,13 +85,13 @@ class Library
             $spec = Panel::spec($kind);
             foreach (Panel::query($kind)->withTrashed()->lazyById(200) as $r) {
                 $of = $spec['one'].': '.$r->t($spec['title']);
-                $see(implode(' ', $r->getAttributes()), $r->trashed() ? "ট্র্যাশে, $of" : $of, $r->trashed() ? route('staff.trash') : route('staff.records.edit', [$kind, $r->id]));
+                $see(implode(' ', $r->getAttributes()), $r->trashed() ? __('In the trash, :of', ['of' => $of]) : $of, $r->trashed() ? route('staff.trash') : route('staff.records.edit', [$kind, $r->id]));
             }
         }
         foreach (Photo::withTrashed()->with(['album' => fn ($q) => $q->withTrashed()])->lazyById(500) as $p) {
             $gone = $p->trashed() || $p->album?->trashed();
-            $of = 'অ্যালবাম: '.$p->album?->t('title');
-            $see($p->path, $gone ? "ট্র্যাশে, $of" : $of, $gone ? route('staff.trash') : route('staff.records.edit', ['album', $p->album_id]));
+            $of = __('Album: :title', ['title' => $p->album?->t('title')]);
+            $see($p->path, $gone ? __('In the trash, :of', ['of' => $of]) : $of, $gone ? route('staff.trash') : route('staff.records.edit', ['album', $p->album_id]));
         }
         $sections = collect(config('site.home'))->map(fn ($fields) => array_keys($fields));
         foreach (Setting::all() as $setting) {
@@ -99,7 +99,7 @@ class Library
             [$what, $url] = Draft::place($section ? "section-$section" : 'settings');
             $see((string) $setting->value, $what, $url);
         }
-        foreach ([[Version::class, 'আগের সংস্করণে'], [Draft::class, 'সেভ না করা খসড়ায়']] as [$model, $what]) {
+        foreach ([[Version::class, __('In an earlier version')], [Draft::class, __('In an unsaved draft')]] as [$model, $what]) {
             foreach ($model::query()->lazyById(100) as $kept) {
                 $text = implode(' ', $kept->data);
                 if (! preg_match(self::NAME, $text)) {

@@ -23,13 +23,13 @@ class YouTube
         try {
             $answer = Http::timeout(15)->connectTimeout(8)->get('https://www.youtube.com/feeds/videos.xml', ['playlist_id' => $playlist]);
         } catch (ConnectionException) {
-            throw new RuntimeException('YouTube-এ পৌঁছানো যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।');
+            throw new RuntimeException(__('YouTube cannot be reached. Try again in a little while.'));
         }
         $feed = $answer->ok() ? @simplexml_load_string($answer->body(), options: LIBXML_NONET) : false;
         if ($feed === false) {
             throw new RuntimeException($answer->notFound() || $answer->badRequest()
-                ? 'প্লেলিস্টটা পাওয়া যায়নি। YouTube-এ সেটা Public কি না দেখুন।'
-                : 'YouTube এখন তালিকা দিচ্ছে না। একটু পরে আবার চেষ্টা করুন।');
+                ? __('The playlist was not found. See whether it is Public on YouTube.')
+                : __('YouTube does not give the list now. Try again in a little while.'));
         }
         $videos = [];
         foreach ($feed->entry as $entry) {
@@ -52,7 +52,7 @@ class YouTube
             ->get('https://www.youtube.com/oembed', ['format' => 'json', 'url' => "https://www.youtube.com/watch?v=$id"]), $ids));
         $reached = array_filter($answers, fn ($answer) => $answer instanceof Response);
         if (! $reached) {
-            throw new RuntimeException('YouTube-এ পৌঁছানো যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।');
+            throw new RuntimeException(__('YouTube cannot be reached. Try again in a little while.'));
         }
 
         return array_map(fn ($answer) => self::title((string) $answer->json('title')), array_filter($reached, fn ($answer) => $answer->ok()));
