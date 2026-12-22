@@ -4,6 +4,7 @@
     <div class="title">
         <h1>{{ $spec['label'] }}</h1>
         @if ($kind === 'review')<a class="btn line" href="{{ route('staff.reviews.import') }}">YouTube থেকে আনুন</a>@endif
+        @if (in_array($kind, ['trainee', 'alumni']))<a class="btn line" href="{{ route('staff.people.import', $kind) }}">Excel থেকে আনুন</a>@endif
         <a class="btn blue" href="{{ route('staff.records.create', $kind) }}"><x-icon name="plus"/>নতুন {{ $spec['one'] }}</a>
     </div>
     @if ($kind === 'slide')<p class="hint">গ ডিজাইনের বড় ছবিতে ভর্তির খবরের পরে একটার পর একটা দেখায়, একসাথে ছয়টা পর্যন্ত। ছবি না দিলে সেটিং পাতার বড় ছবিটাই থাকে। কোনো স্লাইড না থাকলে গ্যালারির নতুন তিনটা ছবি ঘোরে।</p>@endif

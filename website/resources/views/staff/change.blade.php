@@ -1,0 +1,1 @@
+@if ($change !== null && $change !== 0)<span @class(['change', 'up' => $change > 0])>আগের {{ App\Support\Local::digits($days) }} দিনের চেয়ে {{ App\Support\Local::digits(abs($change)) }}% {{ $change > 0 ? 'বেশি' : 'কম' }}</span>@endif

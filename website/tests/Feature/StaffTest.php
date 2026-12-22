@@ -13,10 +13,13 @@ use App\Models\Person;
 use App\Models\Photo;
 use App\Models\Setting;
 use App\Models\Version;
+use App\Support\LinkCheck;
 use App\Support\Media;
 use App\Support\Site;
+use App\Support\Visits;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -742,5 +745,164 @@ class StaffTest extends TestCase
         $this->assertNotSame($path, $photo->refresh()->path);
         $this->assertSame([$photo->path], Storage::disk('public')->allFiles());
         $this->postJson("/staff/photos/$photo->id/picture")->assertUnprocessable();
+    }
+
+    /** @param list<list<string|int>> $rows */
+    private function excel(array $rows): UploadedFile
+    {
+        $zip = new \ZipArchive;
+        $zip->open($file = tempnam(sys_get_temp_dir(), 'x'), \ZipArchive::OVERWRITE);
+        $strings = $cells = '';
+        $n = 0;
+        foreach ($rows as $r => $row) {
+            $cells .= '<row r="'.($r + 1).'">';
+            foreach ($row as $c => $cell) {
+                if ($cell === '') {
+                    continue;
+                }
+                $at = chr(65 + $c).($r + 1);
+                if (is_int($cell)) {
+                    $cells .= "<c r=\"$at\"><v>$cell</v></c>";
+                } else {
+                    $cells .= "<c r=\"$at\" t=\"s\"><v>".$n++.'</v></c>';
+                    $strings .= '<si><r><t>'.mb_substr($cell, 0, 1).'</t></r><r><t xml:space="preserve">'.mb_substr($cell, 1).'</t></r></si>';
+                }
+            }
+            $cells .= '</row>';
+        }
+        $main = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+        $zip->addFromString('xl/workbook.xml', "<workbook $main xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"A\" sheetId=\"2\" r:id=\"rId7\"/></sheets></workbook>");
+        $zip->addFromString('xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId7" Target="worksheets/sheet3.xml"/></Relationships>');
+        $zip->addFromString('xl/worksheets/sheet3.xml', "<worksheet $main><sheetData>$cells</sheetData></worksheet>");
+        $zip->addFromString('xl/sharedStrings.xml', "<sst $main>$strings</sst>");
+        $zip->close();
+
+        return new UploadedFile($file, 'list.xlsx', test: true);
+    }
+
+    public function test_trainees_come_from_excel(): void
+    {
+        $this->signedIn();
+        Person::create(['kind' => 'trainee', 'name' => 'নমুনা দুই', 'session' => '২০২৬']);
+        $this->get('/staff/content/trainee')->assertSee('Excel থেকে আনুন');
+        $this->get('/staff/content/review')->assertDontSee('Excel থেকে আনুন');
+        $this->get('/staff/content/review/import')->assertNotFound();
+        $this->get('/staff/content/trainee/import')->assertOk();
+
+        $file = $this->excel([['Roll', 'নাম', "Father's Name", 'Name (English)', 'Session'], [1, 'নমুনা এক', 'পিতা এক', 'Sample One', 2026], [2, 'নমুনা দুই', '', '', 2026], [], [3, '', 'পিতা তিন', 'Sample Three', '']]);
+        $page = $this->post('/staff/content/trainee/import', ['file' => $file])->assertOk();
+        $this->assertSame(['', 'name', '', 'name_en', 'session'], $page->viewData('columns'));
+        $this->assertTrue($page->viewData('header'));
+        $this->assertSame(1, Person::count());
+
+        $this->post('/staff/content/trainee/import/add', ['rows' => json_encode($page->viewData('rows')), 'columns' => $page->viewData('columns'), 'header' => 1, 'session' => '২০২৫', 'is_published' => 1])
+            ->assertSessionHasNoErrors()->assertSessionHas('ok', '২টা নাম যোগ হয়েছে। ১টা আগে থেকেই ছিল, তাই বাদ।');
+        $this->assertSame([['নমুনা এক', 'Sample One', '২০২৬'], ['', 'Sample Three', '২০২৫']], Person::where('name', '!=', 'নমুনা দুই')->orderByDesc('id')->get()->map(fn ($p) => [$p->name, $p->name_en, $p->session])->all());
+        $this->get('/trainees')->assertSee('Sample Three')->assertDontSee('পিতা');
+
+        // Cells copied from Excel, without a row of names; hidden until someone turns them on.
+        $page = $this->post('/staff/content/alumni/import', ['text' => "Sample Four\t2024\tব্যাংকে আছেন এখন\nSample Five\t2024\t\n\t2024\t\n"]);
+        $this->assertSame([['name_en', 'session', 'name'], false], [$page->viewData('columns'), $page->viewData('header')]);
+        $this->post('/staff/content/alumni/import/add', ['rows' => json_encode($page->viewData('rows')), 'columns' => ['name_en', 'session', 'note']])->assertSessionHas('ok', '২টা নাম যোগ হয়েছে। ১টা সারিতে নাম নেই, তাই বাদ।');
+        $this->assertSame(['ব্যাংকে আছেন এখন', false], [Person::where('name_en', 'Sample Four')->value('note'), Person::where('name_en', 'Sample Four')->first()->is_published]);
+        $this->post('/staff/content/alumni/import/add', ['rows' => '[["x"]]', 'columns' => ['is_published']])->assertSessionHasErrors('columns');
+
+        // Two of one name in a file are two people; one saved before is known by either spelling of য়.
+        Person::create(['kind' => 'trainee', 'name' => "নমুনা রা\u{09DF}", 'session' => '২০২৬']);
+        $this->post('/staff/content/trainee/import/add', ['rows' => json_encode([['একই নাম'], ['একই নাম'], ["নমুনা রা\u{09AF}\u{09BC}"]]), 'columns' => ['name'], 'session' => '2026'])->assertSessionHas('ok', '২টা নাম যোগ হয়েছে। ১টা আগে থেকেই ছিল, তাই বাদ।');
+
+        $bad = fn ($content, $name) => $this->post('/staff/content/trainee/import', ['file' => UploadedFile::fake()->createWithContent($name, $content)])->assertSessionHasErrors('file');
+        $bad("\xD0\xCF\x11\xE0old", 'a.xls');
+        $bad("PK\x03\x04broken", 'a.xlsx');
+        $bad("\xFF\xD8\x00\x01", 'a.csv');
+        $bad(str_repeat("নাম\n", 502), 'a.csv');
+        $this->post('/staff/content/trainee/import')->assertSessionHasErrors('text');
+    }
+
+    public function test_visitors_are_counted_without_a_cookie(): void
+    {
+        $visit = fn ($path, $agent = 'Mozilla/5.0 Firefox', $ip = '10.0.0.1') => $this->withServerVariables(['REMOTE_ADDR' => $ip])->get($path, ['User-Agent' => $agent]);
+        $this->travelTo(now()->setTime(12, 0));
+        $this->assertSame([], $visit('/')->assertOk()->headers->getCookies());
+        $visit('/bn');
+        $visit('/notices', ip: '10.0.0.2');
+        $visit('/bn/notices?category=x');
+        $visit('/nothing-here')->assertNotFound();
+        $visit('/', 'Googlebot/2.1');
+        $visit('/', '');
+        $visit('/robots.txt');
+        $this->assertSame(['*' => 2, '/' => 2, '/notices' => 2], DB::table('visits')->orderBy('page')->pluck('n', 'page')->map(fn ($n) => (int) $n)->all());
+        $this->assertStringNotContainsString('10.0.0', json_encode(DB::table('visitors')->get()));
+
+        $this->travel(1)->days();
+        $visit('/');
+        $this->artisan('site:empty-trash');
+        $this->assertSame(1, DB::table('visitors')->count());
+        $this->signedIn()->get('/staff/visits?days=7')->assertOk()->assertSee('<b>৩</b> জন', false)->assertSee('হোম পেজ')->assertSee('নোটিশ');
+        $this->get('/staff')->assertSee('এই সপ্তাহের ভিজিটর')->assertSee('<b>৩</b> জন', false);
+        $this->assertSame([2, 1], array_values(Visits::days(2)->all()));
+        $this->assertSame([-50, null], [Visits::change(1), Visits::change(7)]);
+    }
+
+    public function test_the_calendar_shows_what_comes_and_goes(): void
+    {
+        $this->signedIn();
+        Item::create(['type' => 'notice', 'title' => 'আগামীর নোটিশ', 'published_on' => '2027-02-10']);
+        Item::create(['type' => 'news', 'title' => 'ফুরানো খবর', 'published_on' => '2026-01-01', 'ends_on' => '2027-02-28']);
+        Item::create(['type' => 'notice', 'title' => 'অন্য মাসের', 'published_on' => '2027-05-10']);
+        Album::create(['title' => 'অনুষ্ঠানের ছবি', 'held_on' => '2027-02-03', 'is_published' => false]);
+        $this->get('/staff/calendar?month=2027-02')->assertOk()->assertSee('ফেব্রুয়ারি ২০২৭')->assertSee('আগামীর নোটিশ')->assertSee('খবর, শেষ দিন')->assertSee('অ্যালবাম, অনুষ্ঠানের দিন, সাইটে নেই')
+            ->assertDontSee('অন্য মাসের')->assertSee('month=2027-01', false)->assertSee('month=2027-03', false);
+        $this->get('/staff/calendar?month=nonsense')->assertOk();
+        $this->get('/staff/content/notice/new?date=2027-02-14')->assertSee('value="2027-02-14"', false);
+        $this->get('/staff/content/notice/new?date=x')->assertSee('value="'.today()->toDateString().'"', false);
+    }
+
+    public function test_broken_links_are_found(): void
+    {
+        $this->signedIn();
+        $home = config('app.url');
+        $add = fn ($title, $with) => Item::create(['type' => 'blog', 'title' => $title, 'published_on' => '2026-12-01'] + $with);
+        $gone = $add('মরা লিংক', ['body' => '<a href="https://a.example/gone?x=1&amp;y=2">x</a> <a href="mailto:a@b.c">m</a> <a href="site:/history">h</a>']);
+        $add('ভালো লিংক', ['link' => 'https://a.example/fine', 'body' => '<a href="https://shy.example/">x</a><a href="https://slow.example/">x</a>']);
+        $add('ভিডিও', ['link' => 'https://www.youtube.com/watch?v=abcdefghijk']);
+        $add('হারানো ফাইল', ['image' => 'images/aaaaaaaaaaaaaaaaaaaaaaaa.webp']);
+        $up = true;
+        Http::fake(function ($request) use (&$up, $home) {
+            $url = $request->url();
+            if (! $up || str_contains($url, 'slow.example')) {
+                return Http::failedConnection($up ? 'timed out' : 'Could not resolve host');
+            }
+
+            return Http::response('', match (true) {
+                str_contains($url, '/gone?x=1&y=2') => 404,
+                str_contains($url, 'fine') => $request->method() === 'HEAD' ? 404 : 200,
+                str_contains($url, 'shy') => 403,
+                str_contains($url, 'oembed') => 401,
+                str_starts_with($url, $home) => 200,
+                default => 200,
+            });
+        });
+        $this->get('/staff/health')->assertOk()->assertSee('লিংক এখনো দেখা হয়নি');
+        $this->artisan('site:check-links')->assertSuccessful();
+        $broken = fn () => collect(app(LinkCheck::class)->last()['broken'])->mapWithKeys(fn ($b) => [$b[2] => $b[1]])->sortKeys()->all();
+        $expected = ['লেখা: ভিডিও' => 'ভিডিওটা Private, বা অন্য সাইটে দেখানো বন্ধ', 'লেখা: মরা লিংক' => 'পাতাটা আর নেই', 'লেখা: হারানো ফাইল' => 'ফাইলটা সার্ভারে নেই'];
+        ksort($expected);
+        $this->app->forgetScopedInstances();
+        $this->assertSame($expected, $broken());
+        $this->get('/staff')->assertSee('৩টা লিংক বা ফাইল খুলছে না');
+
+        // The server itself cut off: what was known stays, nothing new is called broken.
+        $up = false;
+        $this->artisan('site:check-links');
+        $this->app->forgetScopedInstances();
+        $this->assertSame($expected, $broken());
+
+        $up = true;
+        $gone->update(['body' => null]);
+        $this->app->forgetScopedInstances();
+        $this->post('/staff/health')->assertSessionHas('ok');
+        $this->app->forgetScopedInstances();
+        $this->get('/staff/health')->assertSee('২টা লিংক বা ফাইল খুলছে না')->assertDontSee('মরা লিংক');
     }
 }

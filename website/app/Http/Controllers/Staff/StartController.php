@@ -11,9 +11,11 @@ use App\Models\Link;
 use App\Models\Message;
 use App\Models\Person;
 use App\Models\Photo;
+use App\Support\LinkCheck;
 use App\Support\Local;
 use App\Support\Panel;
 use App\Support\Site;
+use App\Support\Visits;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
@@ -21,13 +23,13 @@ use Illuminate\View\View;
 /** The panel's first page, with what waits to be done, and the search over everything in it. */
 class StartController extends Controller
 {
-    public function show(): View
+    public function show(LinkCheck $links): View
     {
-        return view('staff.dashboard', ['todo' => $this->todo(), 'activities' => Activity::latest('id')->limit(6)->get()]);
+        return view('staff.dashboard', ['todo' => $this->todo($links), 'visitors' => Visits::days(7), 'days' => 7, 'change' => Visits::change(7), 'pages' => Visits::pages(7, 3), 'activities' => Activity::latest('id')->limit(6)->get()]);
     }
 
     /** What waits for someone: [icon, colour, title, note, button, address]. */
-    private function todo(): Collection
+    private function todo(LinkCheck $links): Collection
     {
         $todo = collect();
         $n = fn (int $count) => Local::digits($count).'টা';
@@ -44,6 +46,10 @@ class StartController extends Controller
         }
         if ($count = Person::where('kind', 'review')->where('is_published', false)->count()) {
             $todo[] = ['star', '', $n($count).' রিভিউ সাইটে নেই', 'নাম আর রেটিং দেখে চালু করুন', 'দেখে চালু করুন', route('staff.records.index', ['review', 'show' => 'off'])];
+        }
+
+        if ($broken = $links->last()['broken'] ?? []) {
+            $todo[] = ['link', 'late', $n(count($broken)).' লিংক বা ফাইল খুলছে না', $broken[0][2].(count($broken) > 1 ? ' আর অন্য জায়গায়' : ''), 'দেখুন', route('staff.health')];
         }
 
         $soon = fn ($query) => $query->where('is_published', true)->whereDate('ends_on', '>=', today())->whereDate('ends_on', '<=', today()->addDays(3))->orderBy('ends_on')->limit(3)->get();

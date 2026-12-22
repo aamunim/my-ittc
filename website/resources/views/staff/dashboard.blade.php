@@ -20,10 +20,19 @@
                 @endforelse
             </ul>
         </section>
+        <div class="stack">
+        <section class="box visits">
+            <h2>এই সপ্তাহের ভিজিটর</h2>
+            <p class="figure"><b>{{ Local::digits(number_format($visitors->sum())) }}</b> জন @include('staff.change')</p>
+            @include('staff.bars')
+            <p><small>@if ($pages->isNotEmpty())বেশি দেখা: {{ $pages->pluck(0)->join(', ') }}@else গোনা এই মাত্র শুরু হয়েছে।@endif</small></p>
+            <p><a href="{{ route('staff.visits') }}">পুরো হিসাব</a></p>
+        </section>
         <section class="box">
             <h2>শেষ বদলগুলো</h2>
             @include('staff.log')
             <p><a href="{{ route('staff.activity') }}">সব বদল</a></p>
         </section>
+        </div>
     </div>
 @endsection

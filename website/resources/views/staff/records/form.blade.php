@@ -27,7 +27,7 @@
                 @continue
             @endif
             @include('staff.field', ['language' => null, 'value' => match (true) {
-                $name === 'published_on' && ! $record->exists => today(),
+                $name === 'published_on' && ! $record->exists => preg_match('/^\d{4}-\d\d-\d\d$/', (string) request()->query('date')) ? request()->query('date') : today(),
                 $name === 'rating' && ! $record->exists => 5,
                 default => $record->$name,
             }])

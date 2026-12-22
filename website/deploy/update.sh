@@ -58,11 +58,12 @@ if [[ -n "$current" && -n "$php" && "$path/.env" -nt "$current/bootstrap/cache/c
   (cd "$current" && "$php" artisan optimize) >> "$log" 2>&1 < /dev/null || true
 fi
 
-# Once a day: new videos of the reviews' playlist, for staff to turn on; and the trash of a month ago goes.
+# Once a day: new videos of the reviews' playlist, for staff to turn on; the trash of a month ago goes; and links are looked at.
 if [[ -n "$current" && -n "$php" && -z "$(find "$path/daily" -mmin -1435 2> /dev/null)" ]]; then
   touch "$path/daily"
   "$php" "$current/artisan" site:fetch-reviews >> "$log" 2>&1 < /dev/null || true
   "$php" "$current/artisan" site:empty-trash >> "$log" 2>&1 < /dev/null || true
+  "$php" "$current/artisan" site:check-links >> "$log" 2>&1 < /dev/null || true
 fi
 
 # latest.txt: the release's commit and its file's sha256. For a moment while a new one is being put
