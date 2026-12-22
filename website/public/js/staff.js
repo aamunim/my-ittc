@@ -40,10 +40,133 @@
     return data;
   };
 
-  const burger = document.querySelector('.burger');
-  burger?.addEventListener('click', () => {
-    burger.setAttribute('aria-expanded', String(document.getElementById('menu').classList.toggle('open')));
+  // Menus opened by a button: the "new" one, and on a phone the main one.
+  const menus = document.querySelectorAll('button[aria-controls]');
+  const toggle = (id, open) => {
+    document.getElementById(id).classList.toggle('open', open);
+    menus.forEach((b) => b.getAttribute('aria-controls') === id && b.setAttribute('aria-expanded', String(open)));
+  };
+  document.addEventListener('click', (e) => {
+    const id = e.target.closest('button[aria-controls]')?.getAttribute('aria-controls');
+    new Set([...menus].map((b) => b.getAttribute('aria-controls'))).forEach((other) => {
+      const menu = document.getElementById(other);
+      if (other === id) toggle(id, !menu.classList.contains('open'));
+      else if (id || !menu.contains(e.target)) toggle(other, false);
+    });
   });
+  document.addEventListener('keydown', (e) => {
+    const open = e.key === 'Escape' && [...menus].find((b) => b.getAttribute('aria-expanded') === 'true' && b.offsetParent);
+    if (!open) return;
+    toggle(open.getAttribute('aria-controls'), false);
+    open.focus();
+  });
+
+  // The search over everything, from any page: Ctrl K.
+  const search = document.querySelector('dialog.search');
+  if (search) {
+    const box = search.querySelector('input');
+    const found = search.querySelector('[data-found]');
+    let wait = 0;
+    let turn = 0;
+    const look = async () => {
+      const mine = ++turn;
+      let html = '<p>খোঁজা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।</p>';
+      try {
+        const answer = await fetch(`${search.querySelector('form').action}?q=${encodeURIComponent(box.value)}`, { headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html, application/json' } });
+        if (answer.status === 401 || answer.redirected) return location.reload();
+        if (answer.ok) html = await answer.text();
+      } catch {}
+      if (mine === turn) found.innerHTML = html;
+    };
+    const open = () => {
+      if (search.open) return;
+      search.showModal();
+      box.select();
+      look();
+    };
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('[data-seek]') && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        open();
+      }
+      if (e.target === search || e.target.closest('dialog.search [data-close], dialog.search [data-found] a')) search.close();
+    });
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        open();
+      }
+    });
+    box.addEventListener('input', () => {
+      clearTimeout(wait);
+      wait = setTimeout(look, 200);
+    });
+    // The arrow keys go through what was found.
+    search.addEventListener('keydown', (e) => {
+      const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const all = [box, ...found.querySelectorAll('a')];
+      all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+    });
+  }
+
+  /** A line at the bottom that says what happened, and can take it back. */
+  let toast;
+  let gone = 0;
+  const say = (text, undo) => {
+    if (!toast) {
+      toast = document.body.appendChild(document.createElement('div'));
+      toast.className = 'toast';
+      toast.setAttribute('role', 'status');
+    }
+    toast.replaceChildren(Object.assign(document.createElement('span'), { textContent: text }));
+    if (undo) toast.append(Object.assign(document.createElement('button'), { type: 'button', textContent: 'ফেরান', onclick: undo }));
+    toast.hidden = false;
+    clearTimeout(gone);
+    gone = setTimeout(() => (toast.hidden = true), 6000);
+  };
+
+  // A list's switches, and what can be done with the ticked ones.
+  const bulk = document.getElementById('bulk');
+  if (bulk) {
+    const bar = document.querySelector('.bulk');
+    const all = document.querySelector('[data-all]');
+    const ticks = [...document.querySelectorAll('input[name="ids[]"]')];
+    const count = () => {
+      const n = ticks.filter((t) => t.checked).length;
+      bar.hidden = !n;
+      bar.querySelector('b').textContent = `${n.toLocaleString('bn-BD')}টা বাছাই`;
+      all.checked = n === ticks.length;
+      all.indeterminate = n > 0 && !all.checked;
+    };
+    const flip = async (input, undone) => {
+      const on = input.checked;
+      const body = new FormData();
+      body.append('ids[]', input.dataset.show);
+      body.append('do', on ? 'on' : 'off');
+      input.disabled = true;
+      let problem = 'বদলানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।';
+      try {
+        const answer = await fetch(bulk.action, { method: 'POST', headers, body });
+        if (answer.ok) problem = '';
+        else if ([401, 419].includes(answer.status)) problem = 'বদলানো যায়নি। পাতাটা আবার খুলে চেষ্টা করুন।';
+        else if (answer.status === 404) problem = 'এটা আগেই মোছা হয়েছে।';
+      } catch {}
+      input.disabled = false;
+      if (problem) input.checked = !on;
+      say(problem || (on ? 'সাইটে চালু হয়েছে' : 'সাইট থেকে সরানো হয়েছে'), problem || undone ? null : () => {
+        input.checked = !on;
+        flip(input, true);
+      });
+    };
+    document.addEventListener('change', (e) => {
+      if (e.target === all) ticks.forEach((t) => (t.checked = all.checked));
+      if (e.target.dataset.show) flip(e.target);
+      else count();
+    });
+    addEventListener('pageshow', count);
+  }
 
   // Unsaved work: asked before it is lost; and typing counts as work, so it is not signed out.
   let changed = false;
@@ -63,7 +186,8 @@
 
   document.addEventListener('submit', (e) => {
     if (e.defaultPrevented) return;
-    if (e.target.dataset.confirm && !confirm(e.target.dataset.confirm)) {
+    const ask = e.submitter?.dataset.confirm ?? e.target.dataset.confirm;
+    if (ask && !confirm(ask)) {
       e.preventDefault();
       return;
     }

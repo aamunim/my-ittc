@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
 
 class Album extends Model
@@ -23,6 +24,12 @@ class Album extends Model
     public function photos(): HasMany
     {
         return $this->hasMany(Photo::class)->orderBy('id')->chaperone();
+    }
+
+    /** Its first picture. */
+    public function cover(): HasOne
+    {
+        return $this->hasOne(Photo::class)->oldestOfMany();
     }
 
     /** For the home page: the pinned pictures, then some of each of the newest albums, album by album. */

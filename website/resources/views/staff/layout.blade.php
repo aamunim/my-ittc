@@ -12,33 +12,50 @@
 </head>
 <body @if (session('staff')) data-ping="{{ route('staff.ping') }}" @endif>
 @if (session('staff'))
-    @php
-        $menu = [
-            'সাইট' => [['শুরু', route('staff.dashboard')], ['ডিজাইন', route('staff.design')], ['হোম পেজ', route('staff.home')], ['নতুন খবর', route('staff.records.index', 'news')], ['হোম পেজের স্লাইড', route('staff.records.index', 'slide')], ['সেটিং', route('staff.settings')], ['পাতার লেখা', route('staff.records.index', 'page')], ['জরুরি মেনু', route('staff.records.index', 'link')]],
-            'লেখা ও ফাইল' => collect(config('site.lists'))->map(fn ($l, $k) => [$l['label'], route('staff.records.index', $k)])->values()->all(),
-            'মানুষ ও ছবি' => [...collect(config('site.people'))->map(fn ($l, $k) => [$l['label'], route('staff.records.index', $k)])->values()->all(), ['ছবির গ্যালারি', route('staff.records.index', 'album')]],
-            'আরও' => [['আসা বার্তা', route('staff.messages')], ['কে কী বদলেছেন', route('staff.activity')]],
-        ];
-    @endphp
-    <header>
-        <a class="brand" href="{{ route('staff.dashboard') }}"><img src="{{ asset('img/logo.png') }}" alt="" width="36" height="33"> Staff only</a>
-        <button type="button" class="burger" aria-expanded="false" aria-controls="menu">মেনু</button>
-    </header>
+    @php $waiting = App\Models\Message::whereNull('answered_at')->count(); @endphp
     <nav id="menu" aria-label="Staff only মেনু">
-        @foreach ($menu as $group => $links)
-            <h2>{{ $group }}</h2>
-            <ul>
-                @foreach ($links as [$label, $url])
-                    <li><a href="{{ $url }}" @if (url()->current() === $url || ((str_contains($url, '/content/') || $url === route('staff.home')) && str_starts_with(url()->current(), "$url/"))) aria-current="page" @endif>{{ $label }}</a></li>
-                @endforeach
-            </ul>
-        @endforeach
+        <a class="brand" href="{{ route('staff.dashboard') }}"><img src="{{ asset('img/logo.png') }}" alt="" width="36" height="33"> Staff only</a>
+        <ul>
+            @foreach (App\Support\Panel::menu() as $entry)
+                @if (! $entry)<li class="line"></li>@continue @endif
+                @php [$icon, $label, $to] = $entry; @endphp
+                <li>
+                    @if (is_array($to))
+                        <details @if (collect($to)->contains(fn ($link) => App\Support\Panel::here($link[1]))) open @endif>
+                            <summary><x-icon :name="$icon"/>{{ $label }}</summary>
+                            <ul>@foreach ($to as [$name, $url])<li><a href="{{ $url }}" @if (App\Support\Panel::here($url)) aria-current="page" @endif>{{ $name }}</a></li>@endforeach</ul>
+                        </details>
+                    @else
+                        <a href="{{ $to }}" @if (App\Support\Panel::here($to)) aria-current="page" @endif><x-icon :name="$icon"/>{{ $label }}@if ($icon === 'mail' && $waiting)<em class="count">{{ App\Support\Local::digits($waiting) }}<span class="sr">টা উত্তর বাকি</span></em>@endif</a>
+                    @endif
+                </li>
+            @endforeach
+        </ul>
         <div class="me">
             <b>{{ session('staff.name') }}</b>
             <a href="{{ route('home') }}" target="_blank" rel="noopener">সাইট দেখুন</a>
             <form method="post" action="{{ route('staff.logout') }}">@csrf<button class="link">বের হোন</button></form>
         </div>
     </nav>
+    <div class="top">
+        <a class="seek" href="{{ route('staff.search') }}" data-seek><x-icon name="search"/>সব জায়গায় খুঁজুন<kbd>Ctrl K</kbd></a>
+        <a class="btn line" href="{{ route('home') }}" target="_blank" rel="noopener">সাইট দেখুন</a>
+        <button type="button" class="btn blue" aria-expanded="false" aria-controls="new"><x-icon name="plus"/>নতুন</button>
+    </div>
+    <div id="new">@include('staff.new')</div>
+    <nav class="foot" aria-label="নিচের মেনু">
+        <a href="{{ route('staff.dashboard') }}" @if (App\Support\Panel::here(route('staff.dashboard'))) aria-current="page" @endif><x-icon name="home"/>শুরু</a>
+        <button type="button" aria-expanded="false" aria-controls="new"><x-icon name="plus"/>নতুন</button>
+        <a href="{{ route('staff.messages') }}" @if (App\Support\Panel::here(route('staff.messages'))) aria-current="page" @endif><x-icon name="mail"/>বার্তা@if ($waiting)<em class="count">{{ App\Support\Local::digits($waiting) }}</em>@endif</a>
+        <button type="button" aria-expanded="false" aria-controls="menu"><x-icon name="menu"/>মেনু</button>
+    </nav>
+    <dialog class="search" aria-label="সব জায়গায় খুঁজুন">
+        <form action="{{ route('staff.search') }}" role="search">
+            <input type="search" name="q" placeholder="নোটিশ, নাম, পাতা বা সেটিং লিখুন" aria-label="খুঁজুন" autocomplete="off" maxlength="80">
+            <button type="button" class="link" data-close>বন্ধ</button>
+        </form>
+        <div data-found aria-live="polite"></div>
+    </dialog>
 @endif
 <main @class(['alone' => ! session('staff')])>
     @if (session('ok'))<p class="ok" role="status">{{ session('ok') }}</p>@endif

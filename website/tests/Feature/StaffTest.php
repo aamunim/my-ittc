@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\Album;
 use App\Models\Item;
 use App\Models\Link;
+use App\Models\Message;
 use App\Models\Page;
 use App\Models\Person;
 use App\Support\Site;
@@ -377,5 +378,82 @@ class StaffTest extends TestCase
         $this->get('/staff/reviews/import?from='.urlencode("https://youtu.be/bbbbbbbbbbb\nhttps://youtu.be/ccccccccccc"))->assertOk()->assertSee('১টা নতুন ভিডিও')->assertSee('Sample')->assertDontSee('name="daily"', false);
         $this->get('/staff/reviews/import?from='.urlencode('https://example.com/x'))->assertOk()->assertSee('প্লেলিস্ট বা ভিডিওর লিংক নয়');
         $this->post('/staff/reviews/import', ['videos' => ['bbbbbbbbbbb' => ['add' => '1', 'name' => '']]])->assertSessionHasErrors();
+    }
+
+    public function test_a_list_is_sifted_and_changed_many_at_once(): void
+    {
+        $this->signedIn();
+        $on = Item::create(['type' => 'notice', 'title' => 'চালু', 'title_en' => 'On', 'published_on' => '2026-12-01']);
+        $off = Item::create(['type' => 'notice', 'title' => 'বন্ধ', 'title_en' => 'Off', 'body' => '<p>লেখা</p>', 'published_on' => '2026-12-01', 'is_published' => false]);
+        $blog = Item::create(['type' => 'blog', 'title' => 'ব্লগ', 'published_on' => '2026-12-01']);
+        $this->get('/staff/content/notice?show=off')->assertOk()->assertSee('বন্ধ</a>', false)->assertDontSee('চালু</a>', false);
+        $this->get('/staff/content/notice?show=en')->assertSee('বন্ধ</a>', false)->assertDontSee('চালু</a>', false);
+        // Saving comes back to the list as it was left.
+        $this->put("/staff/content/notice/$off->id", ['title' => 'বন্ধ', 'title_en' => 'Off', 'published_on' => '2026-12-01'])->assertRedirect(url('/staff/content/notice?show=en'));
+
+        $bulk = fn (string $do, array $ids, string $kind = 'notice') => $this->post("/staff/content/$kind/bulk", ['do' => $do, 'ids' => $ids]);
+        $bulk('off', [$on->id, $blog->id])->assertSessionHas('ok', '১টা সাইট থেকে সরানো হয়েছে।');
+        $this->assertSame([false, true], [$on->refresh()->is_published, $blog->refresh()->is_published]);
+        $this->postJson('/staff/content/notice/bulk', ['do' => 'on', 'ids' => [$on->id]])->assertOk();
+        $this->assertTrue($on->refresh()->is_published);
+        $this->postJson('/staff/content/notice/bulk', ['do' => 'on', 'ids' => [$blog->id]])->assertNotFound();
+        $bulk('drop', [$on->id])->assertSessionHasErrors('do');
+        $this->post('/staff/content/notice/bulk', ['do' => 'delete'])->assertSessionHasErrors('ids');
+        $bulk('delete', [$on->id, $off->id])->assertSessionHas('ok', '২টা মোছা হয়েছে।');
+        $this->assertSame(0, Item::where('type', 'notice')->count());
+        $bulk('delete', [$on->id])->assertSessionHas('notice', 'এগুলো আগেই মোছা হয়েছে।');
+
+        // Files go with their records; the site's own pages stay.
+        $this->post('/staff/content/blog', ['title' => 'x', 'published_on' => '2026-12-01', 'image' => UploadedFile::fake()->image('a.jpg')])->assertSessionHasNoErrors();
+        $this->assertCount(1, Storage::disk('public')->allFiles());
+        $bulk('delete', [Item::max('id')], 'blog');
+        $this->assertSame([], Storage::disk('public')->allFiles());
+        $page = Page::firstWhere('slug', 'history');
+        $added = Page::create(['title' => 'নিজের', 'slug' => 'own']);
+        $bulk('delete', [$page->id, $added->id], 'page')->assertSessionHas('ok', '১টা মোছা হয়েছে। সাইটের নিজের ১টা পাতা মোছা যায় না, শুধু বন্ধ রাখা যায়।');
+        $this->assertTrue($page->exists());
+        $this->assertNull(Page::find($added->id));
+    }
+
+    public function test_the_first_page_says_what_waits(): void
+    {
+        $this->signedIn();
+        Page::query()->update(['title_en' => 'x', 'body_en' => 'x']);
+        Item::query()->delete();
+        Link::query()->delete();
+        $this->get('/staff')->assertSee('সব কাজ শেষ');
+
+        $message = Message::create(['name' => 'দর্শনার্থী', 'contact' => '01XXXXXXXXX', 'body' => 'প্রশ্ন']);
+        Person::create(['kind' => 'review', 'name' => 'ক', 'name_en' => 'K', 'is_published' => false]);
+        Item::create(['type' => 'news', 'title' => 'শেষ হচ্ছে', 'published_on' => today(), 'ends_on' => today()->addDays(2)]);
+        Item::create(['type' => 'news', 'title' => 'দেরি আছে', 'title_en' => 'Later', 'published_on' => today(), 'ends_on' => today()->addDays(9)]);
+        Album::create(['title' => 'খালি', 'title_en' => 'Empty']);
+        $this->get('/staff')->assertSeeInOrder(['১টা বার্তার উত্তর বাকি', '১টা রিভিউ সাইটে নেই', 'শেষ হচ্ছে', '২ দিন পরে', '১টা অ্যালবামে ছবি নেই', '১টা জিনিসে ইংরেজি লেখা নেই', 'নতুন খবর ১'])->assertDontSee('দেরি আছে');
+
+        $this->put("/staff/messages/$message->id", ['answered' => 1])->assertSessionHasNoErrors();
+        $this->get('/staff')->assertDontSee('উত্তর বাকি');
+        $this->put("/staff/messages/$message->id", ['answered' => 0]);
+        $this->assertNull($message->refresh()->answered_at);
+    }
+
+    public function test_search_goes_over_everything(): void
+    {
+        $this->signedIn();
+        $notice = Item::create(['type' => 'notice', 'title' => "পড\u{09BC}ার নিয়ম", 'title_en' => 'Rules', 'published_on' => '2026-12-01']);
+        $album = Album::create(['title' => 'নমুনা']);
+        $album->photos()->create(['path' => 'images/a.webp', 'caption' => 'বাগানের ছবি']);
+        Message::create(['name' => 'দর্শনার্থী', 'contact' => '01XXXXXXXXX', 'body' => 'হোস্টেল আছে?']);
+        $see = fn (string $words, string ...$in) => $this->get('/staff/search?q='.urlencode($words), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertDontSee('<html', false)->assertSeeInOrder($in, false);
+        $see("প\u{09DC}ার", "/staff/content/notice/$notice->id", 'নোটিশ');
+        $see('rules', "/staff/content/notice/$notice->id");
+        $see('বাগান', "/staff/content/album/$album->id");
+        $see('হোস্টেল', '/staff/messages?q=');
+        $see('EIIN', '/staff/settings#f-eiin');
+        $see('139150', '/staff/settings#f-eiin');
+        $see('ডিজাইন', '/staff/design');
+        $see('<b>', '&lt;b&gt;');
+        $see('', 'নতুন নোটিশ');
+        $this->get('/staff/search?q=rules')->assertSee('<html', false)->assertSee("/staff/content/notice/$notice->id");
+        $this->get('/staff/messages?q='.urlencode('হোস্টেল'))->assertSee('দর্শনার্থী');
     }
 }

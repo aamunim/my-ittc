@@ -6,11 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\SiteController;
 use App\Http\Middleware\PageLanguage;
 use App\Models\Activity;
-use App\Models\Item;
 use App\Models\Message;
-use App\Models\Person;
-use App\Models\Photo;
 use App\Support\Media;
+use App\Support\Panel;
 use App\Support\Site;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,17 +21,6 @@ use RuntimeException;
 class SettingsController extends Controller
 {
     public function __construct(private Site $site) {}
-
-    public function dashboard(): View
-    {
-        return view('staff.dashboard', [
-            'counts' => Item::selectRaw('type, count(*) as n')->groupBy('type')->pluck('n', 'type')
-                ->union(Person::selectRaw('kind, count(*) as n')->groupBy('kind')->pluck('n', 'kind')),
-            'photos' => Photo::count(),
-            'messages' => Message::where('created_at', '>=', now()->subWeek())->count(),
-            'activities' => Activity::latest('id')->limit(6)->get(),
-        ]);
-    }
 
     public function design(): View
     {
@@ -172,7 +159,7 @@ class SettingsController extends Controller
         $request->validate($fields->map(fn ($f) => match ($f[1]) {
             'number' => 'required|integer|min:0|max:10000000',
             'count' => 'required|integer|min:1|max:12',
-            'place' => RecordController::PLACE,
+            'place' => Panel::PLACE,
             'email' => 'nullable|email|max:200',
             'url' => 'nullable|url:https|max:500',
             'phone' => ['nullable', 'regex:/^[0-9০-৯+ -]{6,20}$/u'],
@@ -226,9 +213,23 @@ class SettingsController extends Controller
         return $changed;
     }
 
-    public function messages(): View
+    /** The messages, those without an answer first; or only those with the words searched for. */
+    public function messages(Request $request): View
     {
-        return view('staff.messages', ['messages' => Message::latest('id')->paginate(30)]);
+        $words = mb_substr(trim((string) $request->string('q')), 0, 80);
+        $messages = Message::when($words !== '', fn ($q) => Panel::like($q, ['name', 'contact', 'body'], $words))
+            ->orderByRaw('answered_at is not null')->latest('id')->paginate(30)->withQueryString();
+
+        return view('staff.messages', ['messages' => $messages, 'words' => $words]);
+    }
+
+    /** Marks a message as answered, or as waiting again. */
+    public function answerMessage(Request $request, Message $message): RedirectResponse
+    {
+        $answered = $request->boolean('answered');
+        $message->update(['answered_at' => $answered ? now() : null]);
+
+        return back()->with('ok', $answered ? 'বার্তাটা শেষ হিসেবে রাখা হয়েছে।' : 'বার্তাটা আবার অপেক্ষায় রাখা হয়েছে।');
     }
 
     public function deleteMessage(Message $message): RedirectResponse

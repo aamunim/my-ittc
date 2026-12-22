@@ -2,22 +2,25 @@
 @section('title', 'শুরু')
 @php use App\Support\Local; @endphp
 @section('content')
-    <h1>কী করতে চান?</h1>
-    <ul class="quick">
-        <li><a href="{{ route('staff.records.create', 'notice') }}"><b>নোটিশ দিন</b>{{ Local::digits($counts['notice'] ?? 0) }}টা আছে</a></li>
-        <li><a href="{{ route('staff.records.index', 'album') }}"><b>ছবি যোগ করুন</b>{{ Local::digits($photos) }}টা আছে</a></li>
-        <li><a href="{{ route('staff.records.create', 'trainee') }}"><b>প্রশিক্ষণার্থী যোগ করুন</b>{{ Local::digits($counts['trainee'] ?? 0) }} জন আছেন</a></li>
-        <li><a href="{{ route('staff.records.create', 'blog') }}"><b>ব্লগ লিখুন</b>{{ Local::digits($counts['blog'] ?? 0) }}টা লেখা আছে</a></li>
-        <li><a href="{{ route('staff.records.index', 'page') }}"><b>পাতার লেখা বদলান</b>ইতিহাস, ভর্তি, কারিকুলাম…</a></li>
-        <li><a href="{{ route('staff.design') }}"><b>ডিজাইন বদলান</b>এখন চলছে {{ config("site.designs.$site->design.name") }}</a></li>
-    </ul>
+    <h1>{{ match (true) { now()->hour < 5 => 'শুভ রাত্রি', now()->hour < 12 => 'শুভ সকাল', now()->hour < 16 => 'শুভ দুপুর', now()->hour < 19 => 'শুভ বিকেল', default => 'শুভ সন্ধ্যা' } }}, {{ session('staff.name') }}</h1>
+    <p class="lead">{{ ['রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'][now()->dayOfWeek] }}, {{ Local::date(now()) }}</p>
+    <div class="fast">@include('staff.new')</div>
     <div class="split">
-        <section>
-            <h2>আসা বার্তা</h2>
-            <p>{{ $messages ? 'গত ৭ দিনে '.Local::digits($messages).'টা বার্তা এসেছে।' : 'গত ৭ দিনে কোনো বার্তা আসেনি।' }}</p>
-            <p><a href="{{ route('staff.messages') }}">সব বার্তা</a></p>
+        <section class="box">
+            <h2>আজকের কাজ</h2>
+            <ul class="todo">
+                @forelse ($todo as [$icon, $tone, $title, $note, $button, $url])
+                    <li>
+                        <span class="mark {{ $tone }}"><x-icon :name="$icon"/></span>
+                        <div><b>{{ $title }}</b><small>{{ $note }}</small></div>
+                        <a class="btn line small" href="{{ $url }}">{{ $button }}</a>
+                    </li>
+                @empty
+                    <li><span class="mark green"><x-icon name="done"/></span><div><b>সব কাজ শেষ</b><small>উত্তর বাকি নেই, ঠিক করার মতো কিছুও নেই।</small></div></li>
+                @endforelse
+            </ul>
         </section>
-        <section>
+        <section class="box">
             <h2>শেষ বদলগুলো</h2>
             @include('staff.log')
             <p><a href="{{ route('staff.activity') }}">সব বদল</a></p>
