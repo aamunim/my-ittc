@@ -261,7 +261,12 @@ class LearnJson
 
     protected static function pageQuestions(array $d): array
     {
-        return static::pages($d['questions'], static::question(...)) + ['subjects' => static::names($d['subjects'])];
+        return static::pages($d['questions'], static::question(...)) + ['subjects' => static::names($d['subjects']), 'common' => $d['faqs']];
+    }
+
+    protected static function pageFaqs(array $d): array
+    {
+        return ['groups' => $d['faqs']->groupBy('subject_id')->map(fn ($some) => ['title' => $some[0]->subject?->t('name') ?? __('About everything'), 'rows' => static::list($some, fn ($f) => ['id' => $f->id, 'title' => $f->t('title'), 'text' => $f->t('body')])])->values()->all()];
     }
 
     protected static function pageQuestion(array $d): array
@@ -326,7 +331,8 @@ class LearnJson
     /** All of a trainee's classes, from which the app makes a PDF. */
     protected static function pagePortfolio(array $d): array
     {
-        [$who, $taught] = [$d['student'], $d['taught']];
+        $who = $d['students'][0];
+        $taught = $who->taught;
         $seen = $taught->whereNotNull('observed_at');
 
         return [

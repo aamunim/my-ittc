@@ -120,6 +120,7 @@ class LearnNoticeTest extends LearnTestCase
 
         $this->staff()->post("/staff/lms/notices/$post->id/back");
         $this->staff()->delete("/staff/lms/notices/$post->id")->assertRedirect('/staff/lms/notices?show=draft');
+        $this->emptyBin();
         $this->assertSame([0, 0], [Post::count(), File::count()]);
     }
 

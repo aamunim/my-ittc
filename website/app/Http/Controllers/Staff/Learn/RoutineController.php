@@ -12,6 +12,7 @@ use App\Models\Learn\Holiday;
 use App\Models\Learn\Notice;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Teacher;
+use App\Support\Bin;
 use App\Support\Calendar;
 use App\Support\Learn;
 use App\Support\Local;
@@ -203,7 +204,7 @@ class RoutineController extends Controller
 
     public function delete(ClassTime $class): RedirectResponse
     {
-        $class->delete();
+        Bin::drop($class, 'class', $class->subject->t('name').', '.($class->on_day ? Local::shortDate($class->on_day) : Learn::day($class->weekday)).', '.ClassTime::time($class->starts_at));
         Activity::log('deleted', __('LMS routine: :name', ['name' => $class->subject->t('name')]));
 
         return redirect()->route('staff.lms.routine')->with('ok', __('The class is deleted from the routine.'));
@@ -283,7 +284,7 @@ class RoutineController extends Controller
 
     public function deleteHoliday(Holiday $holiday): RedirectResponse
     {
-        $holiday->delete();
+        Bin::drop($holiday, 'holiday', $holiday->t('name'));
         Notice::where('once', "holiday-$holiday->id")->delete();
         Activity::log('deleted', __('LMS holiday: :name', ['name' => $holiday->t('name')]));
 

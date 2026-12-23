@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Learn;
 
 use App\Http\Controllers\Controller;
 use App\Models\Learn\Answer;
+use App\Models\Learn\Faq;
 use App\Models\Learn\File;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Notice;
@@ -13,7 +14,6 @@ use App\Support\Learn;
 use App\Support\Panel;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -29,12 +29,20 @@ class QuestionController extends Controller
             ->withCount('answers')->when($me->isTeacher(), fn ($q) => $q->orderByRaw('case when answers_count = 0 then 0 else 1 end'))
             ->orderByDesc('is_pinned')->latest('id')->paginate(20)->withQueryString();
 
-        return view('learn.questions', ['questions' => $questions, 'subjects' => Subject::of($me)->get(), 'words' => $words]);
+        return view('learn.questions', ['questions' => $questions, 'subjects' => Subject::of($me)->get(), 'words' => $words, 'faqs' => Faq::of($me)->count()]);
     }
 
     public function show(int $id): View
     {
         return view('learn.question', ['question' => Question::of(Learn::me())->findOrFail($id)]);
+    }
+
+    /** What many ask, with the answers. */
+    public function faqs(Request $request): View
+    {
+        $words = mb_substr(trim((string) $request->string('q')), 0, 80);
+
+        return view('learn.faqs', ['faqs' => Faq::of(Learn::me())->when($words !== '', fn ($q) => Panel::like($q, ['title', 'title_en', 'body', 'body_en'], $words))->get(), 'words' => $words]);
     }
 
     public function ask(Request $request): View|RedirectResponse
@@ -44,7 +52,7 @@ class QuestionController extends Controller
         if ($request->isMethod('GET')) {
             $lesson = Lesson::open()->with('chapter')->whereHas('chapter', fn ($q) => $q->whereIn('subject_id', $subjects->modelKeys()))->find($request->integer('lesson'));
 
-            return view('learn.ask', ['subjects' => $subjects, 'lesson' => $lesson, 'subject' => $lesson?->chapter->subject_id ?? $request->integer('subject')]);
+            return view('learn.ask', ['faqs' => Faq::of($me)->exists(), 'subjects' => $subjects, 'lesson' => $lesson, 'subject' => $lesson?->chapter->subject_id ?? $request->integer('subject')]);
         }
         $data = $request->validate(['subject_id' => ['required', Rule::in($subjects->modelKeys())], 'lesson_id' => 'nullable|integer', 'body' => 'required|string|max:2000'], ['subject_id.*' => __('Please choose the subject.'), 'body.required' => __('Please write your question.')]);
         $lesson = Lesson::open()->whereHas('chapter', fn ($q) => $q->where('subject_id', $data['subject_id']))->find($data['lesson_id'] ?? 0);
@@ -66,9 +74,7 @@ class QuestionController extends Controller
             $me->isTeacher() ? 'teacher_id' : 'student_id' => $me->id,
         ]);
         if ($me->isTeacher() || $me->id !== $question->student_id) {
-            // The one who asked, and those who said that they ask the same.
-            $words = Str::limit(preg_replace('/\s+/u', ' ', $question->body), 60);
-            Notice::tell('student', $question->others()->pluck('learn_students.id')->push($question->student_id)->reject(fn ($s) => ! $me->isTeacher() && $s === $me->id), 'answer', ['name' => [$words], 'go' => ['question', $id]]);
+            $question->tell($me->isTeacher() ? null : $me->id);
         }
 
         return redirect()->route('learn.question', $id)->with('ok', __('Your answer is sent.'));
@@ -123,11 +129,11 @@ class QuestionController extends Controller
     {
         $question = Question::of(Learn::me())->findOrFail($id);
         if ($answer) {
-            $question->answers()->findOrFail($answer)->erase();
+            $question->answers()->findOrFail($answer)->toBin();
 
             return back()->with('ok', __('The answer is deleted.'));
         }
-        $question->erase();
+        $question->toBin();
 
         return redirect()->route('learn.questions')->with('ok', __('The question is deleted.'));
     }

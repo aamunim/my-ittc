@@ -15,6 +15,7 @@ use App\Models\Learn\Subject;
 use App\Models\Learn\Task;
 use App\Models\Learn\Teacher;
 use App\Models\Repo\Lecture;
+use App\Support\Bin;
 use App\Support\Local;
 use App\Support\Panel;
 use Illuminate\Http\RedirectResponse;
@@ -88,7 +89,7 @@ class ContentController extends Controller
         if ($subject->chapters()->exists() || $subject->materials()->exists() || Task::where('subject_id', $subject->id)->exists() || ClassTime::where('subject_id', $subject->id)->exists() || Lecture::where('subject_id', $subject->id)->exists()) {
             return back()->with('notice', __('This subject has lessons, materials, assignments, classes in the routine or classes in the teachers\' repository. Delete those first, or only hide the subject.'));
         }
-        $subject->delete();
+        Bin::drop($subject, 'subject', $subject->t('name'));
         Activity::log('deleted', __('LMS subject: :name', ['name' => $subject->t('name')]));
 
         return redirect()->route('staff.lms.subjects')->with('ok', __('The subject is deleted.'));
@@ -168,7 +169,7 @@ class ContentController extends Controller
     public function deleteChapter(Chapter $chapter): RedirectResponse
     {
         abort_if($chapter->lessons()->exists(), 409, __('Someone else has changed this. Open the page again.'));
-        $chapter->delete();
+        Bin::drop($chapter, 'chapter', $chapter->t('title'), $chapter->subject->t('name'));
         Activity::often('changed', __('LMS lessons of :name', ['name' => $chapter->subject->t('name')]));
 
         return redirect()->route('staff.lms.subject', $chapter->subject_id)->with('ok', __('The chapter is deleted.'));
@@ -196,10 +197,8 @@ class ContentController extends Controller
     public function deleteLesson(Lesson $lesson): RedirectResponse
     {
         $chapter = $lesson->chapter;
-        $file = $lesson->file;
-        $lesson->delete();
-        $file?->delete();
-        $chapter->lessons()->exists() || $chapter->delete();
+        // The last one takes its chapter along.
+        Bin::drop($chapter->lessons()->count() === 1 ? $chapter : $lesson, 'lesson', $lesson->t('title'), $chapter->subject->t('name').', '.$chapter->t('title'));
         Activity::log('deleted', __('LMS lesson: :title', ['title' => $lesson->t('title')]));
 
         return redirect()->route('staff.lms.subject', $chapter->subject_id)->with('ok', __('The lesson is deleted.'));
@@ -255,9 +254,7 @@ class ContentController extends Controller
 
     private function drop(Material $material): void
     {
-        $files = array_filter([$material->file, $material->source]);
-        $material->delete();
-        array_map(fn ($file) => $file->delete(), $files);
+        Bin::drop($material, 'material', $material->t('title'), $material->subject->t('name'));
     }
 
     public function storeMaterial(Request $request, ?Material $material = null): RedirectResponse

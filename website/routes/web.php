@@ -21,10 +21,12 @@ use App\Http\Controllers\Staff\FileController;
 use App\Http\Controllers\Staff\InboxController;
 use App\Http\Controllers\Staff\Learn\AttendanceController as StaffAttendanceController;
 use App\Http\Controllers\Staff\Learn\BankController;
+use App\Http\Controllers\Staff\Learn\BinController;
 use App\Http\Controllers\Staff\Learn\CareController;
 use App\Http\Controllers\Staff\Learn\ChanceController;
 use App\Http\Controllers\Staff\Learn\ContentController as LearnContentController;
 use App\Http\Controllers\Staff\Learn\DutyController;
+use App\Http\Controllers\Staff\Learn\FaqController;
 use App\Http\Controllers\Staff\Learn\GradeController as StaffGradeController;
 use App\Http\Controllers\Staff\Learn\NoticeController as StaffNoticeController;
 use App\Http\Controllers\Staff\Learn\PeopleController as LearnPeopleController;
@@ -160,6 +162,8 @@ Route::middleware('web')->prefix('staff')->group(function () {
                 Route::get('school/{school?}', 'edit')->name('school');
                 Route::post('school/{school?}', 'save');
                 Route::delete('school/{school}', 'delete')->name('school.delete');
+                Route::get('schools/portfolios', 'folios')->name('folios');
+                Route::get('portfolios', 'portfolios')->name('portfolios');
                 Route::get('portfolio/{student}', 'portfolio')->name('portfolio');
             });
             Route::controller(StaffGradeController::class)->prefix('grades')->group(function () {
@@ -211,9 +215,23 @@ Route::middleware('web')->prefix('staff')->group(function () {
                 Route::delete('more/{extension}', 'delete')->name('more.delete');
                 Route::delete('again/{attempt}', 'noMore')->name('again.delete');
             });
+            Route::controller(BinController::class)->group(function () {
+                Route::get('trash', 'index')->name('bin');
+                Route::post('trash', 'restore')->name('bin.restore');
+                Route::delete('trash', 'wipe');
+                Route::get('log', 'log')->name('log');
+            });
+            Route::controller(FaqController::class)->group(function () {
+                Route::get('faqs', 'index')->name('faqs');
+                Route::get('faqs/form/{faq?}', 'edit')->name('faq');
+                Route::post('faqs/form/{faq?}', 'save');
+                Route::post('faqs/{faq}/move', 'move')->name('faq.move');
+                Route::delete('faqs/{faq}', 'delete')->name('faq.delete');
+            });
             Route::controller(StaffQuestionController::class)->group(function () {
                 Route::get('questions', 'index')->name('questions');
                 Route::get('questions/{question}', 'show')->whereNumber('question')->name('question');
+                Route::post('questions/{question}', 'answer')->name('question.answer');
                 Route::delete('questions/{question}', 'delete')->name('question.delete');
                 Route::delete('answers/{answer}', 'deleteAnswer')->name('answer.delete');
             });
@@ -366,6 +384,7 @@ $learn = function () {
         Route::get('notices/{id}/file', [NoticeController::class, 'file'])->whereNumber('id')->name('notice.file');
         Route::controller(QuestionController::class)->prefix('questions')->whereNumber('id')->group(function () {
             Route::get('/', 'index')->name('questions');
+            Route::get('common', 'faqs')->name('faqs');
             Route::get('{id}', 'show')->name('question');
             Route::post('{id}', 'answer')->middleware('throttle:learn')->name('answer');
             Route::get('answer/{id}/voice', 'voice')->name('answer.voice');

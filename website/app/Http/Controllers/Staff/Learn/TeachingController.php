@@ -8,6 +8,7 @@ use App\Models\Learn\School;
 use App\Models\Learn\Student;
 use App\Models\Learn\Taught;
 use App\Models\Learn\Teacher;
+use App\Support\Bin;
 use App\Support\Learn;
 use App\Support\Local;
 use App\Support\Panel;
@@ -100,14 +101,34 @@ class TeachingController extends Controller
 
     public function delete(School $school): RedirectResponse
     {
-        $school->delete();
+        Bin::drop($school, 'school', $school->t('name'));
         Activity::log('deleted', __('LMS school: :name', ['name' => $school->name]));
 
         return redirect()->route('staff.lms.schools')->with('ok', __('The school is deleted. The trainees\' diaries are safe.'));
     }
 
+    /** The batches and schools whose portfolios can be printed at once. */
+    public function folios(): View
+    {
+        $all = Student::where('is_active', true)->has('taught')->with('batch', 'school')->get(['id', 'batch_id', 'school_id']);
+        $some = fn (string $key, string $name) => $all->whereNotNull("{$key}_id")->groupBy("{$key}_id")->map(fn ($of, $id) => (object) ['name' => $name === 'label' ? $of[0]->$key->label() : $of[0]->$key->t('name'), 'url' => route('staff.lms.portfolios', [$key => $id]), 'count' => $of->count()])->sortBy('name');
+
+        return Panel::beside('staff.lms.pane-folios', ['groups' => [__('By batch') => $some('batch', 'label'), __('By school') => $some('school', 'name')]], __('Many portfolios at once'), ['Practice Teaching', route('staff.lms.schools')]);
+    }
+
+    /** All portfolios of a batch or a school, one after another, to print or keep as one PDF. */
+    public function portfolios(Request $request): View
+    {
+        $data = $request->validate(['batch' => 'required_without:school|integer', 'school' => 'integer']);
+        $key = isset($data['batch']) ? 'batch' : 'school';
+        $all = Student::where('is_active', true)->where("{$key}_id", $data[$key])->has('taught')->with(['batch', 'school', 'taught' => fn ($q) => $q->with('school', 'teacher')->orderBy('day')->orderBy('id')])->orderBy('code')->get();
+        abort_if($all->isEmpty(), 404);
+
+        return view('learn.portfolio', ['students' => $all, 'title' => $key === 'batch' ? $all[0]->batch->label() : $all[0]->school->t('name'), 'back' => route('staff.lms.schools')]);
+    }
+
     public function portfolio(Student $student): View
     {
-        return view('learn.portfolio', ['student' => $student->load('school', 'batch'), 'taught' => $student->taught()->with('school', 'teacher')->orderBy('day')->orderBy('id')->get(), 'back' => $student->school_id ? route('staff.lms.school', $student->school_id) : route('staff.lms.schools')]);
+        return view('learn.portfolio', ['students' => [$student->load(['school', 'batch', 'taught' => fn ($q) => $q->with('school', 'teacher')->orderBy('day')->orderBy('id')])], 'title' => "$student->name, $student->code", 'back' => $student->school_id ? route('staff.lms.school', $student->school_id) : route('staff.lms.schools')]);
     }
 }

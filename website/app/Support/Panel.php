@@ -243,11 +243,14 @@ class Panel
             $page('file', __('Result sheet'), 'result', ['rules']),
             $page('layout', __('Tabulation sheet'), 'tabulation'),
             $page('chat', __('Questions and answers'), 'questions', ['question']),
+            $page('page', __('Common questions'), 'faqs', ['faq']),
             $page('done', __('Attendance'), 'attendance', ['call', 'leave'], __('Classroom')),
             $page('page', __('Attendance register'), 'register'),
-            $page('pulse', __('Practice Teaching'), 'schools', ['school', 'schools.give']),
+            $page('pulse', __('Practice Teaching'), 'schools', ['school', 'schools.give', 'folios']),
             $page('calendar', __('Routine'), 'routine', ['class', 'holiday', 'routine.print']),
-            $page('tune', __('LMS settings'), 'settings'),
+            $page('tune', __('LMS settings'), 'settings', [], __('Settings')),
+            $page('clock', __('Who changed what'), 'log'),
+            $page('bin', __('Trash'), 'bin'),
         ];
     }
 

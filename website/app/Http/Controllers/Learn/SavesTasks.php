@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Learn;
 use App\Models\Learn\File;
 use App\Models\Learn\Notice;
 use App\Models\Learn\Task;
+use App\Support\Bin;
 use App\Support\Learn;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -75,9 +76,7 @@ trait SavesTasks
         if ($task->papers()->exists()) {
             return false;
         }
-        $file = $task->file;
-        $task->delete();
-        $file?->delete();
+        Bin::drop($task, 'task', $task->t('title'), $task->subject->t('name'));
 
         return true;
     }

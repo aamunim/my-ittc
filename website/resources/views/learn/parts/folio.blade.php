@@ -1,0 +1,5 @@
+{{-- One trainee's portfolio. --}}
+@php use App\Models\Learn\Taught; use App\Support\Local; $seen = $taught->whereNotNull('observed_at'); @endphp
+<header><img src="{{ asset('img/logo.png') }}" alt="" width="70" height="65"><div><b>{{ $site->get('name') }}</b><h1>{{ __('Practice Teaching portfolio') }}</h1></div></header>
+<dl class="facts">@foreach (array_filter([__('Name') => $student->name, __('Roll') => $student->code, __('Batch') => $student->batch?->label(), __('School') => $student->school?->t('name'), __('Classes taught') => Local::digits($taught->count()).' / '.Local::digits(Taught::goal()), __('Average of :n observations', ['n' => Local::digits($seen->count())]) => $seen->isNotEmpty() ? Local::digits(round($seen->avg('score'), 1)).' / '.Local::digits(Taught::most()) : null]) as $k => $v)<div><dt>{{ $k }}</dt><dd>{{ $v }}</dd></div>@endforeach</dl>
+@forelse ($taught as $one)<article><h2>{{ Local::digits($loop->iteration) }}. {{ $one->topic }}</h2><p class="sub">{{ collect([$one->class, Local::date($one->day), $one->school?->t('name')])->filter()->join(', ') }}</p>@include('learn.parts.taught')</article>@empty<p>{{ __('No classes yet.') }}</p>@endforelse

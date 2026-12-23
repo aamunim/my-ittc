@@ -19,6 +19,7 @@ class Activity extends Model
             'staff_name' => mb_substr($staff['name'], 0, 255),
             'action' => $action,
             'subject' => mb_substr($subject, 0, 255),
+            'is_lms' => (bool) request()->routeIs('staff.lms.*'),
         ]);
     }
 

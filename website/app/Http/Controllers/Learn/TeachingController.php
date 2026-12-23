@@ -39,7 +39,7 @@ class TeachingController extends Controller
         $me = Learn::me();
         $student = $me->isTeacher() ? Taught::trainees($me)->findOrFail($student) : $me;
 
-        return view('learn.portfolio', ['student' => $student->load('school', 'batch'), 'taught' => $student->taught()->with('school', 'teacher')->orderBy('day')->orderBy('id')->get(), 'back' => route('learn.teaching')]);
+        return view('learn.portfolio', ['students' => [$student->load(['school', 'batch', 'taught' => fn ($q) => $q->with('school', 'teacher')->orderBy('day')->orderBy('id')])], 'title' => "$student->name, $student->code", 'back' => route('learn.teaching')]);
     }
 
     // ---- the trainee

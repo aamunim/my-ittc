@@ -3,6 +3,7 @@
 @section('content')
     @include('learn.parts.back', ['to' => $lesson ? route('learn.lesson', $lesson->id) : route('learn.questions'), 'label' => $lesson ? $lesson->t('title') : __('Questions and answers')])
     <h1>{{ __('Ask a question') }}</h1>
+    @if ($faqs)<p class="sub">{{ __('It may be answered already:') }} <a class="lk" href="{{ route('learn.faqs') }}">{{ __('Common questions') }}</a></p>@endif
     <form class="form" method="post" action="{{ route('learn.ask') }}">@csrf
         @if ($lesson)<input type="hidden" name="lesson_id" value="{{ $lesson->id }}">@endif
         <label class="fld"><span>{{ __('Subject') }}</span><select name="subject_id" required><option value="">{{ __('Choose') }}</option>@foreach ($subjects as $s)<option value="{{ $s->id }}" @selected((int) old('subject_id', $subject) === $s->id)>{{ $s->t('name') }}</option>@endforeach</select></label>

@@ -60,6 +60,7 @@ class LearnWorkTest extends LearnTestCase
         $this->as($this->teacher)->get("/learn/work/$foreign->id")->assertNotFound();
         $this->delete("/learn/work/$foreign->id")->assertNotFound();
         $this->delete("/learn/work/$task->id")->assertSessionHas('ok');
+        $this->emptyBin();
         $this->assertSame(0, File::count());
     }
 
