@@ -84,7 +84,11 @@ class LearnClient(
             val wrong = runCatching { LearnJson.decodeFromString(Wrong.serializer(), text) }.getOrNull()
             throw ApiException("wrong", words = wrong?.errors?.values?.firstOrNull()?.firstOrNull() ?: wrong?.message)
         }
-        if (status !in 200..299) throw ApiException(if (status == 413) "too_large" else problem(status))
+        if (status !in 200..299) throw ApiException(when (status) {
+            410 -> Answering.OVER
+            413 -> "too_large"
+            else -> problem(status)
+        })
         return runCatching { LearnJson.decodeFromString(Done.serializer(), text) }.getOrDefault(Done())
     }
 

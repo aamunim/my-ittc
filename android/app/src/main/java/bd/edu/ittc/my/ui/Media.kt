@@ -4,8 +4,8 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.ExifInterface
 import android.graphics.pdf.PdfRenderer
+import android.media.ExifInterface
 import android.media.MediaPlayer
 import android.os.ParcelFileDescriptor
 import android.view.View
@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -89,6 +90,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -103,6 +105,8 @@ import bd.edu.ittc.my.api.errorText
 import bd.edu.ittc.my.learn.Academic
 import bd.edu.ittc.my.learn.Attached
 import bd.edu.ittc.my.learn.LearnFiles
+import bd.edu.ittc.my.learn.Pin
+import bd.edu.ittc.my.marks
 import bd.edu.ittc.my.session.SignedOut
 import bd.edu.ittc.my.util.digits
 import bd.edu.ittc.my.util.say
@@ -273,17 +277,17 @@ internal fun filmPage(id: String): String {
 
 /** A file on its page: a picture or a voice at once, a PDF as a button that opens it. */
 @Composable
-internal fun Shown(file: Attached, title: String, lms: Academic) {
+internal fun Shown(file: Attached, title: String, lms: Academic, pins: List<Pin> = emptyList()) {
     when (file.kind) {
-        "picture" -> Photo(file, title, lms)
+        "picture" -> Photo(file, title, lms, pins)
         "audio" -> Voice(file, lms)
-        "pdf" -> Paper(file, title, lms)
+        "pdf" -> Paper(file, title, lms, pins)
         else -> Unit
     }
 }
 
 @Composable
-private fun Paper(file: Attached, title: String, lms: Academic) {
+private fun Paper(file: Attached, title: String, lms: Academic, pins: List<Pin>) {
     val c = MaterialTheme.colorScheme
     var open by rememberSaveable(file.url) { mutableStateOf(false) }
     // The page it was left at is found again.
@@ -298,12 +302,12 @@ private fun Paper(file: Attached, title: String, lms: Academic) {
             Icon(AppIcons.Next, contentDescription = null, Modifier.size(22.dp), tint = c.primary)
         }
     }
-    if (open) Reader(file, title, lms, place) { open = false }
+    if (open) Reader(file, title, lms, pins, place) { open = false }
 }
 
 /** A PDF over the whole screen: its pages one under the other, larger with two fingers or the buttons. */
 @Composable
-private fun Reader(file: Attached, title: String, lms: Academic, place: LazyListState, onClose: () -> Unit) {
+private fun Reader(file: Attached, title: String, lms: Academic, pins: List<Pin>, place: LazyListState, onClose: () -> Unit) {
     val c = MaterialTheme.colorScheme
     var turn by remember { mutableIntStateOf(0) }
     var zoom by rememberSaveable { mutableFloatStateOf(1f) }
@@ -340,7 +344,7 @@ private fun Reader(file: Attached, title: String, lms: Academic, place: LazyList
                         val wide = maxWidth
                         Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
                             LazyColumn(Modifier.width(wide * zoom).fillMaxHeight(), state = place, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(pages.count) { n -> Leaflet(pages, n, wide) }
+                                items(pages.count) { n -> Leaflet(pages, n, wide, pins.filter { it.p == n + 1 }) }
                                 item { Spacer(Modifier.navigationBarsPadding().height(20.dp)) }
                             }
                         }
@@ -364,13 +368,14 @@ private fun Missed(why: String, onAgain: (() -> Unit)?) = Centered {
 
 /** One page of a PDF, drawn when it comes into sight. */
 @Composable
-private fun Leaflet(book: Book, n: Int, wide: Dp) {
+private fun Leaflet(book: Book, n: Int, wide: Dp, pins: List<Pin>) {
     val shape by produceState(0.7f, book, n) { value = book.shape(n) }
     // Sharp enough to be made larger, and not more than the phone can hold.
     val across = with(LocalDensity.current) { (wide.toPx() * 1.6f).toInt().coerceIn(400, 1800) }
     val picture by produceState<Bitmap?>(null, book, n, across) { value = book.draw(n, across) }
     Box(Modifier.fillMaxWidth().aspectRatio(shape).background(Color.White)) {
         picture?.let { Image(it.asImageBitmap(), contentDescription = say("Page {0}", n + 1), Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+        Pins(pins)
     }
 }
 
@@ -406,17 +411,17 @@ private class Book(file: File) {
 
 /** A picture as wide as the page. Pressed, it fills the screen and two fingers make it larger. */
 @Composable
-internal fun Photo(file: Attached, title: String, lms: Academic) {
+internal fun Photo(file: Attached, title: String, lms: Academic, pins: List<Pin> = emptyList()) {
     var turn by remember { mutableIntStateOf(0) }
     var open by rememberSaveable(file.url) { mutableStateOf(false) }
     val come = coming(file, lms, turn)
     val picture by produceState<Bitmap?>(null, come.file) { value = come.file?.let { from -> withContext(Dispatchers.IO) { readPicture(from) } } }
     val shown = picture
     when {
-        shown != null -> Image(
-            shown.asImageBitmap(), contentDescription = title,
-            Modifier.fillMaxWidth().aspectRatio(shown.width.toFloat() / shown.height).clip(Soft).clickable(role = Role.Button, onClickLabel = say("Larger")) { open = true },
-        )
+        shown != null -> Box(Modifier.fillMaxWidth().aspectRatio(shown.width.toFloat() / shown.height).clip(Soft).clickable(role = Role.Button, onClickLabel = say("Larger")) { open = true }) {
+            Image(shown.asImageBitmap(), contentDescription = title, Modifier.fillMaxSize())
+            Pins(pins)
+        }
         come.error != null -> Box(Modifier.fillMaxWidth()) { Missed(come.error) { turn++ } }
         else -> Box(Modifier.fillMaxWidth().height(180.dp).clip(Soft).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) { CircularProgressIndicator({ come.part }, Modifier.size(36.dp)) }
     }
@@ -429,8 +434,43 @@ internal fun Photo(file: Attached, title: String, lms: Academic) {
                 at = if (zoom == 1f) Offset.Zero else at + pan
             }
             Box(Modifier.fillMaxSize().background(Color.Black).transformable(fingers)) {
-                Image(shown.asImageBitmap(), contentDescription = title, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = at.x; translationY = at.y }, contentScale = ContentScale.Fit)
+                Box(Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = at.x; translationY = at.y }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.aspectRatio(shown.width.toFloat() / shown.height)) {
+                        Image(shown.asImageBitmap(), contentDescription = title, Modifier.fillMaxSize())
+                        Pins(pins)
+                    }
+                }
                 Box(Modifier.statusBarsPadding().padding(12.dp)) { RoundIcon(AppIcons.Cross, say("Close")) { open = false } }
+            }
+        }
+    }
+}
+
+/** The teacher's marks on a page. A comment near the right edge grows to the left. */
+@Composable
+private fun Pins(pins: List<Pin>) {
+    if (pins.isEmpty()) return
+    val right = say("Right")
+    val wrong = say("Wrong")
+    Layout(
+        {
+            pins.forEach { pin ->
+                when (pin.k) {
+                    "ok" -> Icon(AppIcons.Check, contentDescription = right, Modifier.size(30.dp).clip(CircleShape).background(Good).padding(5.dp), tint = Color.White)
+                    "no" -> Icon(AppIcons.Cross, contentDescription = wrong, Modifier.size(30.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error).padding(7.dp), tint = Color.White)
+                    else -> Text(pin.t, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, lineHeight = 16.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Yellow).padding(horizontal = 8.dp, vertical = 4.dp))
+                }
+            }
+        },
+        Modifier.fillMaxSize(),
+    ) { marks, room ->
+        val drawn = marks.map { it.measure(Constraints(maxWidth = room.maxWidth * 3 / 5)) }
+        layout(room.maxWidth, room.maxHeight) {
+            drawn.forEachIndexed { i, mark ->
+                val pin = pins[i]
+                val x = (pin.x * room.maxWidth).toInt()
+                val left = if (pin.k == "c") (if (pin.x > 0.6f) x - mark.width else x) else x - mark.width / 2
+                mark.place(left.coerceIn(0, maxOf(0, room.maxWidth - mark.width)), ((pin.y * room.maxHeight).toInt() - mark.height / 2).coerceIn(0, maxOf(0, room.maxHeight - mark.height)))
             }
         }
     }
