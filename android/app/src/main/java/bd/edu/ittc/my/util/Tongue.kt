@@ -30,7 +30,8 @@ object Tongue {
 /** A text of the app in its language: {0}, {1}... are [of]. */
 fun say(english: String, vararg of: Any?): String {
     val text = if (Tongue.bangla) BANGLA[english] ?: english else english
-    return if (of.isEmpty()) text else Regex("\\{(\\d)}").replace(text) { m -> of[m.groupValues[1].toInt()].let { if (it is Number) digits(it.toString()) else it.toString() } }
+    // Plain replacing, no Regex: Android's regex refuses patterns the computer's accepts ("}" alone).
+    return of.foldIndexed(text) { i, t, v -> t.replace("{$i}", if (v is Number) digits(v.toString()) else v.toString()) }
 }
 
 /** Numbers the way the app's language writes them. */
