@@ -16,6 +16,7 @@ use App\Http\Controllers\Learn\WorkController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\Staff\AlbumPhotoController;
 use App\Http\Controllers\Staff\DraftController;
+use App\Http\Controllers\Staff\FaqImportController;
 use App\Http\Controllers\Staff\FileController;
 use App\Http\Controllers\Staff\InboxController;
 use App\Http\Controllers\Staff\Learn\AttendanceController as StaffAttendanceController;
@@ -277,6 +278,11 @@ Route::middleware('web')->prefix('staff')->group(function () {
             Route::post('teachers/{teacher}/password', [LearnPeopleController::class, 'newPassword'])->name('teachers.password');
         });
 
+        Route::prefix('content/faq/import')->controller(FaqImportController::class)->group(function () {
+            Route::get('/', 'show')->name('faq.import');
+            Route::post('/', 'read');
+            Route::post('add', 'store')->name('faq.import.add');
+        });
         Route::prefix('content/{kind}/import')->whereIn('kind', ['trainee', 'alumni'])->controller(PeopleImportController::class)->group(function () {
             Route::get('/', 'show')->name('people.import');
             Route::post('/', 'read');

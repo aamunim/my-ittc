@@ -80,6 +80,7 @@
             <h2>{{ __('Academic') }}</h2>
             <ul>
                 <li><a href="{{ route('page', 'admission') }}">{{ __('Admission and fees') }}</a></li>
+                @if ($site->hasFaq())<li><a href="{{ route('list', 'faq') }}">{{ $site::label(config('site.lists.faq')) }}</a></li>@endif
                 <li><a href="{{ route('list', 'question-bank') }}">{{ __('Question bank') }}</a></li>
                 <li><a href="{{ route('list', 'lesson-plans') }}">{{ __('Lesson plans') }}</a></li>
                 <li><a href="{{ route('list', 'notices') }}">{{ __('Notices') }}</a></li>

@@ -5,6 +5,7 @@
         <h1>{{ $spec['label'] }}</h1>
         @if ($kind === 'review')<a class="btn line" href="{{ route('staff.reviews.import') }}">{{ __('Get from YouTube') }}</a>@endif
         @if (in_array($kind, ['trainee', 'alumni']))<a class="btn line" href="{{ route('staff.people.import', $kind) }}">{{ __('Get from Excel') }}</a>@endif
+        @if ($kind === 'faq')<a class="btn line" href="{{ route('staff.faq.import') }}">{{ __('Add many at once') }}</a>@endif
         <a class="btn blue" href="{{ route('staff.records.create', $kind) }}"><x-icon name="plus"/>{{ __('New: :one', ['one' => $spec['one']]) }}</a>
     </div>
     @if ($kind === 'slide')<p class="hint">{{ __('In the Gold design these are the large picture of the home page, up to ten, in the order you number them. A slide without a picture has the large picture of the settings. With no slides, the texts of the settings are shown over the newest gallery photos.') }} <a href="{{ route('staff.section', 'slider') }}">{{ __('Change the design and movement of the slider') }}</a></p>@endif

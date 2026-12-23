@@ -382,4 +382,21 @@ class SiteTest extends TestCase
         }
         $this->get('/gallery/'.$album->id)->assertOk()->assertSee('data-reel', false)->assertSee('<span class="who"> </span>', false);
     }
+
+    public function test_questions_stand_in_their_sections(): void
+    {
+        $this->get('/faq')->assertOk()->assertSee('Nothing has been added');
+        $this->get('/')->assertDontSee(url('/faq'));
+        $this->item(['type' => 'faq', 'title' => 'খরচ কত?', 'title_en' => 'What does it cost?', 'category' => 'ফি', 'category_en' => 'Fees', 'body' => '<p>৩৬,০০০ টাকা</p>', 'body_en' => '<p>Tk 36,000 </p></script>']);
+        $this->item(['type' => 'faq', 'title' => 'কোথায়?', 'body' => '<p>উত্তরায়</p>']);
+        $last = $this->item(['type' => 'faq', 'title' => 'কিস্তি হয়?', 'category' => 'ফি', 'body' => '<p>জি</p>']);
+        $page = $this->get('/faq')->assertOk()->assertSeeInOrder(['Fees', 'What does it cost?', 'কিস্তি হয়?', 'Other questions', 'কোথায়?'])->assertSee("id=\"q-$last->id\"", false);
+        preg_match('~<script type="application/ld\+json">(.*?)</script>~s', $page->getContent(), $m);
+        $this->assertSame(['What does it cost?', 'Tk 36,000'], [json_decode($m[1])->mainEntity[0]->name, trim(str_replace('</script>', '', json_decode($m[1])->mainEntity[0]->acceptedAnswer->text))]);
+        // The answers are looked through too.
+        $this->get('/bn/faq?q=উত্তরায়')->assertSee('কোথায়?')->assertDontSee('খরচ কত?');
+        $this->get('/faq?q=zzz')->assertSee('No question was found')->assertSee('See all questions');
+        $this->app->forgetInstance(Site::class);
+        $this->get('/')->assertSee(url('/faq'));
+    }
 }

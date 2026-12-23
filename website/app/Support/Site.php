@@ -21,6 +21,8 @@ class Site
 
     private ?Collection $blocks = null;
 
+    private ?bool $faq = null;
+
     public string $design;
 
     public function __construct()
@@ -211,7 +213,7 @@ class Site
 
         return collect(config('site.menu'))->map(function ($group, $key) use ($pages, $bySlug, $fixed) {
             $items = collect($group['items'])->map(fn ($name) => match (true) {
-                $name === 'faq' && ! Item::shown('faq')->exists() => null,
+                $name === 'faq' && ! $this->hasFaq() => null,
                 $name === 'gallery' => [__('Photos'), route('gallery')],
                 (bool) $list = config("site.lists.$name") => [self::label($list), route('list', $list['path'])],
                 (bool) $people = config("site.people.$name") => [self::label($people), route('people', $people['path'])],
@@ -231,6 +233,11 @@ class Site
         [$icon, $bn, $en] = config('site.menu_looks')[$name === $group ? "$name-page" : $name];
 
         return ['icon' => $icon, 'text' => Local::bangla() ? $bn : $en];
+    }
+
+    public function hasFaq(): bool
+    {
+        return $this->faq ??= Item::shown('faq')->exists();
     }
 
     public function links(bool $urgent): Collection

@@ -173,6 +173,7 @@
             <section class="sec {{ $around($key) }}" data-part="{{ $key }}"><div class="wrap thin {{ $inside($key) }}">
                 <div class="heads"><h2>{{ $title }}</h2><x-under name="faq_text"/></div>
                 @include('parts.answers')
+                <p class="allfaq"><a class="end" href="{{ route('list', 'faq') }}">{{ __('See all questions') }} <x-arrow/></a></p>
                 @if ($wa = $site->get('whatsapp'))
                     <div class="box more"><p><b>{{ $site->get('ask_title') }}</b>{{ $site->get('ask_text') }}</p><x-to name="ask_button" class="btn" :href="'https://wa.me/'.$site::dial($wa)" :arrow="false"/></div>
                 @endif

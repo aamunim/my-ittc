@@ -1052,4 +1052,35 @@ class StaffTest extends TestCase
         $this->app->forgetScopedInstances();
         $this->get('/staff/health')->assertSee('২টা লিংক বা ফাইল খুলছে না')->assertDontSee('মরা লিংক');
     }
+
+    public function test_many_questions_are_added_at_once(): void
+    {
+        $this->get('/staff/content/faq/import')->assertRedirect('/staff/login');
+        $this->signedIn()->get('/staff/content/faq')->assertSee('/staff/content/faq/import');
+        $this->get('/staff/content/faq/import')->assertOk()->assertSee('[প্রশ্ন]');
+        // As people write them: names of sections, numbers, and steps with numbers in an answer.
+        $plain = "FAQ\n\nফি ও ক্লাস\n১. মোট খরচ কত?\n৩৬,০০০ টাকা। কল করুন: ০১৭০০ ০০ ০০ ০০।\n২. ভর্তি হব কীভাবে? আমি চাকরি করি।\nদুই ধাপে।\n1. ফরম নিন।\n2. জমা দিন।\nঅন্য কথা\n৩. কলেজ কোথায়?\nউত্তরায়।";
+        $this->post('/staff/content/faq/import', ['text' => $plain])->assertOk()->assertSeeInOrder(['ফি ও ক্লাস', 'মোট খরচ কত?', 'ভর্তি হব কীভাবে? আমি চাকরি করি।', 'ফরম নিন।', 'অন্য কথা', 'কলেজ কোথায়?'])
+            ->assertSee('<a href="tel:&#43;8801700000000">০১৭০০ ০০ ০০ ০০</a>', false);
+        $this->assertSame(0, Item::count());
+        $this->post('/staff/content/faq/import/add', ['text' => $plain, 'pick' => [0, 2], 'is_published' => 1])->assertRedirect('/staff/content/faq')->assertSessionHas('ok');
+        $this->assertSame([['মোট খরচ কত?', 'ফি ও ক্লাস'], ['কলেজ কোথায়?', 'অন্য কথা']], Item::orderBy('id')->get()->map(fn ($i) => [$i->title, $i->category])->all());
+
+        // As the prompt asks an AI for them: both languages. The one already here gets its English, and keeps its earlier text.
+        $marked = "```\n**[বিভাগ]** ফি\n[Section] Fees\n\n[প্রশ্ন] মোট খরচ কত ?\n[উত্তর] সব মিলিয়ে:\n- ভর্তি **৬,০০০**\n- কোর্স ফি\n[Question] What does it cost?\n[Answer] In all: <script>x</script>https://example.com/fees.\n[প্রশ্ন] কিস্তি হয়?\n[উত্তর] জি।\n```";
+        $this->post('/staff/content/faq/import', ['text' => $marked])->assertOk()->assertSee('এই প্রশ্ন আগে থেকেই আছে');
+        $this->post('/staff/content/faq/import/add', ['text' => $marked, 'pick' => [0, 1]])->assertSessionHasNoErrors();
+        $one = Item::where('title_en', 'What does it cost?')->sole();
+        $this->assertSame(['ফি', 'Fees', '<p>সব মিলিয়ে:</p><ul><li>ভর্তি <strong>৬,০০০</strong></li><li>কোর্স ফি</li></ul>', true], [$one->category, $one->category_en, $one->body, $one->is_published]);
+        $this->assertStringNotContainsString('<script', $one->body_en);
+        $this->assertStringContainsString('<a href="https://example.com/fees">https://example.com/fees</a>.', $one->body_en);
+        $this->assertStringContainsString('৩৬,০০০', Version::of("faq-$one->id")->first()->data['body']);
+        $this->assertSame([3, false, 'Fees'], [Item::count(), ($new = Item::where('title', 'কিস্তি হয়?')->sole())->is_published, $new->category_en]);
+        $this->get("/staff/content/faq/$one->id")->assertOk();
+
+        $this->post('/staff/content/faq/import', ['text' => 'শুধু কথা'])->assertSessionHasErrors('text');
+        $this->post('/staff/content/faq/import', ['file' => UploadedFile::fake()->createWithContent('a.txt', "\xff\xfe\x00")])->assertSessionHasErrors('text');
+        $this->post('/staff/content/faq/import', ['text' => '1. '.str_repeat('k', 201)."?\nYes."])->assertSessionHasErrors('text');
+        $this->post('/staff/content/faq/import', ['text' => "Money\n1. Can I pay later?\nYes."])->assertOk()->assertSee('Can I pay later?');
+    }
 }
