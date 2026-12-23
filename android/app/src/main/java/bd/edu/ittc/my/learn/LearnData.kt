@@ -116,7 +116,7 @@ data class Today(
 
 /** A file of the LMS. [kind]: picture, audio, pdf or other. [keep]: it may be downloaded. */
 @Serializable
-data class Attached(val url: String = "", val name: String = "", val kind: String = "other", val size: String = "", val keep: Boolean = false)
+data class Attached(val id: Long = 0, val url: String = "", val name: String = "", val kind: String = "other", val size: String = "", val keep: Boolean = false)
 
 @Serializable
 data class Week(val title: String = "", val before: String = "", val after: String = "", val days: List<Day> = emptyList()) {
@@ -198,6 +198,80 @@ data class Material(
     /** Why it cannot be read here. */
     val wait: String? = null,
 )
+
+/** The assignments: those to do, and the others. */
+@Serializable
+data class Works(val waiting: List<Line> = emptyList(), val rows: List<Line> = emptyList())
+
+/** [state]: none, sent, back (do it again), done, or hidden: marked, but not to be seen until the fee is paid. */
+@Serializable
+data class Work(
+    val id: Long = 0,
+    val title: String = "",
+    val sub: String = "",
+    val colour: Int? = null,
+    val body: String? = null,
+    val file: Attached? = null,
+    val rubric: List<Point> = emptyList(),
+    val points: String = "",
+    val state: String = "none",
+    val sent: Sent? = null,
+    val submit: Submit = Submit(),
+    val result: Result? = null,
+) {
+    @Serializable
+    data class Point(val name: String = "", val most: String = "", val got: String? = null, val part: Int = 0)
+
+    @Serializable
+    data class Sent(val at: String = "", val number: String = "", val pages: List<Attached> = emptyList())
+
+    /** [shut]: it would be taken, were it not for an overdue fee. [mb] in all, [most] files. */
+    @Serializable
+    data class Submit(val open: Boolean = false, val shut: Boolean = false, val mb: Int = 10, val most: Int = 20, val late: String? = null)
+
+    @Serializable
+    data class Result(val score: String? = null, val cut: String? = null, val comment: String? = null, val voice: String? = null, val pins: List<Pin> = emptyList())
+}
+
+/** A teacher's mark on a page: [f] is the file, [p] the page of a PDF, [x] and [y] 0 to 1, [k] ok, no or c with words ([t]). */
+@Serializable
+data class Pin(val f: Long = 0, val p: Int = 0, val x: Float = 0f, val y: Float = 0f, val k: String = "", val t: String = "")
+
+@Serializable
+data class Quizzes(val open: List<Line> = emptyList(), val practice: List<Practice> = emptyList(), val rows: List<Line> = emptyList()) {
+    @Serializable
+    data class Practice(val id: Long = 0, val name: String = "", val colour: Int? = null, val sub: String = "")
+}
+
+/** Before a quiz. */
+@Serializable
+data class Quiz(val id: Long = 0, val title: String = "", val sub: String = "", val open: Boolean = false, val rules: List<String> = emptyList())
+
+/** During it. [left]: seconds, null without a limit. */
+@Serializable
+data class Exam(val attempt: Long = 0, val title: String = "", val left: Int? = null, val questions: List<Question> = emptyList()) {
+    @Serializable
+    data class Question(val body: String = "", val options: List<String> = emptyList(), val mine: Int? = null)
+}
+
+/** After it. [practice]: the subject, when it was only that. [later]: when the right answers show. */
+@Serializable
+data class Score(
+    val title: String = "",
+    val score: String = "",
+    val of: String = "",
+    val part: Int = 0,
+    val words: String = "",
+    val practice: Long? = null,
+    val later: String? = null,
+    val answers: List<Answer> = emptyList(),
+) {
+    @Serializable
+    data class Answer(val body: String = "", val mine: String? = null, val right: String = "", val ok: Boolean = false, val why: String? = null, val lesson: Lesson? = null)
+
+    @Serializable
+    data class Lesson(val id: Long = 0, val name: String = "")
+}
 
 /** One page as it came, not taken apart yet: [frame] is read, the rest when it is shown. */
 class Sheet(val text: String) {

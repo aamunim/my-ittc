@@ -30,6 +30,11 @@ private val DRAWN = listOf(
     Regex("learn/subjects/lesson/\\d+"),
     Regex("learn/materials"),
     Regex("learn/materials/\\d+"),
+    Regex("learn/work"),
+    Regex("learn/work/\\d+"),
+    Regex("learn/quizzes"),
+    Regex("learn/quizzes/\\d+"),
+    Regex("learn/quizzes/practice/\\d+"),
 )
 
 fun isDrawn(path: String): Boolean = path.substringBefore('?').let { p -> DRAWN.any { it.matches(p) } }
@@ -210,10 +215,7 @@ class Academic(
         val bangla = Tongue.bangla
         sending += scope.launch {
             try {
-                val answer = inside {
-                    val key = csrf ?: client.page(inTongue(TODAY, bangla)!!).frame.csrf.orEmpty().also { csrf = it }
-                    client.send(method, inTongue(path, bangla)!!, key, fields, files)
-                }
+                val answer = post(path, bangla, fields, method, files)
                 (answer.ok ?: answer.notice)?.let { _said.value = it }
                 done(answer)
             } catch (_: SignedOut) {
@@ -227,7 +229,37 @@ class Academic(
         sending.removeAll { it.isCompleted }
     }
 
+    private suspend fun post(path: String, bangla: Boolean, fields: JsonObject, method: String = "POST", files: List<Pair<String, File>> = emptyList()): Done = inside {
+        val key = csrf ?: client.page(inTongue(TODAY, bangla)!!).frame.csrf.orEmpty().also { csrf = it }
+        client.send(method, inTongue(path, bangla)!!, key, fields, files)
+    }
+
     private val sending = mutableListOf<Job>()
+
+    private val quizzes = mutableMapOf<Long, Answering>()
+
+    /** The quiz on [path] being answered. It goes on while other pages are open. [leaf] is that page. */
+    fun answering(path: String, sheet: Exam, leaf: Leaf): Answering = quizzes.getOrPut(sheet.attempt) {
+        val bangla = leaf.bangla
+        Answering(
+            scope,
+            sheet.questions.withIndex().mapNotNull { (i, q) -> q.mine?.let { i to it } }.toMap(),
+            // It was so long when the page came.
+            sheet.left?.let { leaf.at + it * 1000L },
+            now,
+            send = {
+                try {
+                    post("learn/quizzes/answers/${sheet.attempt}", bangla, it)
+                } catch (_: SignedOut) {
+                    signedOut()
+                }
+            },
+            ended = {
+                // Its page is the result now. The quiz stays here until that has come.
+                load(path)
+            },
+        )
+    }
 
     /** Brings a file of the LMS to [place]. */
     suspend fun bring(url: String, place: File, came: (Float) -> Unit = {}) = inside { client.file(url, place, came) }
@@ -271,6 +303,8 @@ class Academic(
         sending.clear()
         drafts.clear()
         written.clear()
+        quizzes.values.forEach { it.stop() }
+        quizzes.clear()
         client.leave()
         visit = 0
         csrf = null

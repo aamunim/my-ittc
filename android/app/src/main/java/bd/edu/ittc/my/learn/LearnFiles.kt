@@ -3,6 +3,13 @@ package bd.edu.ittc.my.learn
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import java.io.InputStream
+import java.io.DataInputStream
+import bd.edu.ittc.my.ui.readPicture
+import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
 import android.webkit.WebStorage
@@ -93,6 +100,37 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
     /** The newest first. */
     fun all(): List<File> = dir.listFiles { f -> f.isFile && !f.name.endsWith(PART) }.orEmpty().sortedByDescending { it.lastModified() }
 
+    private val going = File(context.cacheDir, "learn-send")
+
+    /**
+     * Makes a page to hand in of what the student chose: a photo is made small enough to be sent, a PDF stays
+     * as it is. Null when it is neither.
+     */
+    suspend fun page(from: Uri): File? = withContext(Dispatchers.IO) {
+        going.mkdirs()
+        // Those of last week were sent, or forgotten.
+        going.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 7 * 24 * 3600_000L }?.forEach { it.delete() }
+        val raw = File.createTempFile("page-", PART, going)
+        try {
+            (context.contentResolver.openInputStream(from) ?: return@withContext null).use { file -> raw.outputStream().use { file.copyTo(it) } }
+            if (raw.inputStream().use { String(it.readNBytesOf(5), Charsets.ISO_8859_1) } == "%PDF-") {
+                return@withContext File(going, raw.name.removeSuffix(PART) + ".pdf").takeIf { raw.renameTo(it) }
+            }
+            val read = readPicture(raw, 2200) ?: return@withContext null
+            // What is see-through would be black in a JPEG.
+            val picture = if (!read.hasAlpha()) read else Bitmap.createBitmap(read.width, read.height, Bitmap.Config.ARGB_8888).also { Canvas(it).run { drawColor(Color.WHITE); drawBitmap(read, 0f, 0f, null) } }
+            File(going, raw.name.removeSuffix(PART) + ".jpg").also { page -> page.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 85, it) } }
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } finally {
+            raw.delete()
+        }
+    }
+
+    private fun InputStream.readNBytesOf(n: Int): ByteArray = ByteArray(n).also { DataInputStream(this).run { runCatching { readFully(it) } } }
+
     private val reading = File(context.cacheDir, "learn-read")
 
     /** Where a file is kept to be read inside the app. The phone may take the room back. */
@@ -153,6 +191,7 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
         shots.deleteRecursively()
         leaves.deleteRecursively()
         reading.deleteRecursively()
+        going.deleteRecursively()
         CookieManager.getInstance().run {
             removeAllCookies(null)
             flush()

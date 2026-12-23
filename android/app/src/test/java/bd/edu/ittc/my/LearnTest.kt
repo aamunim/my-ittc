@@ -15,6 +15,7 @@ import bd.edu.ittc.my.learn.pathOf
 import bd.edu.ittc.my.ui.clock
 import bd.edu.ittc.my.ui.filmPage
 import bd.edu.ittc.my.ui.proseOf
+import bd.edu.ittc.my.learn.Answering
 import kotlinx.serialization.json.JsonObject
 import bd.edu.ittc.my.ui.DoorSign
 import bd.edu.ittc.my.ui.academicDoor
@@ -283,6 +284,53 @@ class LearnTest {
         lms.wrote("n", "new")
         assertEquals("new", lms.textOf("n", "old", old))
         assertEquals("newer", lms.textOf("n", "newer", old.copy(at = Long.MAX_VALUE)))
+    }
+
+    private fun JsonObject.said() = getValue("a").toString() + if ("save" in this) "" else "!"
+
+    @Test fun `each answer is sent, again when it did not arrive, and finishing sends them all`() = runBlocking {
+        val sent = mutableListOf<String>()
+        var broken = true
+        var ended = 0
+        val quiz = Answering(this, mapOf(0 to 1), null, System::currentTimeMillis, send = {
+            if (broken) throw ApiException("network").also { broken = false }
+            sent += it.said()
+        }, ended = { ended++ })
+        quiz.choose(1, 2)
+        withTimeout(5000) { quiz.trouble.first { it != null } }
+        withTimeout(5000) { quiz.trouble.first { it == null } }
+        assertEquals(listOf("""{"0":1,"1":2}"""), sent)
+        quiz.choose(1, 2)
+        quiz.choose(2, 0)
+        quiz.finish()
+        quiz.finish()
+        quiz.choose(0, 3)
+        withTimeout(5000) { while (ended == 0) kotlinx.coroutines.delay(10) }
+        assertEquals("""{"0":1,"1":2,"2":0}!""", sent.last())
+        assertEquals(1, ended)
+    }
+
+    @Test fun `a quiz ends when its time is up, or when the website says so`() = runBlocking {
+        var ended = 0
+        val sent = mutableListOf<String>()
+        Answering(this, emptyMap(), System.currentTimeMillis() + 100, System::currentTimeMillis, { sent += it.said() }, { ended++ })
+        withTimeout(5000) { while (ended == 0) kotlinx.coroutines.delay(10) }
+        assertEquals(listOf("{}!"), sent)
+        val other = Answering(this, emptyMap(), System.currentTimeMillis() + 60_000, System::currentTimeMillis, { throw ApiException(Answering.OVER) }, { ended++ })
+        other.choose(0, 0)
+        withTimeout(5000) { while (ended == 1) kotlinx.coroutines.delay(10) }
+        assertTrue(other.ending.value)
+    }
+
+    @Test fun `pages are handed in as files`() = runBlocking {
+        var sent = ""
+        lms(mutableListOf()) { r -> if (r.method == "GET") MockResponse(body = "{\"csrf\":\"k\"}") else MockResponse(body = "{\"ok\":\"Yes\"}").also { sent = r.body!!.utf8() } }
+        val lms = vm(signedIn = true).academic!!
+        val page = java.io.File.createTempFile("page-", ".jpg").apply { writeText("PHOTO") }
+        lms.send("learn/work/1", files = listOf("pages[]" to page, "pages[]" to page))
+        assertEquals("Yes", withTimeout(5000) { lms.said.first { it != null } })
+        assertEquals(2, Regex("name=\"pages\\[]\"; filename=\"page-\\d+.jpg\"\r\nContent-Type: image/jpeg").findAll(sent).count())
+        assertTrue("PHOTO" in sent)
     }
 
     @Test fun `words of a lesson are paragraphs and lists`() {
