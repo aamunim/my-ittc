@@ -120,6 +120,20 @@ class Task extends Model
         };
     }
 
+    /** What a trainee sees of it in a list: [word, colour]. */
+    public function tag(): array
+    {
+        return $this->mine()?->tag() ?? ($this->takes(null) ? [__('To do'), 'y'] : [__('Not submitted'), 'r']);
+    }
+
+    /** "Educational Psychology, 2 days left": the day, or when it was handed in. */
+    public function about(): string
+    {
+        $paper = $this->mine();
+
+        return $this->subject->t('name').', '.($paper && $paper->state !== 'back' ? $paper->sentAt() : $this->left());
+    }
+
     /** "Due today", "4 days left", "2 days late" */
     public function left(): string
     {
