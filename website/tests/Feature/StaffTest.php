@@ -371,7 +371,7 @@ class StaffTest extends TestCase
         $this->artisan('site:fetch-reviews')->assertSuccessful();
         $this->artisan('site:fetch-reviews')->assertSuccessful();
         $this->assertSame(['নতুন ভিডিও'], Person::where('is_published', false)->pluck('name')->all());
-        $this->assertSame(1, Activity::where('staff_name', 'YouTube প্লেলিস্ট')->count());
+        $this->assertSame(['1 new review, waiting to be switched on'], Activity::where('staff_name', 'YouTube')->pluck('subject')->all());
         $this->artisan('site:fetch-reviews')->assertFailed();
 
         $this->delete('/staff/reviews/daily')->assertRedirect('/staff/reviews/import');
