@@ -35,6 +35,15 @@ private val DRAWN = listOf(
     Regex("learn/quizzes"),
     Regex("learn/quizzes/\\d+"),
     Regex("learn/quizzes/practice/\\d+"),
+    Regex("learn/questions"),
+    Regex("learn/questions/\\d+"),
+    Regex("learn/questions/ask"),
+    Regex("learn/marks"),
+    Regex("learn/attendance"),
+    Regex("learn/teaching"),
+    Regex("learn/teaching/\\d+"),
+    Regex("learn/teaching/edit(/\\d+)?"),
+    Regex("learn/notices"),
 )
 
 fun isDrawn(path: String): Boolean = path.substringBefore('?').let { p -> DRAWN.any { it.matches(p) } }
@@ -98,6 +107,11 @@ class Academic(
     fun follow(path: String) {
         _open.update { list -> if (list.size < 2) list + path else list.dropLast(1).let { below -> below.indexOf(path).let { at -> if (at >= 0) below.take(at + 1) else below + path } } }
         load(path)
+    }
+
+    /** The same after the form on [from] is sent, unless that page was left meanwhile. */
+    fun follow(path: String?, from: String) {
+        if (path != null && _open.value.last() == from) follow(path)
     }
 
     /** False when only the first page is open. */

@@ -461,7 +461,7 @@ internal fun MaterialsPage(path: String, first: Leaf, s: Place) {
     val kinds = (seen ?: read(first.sheet, Materials.serializer()))?.kinds.orEmpty()
     PageBody(key, leaf, s.lms, top = {
         Hero(say("Materials"), say("Slides, notes, PDFs and more from all your subjects."), onBack = s.back, action = { RoundIcon(AppIcons.Download, say("Files on this phone")) { shelf = true } }) {
-            Search(typed) { typed = it }
+            Search(typed, say("Search by name or subject")) { typed = it }
         }
     }) {
         s.Fee(leaf)
@@ -482,7 +482,7 @@ internal fun MaterialsPage(path: String, first: Leaf, s: Place) {
 
 /** A search field on a page's dark top. */
 @Composable
-internal fun Search(value: String, onChange: (String) -> Unit) {
+internal fun Search(value: String, hint: String, onChange: (String) -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
     BasicTextField(
         value, { onChange(it.take(80)) },
@@ -496,7 +496,7 @@ internal fun Search(value: String, onChange: (String) -> Unit) {
             Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.14f)).heightIn(min = 50.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(AppIcons.Search, contentDescription = null, Modifier.size(20.dp), tint = Color.White)
                 Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) Text(say("Search by name or subject"), color = Color.White.copy(alpha = 0.75f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (value.isEmpty()) Text(hint, color = Color.White.copy(alpha = 0.75f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     field()
                 }
                 if (value.isNotEmpty()) {
@@ -515,7 +515,7 @@ internal fun Chip(name: String, on: Boolean, onPick: () -> Unit) {
     Box(
         Modifier.heightIn(min = 44.dp).clip(CircleShape).background(if (on) c.primary else c.surface).border(1.dp, if (on) c.primary else c.outlineVariant, CircleShape).selectable(on, role = Role.Tab, onClick = onPick).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(name, color = if (on) c.onPrimary else c.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1) }
+    ) { Text(name, color = if (on) c.onPrimary else c.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
 @Composable

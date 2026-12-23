@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -190,7 +191,7 @@ private fun Said(tone: String, icon: ImageVector, title: String, text: String) {
 
 /** What the marks are for. With [ink] also how many each got. */
 @Composable
-private fun Points(points: List<Work.Point>, ink: Color?) {
+internal fun Points(points: List<Work.Point>, ink: Color?) {
     val c = MaterialTheme.colorScheme
     points.forEach { one ->
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp).semantics(mergeDescendants = true) {}) {
@@ -520,7 +521,7 @@ internal fun ScorePage(path: String, leaf: Leaf, s: Place) {
     PageBody(path, leaf, s.lms, top = {
         Hero(one.words, one.title, if (one.part >= 50) Color(0xFF12633F) else Color(0xFF8A3B12), s.back) {
             Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                Ring(one)
+                Ring(one.part, one.score, one.of, 104, Yellow, Color.White)
                 Column(Modifier.weight(1f)) {
                     one.later?.let { Text(it, color = Color.White, fontSize = 14.5.sp, lineHeight = 20.sp) }
                     one.practice?.let { subject ->
@@ -566,22 +567,24 @@ private fun Given(text: String, what: String, ink: Color, struck: Boolean) {
     }
 }
 
-/** The score in a ring that is as full as it is good. */
+/** [text], and [of] under it, in a ring that is full to [part] per cent. */
 @Composable
-private fun Ring(one: Score) {
+internal fun Ring(part: Int, text: String, of: String?, size: Int, on: Color, ink: Color) {
     Box(
-        Modifier.size(104.dp).drawBehind {
-            val line = Stroke(11.dp.toPx(), cap = StrokeCap.Round)
+        Modifier.size(size.dp).drawBehind {
+            val line = Stroke((size * 0.105f).dp.toPx(), cap = StrokeCap.Round)
             val edge = line.width / 2
-            val room = Size(size.width - line.width, size.height - line.width)
-            drawArc(Color.White.copy(alpha = 0.2f), 0f, 360f, false, Offset(edge, edge), room, style = line)
-            if (one.part > 0) drawArc(Yellow, -90f, 3.6f * one.part, false, Offset(edge, edge), room, style = line)
+            val room = Size(this.size.width - line.width, this.size.height - line.width)
+            drawArc(ink.copy(alpha = 0.18f), 0f, 360f, false, Offset(edge, edge), room, style = line)
+            if (part > 0) drawArc(on, -90f, 3.6f * part.coerceAtMost(100), false, Offset(edge, edge), room, style = line)
         }.semantics(mergeDescendants = true) {},
         contentAlignment = Alignment.Center,
     ) {
+        // It stays inside the ring, also with large letters.
+        val large = LocalDensity.current.fontScale.coerceAtLeast(1f)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(one.score, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 32.sp)
-            Text("/ ${one.of}", color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(text, color = ink, fontWeight = FontWeight.ExtraBold, fontSize = (size * 0.27f / large).sp, lineHeight = (size * 0.3f / large).sp)
+            if (of != null) Text("/ $of", color = ink.copy(alpha = 0.85f), fontWeight = FontWeight.Bold, fontSize = (size * 0.135f / large).sp, lineHeight = (size * 0.16f / large).sp)
         }
     }
 }

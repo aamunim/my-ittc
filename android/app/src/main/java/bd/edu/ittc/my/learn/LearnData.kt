@@ -2,6 +2,7 @@ package bd.edu.ittc.my.learn
 
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -272,6 +273,63 @@ data class Score(
     @Serializable
     data class Lesson(val id: Long = 0, val name: String = "")
 }
+
+/** A subject or a lesson, only by its name. */
+@Serializable
+data class Named(val id: Long = 0, val name: String = "")
+
+@Serializable
+data class Forum(val rows: List<Asked> = emptyList(), val subjects: List<Named> = emptyList())
+
+@Serializable
+data class Talk(val question: Asked = Asked(), val canDelete: Boolean = false)
+
+/** The form of a new question. [lesson]: it is about this one. [anonymous]: the name may be hidden. */
+@Serializable
+data class Asking(val subjects: List<Named> = emptyList(), val subject: Long? = null, val lesson: Named? = null, val anonymous: Boolean = false)
+
+@Serializable
+data class Marks(val grades: List<Grade> = emptyList(), val tasks: List<Line> = emptyList(), val quizzes: List<Line> = emptyList()) {
+    /** The published in-course marks of a subject. */
+    @Serializable
+    data class Grade(val subject: String = "", val colour: Int? = null, val total: String = "", val part: Int = 0, val on: String = "", val parts: List<Work.Point> = emptyList())
+}
+
+/** The attendance. [low]: under what the college asks for. */
+@Serializable
+data class Presence(val part: Int = 0, val percent: String = "", val low: Boolean = false, val words: String = "", val subjects: List<Of> = emptyList(), val missed: List<Of> = emptyList()) {
+    @Serializable
+    data class Of(val name: String = "", val sub: String = "", val colour: Int? = null, val part: Int = 0, val percent: String = "", val low: Boolean = false)
+}
+
+/** Practice teaching: the classes taught. */
+@Serializable
+data class Diary(val rows: List<Line> = emptyList(), val school: String = "", val observer: String? = null, val count: String = "", val goal: String = "", val part: Int = 0)
+
+@Serializable
+data class Taught(val id: Long = 0, val title: String = "", val sub: String = "", val plan: List<Plan> = emptyList(), val canDelete: Boolean = false, val seen: Seen? = null) {
+    @Serializable
+    data class Plan(val field: String = "", val title: String = "", val text: String? = null)
+
+    /** What the teacher who watched it gave. */
+    @Serializable
+    data class Seen(val score: String = "", val most: String = "", val comment: String? = null, val by: String = "", val lines: List<Work.Point> = emptyList())
+}
+
+/** The form of a class taught. [fixed]: it was observed, and only the plan may change. [classes]: those written before. */
+@Serializable
+data class TaughtForm(
+    val id: Long? = null,
+    val topic: String? = null,
+    @SerialName("class") val grade: String? = null,
+    val day: String = "",
+    val fixed: Boolean = false,
+    val classes: List<String> = emptyList(),
+    val plan: List<Taught.Plan> = emptyList(),
+)
+
+@Serializable
+data class Notices(val rows: List<Line> = emptyList())
 
 /** One page as it came, not taken apart yet: [frame] is read, the rest when it is shown. */
 class Sheet(val text: String) {

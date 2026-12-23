@@ -274,6 +274,12 @@ class LearnTest {
         lms.go("learn/subjects/lesson/1")
         lms.follow("learn/subjects/lesson/2")
         assertEquals(listOf("learn", "learn/subjects/1", "learn/subjects/lesson/2"), lms.open.value)
+        // A form's answer opens its page only if the form is still open.
+        lms.follow("learn/questions/9", from = "learn/questions/ask")
+        assertEquals("learn/subjects/lesson/2", lms.open.value.last())
+        lms.go("learn/questions/ask")
+        lms.follow("learn/questions/9", from = "learn/questions/ask")
+        assertEquals(listOf("learn", "learn/subjects/1", "learn/subjects/lesson/2", "learn/questions/9"), lms.open.value)
     }
 
     @Test fun `a note saved after its page came is the one shown`() = runBlocking {
