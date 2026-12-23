@@ -101,6 +101,14 @@
     });
     addEventListener('pageshow', (e) => e.persisted && location.reload());
   });
+  // A sheet of paper, as wide as the screen has room for.
+  const table = document.querySelector('.own .table');
+  if (table) {
+    const fit = () => table.style.setProperty('--fit', Math.min(1, (table.clientWidth - 2 * parseFloat(getComputedStyle(table).paddingLeft)) / 794));
+    addEventListener('resize', fit);
+    fit();
+  }
+
   document.querySelector('[data-print]')?.addEventListener('click', () => print());
 
   // The points of a class observed in a school without internet wait on the phone, and go when it is back.

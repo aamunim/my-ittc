@@ -394,6 +394,7 @@ $learn = function () {
             Route::get('quizzes/{id}', 'show')->name('quiz');
         });
         Route::get('marks', [GradeController::class, 'index'])->name('marks');
+        Route::get('marks/sheet', [GradeController::class, 'sheet'])->name('sheet');
         Route::controller(TeachingController::class)->prefix('teaching')->whereNumber(['id', 'student'])->group(function () {
             Route::get('/', 'index')->name('teaching');
             Route::get('{id}', 'show')->name('taught');

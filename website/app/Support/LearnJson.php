@@ -10,6 +10,7 @@ use App\Models\Learn\File;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Material;
 use App\Models\Learn\Notice;
+use App\Models\Learn\Post;
 use App\Models\Learn\Question;
 use App\Models\Learn\Quiz;
 use App\Models\Learn\RollCall;
@@ -252,10 +253,47 @@ class LearnJson
         $counts = fn ($counts) => $counts ? __('counts towards the total') : __('practice only');
 
         return [
+            'sheet' => $d['sheet'],
             'grades' => static::list($d['grades'], fn ($g) => ['subject' => $g->subject->t('name'), 'colour' => static::colour($g->subject), 'total' => Gradebook::show($g->published['total']), 'part' => (int) round($g->published['total']), 'on' => Results::said($g),
                 'parts' => array_map(fn ($part, $most) => ['name' => Gradebook::names()[$part] ?? $part, 'got' => Gradebook::show($g->published['parts'][$part]), 'most' => Local::digits($most), 'part' => (int) min(100, 100 * ($g->published['parts'][$part] ?? 0) / max(1, $most))], array_keys($g->published['split']), $g->published['split'])]),
             'tasks' => static::list($d['papers'], fn ($p) => static::row(['task', $p->task_id], $p->task->t('title'), $p->task->subject->t('name').', '.$counts($p->task->counts), [$p->outOf(), 'g'], $p->task->subject)),
             'quizzes' => static::list($d['attempts'], fn ($a) => static::row(['quiz', $a->quiz_id], $a->quiz->t('title'), $a->quiz->subject->t('name').', '.$counts($a->quiz->counts), [$a->outOf(), 'g'], $a->quiz->subject)),
+        ];
+    }
+
+    /** The result sheet as a table: a head, and a row for each subject with a cell under each of it, or why it has none. */
+    protected static function pageSheet(array $d): array
+    {
+        [$result, $rules, $options] = [$d['result'], $d['rules'], $d['options']];
+        $row = $result->rows[0];
+        $grades = $options['grade'] && $rules->on;
+        $most = Results::most($row->marks);
+        $wait = fn ($s, $why) => ['name' => $s->t('name'), 'cells' => [], 'bad' => false, 'wait' => $why];
+        $line = function ($s) use ($row, $result, $rules, $grades, $most, $wait) {
+            if (! $mark = $row->marks[$s->id] ?? null) {
+                return $wait($s, __('No result yet'));
+            }
+            $part = fn ($p) => Gradebook::show($mark['parts'][$p] ?? null).(! $most && isset($mark['split'][$p]) ? ' / '.Local::digits($mark['split'][$p]) : '');
+
+            return ['name' => $s->t('name'), 'cells' => [...array_map($part, $result->parts), Gradebook::show($mark['total']), ...$grades ? [Results::grade($mark['total'])] : []], 'bad' => $rules->on && $mark['total'] < $rules->pass, 'wait' => null];
+        };
+        $came = $d['came'][$row->student->id] ?? null;
+
+        return [
+            'college' => app(Site::class)->get('name'), 'title' => __('Result sheet'), 'under' => __('In-course marks'), 'file' => "Result sheet, {$row->student->name}, {$row->student->code}",
+            'facts' => collect([__('Name') => $row->student->name, __('Roll') => Local::digits($row->student->code), __('Batch') => $d['batch']->label(), __('Printed on') => Local::date(today())])->map(fn ($text, $name) => ['name' => $name, 'text' => $text])->values(),
+            'parts' => count($result->parts), // of the head, before the total
+            'head' => [...array_map(fn ($p) => ['name' => Gradebook::names()[$p], 'most' => $most ? Local::digits($most[$p] ?? '–') : null], $result->parts), ['name' => __('Total'), 'most' => Local::digits(100)], ...$grades ? [['name' => __('Grade'), 'most' => null]] : []],
+            'rows' => [...static::list($rules->optional ? $result->subjects->filter(fn ($s) => isset($row->marks[$s->id])) : $result->subjects, $line), ...$options['waiting'] ? static::list($result->waiting, fn ($s) => $wait($s, __('Not published yet'))) : []],
+            'sums' => [['name' => __('Average'), 'text' => Gradebook::show($row->average), 'bad' => false], ...$grades ? [['name' => __('Grade'), 'text' => $row->grade ?? '–', 'bad' => false]] : [],
+                ...$options['attendance'] ? [['name' => __('Attendance'), 'text' => $came ? Local::digits($came->percent).'%' : '–', 'bad' => false]] : [],
+                ...$rules->on ? [['name' => __('Result'), 'text' => $row->passed === null ? '–' : ($row->passed ? __('Passed') : __('Not passed')), 'bad' => $row->passed === false]] : []],
+            'notes' => array_values(array_filter([
+                $grades ? __('Grades').': '.collect($rules->marks)->map(fn ($mark, $grade) => $grade.' '.Local::digits($mark))->join(', ').', F < '.Local::digits($rules->pass).'.' : null,
+                $rules->on ? __('Pass mark: :n', ['n' => Local::digits($rules->pass)]) : null,
+                __('This sheet shows the in-course marks published by the college.'),
+            ])),
+            'signs' => array_values(array_map(Results::sign(...), array_filter($options['signs'] ?? []))),
         ];
     }
 
@@ -279,6 +317,13 @@ class LearnJson
     protected static function pageAsk(array $d): array
     {
         return ['subjects' => static::names($d['subjects']), 'subject' => $d['subject'] ?: null, 'lesson' => $d['lesson'] ? ['id' => $d['lesson']->id, 'name' => $d['lesson']->t('title')] : null, 'anonymous' => Learn::anonymous()];
+    }
+
+    protected static function pageNotice(array $d): array
+    {
+        $post = $d['post'];
+
+        return ['title' => $post->title, 'sub' => app(Site::class)->get('name').'. '.Post::at($post->told_at), 'body' => $post->body, 'file' => $post->file ? static::file($post->file, route('learn.notice.file', $post->id), true) : null];
     }
 
     protected static function pageNotices(array $d): array

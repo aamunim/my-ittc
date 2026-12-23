@@ -644,4 +644,18 @@ class LearnTest {
     @Test fun `a teacher's pages are the app's own`() {
         listOf("learn/work/edit", "learn/work/edit/4", "learn/work/paper/9", "learn/quizzes/edit?subject=2", "learn/quizzes/bank", "learn/quizzes/bank/2", "learn/quizzes/bank/2/7", "learn/subjects/2/edit-lesson", "learn/subjects/2/edit-material/8?lesson=1", "learn/attendance/5/2026-12-23", "learn/teaching/portfolio", "learn/teaching/portfolio/3", "learn/teaching/observe/3", "learn/teaching/observe/3/9").forEach { assertTrue(it, isDrawn(it)) }
     }
+
+    @Test fun `common questions, a whole notice and the result sheet`() {
+        listOf("learn/questions/common", "learn/notices/5", "learn/marks/sheet").forEach { assertTrue(it, isDrawn(it)) }
+        assertTrue(!isDrawn("learn/notices/5/file"))
+        val all = bd.edu.ittc.my.learn.Sheet("""{"page":"faqs","groups":[{"title":"All","rows":[{"id":1,"title":"Where is the Routine?","text":"In the notices."},{"id":2,"title":"Which book?","text":"The list."}]},{"title":"Skills","rows":[{"id":3,"title":"When?","text":"See the ROUTINE."}]}]}""").read(bd.edu.ittc.my.learn.Common.serializer())
+        assertEquals(listOf(1L, 3L), all.with("routine").flatMap { it.rows }.map { it.id })
+        assertEquals(all.groups, all.with(""))
+        assertEquals(emptyList<Any>(), all.with("nowhere"))
+        // One that was taken back says so.
+        val gone = bd.edu.ittc.my.learn.Sheet("""{"ok":null,"notice":"This notice is not here any more.","to":"learn/notices"}""")
+        assertEquals("This notice is not here any more.", gone.read(bd.edu.ittc.my.learn.Notified.serializer()).notice)
+        val sheet = bd.edu.ittc.my.learn.Sheet("""{"page":"sheet","parts":1,"head":[{"name":"Mid-term","most":"30"},{"name":"Total","most":"100"},{"name":"Grade","most":null}],"rows":[{"name":"Skills","cells":["20","75","A"],"bad":false,"wait":null},{"name":"History","cells":[],"bad":false,"wait":"Not published yet"}]}""").read(bd.edu.ittc.my.learn.ResultSheet.serializer())
+        assertEquals(listOf("75", null), sheet.rows.map { it.cells.getOrNull(sheet.parts) })
+    }
 }

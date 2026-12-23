@@ -74,6 +74,10 @@ class LearnNoticeTest extends LearnTestCase
         $this->write(['to' => ["b{$this->batch->id}"], 'file' => UploadedFile::fake()->createWithContent('routine.pdf', '%PDF-1.4 x')]);
         $post = Post::sole();
         $this->as($this->me)->get("/learn/notices/$post->id/file")->assertOk()->assertDownload('routine.pdf');
+        // The app gets the whole notice as data, and one who may not see it gets the reason.
+        $this->as($this->me)->getJson("/learn/notices/$post->id")->assertOk()->assertJsonPath('page', 'notice')->assertJsonPath('title', $post->title)->assertJsonPath('body', $post->body)
+            ->assertJsonPath('file.name', 'routine.pdf')->assertJsonPath('file.kind', 'pdf')->assertJsonPath('file.url', url("/learn/notices/$post->id/file"));
+        $this->as($this->mate)->getJson("/learn/notices/$post->id")->assertOk()->assertJsonPath('notice', 'This notice is not here any more.')->assertJsonMissingPath('page');
         $this->as($this->mate)->get("/learn/notices/$post->id/file")->assertNotFound();
         $this->as($this->mate)->get("/learn/notices/$post->id")->assertRedirect('/learn/notices');
         $this->write(['to' => [], 'title' => ''])->assertSessionHasErrors(['to', 'title']);
