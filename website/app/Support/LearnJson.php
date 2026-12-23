@@ -278,7 +278,14 @@ class LearnJson
 
     protected static function pageNotices(array $d): array
     {
-        return static::pages($d['notices'], fn (Notice $n) => ['icon' => $n->icon(), 'new' => ! $n->read_at] + static::row($n->data['go'] + [null, null], $n->words(), Local::shortDate($n->created_at).', '.Local::digits($n->created_at->format('g:i A'))));
+        // "to" for the pages the app does not know by their name.
+        $to = fn (Notice $n) => match ($n->data['go'][0]) {
+            'notice' => ['to' => 'learn/notices/'.$n->data['go'][1]],
+            'teaching', 'questions' => ['to' => 'learn/'.$n->data['go'][0]],
+            default => [],
+        };
+
+        return static::pages($d['notices'], fn (Notice $n) => $to($n) + ['icon' => $n->icon(), 'new' => ! $n->read_at] + static::row($n->data['go'] + [null, null], $n->words(), Local::shortDate($n->created_at).', '.Local::digits($n->created_at->format('g:i A'))));
     }
 
     protected static function pageAttendance(array $d): array

@@ -26,6 +26,7 @@
         @include('learn.locked')
     @else
         @include('learn.fee')
+        @include('learn.parts.on-top')
         @include('learn.parts.tiles', ['badges' => ['learn.work' => $tasks->count(), 'learn.quizzes' => $quizzes->count()]])
         <div class="two flip">
             <div class="stk">

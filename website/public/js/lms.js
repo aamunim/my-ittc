@@ -673,6 +673,23 @@
   inside.addEventListener('input', (e) => e.target.closest('[data-send]') && !e.target.matches('[data-only]') && (typed = true));
   addEventListener('beforeunload', (e) => typed && e.preventDefault());
 
+  // A notice being written: how many it goes to, and how it comes to a phone.
+  const post = () => {
+    const form = document.querySelector('[data-post]');
+    if (!form) return;
+    const all = new Set([...form.querySelectorAll('[data-behind]:checked')].flatMap((c) => c.dataset.behind.split(',').filter(Boolean)));
+    form.querySelector('[data-reach]').textContent = t('{n}', { n: all.size });
+    form.querySelectorAll('[data-shows]').forEach((b) => {
+      const box = form.querySelector(`[data-says="${b.dataset.shows}"]`);
+      b.textContent = box.value.trim() || (b.dataset.shows === 'title' ? box.closest('label').querySelector('span').textContent : '');
+    });
+  };
+  document.addEventListener('input', (e) => e.target.closest?.('[data-post]') && post());
+  document.addEventListener('ittc:new', post);
+  addEventListener('DOMContentLoaded', post);
+  // Enter in the title does not send it to everyone.
+  document.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.matches?.('[data-post] input:not([type=file])') && e.preventDefault());
+
   // The parts of a panel, one at a time.
   document.addEventListener('click', (e) => {
     const tab = e.target.closest('[data-tab]');

@@ -6,6 +6,7 @@ use App\Support\Learn;
 use App\Support\Local;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 /** Something new, told to a trainee or a teacher in the LMS. */
 class Notice extends Model
@@ -37,6 +38,21 @@ class Notice extends Model
         }
     }
 
+    /**
+     * The same, but only those who have not been told it: also teachers, whom the table itself does not guard.
+     *
+     * @return array<int> those told now
+     */
+    public static function nudge(string $to, iterable $ids, string $kind, array $data, string $once): array
+    {
+        return Cache::lock("learn-nudge-$once", 20)->block(10, function () use ($to, $ids, $kind, $data, $once) {
+            $new = collect($ids)->unique()->diff(static::where('once', $once)->whereNotNull($to.'_id')->pluck($to.'_id'))->values()->all();
+            self::tell($to, $new, $kind, $data, $once);
+
+            return $new;
+        });
+    }
+
     public static function of(Student|Teacher $who): Builder
     {
         return static::where($who->isTeacher() ? 'teacher_id' : 'student_id', $who->id);
@@ -66,13 +82,18 @@ class Notice extends Model
             'answer' => __('Your question has an answer: :name', ['name' => $name]),
             'question' => __('A new question in :name', ['name' => $name]),
             'off' => __('Class cancelled: :name, :day', ['name' => $name, 'day' => $this->day()]),
+            'undone' => __('You have not handed in: :name', ['name' => $name]),
+            'untaken' => __('You have not taken the quiz: :name', ['name' => $name]),
+            'diary' => __('Please write the classes you have taught this week.'),
+            'unmarked' => __('Papers are waiting for you to mark them.'),
+            'unanswered' => __('Questions are waiting for your answer.'),
             default => (string) $name,
         };
     }
 
     public function icon(): string
     {
-        return ['task' => 'pen', 'quiz' => 'quiz', 'result' => 'mark', 'observed' => 'school', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar'][$this->kind] ?? 'bell';
+        return ['task' => 'pen', 'quiz' => 'quiz', 'result' => 'mark', 'observed' => 'school', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar', 'undone' => 'pen', 'untaken' => 'quiz', 'diary' => 'school', 'unmarked' => 'pen', 'unanswered' => 'chat'][$this->kind] ?? 'bell';
     }
 
     public function url(): string
@@ -84,7 +105,7 @@ class Notice extends Model
 
     private function pick(string $key): ?string
     {
-        [$bangla, $english] = $this->data[$key] + [null, null];
+        [$bangla, $english] = ($this->data[$key] ?? []) + [null, null];
 
         return Local::bangla() ? ($bangla ?: $english) : ($english ?: $bangla);
     }
