@@ -42,6 +42,7 @@ use App\Http\Controllers\Staff\Learn\StudyController;
 use App\Http\Controllers\Staff\Learn\TaskController;
 use App\Http\Controllers\Staff\Learn\TeachingController as StaffTeachingController;
 use App\Http\Controllers\Staff\LoginController;
+use App\Http\Controllers\Staff\OfficeController;
 use App\Http\Controllers\Staff\PeopleImportController;
 use App\Http\Controllers\Staff\RecordController;
 use App\Http\Controllers\Staff\ReportController;
@@ -59,7 +60,8 @@ use App\Support\Results;
 use Illuminate\Support\Facades\Route;
 
 // Staff only
-Route::middleware('web')->prefix('staff')->group(function () {
+Route::middleware(['web', AnswerApp::class.':app'])->prefix('staff')->group(function () {
+    Route::get('app/door', [OfficeController::class, 'door']);
     Route::get('login', [LoginController::class, 'show'])->name('staff.login');
     Route::post('login', [LoginController::class, 'password']);
     Route::get('login/code', [LoginController::class, 'showCode'])->name('staff.code');
@@ -70,6 +72,19 @@ Route::middleware('web')->prefix('staff')->group(function () {
     Route::middleware('staff')->name('staff.')->group(function () {
         Route::get('/', [StartController::class, 'show'])->name('dashboard');
         Route::get('search', [StartController::class, 'search'])->name('search');
+        // The same work in the MY ITTC app
+        Route::controller(OfficeController::class)->prefix('app')->group(function () {
+            Route::get('/', 'home');
+            Route::get('messages', 'messages');
+            Route::get('messages/{message}', 'message')->whereNumber('message');
+            Route::post('messages/{message}', 'answered')->whereNumber('message');
+            Route::get('{kind}', 'records');
+            Route::get('{kind}/new', 'create');
+            Route::post('{kind}/new', 'save');
+            Route::get('{kind}/{id}', 'edit')->whereNumber('id');
+            Route::post('{kind}/{id}', 'save')->whereNumber('id');
+            Route::delete('{kind}/{id}', 'delete')->whereNumber('id');
+        });
         Route::post('ping', fn () => response()->noContent())->name('ping');
         Route::get('design', [SettingsController::class, 'design'])->name('design');
         Route::put('design', [SettingsController::class, 'saveDesign']);

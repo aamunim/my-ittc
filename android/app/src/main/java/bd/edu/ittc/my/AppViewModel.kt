@@ -23,6 +23,9 @@ import bd.edu.ittc.my.learn.Door
 import bd.edu.ittc.my.learn.LearnClient
 import bd.edu.ittc.my.learn.LearnStore
 import bd.edu.ittc.my.learn.MemoryLearnStore
+import bd.edu.ittc.my.learn.MemoryOfficeStore
+import bd.edu.ittc.my.learn.OFFICE
+import bd.edu.ittc.my.learn.OfficeStore
 import bd.edu.ittc.my.learn.TODAY
 import bd.edu.ittc.my.learn.inTongue
 import bd.edu.ittc.my.learn.startAt
@@ -64,7 +67,8 @@ enum class Page { Dashboard, Learn, Fees, Profile, IdCard, Statement }
 
 /** A screen's name in the website's report; null: nothing to count. */
 fun pageOf(screen: Screen, learn: List<String>, staff: List<String>): String? = when (screen) {
-    Screen.Starting, is Screen.Problem, Screen.UpdateNeeded -> null
+    // Staff at work are not its users.
+    Screen.Starting, is Screen.Problem, Screen.UpdateNeeded, Screen.Office, is Screen.OfficeEntry -> null
     Screen.Teacher -> "/${staff.last()}"
     is Screen.Pay, is Screen.PayResult -> "pay"
     is Screen.ReceiptList -> "receipts"
@@ -111,6 +115,17 @@ sealed interface Screen {
         val first: Boolean = false,
         val new: String = "",
         val again: String = "",
+        val busy: Boolean = false,
+        val error: String? = null,
+    ) : Screen
+    /** Staff, signed in: the panel's work. */
+    data object Office : Screen
+    /** The staff's sign-in: as on the panel, and [codeToo]: now the code of their 2FA app. */
+    data class OfficeEntry(
+        val email: String = "",
+        val password: String = "",
+        val codeToo: Boolean = false,
+        val code: String = "",
         val busy: Boolean = false,
         val error: String? = null,
     ) : Screen
@@ -220,6 +235,9 @@ class AppViewModel(
     private val now: () -> Long = { System.currentTimeMillis() },
     /** The same LMS with a teacher's sign-in, which the phone remembers. */
     private val staffLearn: LearnClient? = null,
+    /** The panel's work, with the staff's sign-in. */
+    private val officeLearn: LearnClient? = null,
+    private val officeStore: OfficeStore = MemoryOfficeStore(),
 ) : ViewModel() {
     private val _screen = MutableStateFlow<Screen>(Screen.Starting)
     val screen: StateFlow<Screen> = _screen.asStateFlow()
@@ -259,6 +277,17 @@ class AppViewModel(
         Academic(viewModelScope, it, learnStore, { "teacher" }, null, {
             if (_screen.value == Screen.Teacher) _screen.value = Screen.TeacherEntry(learnStore.owner, error = say("Please sign in again."))
         }, now)
+    }
+
+    /** Who signed in as staff last: what they were writing waits when the time ran out. */
+    private var officeWho = ""
+
+    /** The office's pages: the panel's work, for staff. Nothing of it is kept on the phone. */
+    val office: Academic? = officeLearn?.let {
+        Academic(viewModelScope, it, MemoryLearnStore(), { "office" }, null, {
+            officeStore.clear()
+            if (_screen.value == Screen.Office) _screen.value = Screen.OfficeEntry(email = officeWho, error = say("You were signed out after a long time without work. Please sign in again."))
+        }, now, OFFICE)
     }
 
     private fun homeId(): String? = when (val s = _screen.value) {
@@ -359,6 +388,74 @@ class AppViewModel(
 
     fun onTeacher(change: (Screen.TeacherEntry) -> Screen.TeacherEntry) = _screen.update { if (it is Screen.TeacherEntry && !it.busy) change(it).copy(error = null) else it }
 
+    fun openOffice() {
+        countdown?.cancel()
+        _screen.value = Screen.OfficeEntry()
+    }
+
+    fun onOffice(change: (Screen.OfficeEntry) -> Screen.OfficeEntry) = _screen.update { if (it is Screen.OfficeEntry && !it.busy) change(it).copy(error = null) else it }
+
+    /** Signs staff in: the password, then the code. */
+    fun officeLogin() {
+        val s = _screen.value as? Screen.OfficeEntry ?: return
+        val client = officeLearn ?: return
+        if (s.busy) return
+        val code = latinDigits(s.code).filter(Char::isDigit)
+        val wrong = when {
+            s.codeToo && code.length != 6 -> say("Enter the 6-digit code.")
+            !s.codeToo && (s.email.isBlank() || s.password.isEmpty()) -> say("Write your email and password.")
+            else -> null
+        }
+        if (wrong != null) return _screen.update { if (it == s) s.copy(error = wrong) else it }
+        val busy = s.copy(busy = true, error = null)
+        _screen.value = busy
+        viewModelScope.launch {
+            try {
+                if (s.codeToo) client.staffCode(code) else client.staff(s.email.trim(), s.password)
+                if (_screen.value != busy) return@launch
+                if (s.codeToo) {
+                    if (!s.email.trim().equals(officeWho, ignoreCase = true)) office?.forget()
+                    officeWho = s.email.trim()
+                    showOffice()
+                } else {
+                    // The password has done its work.
+                    _screen.value = s.copy(password = "", codeToo = true, code = "", error = null)
+                }
+            } catch (e: ApiException) {
+                val back = s.codeToo && e.code == "unauthorized"
+                _screen.update { if (it == busy) s.copy(codeToo = s.codeToo && !back, code = "", error = e.message) else it }
+            }
+        }
+    }
+
+    private fun showOffice() {
+        _screen.value = Screen.Office
+        office?.begin()
+    }
+
+    /** Signs staff out; also back from their sign-in to the students'. */
+    fun leaveOffice() {
+        val s = _screen.value
+        if (s is Screen.OfficeEntry && s.busy) return
+        viewModelScope.launch {
+            if (s == Screen.Office) {
+                _screen.value = Screen.Starting
+                officeLearn?.let { client ->
+                    withTimeoutOrNull(4000) {
+                        try {
+                            client.send("POST", "staff/logout", client.page("$OFFICE/door").frame.csrf.orEmpty(), JsonObject(emptyMap()))
+                        } catch (_: ApiException) {
+                        }
+                    }
+                }
+            }
+            office?.forget()
+            officeWho = ""
+            officeStore.clear()
+            start()
+        }
+    }
+
     /** Signs the teacher in, or takes the password of their own the first time. */
     fun teacherLogin() {
         val s = _screen.value as? Screen.TeacherEntry ?: return
@@ -440,6 +537,10 @@ class AppViewModel(
      */
     fun start() {
         syncing?.cancel()
+        if (!auth.signedIn && officeStore.on && officeLearn != null) {
+            showOffice()
+            return
+        }
         if (!auth.signedIn && learnStore.teacher) {
             showTeacher()
             return

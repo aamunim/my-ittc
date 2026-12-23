@@ -240,7 +240,7 @@ private fun Account(name: String, s: Place, onClose: () -> Unit) {
 }
 
 @Composable
-private fun AccountRow(icon: ImageVector, name: String, onClick: () -> Unit) {
+internal fun AccountRow(icon: ImageVector, name: String, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 54.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = c.primary)

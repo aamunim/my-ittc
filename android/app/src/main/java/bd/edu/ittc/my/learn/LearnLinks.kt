@@ -56,6 +56,8 @@ fun learnPage(url: String, site: String): String? {
 
 /** The same page of the LMS in the app's language. */
 fun inTongue(page: String?, bangla: Boolean): String? = when {
+    // One address for both: a cookie says which.
+    page?.startsWith("staff/") == true -> page
     bangla -> "bn/" + (page?.removePrefix("bn/") ?: "learn")
     else -> page?.removePrefix("bn/")
 }

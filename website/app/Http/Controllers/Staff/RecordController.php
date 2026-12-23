@@ -244,7 +244,7 @@ class RecordController extends Controller
     }
 
     /** The fields of this record's form: a page that came with the site keeps its place. */
-    private function fields(string $kind, Model $record): array
+    public function fields(string $kind, Model $record): array
     {
         $names = Panel::spec($kind)['fields'];
         if ($kind === 'page' && $record->is_system) {
@@ -355,7 +355,7 @@ class RecordController extends Controller
     }
 
     /** What a notice may be about; the one it has now stays, though its name is gone from the list. */
-    private function topics(Model $record): array
+    public function topics(Model $record): array
     {
         $all = app(Site::class)->kinds();
         $now = $record->categoryKey();

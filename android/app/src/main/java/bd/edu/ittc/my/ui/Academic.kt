@@ -80,6 +80,7 @@ import bd.edu.ittc.my.learn.FeeNote
 import bd.edu.ittc.my.learn.Frame
 import bd.edu.ittc.my.learn.Leaf
 import bd.edu.ittc.my.learn.Line
+import bd.edu.ittc.my.learn.OFFICE
 import bd.edu.ittc.my.learn.Sheet
 import bd.edu.ittc.my.learn.TODAY
 import bd.edu.ittc.my.learn.isDrawn
@@ -130,7 +131,7 @@ fun AcademicPage(s: Screen.Home, vm: AppViewModel) {
 /** The open pages, the last one seen. [s] is null for a teacher. */
 @Composable
 internal fun Pages(s: Screen.Home?, vm: AppViewModel, lms: Academic) {
-    AskToTell()
+    if (!lms.office) AskToTell()
     // The language changed: the pages again, in it.
     val bangla = Tongue.bangla
     LaunchedEffect(bangla) { lms.again() }
@@ -171,10 +172,11 @@ private fun Drawn(path: String, leaf: Leaf, s: Screen.Home?, vm: AppViewModel, l
     val one = Place(vm, lms, leaves)
     val sheet = leaf.sheet
     if (sheet == null) {
-        if (leaf.loading || leaf.error == null) Coming(path, one) else DidNotCome(leaf.error, path, lms, onLeave = if (lms.teacher && path == TODAY) vm::leaveTeacher else null)
+        if (leaf.loading || leaf.error == null) Coming(path, one) else DidNotCome(leaf.error, path, lms, onLeave = if (path == OFFICE) vm::leaveOffice else if (lms.teacher && path == TODAY) vm::leaveTeacher else null)
         return
     }
     if (sheet.frame.shut) return Closed(path, sheet.frame, leaf, vm, lms)
+    if (sheet.frame.page.startsWith("office.")) return OfficePage(path, leaf, one)
     if (sheet.frame.page == "portfolio") return PortfolioPage(path, leaf, one)
     if (s == null && staffPage(path, leaf, one)) return
     when (path.substringBefore('?')) {
@@ -217,7 +219,7 @@ internal fun Coming(path: String, s: Place) {
     // A copy kept on the phone is here in a moment: nothing blinks before it.
     val late = later(200, path)
     val seen by animateFloatAsState(if (late) 1f else 0f, tween(200), label = "coming")
-    if (path == TODAY) return Box(Modifier.fillMaxSize().background(pale).alpha(seen)) { Opening() }
+    if (path == TODAY || path == OFFICE) return Box(Modifier.fillMaxSize().background(pale).alpha(seen)) { Opening() }
     val wait = say("Loading")
     Column(Modifier.fillMaxSize().background(pale).semantics { contentDescription = wait }) {
         Hero("", colour = if (path.startsWith("learn/teaching")) Blue else Ink, onBack = s.back) {

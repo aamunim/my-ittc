@@ -83,6 +83,7 @@ private fun SignInFrame(
     title: String,
     subtitle: String?,
     teachers: (() -> Unit)? = null,
+    office: (() -> Unit)? = null,
     below: @Composable ColumnScope.() -> Unit,
     form: @Composable ColumnScope.() -> Unit,
 ) {
@@ -143,20 +144,23 @@ private fun SignInFrame(
                     .padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) { below() }
-            if (teachers != null) {
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    say("A teacher? Sign in here"),
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = teachers).padding(horizontal = 18.dp, vertical = 13.dp),
-                )
-            }
+            Spacer(Modifier.height(14.dp))
+            teachers?.let { OtherWay(say("A teacher? Sign in here"), it) }
+            office?.let { OtherWay(say("College staff? Sign in here"), it) }
             Spacer(Modifier.height(28.dp))
         }
     }
 }
+
+/** Another way in, under the ticket. */
+@Composable
+private fun OtherWay(text: String, onClick: () -> Unit) = Text(
+    text,
+    color = Color.White,
+    fontWeight = FontWeight.Bold,
+    fontSize = 15.sp,
+    modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 13.dp),
+)
 
 /** The ticket's dashed tear line, with a bite out of each side. */
 @Composable
@@ -237,6 +241,7 @@ fun PasswordScreen(s: Screen.Password, vm: AppViewModel) {
         say("Student entry"),
         null,
         teachers = if (learn) vm::openTeacher else null,
+        office = vm::openOffice,
         below = {
             TicketButton(if (s.busy) say("Signing in…") else say("Sign in"), vm::passwordLogin, busy = s.busy)
             SmallPrint(
@@ -308,6 +313,40 @@ fun TeacherEntryScreen(s: Screen.TeacherEntry, vm: AppViewModel) {
     }
 }
 
+/** The staff's sign-in: the email and password of the panel, then the code of the 2FA app. */
+@Composable
+fun OfficeEntryScreen(s: Screen.OfficeEntry, vm: AppViewModel) {
+    BackHandler(enabled = !s.busy) { if (s.codeToo) vm.onOffice { it.copy(codeToo = false, code = "") } else vm.leaveOffice() }
+    SignInFrame(
+        if (s.codeToo) say("Enter the code") else say("Staff entry"),
+        if (s.codeToo) say("The 6 digits in your 2FA app now.") else say("For the college office"),
+        below = {
+            TicketButton(if (s.busy) say("Signing in…") else if (s.codeToo) say("Sign in") else say("Continue"), vm::officeLogin, busy = s.busy)
+            if (!s.codeToo) SmallPrint(say("Use the same email and password as the admin panel."))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LinkButton(say("Student sign-in"), vm::leaveOffice, enabled = !s.busy, muted = true) }
+        },
+    ) {
+        if (s.codeToo) {
+            CodeBoxes(s.code, !s.busy, s.error != null) { typed ->
+                vm.onOffice { it.copy(code = latinDigits(typed).filter(Char::isDigit).take(6)) }
+                if (latinDigits(typed).count(Char::isDigit) == 6) vm.officeLogin()
+            }
+        } else {
+            Field(
+                value = s.email,
+                onChange = { email -> vm.onOffice { it.copy(email = email.take(200)) } },
+                label = say("Email"),
+                icon = AppIcons.Person,
+                enabled = !s.busy,
+                isError = s.error != null,
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+            )
+            SecretField(s.password, { password -> vm.onOffice { it.copy(password = password.take(200)) } }, say("Password"), !s.busy, s.error != null, ImeAction.Done, vm::officeLogin)
+        }
+        ErrorText(s.error)
+    }
+}
+
 @Composable
 fun PhoneScreen(s: Screen.Phone, vm: AppViewModel) {
     val learn by vm.learnOpen.collectAsStateWithLifecycle()
@@ -315,6 +354,7 @@ fun PhoneScreen(s: Screen.Phone, vm: AppViewModel) {
         say("Student entry"),
         say("Use the mobile number you gave the office."),
         teachers = if (learn) vm::openTeacher else null,
+        office = vm::openOffice,
         below = {
             TicketButton(if (s.busy) say("Sending…") else say("Send code"), vm::requestCode, busy = s.busy)
             SmallPrint(say("We will send a 6-digit code to this number by SMS."))

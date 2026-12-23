@@ -89,6 +89,21 @@ class LearnClient(
         return answer.to.orEmpty().startsWith(LOGIN)
     }
 
+    /** The first step of the staff's sign-in; the code of their 2FA app comes after it. */
+    suspend fun staff(email: String, password: String) {
+        clean()
+        val door = page("$OFFICE/door")
+        if (!door.read(Door.serializer()).open) throw ApiException("unavailable")
+        val answer = send("POST", "staff/login", door.frame.csrf.orEmpty(), JsonObject(mapOf("email" to JsonPrimitive(email), "password" to JsonPrimitive(password))))
+        if (answer.to != "staff/login/code") throw ApiException("failed", words = answer.notice)
+    }
+
+    suspend fun staffCode(code: String) {
+        val answer = send("POST", "staff/login/code", page("$OFFICE/door").frame.csrf.orEmpty(), JsonObject(mapOf("code" to JsonPrimitive(code))))
+        // Back at the beginning: the time was up, or the account is not active.
+        if (answer.to.orEmpty().startsWith("staff/login")) throw ApiException("unauthorized", words = answer.notice)
+    }
+
     /** Their own password in place of the office's: signed in after it. */
     suspend fun password(current: String, new: String, bangla: Boolean) {
         val door = page(inTongue("$LOGIN/password", bangla)!!)

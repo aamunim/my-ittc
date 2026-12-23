@@ -137,7 +137,7 @@ internal fun FormPage(path: String, leaf: Leaf, s: Place) {
             Heading(it.title)
             Fields(it, "many:$path", path, leaf, s)
         }
-        form.drop?.let { Sure(it.title, say("Delete it for good?"), it.to, path, s) }
+        form.drop?.let { Sure(it.title, form.ask ?: say("Delete it for good?"), it.to, path, s) }
     }
 }
 
@@ -149,11 +149,17 @@ private fun Fields(form: Form, name: String, path: String, leaf: Leaf, s: Place)
     fun of(field: Form.Field) = typed[field.name] ?: field.value
     val shown = form.fields.filter { f -> f.on.isEmpty() || form.fields.firstOrNull { it.name == f.on[0] }?.let(::of) in f.on.drop(1) }
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        shown.forEach { f -> key(f.name) { FieldOf(f, of(f), typed) } }
+        var all by rememberSaveable(name) { mutableStateOf(false) }
+        val (later, now) = shown.partition { it.more }
+        now.forEach { f -> key(f.name) { FieldOf(f, of(f), typed, s.lms) } }
+        if (later.isNotEmpty()) {
+            QuietButton(if (all) say("Fewer options") else say("More options"), { all = !all }, soft = true)
+            if (all) later.forEach { f -> key(f.name) { FieldOf(f, of(f), typed, s.lms) } }
+        }
         ErrorText(problem)
         MainButton(form.press, {
             problem = null
-            val files = shown.filter { it.kind == "file" || it.kind == "files" }.flatMap { f ->
+            val files = shown.filter { it.kind == "file" || it.kind == "files" || it.kind == "picture" }.flatMap { f ->
                 pathsOf(typed[f.name]).mapIndexed { i, file -> (if (f.kind == "files") "${f.name}[$i]" else f.name) to file }
             }
             val each: ((File) -> Unit)? = if (!form.each) null else { file ->
@@ -188,7 +194,9 @@ internal fun bodyOf(fields: List<Form.Field>, typed: (String) -> String?): JsonO
     buildMap {
         fields.forEach { f ->
             when (f.kind) {
-                "file", "files" -> Unit
+                "note" -> Unit
+                // Those it had that are to go.
+                "file", "files", "picture" -> typed("${f.name}_gone")?.takeIf { it.isNotEmpty() }?.let { put("${f.name}_gone", JsonPrimitive(it)) }
                 "points" -> put(f.name, JsonArray(List(rowsOf(f, typed)) { i -> JsonArray(List(2) { j -> JsonPrimitive(latinDigits(cell(f, i, j, typed)).trim()) }) }))
                 "answers" -> {
                     put(f.name, JsonArray(List(rowsOf(f, typed)) { i -> JsonPrimitive(cell(f, i, 0, typed).trim()) }))
@@ -203,7 +211,7 @@ internal fun bodyOf(fields: List<Form.Field>, typed: (String) -> String?): JsonO
 )
 
 @Composable
-private fun FieldOf(f: Form.Field, value: String, typed: Typed) {
+private fun FieldOf(f: Form.Field, value: String, typed: Typed, lms: Academic) {
     val c = MaterialTheme.colorScheme
     Column {
         when (f.kind) {
@@ -221,6 +229,11 @@ private fun FieldOf(f: Form.Field, value: String, typed: Typed) {
             "choice" -> Choice(f.label, f.options, value) { typed[f.name] = it }
             "check" -> Turn(f.label, null, value == "1") { typed[f.name] = if (it) "1" else "" }
             "file", "files" -> FileField(f, typed)
+            "picture" -> PictureField(f, typed, lms)
+            "note" -> {
+                Label(f.label)
+                Tip(f.value)
+            }
             "points" -> PointsField(f, typed)
             "answers" -> AnswersField(f, value, typed)
             "pick" -> PickField(f, typed)
@@ -397,17 +410,15 @@ private fun FileField(f: Form.Field, typed: Typed) {
     val several = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { add(it) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(f.label, color = c.onBackground, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+        val gone = typed["${f.name}_gone"].orEmpty().split(',').filter { it.isNotEmpty() }
+        f.had.filter { it.size == 2 && it[0] !in gone }.forEach { (key, name) ->
+            // One file takes the place of the other.
+            if (many || chosen.isEmpty()) FileRow(name, null) { typed["${f.name}_gone"] = (gone + key).joinToString(",") }
+        }
         chosen.forEach { file ->
-            Row(Modifier.fillMaxWidth().clip(Soft).background(c.surface).border(1.dp, c.outlineVariant, Soft).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(AppIcons.Document, contentDescription = null, Modifier.size(20.dp), tint = c.primary)
-                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                    Text(file.name, color = c.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(sizeOf(file.length()), color = c.onSurfaceVariant, fontSize = 12.5.sp)
-                }
-                Small(AppIcons.Cross, say("Remove {0}", file.name), true, 0f) {
-                    typed[f.name] = (chosen - file).joinToString("\n") { it.path }
-                    file.delete()
-                }
+            FileRow(file.name, sizeOf(file.length())) {
+                typed[f.name] = (chosen - file).joinToString("\n") { it.path }
+                file.delete()
             }
         }
         if (bringing > 0) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
@@ -422,6 +433,19 @@ private fun FileField(f: Form.Field, typed: Typed) {
             }
         }, enabled = bringing == 0)
         problem?.let { Text(it, color = c.error, fontSize = 14.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }
+    }
+}
+
+@Composable
+private fun FileRow(name: String, size: String?, onOut: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clip(Soft).background(c.surface).border(1.dp, c.outlineVariant, Soft).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(AppIcons.Document, contentDescription = null, Modifier.size(20.dp), tint = c.primary)
+        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Text(name, color = c.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (size != null) Text(size, color = c.onSurfaceVariant, fontSize = 12.5.sp)
+        }
+        Small(AppIcons.Cross, say("Remove {0}", name), true, 0f, onOut)
     }
 }
 

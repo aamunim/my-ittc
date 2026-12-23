@@ -62,6 +62,8 @@ private val DRAWN = listOf(
     Regex("teachers"),
     Regex("teachers/\\d+"),
     Regex("teachers/edit/(class|files|item)/\\d+"),
+    // The office's.
+    Regex("staff/app(/[a-z\\d/-]+)?"),
 )
 
 fun isDrawn(path: String): Boolean = path.substringBefore('?').let { p -> DRAWN.any { it.matches(p) } }
@@ -99,10 +101,13 @@ class Academic(
     private val enter: (suspend () -> Door?)?,
     private val signedOut: () -> Unit,
     private val now: () -> Long,
+    /** The page under all others: the LMS's, or the office's ([OFFICE]). */
+    private val first: String = TODAY,
 ) {
     val teacher: Boolean = enter == null
+    val office: Boolean = first == OFFICE
 
-    private val _open = MutableStateFlow(listOf(TODAY))
+    private val _open = MutableStateFlow(listOf(first))
 
     /** The open pages: the last one is seen. */
     val open: StateFlow<List<String>> = _open.asStateFlow()
@@ -157,7 +162,7 @@ class Academic(
 
     /** The first page, with [path] over it if one is asked for. */
     fun begin(path: String? = null) {
-        _open.value = listOfNotNull(TODAY, path?.takeIf { it != TODAY })
+        _open.value = listOfNotNull(first, path?.takeIf { it != first })
         load(_open.value.last())
     }
 
@@ -191,7 +196,7 @@ class Academic(
                 withContext(Dispatchers.IO) { store.keep(keyOf(path, bangla), sheet) }
                 if (path == TODAY && !sheet.frame.shut) ahead(bangla, sheet)
                 // The internet is there.
-                giveLater()
+                if (!office) giveLater()
             } catch (_: SignedOut) {
                 signedOut()
             } catch (e: ApiException) {
@@ -424,7 +429,7 @@ class Academic(
     }
 
     private suspend fun post(path: String, bangla: Boolean, fields: JsonObject, method: String = "POST", files: List<Pair<String, File>> = emptyList()): Done = inside {
-        val key = csrf ?: client.page(inTongue(TODAY, bangla)!!).frame.csrf.orEmpty().also { csrf = it }
+        val key = csrf ?: client.page(inTongue(first, bangla)!!).frame.csrf.orEmpty().also { csrf = it }
         client.send(method, inTongue(path, bangla)!!, key, fields, files)
     }
 
@@ -529,7 +534,7 @@ class Academic(
         client.leave()
         visit = 0
         csrf = null
-        _open.value = listOf(TODAY)
+        _open.value = listOf(first)
         _leaves.value = emptyMap()
         _said.value = null
     }
