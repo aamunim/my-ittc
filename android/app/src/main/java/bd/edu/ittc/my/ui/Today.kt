@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -74,7 +75,7 @@ internal fun dayName(day: LocalDate): String = when (day.dayOfWeek.value) {
 /** The LMS's first page: the week, the lesson to go on with, all its parts, and what waits. */
 @Composable
 internal fun TodayPage(path: String, leaf: Leaf, s: Screen.Home, vm: AppViewModel, lms: Academic) {
-    val today = read(leaf.sheet, Today.serializer()) ?: return NotOpen(say("The server's answer could not be read. Please update the app."), false, {}, { lms.load(path) }, null)
+    val today = read(leaf.sheet, Today.serializer()) ?: return Unreadable(path, lms)
     val frame = leaf.sheet!!.frame
     PageBody(path, leaf, lms, top = { Top(today, frame.unread, s, lms) }) {
         frame.fee?.let { FeeCard(it, vm::showFees) }

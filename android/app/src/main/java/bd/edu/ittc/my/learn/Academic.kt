@@ -4,6 +4,7 @@ import bd.edu.ittc.my.api.ApiException
 import bd.edu.ittc.my.api.NO_NETWORK
 import bd.edu.ittc.my.session.SignedOut
 import bd.edu.ittc.my.util.Tongue
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,12 +16,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 
 /** The LMS's first page. */
 const val TODAY = "learn"
 
 /** The pages the app draws itself. The others are still shown as the website's own (ui/Learn.kt). */
-private val DRAWN = listOf(Regex("learn"))
+private val DRAWN = listOf(
+    Regex("learn"),
+    Regex("learn/routine"),
+    Regex("learn/subjects"),
+    Regex("learn/subjects/\\d+"),
+    Regex("learn/subjects/lesson/\\d+"),
+    Regex("learn/materials"),
+    Regex("learn/materials/\\d+"),
+)
 
 fun isDrawn(path: String): Boolean = path.substringBefore('?').let { p -> DRAWN.any { it.matches(p) } }
 
@@ -76,6 +86,12 @@ class Academic(
             val at = list.indexOf(path)
             if (at >= 0) list.take(at + 1) else list + path
         }
+        load(path)
+    }
+
+    /** Opens [path] in place of the page seen: the next lesson after this one. Back goes to the page below both. */
+    fun follow(path: String) {
+        _open.update { list -> if (list.size < 2) list + path else list.dropLast(1).let { below -> below.indexOf(path).let { at -> if (at >= 0) below.take(at + 1) else below + path } } }
         load(path)
     }
 
@@ -179,10 +195,82 @@ class Academic(
         return ask()
     }
 
+    private val _busy = MutableStateFlow<Set<String>>(emptySet())
+
+    /** The forms being sent, by their address. */
+    val busy: StateFlow<Set<String>> = _busy.asStateFlow()
+
+    /**
+     * Sends a form to [path] once, however often it is pressed. [done] gets the website's answer; what it
+     * says is shown. Without [failed] what went wrong is shown too.
+     */
+    fun send(path: String, fields: JsonObject = JsonObject(emptyMap()), method: String = "POST", files: List<Pair<String, File>> = emptyList(), failed: ((String) -> Unit)? = null, done: (Done) -> Unit = {}) {
+        if (path in _busy.value) return
+        _busy.update { it + path }
+        val bangla = Tongue.bangla
+        sending += scope.launch {
+            try {
+                val answer = inside {
+                    val key = csrf ?: client.page(inTongue(TODAY, bangla)!!).frame.csrf.orEmpty().also { csrf = it }
+                    client.send(method, inTongue(path, bangla)!!, key, fields, files)
+                }
+                (answer.ok ?: answer.notice)?.let { _said.value = it }
+                done(answer)
+            } catch (_: SignedOut) {
+                signedOut()
+            } catch (e: ApiException) {
+                if (failed != null) failed(e.message) else _said.value = e.message
+            } finally {
+                _busy.update { it - path }
+            }
+        }
+        sending.removeAll { it.isCompleted }
+    }
+
+    private val sending = mutableListOf<Job>()
+
+    /** Brings a file of the LMS to [place]. */
+    suspend fun bring(url: String, place: File, came: (Float) -> Unit = {}) = inside { client.file(url, place, came) }
+
+    /** The same, also when its page is left meanwhile. */
+    fun download(url: String, place: File, done: (File) -> Unit) {
+        if (url in _busy.value) return
+        _busy.update { it + url }
+        sending += scope.launch {
+            try {
+                bring(url, place)
+                done(place)
+            } catch (_: SignedOut) {
+                signedOut()
+            } catch (e: ApiException) {
+                _said.value = e.message
+            } finally {
+                _busy.update { it - url }
+            }
+        }
+    }
+
+    /** What was typed and could not be saved yet, by its form's address. */
+    val drafts = mutableMapOf<String, String>()
+
+    private val written = mutableMapOf<String, Pair<String, Long>>()
+
+    /** [text] is saved by the form at [form]: what the phone has of its page is older now. */
+    fun wrote(form: String, text: String) {
+        written[form] = text to now()
+    }
+
+    /** What the form at [form] has: [saved] of [leaf], or what was saved after that came. */
+    fun textOf(form: String, saved: String, leaf: Leaf): String = written[form]?.takeIf { it.second >= leaf.at }?.first ?: saved
+
     /** Another student, or signed out: nothing stays. */
     fun forget() {
         jobs.values.forEach { it.cancel() }
         jobs.clear()
+        sending.forEach { it.cancel() }
+        sending.clear()
+        drafts.clear()
+        written.clear()
         client.leave()
         visit = 0
         csrf = null

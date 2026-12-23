@@ -13,7 +13,8 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** An error from the API (or no network), with its English text for the screen (Errors.kt). */
-class ApiException(val code: String, val retryAfter: Int? = null) : Exception(errorText(code, retryAfter)) {
+/** [words]: what the website itself said is wrong. */
+class ApiException(val code: String, val retryAfter: Int? = null, words: String? = null) : Exception(words ?: errorText(code, retryAfter)) {
     override val message: String get() = super.message ?: ""
 }
 

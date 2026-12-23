@@ -93,6 +93,17 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
     /** The newest first. */
     fun all(): List<File> = dir.listFiles { f -> f.isFile && !f.name.endsWith(PART) }.orEmpty().sortedByDescending { it.lastModified() }
 
+    private val reading = File(context.cacheDir, "learn-read")
+
+    /** Where a file is kept to be read inside the app. The phone may take the room back. */
+    fun toRead(file: Attached) = File(reading, Integer.toHexString((file.url + file.size + file.name).hashCode()) + "." + file.name.substringAfterLast('.', "").take(5))
+
+    /** Where a downloaded file is kept until the student removes it: many files are called "Notes.pdf", so its [title] names it. */
+    fun toKeep(file: Attached, title: String): File {
+        val end = file.name.substringAfterLast('.', "")
+        return File(dir, fileName("filename=\"${title.replace('"', ' ').take(60).trim()}${if (end.isEmpty()) "" else ".$end"}\"", file.url, null))
+    }
+
     /** Brings a file with the page's own sign-in. */
     suspend fun fetch(url: String, agent: String, disposition: String?, mime: String?): File = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(url).header("User-Agent", agent)
@@ -141,6 +152,7 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
         dir.deleteRecursively()
         shots.deleteRecursively()
         leaves.deleteRecursively()
+        reading.deleteRecursively()
         CookieManager.getInstance().run {
             removeAllCookies(null)
             flush()

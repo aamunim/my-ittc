@@ -34,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,10 +43,12 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -56,6 +59,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -66,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.edu.ittc.my.AppViewModel
 import bd.edu.ittc.my.Page
 import bd.edu.ittc.my.Screen
+import bd.edu.ittc.my.api.errorText
 import bd.edu.ittc.my.learn.Academic
 import bd.edu.ittc.my.learn.FeeNote
 import bd.edu.ittc.my.learn.Frame
@@ -134,7 +139,7 @@ fun AcademicPage(s: Screen.Home, vm: AppViewModel) {
         ) { list ->
             val path = list.last()
             places.SaveableStateProvider(path) {
-                if (isDrawn(path)) Drawn(path, leaves[path] ?: Leaf(loading = true), s, vm, lms) else LearnPage(vm, path)
+                if (isDrawn(path)) Drawn(path, leaves[path] ?: Leaf(loading = true), s, vm, lms, leaves) else LearnPage(vm, path)
             }
         }
         said?.let { words ->
@@ -150,7 +155,8 @@ fun AcademicPage(s: Screen.Home, vm: AppViewModel) {
 
 /** The page at [path], by its kind. */
 @Composable
-private fun Drawn(path: String, leaf: Leaf, s: Screen.Home, vm: AppViewModel, lms: Academic) {
+private fun Drawn(path: String, leaf: Leaf, s: Screen.Home, vm: AppViewModel, lms: Academic, leaves: Map<String, Leaf>) {
+    val one = Place(vm, lms, leaves)
     val sheet = leaf.sheet
     if (sheet == null) {
         if (leaf.loading || leaf.error == null) Opening() else NotOpen(leaf.error, hasFiles = false, onFiles = {}, onAgain = { lms.load(path) }, onLeave = null)
@@ -159,7 +165,55 @@ private fun Drawn(path: String, leaf: Leaf, s: Screen.Home, vm: AppViewModel, lm
     if (sheet.frame.shut) return Closed(path, sheet.frame, leaf, vm, lms)
     when (path.substringBefore('?')) {
         TODAY -> TodayPage(path, leaf, s, vm, lms)
+        "learn/routine" -> RoutinePage(path, one)
+        "learn/subjects" -> SubjectsPage(path, leaf, one)
+        "learn/materials" -> MaterialsPage(path, leaf, one)
+        else -> when {
+            path.startsWith("learn/subjects/lesson/") -> LessonPage(path, leaf, one)
+            path.startsWith("learn/subjects/") -> SubjectPage(path, leaf, one)
+            path.startsWith("learn/materials/") -> MaterialPage(path, leaf, one)
+        }
     }
+}
+
+/** What every page of the LMS works with. */
+internal class Place(val vm: AppViewModel, val lms: Academic, private val leaves: Map<String, Leaf>) {
+    val back: () -> Unit = { if (!lms.back()) vm.showPage(Page.Dashboard) }
+
+    /** What is at [key]: a tab, a week or a search of the page. Asked again on coming back to it. */
+    @Composable
+    fun leaf(key: String): Leaf {
+        val bangla = Tongue.bangla
+        LaunchedEffect(key, bangla) { lms.load(key) }
+        return leaves[key] ?: Leaf(loading = true)
+    }
+
+    @Composable
+    fun Fee(leaf: Leaf) {
+        leaf.sheet?.frame?.fee?.let { FeeCard(it, vm::showFees) }
+    }
+}
+
+/** While a part of a page comes, or why it did not. */
+@Composable
+internal fun Waiting(key: String, leaf: Leaf, lms: Academic) {
+    if (leaf.error == null) {
+        Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp) }
+    } else {
+        // The words are above already (Kept).
+        LinkButton(say("Try again"), { lms.load(key) })
+    }
+}
+
+@Composable
+internal fun Unreadable(path: String, lms: Academic) = NotOpen(errorText("unreadable"), false, {}, { lms.load(path) }, null)
+
+/** The next part of a long list comes when this is reached by hand. */
+@Composable
+internal fun More(key: String, leaf: Leaf, lms: Academic) {
+    if (leaf.sheet?.more == null) return
+    Spacer(Modifier.height(12.dp))
+    QuietButton(if (leaf.loading) say("Loading") else say("Show more"), { lms.more(key) }, enabled = !leaf.loading, soft = true)
 }
 
 /** [sheet] as [kind], or null when the website's answer is not what this app knows. */
@@ -212,11 +266,14 @@ internal fun Hero(title: String, sub: String? = null, colour: Color = Ink, onBac
 
 /** A round button on the dark top. */
 @Composable
-internal fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+internal fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit) = RoundIcon(icon, label, false, onClick)
+
+@Composable
+internal fun RoundIcon(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(48.dp).clip(CircleShape).background(if (on) Yellow else Color.White.copy(alpha = 0.14f)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = Color.White) }
+    ) { Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = if (on) Ink else Color.White) }
 }
 
 @Composable
@@ -292,11 +349,11 @@ internal fun Nothing(text: String, icon: ImageVector = AppIcons.Check) {
 
 /** The chapters of a subject as the logo's pillars, filled as far as they are finished. */
 @Composable
-internal fun Bars(parts: List<Int>, modifier: Modifier = Modifier, on: Color = Color.White) {
+internal fun Bars(parts: List<Int>, modifier: Modifier = Modifier, on: Color = Color.White, wide: Int = 11) {
     val heights = listOf(0.55f, 0.75f, 0.95f, 0.68f, 0.86f)
-    Row(modifier.height(76.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
+    Row(Modifier.height(76.dp).then(modifier), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
         parts.take(5).forEachIndexed { i, part ->
-            Box(Modifier.width(11.dp).fillMaxHeight(heights[i % 5]).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(on.copy(alpha = 0.26f)), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.width(wide.dp).fillMaxHeight(heights[i % 5]).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(on.copy(alpha = 0.26f)), contentAlignment = Alignment.BottomCenter) {
                 Box(Modifier.fillMaxWidth().fillMaxHeight(part.coerceIn(0, 100) / 100f).background(on))
             }
         }

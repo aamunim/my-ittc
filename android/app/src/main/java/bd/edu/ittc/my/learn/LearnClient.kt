@@ -15,6 +15,11 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
+import kotlinx.coroutines.ensureActive
+import kotlinx.serialization.json.contentOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -42,6 +47,7 @@ class LearnClient(
     private val agent: String = "MyIttcApp/0",
     private val http: OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build(),
 ) {
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val json = Json { ignoreUnknownKeys = true }
 
     /** For the pages the app draws: signed in by [start], with cookies of their own. */
@@ -63,13 +69,80 @@ class LearnClient(
         return withContext(Dispatchers.Default) { runCatching { Sheet(text) } }.getOrElse { throw ApiException("unreadable") }
     }
 
+    /** Fills in a form of the LMS at [path]: [method] is POST, PUT or DELETE, [files] go with their fields' names. */
+    suspend fun send(method: String, path: String, csrf: String, fields: JsonObject, files: List<Pair<String, File>> = emptyList()): Done {
+        val body = if (files.isEmpty()) {
+            fields.toString().toRequestBody(jsonType)
+        } else {
+            MultipartBody.Builder().setType(MultipartBody.FORM).apply {
+                fields.forEach { (name, value) -> (value as? JsonPrimitive)?.contentOrNull?.let { addFormDataPart(name, it) } }
+                files.forEach { (name, file) -> addFormDataPart(name, file.name, file.asRequestBody(typeOf(file).toMediaType())) }
+            }.build()
+        }
+        val (status, text) = ask(Request.Builder().url("$site/$path").header("X-CSRF-TOKEN", csrf).method(method, body), if (files.isEmpty()) pages else pages.newBuilder().writeTimeout(120, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).build())
+        if (status == 422) {
+            val wrong = runCatching { LearnJson.decodeFromString(Wrong.serializer(), text) }.getOrNull()
+            throw ApiException("wrong", words = wrong?.errors?.values?.firstOrNull()?.firstOrNull() ?: wrong?.message)
+        }
+        if (status !in 200..299) throw ApiException(if (status == 413) "too_large" else problem(status))
+        return runCatching { LearnJson.decodeFromString(Done.serializer(), text) }.getOrDefault(Done())
+    }
+
+    private fun typeOf(file: File) = when (file.extension.lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "pdf" -> "application/pdf"
+        "m4a", "mp4" -> "audio/mp4"
+        else -> "application/octet-stream"
+    }
+
+    /** Brings a file of the LMS to [place], telling how much of it is here (0 to 1). */
+    suspend fun file(url: String, place: File, came: (Float) -> Unit = {}) = withContext(Dispatchers.IO) {
+        if (!url.startsWith("$site/")) throw ApiException("not_found")
+        place.parentFile?.mkdirs()
+        // Its own name: the same file may be asked for twice at a time.
+        val part = try {
+            File.createTempFile("in-", ".part", place.parentFile)
+        } catch (_: IOException) {
+            throw ApiException("no_room")
+        }
+        try {
+            pages.newCall(Request.Builder().url(url).header("User-Agent", agent).build()).execute().use { answer ->
+                // Signed out, the website leads to its sign-in page.
+                if (answer.code in 300..399) throw ApiException("unauthorized")
+                if (!answer.isSuccessful) throw ApiException(problem(answer.code))
+                val all = answer.body.contentLength()
+                part.outputStream().use { out ->
+                    val from = answer.body.byteStream()
+                    val some = ByteArray(64 * 1024)
+                    var sum = 0L
+                    while (true) {
+                        ensureActive()
+                        val n = from.read(some)
+                        if (n < 0) break
+                        out.write(some, 0, n)
+                        sum += n
+                        if (all > 0) came(sum.toFloat() / all)
+                    }
+                }
+            }
+            if (!part.renameTo(place)) throw ApiException("no_room")
+        } catch (e: IOException) {
+            throw ApiException(if (e.message.orEmpty().contains("ENOSPC")) "no_room" else NO_NETWORK)
+        } finally {
+            part.delete()
+        }
+    }
+
     /** Signed out of the LMS. An answer still on its way cannot sign in the next one. */
     fun leave() {
         pages = visitor()
     }
 
     private fun problem(status: Int) = when (status) {
-        401 -> "unauthorized"
+        // 419: the page the form came from was of an older sign-in.
+        401, 419 -> "unauthorized"
         403 -> "learn_not_now"
         404 -> "not_found"
         429 -> "too_many_requests"
@@ -77,9 +150,9 @@ class LearnClient(
         else -> "failed"
     }
 
-    private suspend fun ask(request: Request.Builder): Triple<Int, String, String?> = withContext(Dispatchers.IO) {
+    private suspend fun ask(request: Request.Builder, by: OkHttpClient = pages): Triple<Int, String, String?> = withContext(Dispatchers.IO) {
         try {
-            pages.newCall(request.header("Accept", "application/json").header("User-Agent", agent).build()).execute().use { Triple(it.code, it.body.string(), it.header("Location")) }
+            by.newCall(request.header("Accept", "application/json").header("User-Agent", agent).build()).execute().use { Triple(it.code, it.body.string(), it.header("Location")) }
         } catch (_: IOException) {
             throw ApiException(NO_NETWORK)
         }

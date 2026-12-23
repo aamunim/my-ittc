@@ -56,4 +56,9 @@ object AppIcons {
     val Picture = icon("picture", "M3 5 H21 V19 H3 Z M3 16 L8 11 L13 16 L16 13 L21 18 M15 9 H15.1")
     val Star = icon("star", "M12 3 L14.7 8.7 L21 9.5 L16.4 13.8 L17.6 20 L12 17 L6.4 20 L7.6 13.8 L3 9.5 L9.3 8.7 Z")
     val Next = icon("next", "M9 5 L16 12 L9 19")
+    val Before = icon("before", "M15 5 L8 12 L15 19")
+    val Search = icon("search", "M4 11 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 M16 16 L21 21")
+    val Pause = icon("pause", "M8 5 V19 M16 5 V19")
+    val Plus = icon("plus", "M12 5 V19 M5 12 H19")
+    val Minus = icon("minus", "M5 12 H19")
 }
