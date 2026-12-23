@@ -40,6 +40,8 @@ fun errorText(code: String, retryAfter: Int? = null): String = when (code) {
     "amount_too_large" -> say("You cannot pay more than Tk 5,00,000 at once.")
     "too_many_attempts" -> say("Too many tries. Try again in an hour.")
     "gateway_error" -> say("The payment page could not be opened. Try again a little later.")
+    "learn_closed" -> say("The LMS is not open to you now.")
+    "learn_not_now" -> say("This is closed to you now.")
     "unreadable" -> say("The server's answer could not be read. Please update the app.")
     else -> say("Something went wrong. Try again a little later.")
 }

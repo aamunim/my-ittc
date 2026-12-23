@@ -24,7 +24,7 @@ class MyIttcApp : Application() {
     val api by lazy { ApiClient(BuildConfig.API_URL) }
     val auth by lazy { Auth(api, KeystoreSessionStore(this)) }
     val offline by lazy { KeystoreSnapshotStore(this) }
-    val learn by lazy { LearnClient(BuildConfig.SITE_URL) }
+    val learn by lazy { LearnClient(BuildConfig.SITE_URL, "MyIttcApp/${BuildConfig.VERSION_NAME}") }
     val learnFiles by lazy { LearnFiles(this) { news } }
     val news by lazy { NewsWatch(this) }
     val brand by lazy { BrandStore(java.io.File(filesDir, "brand")) }

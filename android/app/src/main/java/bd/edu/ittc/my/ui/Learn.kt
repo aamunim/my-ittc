@@ -82,7 +82,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -96,6 +95,7 @@ import bd.edu.ittc.my.BuildConfig
 import bd.edu.ittc.my.MyIttcApp
 import bd.edu.ittc.my.learn.LinkTo
 import bd.edu.ittc.my.learn.learnPage
+import bd.edu.ittc.my.learn.isDrawn
 import bd.edu.ittc.my.learn.linkTo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -104,15 +104,16 @@ import java.io.IOException
 
 /** The teacher's app: the LMS and nothing else. */
 @Composable
-fun TeacherScreen(vm: AppViewModel) = LearnPage(vm, shown = true, teacher = true)
+fun TeacherScreen(vm: AppViewModel) = LearnPage(vm)
 
 /**
- * The LMS: the website's pages, opened with the app's own sign-in ([AppViewModel.learnDoor]). The phone's
- * camera, files and microphone work in them. It stays as it was while another page of the app is
- * [shown] in its place.
+ * The LMS as the website's own pages: all of it for a teacher, and for a student ([page]) what the app
+ * does not draw itself, opened with the app's sign-in ([AppViewModel.learnDoor]). The phone's camera,
+ * files and microphone work in them.
  */
 @Composable
-fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
+fun LearnPage(vm: AppViewModel, page: String? = null) {
+    val teacher = page == null
     val context = LocalContext.current
     val activity = LocalActivity.current
     val files = remember { (context.applicationContext as MyIttcApp).learnFiles }
@@ -164,7 +165,7 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
             return
         }
         scope.launch {
-            val (address, why) = vm.learnDoor()
+            val (address, why) = vm.learnDoor(page!!)
             if (address != null) view.loadUrl(address) else problem = why
         }
     }
@@ -174,9 +175,9 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
             LinkTo.Fees -> vm.showFees()
             LinkTo.Files -> showFiles = true
             LinkTo.Leave -> vm.leaveTeacher()
-            LinkTo.Print -> web?.let { page ->
-                val name = page.title?.takeIf { it.isNotBlank() } ?: "ITTC Learn"
-                runCatching { activity?.getSystemService(PrintManager::class.java)?.print(name, page.createPrintDocumentAdapter(name), PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build()) }
+            LinkTo.Print -> web?.let { shown ->
+                val name = shown.title?.takeIf { it.isNotBlank() } ?: "ITTC Learn"
+                runCatching { activity?.getSystemService(PrintManager::class.java)?.print(name, shown.createPrintDocumentAdapter(name), PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build()) }
                     .onFailure { tip = say("This phone cannot make a PDF.") }
             }
             // Once in a while the sign-in has run out. Twice in a row, something else is wrong.
@@ -208,31 +209,16 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
     }
     val follower by rememberUpdatedState(::follow)
     val fetcher by rememberUpdatedState(::fetch)
-    val inView by rememberUpdatedState(shown)
     // The language changed elsewhere in the app: the same page in it.
     LaunchedEffect(Tongue.bangla) {
         if (problem != null) return@LaunchedEffect enter()
-        val page = web?.url?.let { learnPage(it, site) } ?: return@LaunchedEffect
-        if (page.startsWith("bn/") != Tongue.bangla) web?.loadUrl("$site/${inTongue(page, Tongue.bangla)}")
+        val seen = web?.url?.let { learnPage(it, site) } ?: return@LaunchedEffect
+        if (seen.startsWith("bn/") != Tongue.bangla) web?.loadUrl("$site/${inTongue(seen, Tongue.bangla)}")
     }
 
-    // The first time the LMS opens the phone is asked for its notifications (from Android 13).
-    val telling = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(shown && ready) {
-        if (shown && ready && !told && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            told = true
-            telling.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    if (shown) DarkStatusIcons()
-    Box(
-        // Kept but out of the way while another page shows: neither touches nor TalkBack meet it there.
-        Modifier.layout { page, room ->
-            val placed = page.measure(room)
-            layout(placed.width, placed.height) { if (shown) placed.place(0, 0) }
-        }.fillMaxSize().background(Color.White),
-    ) {
+    if (ready) AskToTell()
+    DarkStatusIcons()
+    Box(Modifier.fillMaxSize().background(Color.White)) {
         key(fallen) {
             AndroidView(
                 modifier = Modifier.fillMaxSize().statusBarsPadding().then(if (teacher) Modifier.navigationBarsPadding() else Modifier).imePadding(),
@@ -254,6 +240,12 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
                                 // The video player's own frame.
                                 if (!request.isForMainFrame) return false
                                 val to = linkTo(request.url.toString(), site)
+                                // A page the app draws itself.
+                                val drawn = if (teacher || to != LinkTo.Here) null else learnPage(request.url.toString(), site)?.removePrefix("bn/")?.takeIf(::isDrawn)
+                                if (drawn != null) {
+                                    vm.academic?.go(drawn)
+                                    return true
+                                }
                                 if (to == LinkTo.Here || (teacher && to == LinkTo.SignIn)) return false
                                 follower(to)
                                 return true
@@ -267,9 +259,9 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
                                 progress = 1f
                                 if (problem == null) ready = true
                                 learnPage(url, site)?.let {
-                                    vm.learnAt = it
+                                    if (teacher) vm.learnAt = it
                                     // The LMS has its own language button: the app follows it. The door's address has no language.
-                                    if (inView && problem == null && !it.startsWith("learn/app")) Tongue.turn(it.startsWith("bn/"))
+                                    if (problem == null && !it.startsWith("learn/app")) Tongue.turn(it.startsWith("bn/"))
                                 }
                             }
 
@@ -346,7 +338,7 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
                         web = this
                     }
                 },
-                update = { it.visibility = if (shown && ready && problem == null) View.VISIBLE else View.INVISIBLE },
+                update = { it.visibility = if (ready && problem == null) View.VISIBLE else View.INVISIBLE },
                 onRelease = {
                     if (web === it) web = null
                     it.stopLoading()
@@ -356,31 +348,35 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
         }
         val turn by vm.learnTurn.collectAsStateWithLifecycle()
         LaunchedEffect(web, turn) { if (web != null && !waiting) enter() }
-        if (shown) {
-            when {
-                problem != null -> NotOpen(problem!!, hasFiles = remember(problem) { files.all().isNotEmpty() }, onFiles = { showFiles = true }, onAgain = ::enter, onLeave = if (teacher) vm::leaveTeacher else null)
-                !ready -> Opening()
-                progress < 1f || fetching -> Box(Modifier.fillMaxWidth().statusBarsPadding()) {
-                    if (fetching) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = Blue) else LinearProgressIndicator({ progress }, Modifier.fillMaxWidth().height(3.dp), color = Blue)
-                }
-            }
-            tip?.let {
-                LaunchedEffect(it) { delay(4000); tip = null }
-                Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(Edge)) { Tip(it, Modifier.background(Color.White), tint = Blue) }
-            }
-            // Back goes through the LMS's pages first.
-            BackHandler(enabled = !teacher || (canGoBack && problem == null)) {
-                when {
-                    problem == null && canGoBack && web?.canGoBack() == true -> web?.goBack()
-                    !teacher -> vm.leaveLearn()
-                }
+        when {
+            problem != null -> NotOpen(problem!!, hasFiles = remember(problem) { files.all().isNotEmpty() }, onFiles = { showFiles = true }, onAgain = ::enter, onLeave = if (teacher) vm::leaveTeacher else null)
+            !ready -> Opening()
+            progress < 1f || fetching -> Box(Modifier.fillMaxWidth().statusBarsPadding()) {
+                if (fetching) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = Blue) else LinearProgressIndicator({ progress }, Modifier.fillMaxWidth().height(3.dp), color = Blue)
             }
         }
+        tip?.let {
+            LaunchedEffect(it) { delay(4000); tip = null }
+            Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(Edge)) { Tip(it, Modifier.background(Color.White), tint = Blue) }
+        }
+        // Back goes through the web's pages first.
+        BackHandler(enabled = canGoBack && problem == null) { web?.goBack() }
     }
-    // A spoken answer or a video stops with the page.
-    LaunchedEffect(shown) { if (shown) web?.onResume() else web?.onPause() }
     if (showFiles) FilesOnPhone(files.all(), onOpen = { if (!files.open(it)) tip = say("This phone has no app that opens it.") }) { showFiles = false }
     full?.let { (view, callback) -> FullScreen(view) { callback.onCustomViewHidden() } }
+}
+
+/** The first time the LMS opens the phone is asked for its notifications (from Android 13). */
+@Composable
+fun AskToTell() {
+    val context = LocalContext.current
+    val telling = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (!told && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            told = true
+            telling.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 }
 
 /** Asked for once while the app runs. The phone itself stops asking after two refusals. */
@@ -390,7 +386,7 @@ private val PICTURES = setOf(".jpg", ".jpeg", ".png", ".webp", ".heic")
 
 /** The logo's five pillars under their beam. While [busy] they fill one after another. */
 @Composable
-private fun Pillars(busy: Boolean) {
+internal fun Pillars(busy: Boolean) {
     val pale = MaterialTheme.colorScheme.surfaceVariant
     val time = rememberInfiniteTransition(label = "pillars")
     val at by time.animateFloat(0f, 6f, infiniteRepeatable(tween(1900, easing = LinearEasing)), label = "at")
@@ -413,7 +409,7 @@ private fun Pillars(busy: Boolean) {
 
 /** While the LMS comes. */
 @Composable
-private fun Opening() {
+internal fun Opening() {
     val c = MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.Center) {
         Centered {
@@ -425,7 +421,7 @@ private fun Opening() {
 
 /** No internet, or something went wrong. What is saved on the phone still opens. */
 @Composable
-private fun NotOpen(why: String, hasFiles: Boolean, onFiles: () -> Unit, onAgain: () -> Unit, onLeave: (() -> Unit)?) {
+internal fun NotOpen(why: String, hasFiles: Boolean, onFiles: () -> Unit, onAgain: () -> Unit, onLeave: (() -> Unit)?) {
     val c = MaterialTheme.colorScheme
     val offline = why == errorText(NO_NETWORK) || why == say("No internet. Check the connection and try again.")
     Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.Center) {

@@ -1,5 +1,22 @@
 package bd.edu.ittc.my
 
+import bd.edu.ittc.my.api.Fees
+import bd.edu.ittc.my.api.Totals
+import bd.edu.ittc.my.api.errorText
+import bd.edu.ittc.my.learn.Academic
+import bd.edu.ittc.my.api.ApiException
+import bd.edu.ittc.my.learn.Few
+import bd.edu.ittc.my.learn.Leaf
+import bd.edu.ittc.my.learn.Lecture
+import bd.edu.ittc.my.learn.Sheet
+import bd.edu.ittc.my.learn.TODAY
+import bd.edu.ittc.my.learn.Today
+import bd.edu.ittc.my.learn.pathOf
+import bd.edu.ittc.my.ui.DoorSign
+import bd.edu.ittc.my.ui.academicDoor
+import bd.edu.ittc.my.ui.feesDoor
+import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.Headers
 import androidx.lifecycle.viewModelScope
 import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.Session
@@ -23,6 +40,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -98,20 +116,130 @@ class LearnTest {
         assertEquals(listOf(true, true, false, false, true), listOf(0, 6, 7, 21, 22).map(::isNight))
     }
 
+    private fun open(start: String = "https://college.test/t") = MockResponse(body = """{"open":true,"start":"$start"}""")
+
     @Test fun `a pressed notification opens its page`() = runBlocking {
-        answers { MockResponse(body = "{\"open\":true,\"start\":\"https://college.test/t\",\"news\":[{\"id\":3,\"text\":\"x\",\"url\":\"y\"}],\"newest\":3}") }
+        answers { open() }
         val store = MemoryLearnStore()
         val vm = vm(signedIn = true, store)
         // The app has just been started by it: the LMS is not known to be open yet.
-        vm.openNews("learn/work/3")
-        assertEquals("https://college.test/t?to=learn%2Fwork%2F3", withTimeout(5000) { vm.learnDoor() }.first)
-        val home = vm.screen.value as Screen.Home
-        assertEquals(Page.Learn, home.page)
-        assertEquals("learn/work/3", vm.learnAt)
-        assertEquals(1, vm.learnTurn.value)
+        vm.openNews("bn/learn/work/3")
+        val home = withTimeout(5000) { vm.screen.first { it is Screen.Home && it.page == Page.Learn } } as Screen.Home
+        assertTrue(home.learn)
+        assertEquals(listOf("learn", "learn/work/3"), vm.academic!!.open.value)
         assertTrue(store.watching)
         vm.openNews("learn/routine")
-        assertEquals("learn/routine" to 2, vm.learnAt to vm.learnTurn.value)
+        assertEquals(listOf("learn", "learn/routine"), vm.academic!!.open.value)
+    }
+
+    @Test fun `back goes to the page below, and the first page to the dashboard`() = runBlocking {
+        answers { open() }
+        val lms = vm(signedIn = true).academic!!
+        lms.begin("learn/work")
+        lms.go("learn/work/3")
+        lms.go("learn/questions/1")
+        // A page that is open already is gone back to.
+        lms.go("learn/work/3")
+        assertEquals(listOf("learn", "learn/work", "learn/work/3"), lms.open.value)
+        assertTrue(lms.back() && lms.back())
+        assertEquals(listOf("learn"), lms.open.value)
+        assertEquals(false, lms.back())
+    }
+
+    /** The LMS on the website: signed in by the ticket, until [out] says otherwise. */
+    private fun lms(tickets: MutableList<String>, page: (RecordedRequest) -> MockResponse) {
+        answers { open(server.url("/web/learn/app/ticket").toString()) }
+        val rest = server.dispatcher
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.url.encodedPath.removePrefix("/web/")
+                return when {
+                    path == "learn/app/ticket" -> {
+                        tickets += request.headers["User-Agent"].orEmpty()
+                        MockResponse(code = 302, headers = Headers.headersOf("Location", server.url("/web/learn").toString(), "Set-Cookie", "s=${tickets.size}; path=/; httponly"))
+                    }
+                    path == "learn/app" || !(path.startsWith("learn") || path.startsWith("bn/learn")) -> rest.dispatch(request)
+                    request.headers["Cookie"] == null -> MockResponse(code = 401, body = "{}")
+                    else -> page(request)
+                }
+            }
+        }
+    }
+
+    private suspend fun Academic.leaf(path: String, done: (Leaf) -> Boolean = { !it.loading }): Leaf =
+        withTimeout(5000) { leaves.first { l -> l[path]?.let(done) == true } }.getValue(path)
+
+    @Test fun `the app signs in to the LMS once, and again when that has run out`() = runBlocking {
+        val tickets = mutableListOf<String>()
+        var out = false
+        lms(tickets) { r -> if (out && r.headers["Cookie"] == "s=1") MockResponse(code = 401) else MockResponse(body = """{"page":"today","csrf":"c","unread":2,"name":"Sample","tasks":{"count":1,"rows":[{"go":["task",7],"title":"Case","new_field":1}]}}""") }
+        val store = MemoryLearnStore()
+        val lms = vm(signedIn = true, store).academic!!
+        val leaf = lms.leaf(TODAY)
+        assertEquals(2, leaf.sheet!!.frame.unread)
+        assertEquals("learn/work/7", leaf.sheet!!.read(Today.serializer()).tasks.rows.single().path)
+        assertEquals(1, tickets.size)
+        assertTrue(tickets[0].startsWith("MyIttcApp/"))
+        out = true
+        lms.load(TODAY)
+        lms.leaf(TODAY) { !it.loading && tickets.size == 2 }
+        assertEquals(null, lms.leaves.value.getValue(TODAY).error)
+        assertTrue(store.pages.containsKey("s1/learn"))
+    }
+
+    @Test fun `the sign-in is a new one after half an hour, and another student's cookies are not used`() = runBlocking {
+        val tickets = mutableListOf<String>()
+        lms(tickets) { MockResponse(body = "{\"page\":\"today\"}") }
+        var at = 1_000_000L
+        val client = LearnClient(server.url("/web").toString())
+        val lms = Academic(this, client, MemoryLearnStore(), { "s1" }, { client.enter("t", "s1") }, {}, { at })
+        lms.load(TODAY)
+        lms.leaf(TODAY) { !it.loading && it.at == at }
+        at += 10 * 60_000
+        lms.load(TODAY)
+        lms.leaf(TODAY) { !it.loading && it.at == at }
+        assertEquals(1, tickets.size)
+        at += 25 * 60_000
+        lms.load(TODAY)
+        lms.leaf(TODAY) { !it.loading && it.at == at }
+        assertEquals(2, tickets.size)
+        lms.forget()
+        assertEquals("unauthorized", runCatching { client.page("learn") }.exceptionOrNull().let { (it as ApiException).code })
+    }
+
+    @Test fun `without a network the kept page shows, and says so`() = runBlocking {
+        lms(mutableListOf()) { MockResponse(code = 503) }
+        val store = MemoryLearnStore().apply { keep("s1/learn", Sheet("""{"page":"today","name":"Kept"}""")) }
+        val vm = vm(signedIn = true, store)
+        val leaf = vm.academic!!.leaf(TODAY)
+        assertTrue(leaf.kept)
+        assertEquals("Kept", leaf.sheet!!.read(Today.serializer()).name)
+        assertEquals(errorText("unavailable"), leaf.error)
+        vm.signOut()
+        assertEquals(emptyMap<String, Leaf>(), vm.academic!!.leaves.value)
+        assertTrue(store.pages.isEmpty())
+    }
+
+    @Test fun `a long list grows, and names lead to pages`() {
+        val list = Sheet("""{"rows":[{"title":"a"}],"next":2}""")
+        assertEquals(2, list.more)
+        val whole = list.with(Sheet("""{"rows":[{"title":"b"}],"next":null}"""))
+        assertEquals(null, whole.more)
+        assertEquals(listOf("a", "b"), whole.read(Few.serializer()).rows.map { it.title })
+        val go = { kind: String, id: Int? -> pathOf(listOf(JsonPrimitive(kind), JsonPrimitive(id))) }
+        assertEquals(listOf("learn/subjects/lesson/4", "learn/marks", null, null), listOf(go("lesson", 4), go("marks", null), go("task", null), go("new", 1)))
+    }
+
+    private fun fees(payable: Double) = Fees(Student(id = "s1", studentCode = "R-1", fullName = "Test Student"), totals = Totals(payable = payable))
+
+    @Test fun `the doors of the dashboard say how it stands`() {
+        assertEquals("Opening soon", academicDoor(false, false, null).big)
+        assertEquals("Locked", academicDoor(true, true, null).big)
+        val today = Today(classes = listOf(Lecture(title = "Old", past = true), Lecture(title = "Off", off = true), Lecture(title = "Art", from = "2:00 PM")), tasks = Few(2), quizzes = Few(1))
+        assertEquals(DoorSign("3 waiting", "Next class 2:00 PM"), academicDoor(true, false, today))
+        assertEquals("No more classes today", academicDoor(true, false, today.copy(classes = emptyList())).small)
+        assertEquals(DoorSign("All paid", "Thank you!"), feesDoor(fees(0.0), false))
+        assertTrue(feesDoor(fees(500.0), false).alarm)
     }
 
     private fun answers(door: () -> MockResponse) {
@@ -138,7 +266,7 @@ class LearnTest {
     }
 
     @Test fun `a student's sign-in opens it, renewed when it has run out`() = runBlocking {
-        val tokens = mutableListOf<String?>()
+        val tokens = java.util.concurrent.CopyOnWriteArrayList<String?>()
         answers { MockResponse(body = """{"open":true,"start":"https://college.test/t"}""") }
         val normal = server.dispatcher
         server.dispatcher = object : Dispatcher() {
@@ -151,9 +279,10 @@ class LearnTest {
             }
         }
         val vm = vm(signedIn = true)
-        vm.learnAt = "learn/work"
-        assertEquals("https://college.test/t?to=learn%2Fwork" to null, withTimeout(5000) { vm.learnDoor() })
-        assertEquals(listOf("Bearer access", "Bearer fresh"), tokens.take(2))
+        assertEquals("https://college.test/t?to=learn%2Fwork" to null, withTimeout(5000) { vm.learnDoor("learn/work") })
+        assertEquals("Bearer access", tokens.first())
+        // The dashboard asks too, at the same time: whichever was refused asks again.
+        withTimeout(5000) { while ("Bearer fresh" !in tokens) delay(20) }
         assertTrue((vm.screen.value as Screen.Home).learn)
         vm.showPage(Page.Learn)
         vm.showFees()
@@ -163,7 +292,7 @@ class LearnTest {
     @Test fun `a closed LMS is not in the menu`() = runBlocking {
         answers { MockResponse(body = """{"open":false}""") }
         val vm = vm(signedIn = true)
-        assertNull(withTimeout(5000) { vm.learnDoor() }.first)
+        assertNull(withTimeout(5000) { vm.learnDoor(TODAY) }.first)
         assertEquals(false, (vm.screen.value as Screen.Home).learn)
     }
 
