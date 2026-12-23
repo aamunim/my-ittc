@@ -23,9 +23,9 @@ data class OfficeHome(val name: String = "", val todo: List<Board.Row> = emptyLi
     data class Tile(val icon: String = "", val name: String = "", val to: String = "")
 }
 
-/** A list of the office's. [add]: what begins a new one. */
+/** A list of the office's. [add]: what begins a new one. [large]: the pictures are what it is about. [order]: takes the rows as they were put. */
 @Serializable
-data class Board(val title: String = "", val sub: String? = null, val add: Way? = null, val none: String? = null, val rows: List<Row> = emptyList()) {
+data class Board(val title: String = "", val sub: String? = null, val add: Way? = null, val none: String? = null, val large: Boolean = false, val order: String? = null, val rows: List<Row> = emptyList()) {
     /** [group] stands over the first row that has it. [tel] and [email]: how to reach them. */
     @Serializable
     data class Row(
@@ -39,7 +39,16 @@ data class Board(val title: String = "", val sub: String? = null, val add: Way? 
         val group: String? = null,
         val tel: String? = null,
         val email: String? = null,
+        /** Its address on the website. */
+        val picture: String? = null,
     )
+}
+
+/** An album: its photos, the newest first. [send] takes new ones, [edit] is the form of its name. */
+@Serializable
+data class Photos(val title: String = "", val sub: String = "", val edit: String = "", val send: String = "", val rows: List<Photo> = emptyList()) {
+    @Serializable
+    data class Photo(val id: Long = 0, val url: String = "", val title: String = "", val drop: String = "")
 }
 
 /** What somebody wrote from the website's contact page. */

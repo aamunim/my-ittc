@@ -181,7 +181,7 @@ private fun Fields(form: Form, name: String, path: String, leaf: Leaf, s: Place)
 }
 
 /** The files chosen, those still on the phone. */
-private fun pathsOf(typed: String?): List<File> = typed.orEmpty().split('\n').filter { it.isNotEmpty() }.map(::File).filter { it.isFile }
+internal fun pathsOf(typed: String?): List<File> = typed.orEmpty().split('\n').filter { it.isNotEmpty() }.map(::File).filter { it.isFile }
 
 private fun rowsOf(f: Form.Field, typed: (String) -> String?): Int = maxOf(f.rows.size, typed("${f.name}.count")?.toIntOrNull() ?: 0, if (f.kind == "answers") 4 else 1)
 
@@ -230,6 +230,7 @@ private fun FieldOf(f: Form.Field, value: String, typed: Typed, lms: Academic) {
             "check" -> Turn(f.label, null, value == "1") { typed[f.name] = if (it) "1" else "" }
             "file", "files" -> FileField(f, typed)
             "picture" -> PictureField(f, typed, lms)
+            "stars" -> StarsField(f.label, value.toIntOrNull() ?: 0) { typed[f.name] = "$it" }
             "note" -> {
                 Label(f.label)
                 Tip(f.value)

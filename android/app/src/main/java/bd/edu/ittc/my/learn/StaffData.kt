@@ -120,7 +120,7 @@ data class Form(
 ) {
     /**
      * [kind]: text, area, number, date, time, choice, check, file, files, points (what and how many), answers
-     * ([value] is the right one's place), pick, picture ([value] is the address of the one there is) or note (words
+     * ([value] is the right one's place), pick, stars, picture ([value] is the address of the one there is) or note (words
      * only). [had]: the files there are, [[key, name], ...]. [more]: not seen until asked for. [on]: it is there only while the field named first has one
      * of the values after it.
      */

@@ -2439,5 +2439,12 @@
     "The red line on the home page": "হোম পেজের লাল লাইন",
     "This text has headings, a list or pictures. Change it in the panel, on a computer.": "এই লেখায় শিরোনাম, তালিকা বা ছবি আছে। কম্পিউটারে প্যানেল থেকে বদলান।",
     "Waits": "অপেক্ষায়",
-    "Add :one": ":one যোগ করুন"
+    "Add :one": ":one যোগ করুন",
+    ":n photo|:n photos": ":nটি ছবি",
+    "At the top": "সবার ওপরে",
+    "Home slider": "হোম স্লাইডার",
+    "Hold one and move it to change the order": "ধরে রেখে সরালে ক্রম বদলাবে",
+    "The new order is saved.": "নতুন ক্রম সেভ হয়েছে।",
+    "The photos are in the album.": "ছবিগুলো অ্যালবামে যোগ হয়েছে।",
+    "Stars": "তারা"
 }
