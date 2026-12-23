@@ -381,7 +381,6 @@
     "Keep here what you write again and again. Choose its name when you answer a message, and the text is filled in. To remove one, empty both its name and text.": "যে কথা বারবার লিখতে হয় তা এখানে রাখুন। বার্তার উত্তর দেওয়ার সময় নাম বাছলেই লেখাটা বসে যাবে। বাদ দিতে নাম আর লেখা দুটোই ফাঁকা করুন।",
     "Keep the ticks on those you want. From the YouTube title, keep only the trainee's name.": "যেগুলো আনবেন সেগুলোতে টিক রাখুন। YouTube-এর শিরোনাম থেকে প্রশিক্ষণার্থীর নামটুকু রেখে বাকিটা মুছে দিন।",
     "Kind": "ধরন",
-    "Large picture (wide, at least 1600 pixels)": "বড় ছবি (চওড়া, অন্তত ১৬০০ পিক্সেল)",
     "Larger": "বড়",
     "Last day": "শেষ দিন",
     "Last day :day": "শেষ দিন :day",
@@ -1822,7 +1821,6 @@
     "Small text beside it (such as Admission)": "তার পাশের ছোট লেখা (যেমন ভর্তি)",
     "Text below the title": "শিরোনামের নিচের লেখা",
     "Title and text on the picture": "ছবির ওপরের শিরোনাম ও লেখা",
-    "Where the name leads (https://… or /notices of this site; optional)": "নামে চাপলে কোথায় যাবে (https://… বা এই সাইটের /notices; না দিলেও চলে)",
     "Where the text stands": "লেখা কোন পাশে থাকবে",
     "White": "সাদা",
     "\"The College in Numbers\", \"Frequently Asked Questions\" and the sections you make yourself are only in the Gold design. The numbers are always just below the large picture. Reviews, photos and questions appear once at least one is added. In the Blue ticket design the course fees are on the admission ticket.": "\"সংখ্যায় কলেজ\", \"সাধারণ জিজ্ঞাসা\" আর নিজের বানানো সেকশন শুধু \"সোনালি\" ডিজাইনে আসে। সংখ্যাগুলো সব সময় বড় ছবির ঠিক নিচে থাকে। রিভিউ, ছবি আর প্রশ্ন অন্তত একটা যোগ করলে তবেই দেখায়। \"নীল টিকিট\" ডিজাইনে কোর্স ফি থাকে ভর্তির টিকিটে।",
@@ -1853,5 +1851,9 @@
     "YouTube link of the video": "ভিডিওর YouTube লিংক",
     "not within its dates": "এখন তারিখের বাইরে",
     "{n} chosen": "{n}টা বাছা হয়েছে",
-    "The list is too long. Shorten some texts.": "তালিকাটা বেশি লম্বা। কিছু লেখা ছোট করুন।"
+    "The list is too long. Shorten some texts.": "তালিকাটা বেশি লম্বা। কিছু লেখা ছোট করুন।",
+    "Where the name leads, or a whole picture without its name (https://… or /notices of this site; optional)": "নামে, বা নাম ছাড়া পুরো ছবিতে চাপলে কোথায় যাবে (https://… বা এই সাইটের /notices; না দিলেও চলে)",
+    "Large picture (best 1920 × 800 pixels)": "বড় ছবি (সবচেয়ে ভালো ১৯২০ × ৮০০ পিক্সেল)",
+    "Another picture for phones (best 1080 × 1560 pixels; optional)": "মোবাইলের জন্য আলাদা ছবি (সবচেয়ে ভালো ১০৮০ × ১৫৬০ পিক্সেল; না দিলেও চলে)",
+    "Show the whole picture, never cut (for a poster). Title, text and buttons then stand below it": "পুরো ছবি দেখান, কোনো পাশ কাটবে না (পোস্টারের জন্য)। তখন শিরোনাম, লেখা আর বোতাম ছবির নিচে আসে"
 }

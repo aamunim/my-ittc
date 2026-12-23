@@ -58,6 +58,14 @@ class Media
         return $path;
     }
 
+    /** width="…" height="…" of a picture, which keep its place until it arrives. */
+    public static function size(string $path): string
+    {
+        $file = Storage::disk('public')->path($path);
+
+        return is_file($file) ? (getimagesize($file) ?: [3 => ''])[3] : '';
+    }
+
     public static function pdf(string $file): string
     {
         if (file_get_contents($file, length: 5) !== '%PDF-') {

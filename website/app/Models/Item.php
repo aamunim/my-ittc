@@ -22,7 +22,7 @@ class Item extends Model
     protected function casts(): array
     {
         return ['published_on' => 'date', 'ends_on' => 'date', 'is_urgent' => 'boolean', 'is_pinned' => 'boolean', 'is_published' => 'boolean',
-            'show_heading' => 'boolean', 'show_note' => 'boolean', 'show_buttons' => 'boolean', 'show_title' => 'boolean'];
+            'show_heading' => 'boolean', 'show_note' => 'boolean', 'show_buttons' => 'boolean', 'show_title' => 'boolean', 'show_whole' => 'boolean'];
     }
 
     /** What visitors see: published, dated today or before, and not past its last day. */
@@ -53,7 +53,7 @@ class Item extends Model
     public function frame(): array
     {
         return [
-            'image' => $this->image, 'phone' => $this->image_small, 'side' => $this->side ?: 'left', 'dark' => $this->dark ?? 90,
+            'image' => $this->image, 'phone' => $this->image_small, 'side' => $this->side ?: 'left', 'dark' => $this->dark ?? 90, 'whole' => $this->show_whole && $this->image,
             'heading' => $this->show_heading ? $this->t('heading') : null, 'note' => $this->show_note ? $this->t('note') : null,
             'buttons' => $this->show_buttons ? $this->buttons()->all() : [],
             'small' => $this->t('category'), 'foot' => $this->show_title ? $this->t('title') : null, 'url' => $this->href(), 'name' => $this->t('title'),
