@@ -27,4 +27,4 @@
         @if ($task->file)<a class="btn line small" href="{{ route('staff.lms.file', $task->file) }}" target="_blank" rel="noopener"><x-icon name="file"/>{{ $task->file->name }}.{{ $task->file->ext }}</a>@endif
     </section>
 </div>
-<footer><a class="btn" href="{{ route('staff.lms.task', $task) }}" data-pane><x-icon name="pen"/>{{ __('Change') }}</a>@unless ($came)<form method="post" action="{{ route('staff.lms.task.delete', $task) }}" data-ask="{{ __('Delete the assignment?') }}">@csrf @method('DELETE')<button class="link">{{ __('Delete the assignment') }}</button></form>@endunless</footer>
+<footer><a class="btn" href="{{ route('staff.lms.task', $task) }}" data-pane><x-icon name="pen"/>{{ __('Change') }}</a><a class="btn line" href="{{ route('staff.lms.task', ['from' => $task->id]) }}" data-pane><x-icon name="plus"/>{{ __('A new one like it') }}</a>@unless ($came)<form method="post" action="{{ route('staff.lms.task.delete', $task) }}" data-ask="{{ __('Delete the assignment?') }}">@csrf @method('DELETE')<button class="link">{{ __('Delete the assignment') }}</button></form>@endunless</footer>

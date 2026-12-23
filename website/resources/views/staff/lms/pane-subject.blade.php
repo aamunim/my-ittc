@@ -8,4 +8,4 @@
     </div>
     <footer><button class="btn">{{ isset($subject) ? __('Save') : __('Add') }}</button></footer>
 </form>
-@isset($subject)<form class="in" method="post" action="{{ route('staff.lms.subject', $subject) }}" data-ask="{{ __(':name: delete the subject?', ['name' => $subject->t('name')]) }}">@csrf @method('DELETE')<button class="link">{{ __('Delete the subject') }}</button></form>@endisset
+@isset($subject)<div class="in"><a class="btn line small" href="{{ route('staff.lms.subject.copy', $subject) }}" data-pane><x-icon name="stack"/>{{ __('Copy for a new session') }}</a></div><form class="in" method="post" action="{{ route('staff.lms.subject', $subject) }}" data-ask="{{ __(':name: delete the subject?', ['name' => $subject->t('name')]) }}">@csrf @method('DELETE')<button class="link">{{ __('Delete the subject') }}</button></form>@endisset

@@ -36,7 +36,7 @@ class StaffLanguageTest extends LearnTestCase
         $class = ClassTime::create(['subject_id' => $subject->id, 'weekday' => 0, 'starts_at' => '09:30', 'ends_at' => '10:20']);
         $task = Task::create(['subject_id' => $subject->id, 'title' => 'Work', 'due_on' => today(), 'rubric' => Task::RUBRIC, 'is_published' => true]);
         $task->papers()->create(['student_id' => $trainee->id, 'state' => 'sent', 'sent_at' => now(), 'first_at' => now()]);
-        $pages = $pages->concat(["/staff/lms/subjects/$subject->id", "/staff/lms/subjects/$subject->id/about", "/staff/lms/routine/class/$class->id", "/staff/lms/teachers/$teacher->id", "/staff/lms/teachers/$teacher->id/away", "/staff/lms/teachers/$teacher->id/hand-over", "/staff/lms/tasks/form/$task->id", "/staff/lms/bank/$subject->id", "/staff/lms/quiz?subject=$subject->id", "/staff/lms/grades?subject=$subject->id&batch=$batch->id"]);
+        $pages = $pages->concat(["/staff/lms/subjects/$subject->id", "/staff/lms/subjects/$subject->id/about", "/staff/lms/subjects/$subject->id/copy", "/staff/lms/subjects/$subject->id/shown", "/staff/lms/subjects/$subject->id/progress", "/staff/lms/tasks/form?from=$task->id", "/staff/lms/routine/class/$class->id", "/staff/lms/teachers/$teacher->id", "/staff/lms/teachers/$teacher->id/away", "/staff/lms/teachers/$teacher->id/hand-over", "/staff/lms/tasks/form/$task->id", "/staff/lms/bank/$subject->id", "/staff/lms/quiz?subject=$subject->id", "/staff/lms/grades?subject=$subject->id&batch=$batch->id"]);
 
         $this->assertGreaterThan(50, $pages->count());
         foreach ($pages as $page) {
