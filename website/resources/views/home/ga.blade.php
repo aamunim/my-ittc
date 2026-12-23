@@ -1,22 +1,36 @@
 @php
     use App\Support\Local;
-    $admission = (int) $site->get('fee_admission');
-    $semester = (int) $site->get('fee_semester');
-    $sections = array_filter($site->sections(), fn ($s) => $s['show']);
-    // What staff wrote, or what the site already knows.
-    $stats = collect([
-        [null, null],
-        [$site->get('admission_batch'), $site->get('admission_title')],
-        [Local::money($admission + 2 * $semester), __('Fee for the whole course')],
-        $reviewCount ? [__(':n rating', ['n' => $rating]), trans_choice('From :count trainee review|From :count trainee reviews', $reviewCount, ['count' => Local::digits($reviewCount)])] : [null, null],
-    ])->map(fn ($own, $i) => filled($n = $site->get('stat_'.($i + 1))) ? [$n, $site->get('stat_'.($i + 1).'_text')] : $own)->filter(fn ($s) => filled($s[0]));
+    $fees = $site->fees();
+    $whole = Local::money($fees->sum('amount'));
+    $sections = array_filter($site->sections(), fn ($s) => $s['show'] && (! isset($s['block']) || $s['block']->isLive()));
+    // What the site knows by itself, where staff have not written a number or a text of their own.
+    $known = [
+        'batch' => [$site->get('admission_batch'), $site->get('admission_title')],
+        'fee' => $fees->isNotEmpty() ? [$whole, __('Fee for the whole course')] : [null, null],
+        'rating' => $reviewCount ? [__(':n rating', ['n' => $rating]), trans_choice('From :count trainee review|From :count trainee reviews', $reviewCount, ['count' => Local::digits($reviewCount)])] : [null, null],
+    ];
+    $stats = collect($site->rows('stats_rows'))->map(fn ($r) => filled($r['number']) ? [$r['number'], $r['text']] : [$known[$r['from']][0] ?? null, $r['text'] ?: ($known[$r['from']][1] ?? null)])->filter(fn ($s) => filled($s[0]));
     $news = $news->isEmpty() ? $notices->take(2) : $news;
     $empty = array_filter(['gallery' => $photos->isEmpty(), 'reviews' => $reviews->isEmpty(), 'faq' => $faqs->isEmpty()]);
     $sections = array_diff_key($sections, $empty);
-    // Fees and classroom help share a row when they are next to each other.
-    $keys = array_keys($sections);
-    $pair = in_array('fees', $keys) && in_array('resources', $keys) && abs(array_search('fees', $keys) - array_search('resources', $keys)) === 1;
+    $looks = [];
+    foreach ($sections as $key => $of) {
+        $looks[$key] = isset($of['block']) ? ['look' => null, 'head' => true, 'ground' => $of['block']->ground ?: 'auto', 'gap' => $of['block']->gap ?: 'middle', 'place' => $of['block']->place ?: 'all'] : $site->dress($key);
+    }
+    // Fees and classroom help share a row when they are next to each other and look alike.
+    $keys = array_keys(array_diff_key($sections, ['stats' => 0]));
+    $around = fn ($key) => array_intersect_key($looks[$key] ?? [], ['ground' => 0, 'gap' => 0, 'place' => 0]);
+    $pair = in_array('fees', $keys) && in_array('resources', $keys) && abs(array_search('fees', $keys) - array_search('resources', $keys)) === 1 && $around('fees') === $around('resources');
     $second = $pair ? $keys[max(array_search('fees', $keys), array_search('resources', $keys))] : null;
+    // Those left to themselves take turns: never the colour of the one before.
+    $ground = 'white';
+    foreach ($keys as $key) {
+        if ($key !== $second) {
+            $ground = $looks[$key]['ground'] = $looks[$key]['ground'] === 'auto' ? ($ground === 'cream' ? 'white' : 'cream') : $looks[$key]['ground'];
+        }
+    }
+    $around = fn ($key) => "g-{$looks[$key]['ground']} gap-{$looks[$key]['gap']} only-{$looks[$key]['place']}";
+    $inside = fn ($key) => "v-{$looks[$key]['look']}".($looks[$key]['head'] ? '' : ' nohead');
 @endphp
 @if ($news->isNotEmpty())
     <div class="news" role="region" aria-label="{{ __('Latest news') }}"><div class="wrap">
@@ -37,17 +51,26 @@
 @endif
 @include('parts.slider')
 @if (isset($sections['stats']) && $stats->isNotEmpty())
-    <dl class="wrap stats" aria-label="{{ $sections['stats']['title'] }}">
+    <div class="numbers {{ $around('stats') }}" data-part="stats"><dl class="wrap stats {{ $inside('stats') }}" aria-label="{{ $sections['stats']['title'] }}">
         @foreach ($stats as [$number, $text])<div><dt>{{ $text }}</dt><dd>{{ $number }}</dd></div>@endforeach
-    </dl>
+    </dl></div>
 @endif
 @foreach ($sections as $key => ['title' => $title])
-    @continue($key === $second)
+    @continue($key === $second || $key === 'stats')
+    @isset($sections[$key]['block'])
+        <section @class(['sec', 'own', 'signed' => $sections[$key]['block']->layout === 'banner', $around($key)]) data-part="{{ $key }}">@include('parts.block', ['block' => $sections[$key]['block']])</section>
+        @continue
+    @endisset
     @switch($key)
         @case('notices')
-            <section class="sec"><div class="wrap">
+            <section class="sec {{ $around($key) }}" data-part="{{ $key }}"><div class="wrap {{ $inside($key) }}">
+                @php $asked = $questionCount && $looks[$key]['look'] === 'three'; @endphp
+                @if ($looks[$key]['look'] === 'list')
+                    <div class="slider-top"><h2>{{ $title }}</h2><x-to name="notices_button" class="end" :href="route('list', 'notices')"/><x-under name="notices_text"/></div>
+                    <div class="box">@include('parts.notices')</div>
+                @else
                 @if ($glance = $site->get('glance_title'))<h2>{{ $glance }}</h2>@endif
-                <div @class(['glance', 'two' => ! $questionCount])>
+                <div @class(['glance', 'two' => ! $asked])>
                     <div class="box navy">
                         <p class="kick">{{ $site->get('admission_batch') ?: __('Admission') }}</p>
                         <h3>{{ $site->get('admission_title') }}</h3>
@@ -60,7 +83,7 @@
                         @include('parts.notices')
                         <x-to name="notices_button" class="end" :href="route('list', 'notices')"/>
                     </div>
-                    @if ($questionCount)
+                    @if ($asked)
                         <div class="box">
                             <h3><i class="arch"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h7v15H4zM13 5h7v15h-7z"/></svg></i>{{ __('Question bank') }}</h3>
                             <ul class="rows">
@@ -70,46 +93,60 @@
                         </div>
                     @endif
                 </div>
+                @endif
             </div></section>
             @break
         @case('fees')
         @case('resources')
-            <section class="sec"><div @class(['wrap', 'duo' => $pair, 'turned' => $pair && $key === 'resources'])>
+            <section class="sec {{ $around($key) }}" data-part="{{ $key }}{{ $pair ? " $second" : '' }}"><div @class(['wrap', 'duo' => $pair, 'turned' => $pair && $key === 'resources'])>
                 @if ($pair || $key === 'fees')
-                    <div>
+                    <div class="{{ $inside('fees') }}">
                         <h2>{{ $sections['fees']['title'] }}</h2>
                         <x-under name="fees_text"/>
-                        <div class="box navy cost">
-                            <p>{{ __('Whole course') }}</p>
-                            <b>{{ Local::money($admission + 2 * $semester) }}</b>
-                            <div class="split-bar" aria-hidden="true"><i style="flex:{{ $admission }}"></i><i style="flex:{{ $semester }}"></i><i style="flex:{{ $semester }}"></i></div>
-                            <ul>
-                                <li>{{ __('Admission') }}<b>{{ Local::money($admission) }}</b></li>
-                                <li>{{ __('1st semester') }}<b>{{ Local::money($semester) }}</b></li>
-                                <li>{{ __('2nd semester') }}<b>{{ Local::money($semester) }}</b></li>
-                            </ul>
-                            <p>{{ $site->get('fee_note') }}</p>
-                        </div>
+                        @if ($looks['fees']['look'] === 'table')
+                            <div class="box sums">
+                                <dl>@foreach ($fees as $fee)<div><dt>{{ $fee['text'] }}</dt><dd>{{ Local::money($fee['amount']) }}</dd></div>@endforeach<div class="sum"><dt>{{ __('Whole course') }}</dt><dd>{{ $whole }}</dd></div></dl>
+                                <p>{{ $site->get('fee_note') }}</p>
+                            </div>
+                        @elseif ($looks['fees']['look'] === 'cards')
+                            <div class="steps">
+                                @foreach ($fees as $fee)<div class="box"><p>{{ $fee['text'] }}</p><b>{{ Local::money($fee['amount']) }}</b></div>@endforeach
+                                <div class="box navy"><p>{{ __('Whole course') }}</p><b>{{ $whole }}</b></div>
+                            </div>
+                            @if ($site->get('fee_note'))<p class="after">{{ $site->get('fee_note') }}</p>@endif
+                        @else
+                            <div class="box navy cost" style="--n:{{ min(4, max(1, $fees->count())) }};--p:{{ $fees->count() === 4 ? 2 : min(3, max(1, $fees->count())) }}">
+                                <p>{{ __('Whole course') }}</p>
+                                <b>{{ $whole }}</b>
+                                <div class="split-bar" aria-hidden="true">@foreach ($fees as $fee)<i style="flex:{{ $fee['amount'] }}"></i>@endforeach</div>
+                                <ul>
+                                    @foreach ($fees as $fee)<li>{{ $fee['text'] }}<b>{{ Local::money($fee['amount']) }}</b></li>@endforeach
+                                </ul>
+                                <p>{{ $site->get('fee_note') }}</p>
+                            </div>
+                        @endif
                     </div>
                 @endif
                 @if ($pair || $key === 'resources')
-                    <div>
+                    <div class="{{ $inside('resources') }}">
                         <h2>{{ $sections['resources']['title'] }}</h2>
                         <x-under name="resources_text"/>
-                        <div class="box help">
-                            @foreach ($site->resources() as $i => $r)<a href="{{ $r['url'] }}"><i class="arch"><svg class="i" viewBox="0 0 24 24"><path d="{{ [1 => 'M5 4h14v16H5zM9 9h6M9 13h6', 2 => 'M12 3l9 5-9 5-9-5zM3 14l9 5 9-5', 3 => 'M3 6h13v12H3zM16 10l5-3v10l-5-3', 4 => 'M4 5h7v15H4zM13 5h7v15h-7z'][$i] }}"/></svg></i>{{ $r['text'] }}</a>@endforeach
+                        <div @class(['help', 'box' => $looks['resources']['look'] === 'list'])>
+                            @foreach ($site->resources() as $r)<a href="{{ $r['url'] }}">@if ($r['icon'])<i class="arch"><x-icon :name="$r['icon']"/></i>@endif<span>{{ $r['text'] }}@if ($r['note'] && $looks['resources']['look'] === 'cards')<small>{{ $r['note'] }}</small>@endif</span></a>@endforeach
                         </div>
                     </div>
                 @endif
             </div></section>
             @break
         @case('principal')
-            <section class="sec"><div class="wrap lead-row">
-                <div>
-                    <h2>{{ $site->get('name') }}</h2>
-                    <p>{{ $site->get('about_text') }}</p>
-                    <x-to name="about_button" class="btn" :href="route('about')"/>
-                </div>
+            <section class="sec {{ $around($key) }}" data-part="{{ $key }}"><div class="wrap lead-row {{ $inside($key) }}">
+                @if ($looks[$key]['look'] !== 'quote')
+                    <div>
+                        <h2>{{ $site->get('name') }}</h2>
+                        <p>{{ $site->get('about_text') }}</p>
+                        <x-to name="about_button" class="btn" :href="route('about')"/>
+                    </div>
+                @endif
                 <div class="box navy head-of">
                     @if ($image = $site->image('principal_image'))<img src="{{ $image }}" alt="{{ $site->get('principal_name') }}" loading="lazy">@endif
                     <div>
@@ -122,20 +159,19 @@
             </div></section>
             @break
         @case('gallery')
-            <section class="sec"><div class="wrap">
+            <section class="sec {{ $around($key) }}" data-part="{{ $key }}"><div class="wrap {{ $inside($key) }}">
                 @include('parts.campus', ['title' => $title])
             </div></section>
             @break
         @case('app')
-            <section class="sec"><div class="wrap"><div class="box navy app">@include('parts.app', ['title' => $title])</div></div></section>
+            <section class="sec {{ $around($key) }}" data-part="{{ $key }}"><div class="wrap {{ $inside($key) }}"><div class="box navy app">@include('parts.app', ['title' => $title])</div></div></section>
             @break
         @case('reviews')
-            <section class="sec"><div class="wrap">@include('parts.reviews', ['title' => $title])</div></section>
+            <section class="sec {{ $around($key) }}" data-part="{{ $key }}"><div class="wrap reviews {{ $inside($key) }}">@include('parts.reviews', ['title' => $title])</div></section>
             @break
         @case('faq')
-            <section class="sec"><div class="wrap thin">
-                <h2>{{ $title }}</h2>
-                <x-under name="faq_text"/>
+            <section class="sec {{ $around($key) }}" data-part="{{ $key }}"><div class="wrap thin {{ $inside($key) }}">
+                <div class="heads"><h2>{{ $title }}</h2><x-under name="faq_text"/></div>
                 @include('parts.answers')
                 @if ($wa = $site->get('whatsapp'))
                     <div class="box more"><p><b>{{ $site->get('ask_title') }}</b>{{ $site->get('ask_text') }}</p><x-to name="ask_button" class="btn" :href="'https://wa.me/'.$site::dial($wa)" :arrow="false"/></div>

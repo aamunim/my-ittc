@@ -53,6 +53,8 @@
     load(1);
   };
 
+  window.ittcChoose = choose;
+
   const SHAPES = [[t('Free'), 0], [t('Wide 16:9'), 16 / 9], [t('4:3'), 4 / 3], [t('Square'), 1]];
 
   /** Shows a picture to crop and turn, and gives the new file to then(). */

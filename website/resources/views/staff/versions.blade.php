@@ -10,7 +10,7 @@
                         <small>{{ __(':staffname then changed: :changed', ['staffname' => $v->staff_name, 'changed' => implode(', ', $v->changed)]) }}</small>
                         <details>
                             <summary>{{ __('What it said') }}</summary>
-                            <dl>@foreach ($v->changed as $key => $label)<dt>{{ $label }}</dt><dd>{{ App\Support\Html::excerpt($v->data[$key] ?? '', 600) ?: __('Empty') }}</dd>@endforeach</dl>
+                            <dl>@foreach ($v->changed as $key => $label)<dt>{{ $label }}</dt><dd>{{ App\Support\Html::excerpt(App\Support\Rows::said($v->data[$key] ?? ''), 600) ?: __('Empty') }}</dd>@endforeach</dl>
                         </details>
                     </div>
                     <form method="post" action="{{ $to($v) }}" data-confirm="{{ __('Bring these texts back? The present ones stay in the earlier versions too.') }}">@csrf<button class="btn line small">{{ __('Bring back') }}</button></form>

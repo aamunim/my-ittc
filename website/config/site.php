@@ -1,5 +1,19 @@
 <?php
 
+// A text in both languages, as a list keeps it.
+$both = fn (string $name, string $bn, string $en) => [$name => $bn, "{$name}_en" => $en];
+$list = fn (array ...$rows) => json_encode($rows, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+// How a section of the home page looks (Gold design): its layouts, of which the first is the usual one.
+$frame = 'M2 3h56v30H2z';
+$looks = fn (string $section, array $of, bool $head = true) => [
+    "{$section}_look" => ['সাজ', 'choice', array_key_first($of), 'of' => $of],
+    ...($head ? ["{$section}_head" => ['শিরোনাম দেখান', 'check', '1']] : []),
+    "{$section}_ground" => ['পেছনের রং', 'choice', 'auto', 'of' => ['auto' => ['নিজে থেকে (একটা সাদা, একটা ক্রিম)'], 'white' => ['সাদা'], 'cream' => ['ক্রিম'], 'sky' => ['হালকা নীল'], 'navy' => ['গাঢ় নীল']]],
+    "{$section}_gap" => ['ওপর-নিচের ফাঁকা', 'choice', 'middle', 'of' => ['low' => ['কম'], 'middle' => ['মাঝারি'], 'high' => ['বেশি']]],
+    "{$section}_place" => ['কোথায় দেখাবে', 'choice', 'all', 'of' => ['all' => ['সবখানে'], 'phone' => ['শুধু মোবাইলে'], 'computer' => ['শুধু কম্পিউটারে']]],
+];
+
 return [
 
     // The commit that is online, written by the deploy, which looks for it on the page.
@@ -134,14 +148,11 @@ return [
             'slider_height' => ['কম্পিউটারে উচ্চতা', 'choice', 'middle', 'of' => ['low' => ['কম'], 'middle' => ['মাঝারি'], 'high' => ['বেশি'], 'screen' => ['পুরো স্ক্রিন']]],
         ],
         'stats' => [
-            'stat_1' => ['১ম সংখ্যা', 'text', '২০০২', '2002'],
-            'stat_1_text' => ['১ম সংখ্যার নিচের লেখা', 'text', 'প্রতিষ্ঠার সাল', 'Year founded'],
-            'stat_2' => ['২য় সংখ্যা (ফাঁকা রাখলে ভর্তির ব্যাচ)', 'text', null, null],
-            'stat_2_text' => ['২য় সংখ্যার নিচের লেখা', 'text', null, null],
-            'stat_3' => ['৩য় সংখ্যা (ফাঁকা রাখলে পুরো কোর্সের ফি)', 'text', null, null],
-            'stat_3_text' => ['৩য় সংখ্যার নিচের লেখা', 'text', null, null],
-            'stat_4' => ['৪র্থ সংখ্যা (ফাঁকা রাখলে রিভিউয়ের গড় রেটিং)', 'text', null, null],
-            'stat_4_text' => ['৪র্থ সংখ্যার নিচের লেখা', 'text', null, null],
+            'stats_rows' => ['সংখ্যাগুলো', 'rows', $list($both('number', '২০০২', '2002') + $both('text', 'প্রতিষ্ঠার সাল', 'Year founded'), ['from' => 'batch'], ['from' => 'fee'], ['from' => 'rating']), 'of' => [
+                'from' => ['কোথা থেকে আসবে', 'choice', 'of' => ['' => 'নিজে লিখব', 'batch' => 'ভর্তির ব্যাচ', 'fee' => 'পুরো কোর্সের ফি', 'rating' => 'রিভিউয়ের গড় রেটিং']],
+                'number' => ['সংখ্যা', 'pair'], 'text' => ['নিচের লেখা', 'pair'],
+            ]],
+            ...$looks('stats', ['row' => ['এক সারি', "$frame M8 14h10M8 21h7M25 14h10M25 21h7M42 14h10M42 21h7"], 'cards' => ['আলাদা কার্ড', 'M2 8h16v20H2zM22 8h16v20H22zM42 8h16v20H42z'], 'middle' => ['মাঝখানে', "$frame M10 14h8M11 21h6M26 14h8M27 21h6M42 14h8M43 21h6"]], head: false),
         ],
         'notices' => [
             'glance_title' => ['পুরো অংশের শিরোনাম (গ ডিজাইনে)', 'text', 'একনজরে কলেজ', 'The college at a glance'],
@@ -149,27 +160,27 @@ return [
             'notices_count' => ['কয়টা নোটিশ দেখাবে', 'count', '4'],
             'notices_button' => ['বোতামের লেখা', 'text', 'সব নোটিশ', 'All notices'],
             'glance_button' => ['ভর্তির কার্ডের বোতামের লেখা (গ ডিজাইনে)', 'text', 'যোগাযোগ করুন', 'Contact us'],
+            ...$looks('notices', ['three' => ['ভর্তি, নোটিশ ও প্রশ্ন', 'M2 5h15v26H2zM21 5h18v26H21zM43 5h15v26H43z'], 'two' => ['ভর্তি ও নোটিশ', 'M2 5h20v26H2zM27 5h31v26H27z'], 'list' => ['শুধু নোটিশ', "$frame M9 12h42M9 18h42M9 24h42"]]),
         ],
         'fees' => [
             'fees_text' => ['শিরোনামের নিচের লেখা (না দিলেও চলে)', 'text', null, null],
-            'fee_admission' => ['ভর্তি ফি (টাকা)', 'number', '5000'],
-            'fee_semester' => ['প্রতি সেমিস্টারের টিউশন ফি (টাকা)', 'number', '15000'],
+            'fees_rows' => ['কোন ফি কত (সব মিলিয়ে পুরো কোর্সের ফি)', 'rows', $list($both('text', 'ভর্তি', 'Admission') + ['amount' => '5000'], $both('text', '১ম সেমিস্টার', '1st semester') + ['amount' => '15000'], $both('text', '২য় সেমিস্টার', '2nd semester') + ['amount' => '15000']), 'of' => [
+                'text' => ['কিসের ফি', 'pair'], 'amount' => ['টাকা', 'amount'],
+            ]],
             'fee_note' => ['ফি-র নিচের লেখা', 'text', 'টিউশন ফি কিস্তিতে দেওয়া যায়', 'Tuition can be paid in instalments'],
+            ...$looks('fees', ['bar' => ['বড় মোট, নিচে ভাগ', "$frame M8 10h18M8 16h44M8 23h12v6H8zM24 23h12v6H24zM40 23h12v6H40z"], 'table' => ['তালিকা', "$frame M8 11h26M46 11h6M8 18h26M46 18h6M8 25h26M46 25h6"], 'cards' => ['আলাদা কার্ড', 'M2 8h16v20H2zM22 8h16v20H22zM42 8h16v20H42z']]),
         ],
         'resources' => [
             'resources_text' => ['শিরোনামের নিচের লেখা (না দিলেও চলে)', 'text', null, null],
-            'resource_1' => ['১ নম্বর লিংকের লেখা (ফাঁকা রাখলে আসবে না)', 'text', 'আদর্শ পাঠ পরিকল্পনা', 'Model lesson plans'],
-            'resource_1_url' => ['কোথায় যাবে (https://… বা এই সাইটের /notices)', 'place', '/lesson-plans'],
-            'resource_1_note' => ['নিচের ছোট লেখা (ক ডিজাইনে)', 'text', 'বিষয় ধরে সাজানো', 'Arranged by subject'],
-            'resource_2' => ['২ নম্বর লিংকের লেখা (ফাঁকা রাখলে আসবে না)', 'text', 'শিক্ষা উপকরণ', 'Teaching aids'],
-            'resource_2_url' => ['কোথায় যাবে (https://… বা এই সাইটের /notices)', 'place', '/teaching-aids'],
-            'resource_2_note' => ['নিচের ছোট লেখা (ক ডিজাইনে)', 'text', 'ছবি আর বানানোর নিয়ম', 'Pictures and how to make them'],
-            'resource_3' => ['৩ নম্বর লিংকের লেখা (ফাঁকা রাখলে আসবে না)', 'text', 'পাঠদানের ভিডিও', 'Practice teaching videos'],
-            'resource_3_url' => ['কোথায় যাবে (https://… বা এই সাইটের /notices)', 'place', '/practice-demos'],
-            'resource_3_note' => ['নিচের ছোট লেখা (ক ডিজাইনে)', 'text', 'প্রশিক্ষণার্থীদের ডেমো ক্লাস', 'Demo classes by trainees'],
-            'resource_4' => ['৪ নম্বর লিংকের লেখা (ফাঁকা রাখলে আসবে না)', 'text', 'প্রশ্ন ব্যাংক', 'Question bank'],
-            'resource_4_url' => ['কোথায় যাবে (https://… বা এই সাইটের /notices)', 'place', '/question-bank'],
-            'resource_4_note' => ['নিচের ছোট লেখা (ক ডিজাইনে)', 'text', 'বি.এড-এর আগের বছরের প্রশ্ন', 'B.Ed. questions of past years'],
+            'resources_rows' => ['লিংকগুলো', 'rows', $list(
+                $both('text', 'আদর্শ পাঠ পরিকল্পনা', 'Model lesson plans') + $both('note', 'বিষয় ধরে সাজানো', 'Arranged by subject') + ['url' => '/lesson-plans', 'icon' => 'page'],
+                $both('text', 'শিক্ষা উপকরণ', 'Teaching aids') + $both('note', 'ছবি আর বানানোর নিয়ম', 'Pictures and how to make them') + ['url' => '/teaching-aids', 'icon' => 'stack'],
+                $both('text', 'পাঠদানের ভিডিও', 'Practice teaching videos') + $both('note', 'প্রশিক্ষণার্থীদের ডেমো ক্লাস', 'Demo classes by trainees') + ['url' => '/practice-demos', 'icon' => 'film'],
+                $both('text', 'প্রশ্ন ব্যাংক', 'Question bank') + $both('note', 'বি.এড-এর আগের বছরের প্রশ্ন', 'B.Ed. questions of past years') + ['url' => '/question-bank', 'icon' => 'open'],
+            ), 'of' => [
+                'text' => ['লেখা', 'pair'], 'note' => ['নিচের ছোট লেখা (কার্ড সাজে দেখায়)', 'pair'], 'url' => ['কোথায় যাবে (https://… বা এই সাইটের /notices)', 'place'], 'icon' => ['আইকন', 'icon'],
+            ]],
+            ...$looks('resources', ['list' => ['এক তালিকা', "$frame M8 11h4M17 11h26M8 18h4M17 18h26M8 25h4M17 25h26"], 'cards' => ['কার্ড', 'M2 3h26v13H2zM32 3h26v13H32zM2 20h26v13H2zM32 20h26v13H32z'], 'buttons' => ['বোতামের সারি', 'M2 7h24v9H2zM30 7h17v9H30zM2 21h15v9H2zM21 21h26v9H21z']]),
         ],
         'principal' => [
             'principal_name' => ['নাম', 'text', 'Dr. Tareq M Zayed', null],
@@ -178,28 +189,41 @@ return [
             'principal_button' => ['বোতামের লেখা (গ ডিজাইনে)', 'text', 'পুরো বাণী', 'Read the full message'],
             'about_text' => ['পাশের লেখা: কলেজের পরিচয় (গ ডিজাইনে)', 'area', 'দেশে প্রশিক্ষিত শিক্ষকের ঘাটতি পূরণের লক্ষ্য নিয়ে কলেজের যাত্রা শুরু। পাঠদান অনুশীলনের জন্য আছে নিজস্ব ল্যাবরেটরি স্কুল।', "The college began with the aim of meeting the country's shortage of trained teachers. It has its own laboratory school for practice teaching."],
             'about_button' => ['পাশের লেখার বোতাম (গ ডিজাইনে)', 'text', 'কলেজ সম্পর্কে', 'About the college'],
+            ...$looks('principal', ['both' => ['পরিচয়, পাশে বাণী', 'M2 9h17M2 15h17M2 21h12M25 4h33v28H25z'], 'turned' => ['বাণী, পাশে পরিচয়', 'M2 4h33v28H2zM41 9h17M41 15h17M41 21h12'], 'quote' => ['শুধু বাণী', "$frame M12 10h10v16H12zM28 13h22M28 19h22"]]),
         ],
         'gallery' => [
             'gallery_text' => ['শিরোনামের নিচের লেখা (না দিলেও চলে)', 'text', null, null],
             'gallery_count' => ['কয়টা ছবি দেখাবে', 'count', '12'],
+            'gallery_pick' => ['কোন অ্যালবামের ছবি', 'pick', null, 'kind' => 'album'],
             'gallery_button' => ['বোতামের লেখা', 'text', 'সব ছবি', 'All photos'],
+            ...$looks('gallery', ['rail' => ['পাশে সরানো যায়', 'M2 9h16v18H2zM22 9h16v18H22zM42 9h16v18H42zM54 5l4 0'], 'grid' => ['ছক', 'M2 3h16v13H2zM22 3h16v13H22zM42 3h16v13H42zM2 20h16v13H2zM22 20h16v13H22zM42 20h16v13H42z'], 'big' => ['একটা বড়, বাকি ছোট', 'M2 3h27v30H2zM33 3h11v13H33zM47 3h11v13H47zM33 20h11v13H33zM47 20h11v13H47z']]),
         ],
         'app' => [
             'app_text' => ['লেখা', 'area', 'কিস্তি, রসিদ, আইডি কার্ড আর বকেয়ার হিসাব ফোনেই দেখা যায়।', 'See instalments, receipts, your ID card and dues on your phone.'],
             'app_url' => ['অ্যাপের লিংক (Play Store)', 'url', null],
             'app_button' => ['বোতামের লেখা', 'text', 'অ্যাপ নিন', 'Get the app'],
+            ...$looks('app', ['box' => ['গাঢ় কার্ড', "$frame M8 13h22M8 19h15"], 'middle' => ['মাঝখানে', "$frame M18 13h24M23 19h14"], 'line' => ['এক লাইনে', 'M2 11h56v14H2zM8 18h20M42 18h10']]),
         ],
         'reviews' => [
             'reviews_text' => ['শিরোনামের নিচের লেখা (না দিলেও চলে)', 'text', null, null],
             'reviews_count' => ['কয়টা রিভিউ দেখাবে', 'count', '12'],
+            'reviews_pick' => ['কোন রিভিউ', 'pick', null, 'kind' => 'review'],
             'reviews_button' => ['বোতামের লেখা', 'text', 'সব রিভিউ', 'All reviews'],
+            ...$looks('reviews', ['rail' => ['পাশে সরানো যায়', 'M2 9h16v18H2zM22 9h16v18H22zM42 9h16v18H42z'], 'grid' => ['ছক', 'M2 3h16v13H2zM22 3h16v13H22zM42 3h16v13H42zM2 20h16v13H2zM22 20h16v13H22zM42 20h16v13H42z'], 'one' => ['একবারে একটা, বড়', 'M10 5h40v26H10zM5 14l-3 4 3 4M55 14l3 4-3 4']]),
         ],
         'faq' => [
             'faq_text' => ['শিরোনামের নিচের লেখা (না দিলেও চলে)', 'text', null, null],
             'faq_count' => ['কয়টা প্রশ্ন দেখাবে', 'count', '6'],
+            'faq_pick' => ['কোন প্রশ্ন', 'pick', null, 'kind' => 'faq'],
             'ask_title' => ['নিচের কার্ডের শিরোনাম', 'text', 'আরও কিছু জানতে চান?', 'Want to know more?'],
             'ask_text' => ['নিচের কার্ডের লেখা', 'text', 'কলেজের সাথে সরাসরি কথা বলুন', 'Talk to the college directly'],
             'ask_button' => ['কার্ডের WhatsApp বোতামের লেখা', 'text', 'WhatsApp করুন', 'Message on WhatsApp'],
+            ...$looks('faq', ['middle' => ['মাঝখানে', 'M20 5h20M10 13h40M10 20h40M10 27h40'], 'side' => ['শিরোনাম পাশে', 'M2 8h16M24 8h34M24 16h34M24 24h34'], 'two' => ['দুই কলাম', 'M20 5h20M2 14h26M2 22h26M33 14h26M33 22h26']]),
         ],
+    ],
+
+    // A card in a section of staff's own.
+    'cards' => [
+        'title' => ['শিরোনাম', 'pair'], 'text' => ['লেখা', 'long'], 'url' => ['কোথায় যাবে (https://… বা এই সাইটের /notices)', 'place'], 'icon' => ['আইকন', 'icon'], 'image' => ['ছবি (দিলে আইকনের বদলে দেখাবে)', 'image'],
     ],
 ];

@@ -9,6 +9,7 @@ use App\Models\Page;
 use App\Models\Person;
 use App\Support\Local;
 use App\Support\Site;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
@@ -30,18 +31,26 @@ class SiteController extends Controller
 
         return view('home', [
             'notices' => Item::shown('notice')->newest()->limit((int) $site->get('notices_count') ?: 4)->get(),
-            'photos' => Album::pictures((int) $site->get('gallery_count') ?: 12),
+            'photos' => Album::pictures((int) $site->get('gallery_count') ?: 12, $site->picks('gallery_pick')),
             'reviewCount' => $rated->count(),
             'average' => $average,
             'rating' => Local::digits(number_format($average, 1)),
-            'reviews' => Person::shown('review')->newest()->limit((int) $site->get('reviews_count') ?: 12)->get(),
+            'reviews' => self::picked(Person::shown('review'), $site->picks('reviews_pick')) ?? Person::shown('review')->newest()->limit((int) $site->get('reviews_count') ?: 12)->get(),
         ] + ($site->design === 'ga' ? [
             'news' => Item::shown('news')->inOrder()->limit(50)->get(),
             'frames' => self::frames($site, $first),
             'questions' => Item::categories('question')->sortByDesc('n')->take(4),
             'questionCount' => Item::shown('question')->count(),
-            'faqs' => Item::asked()->limit((int) $site->get('faq_count') ?: 6)->get(),
+            'faqs' => self::picked(Item::shown('faq'), $site->picks('faq_pick')) ?? Item::asked()->limit((int) $site->get('faq_count') ?: 6)->get(),
         ] : []));
+    }
+
+    /** The records staff chose, in their order; null when they chose none that can be shown. */
+    private static function picked(Builder $query, array $ids): ?Collection
+    {
+        $found = $ids ? $query->whereKey($ids)->get()->sortBy(fn ($r) => array_search($r->getKey(), $ids))->values() : null;
+
+        return $found?->isNotEmpty() ? $found : null;
     }
 
     /** What the large picture shows. Until staff make slides: the texts of the settings, over the newest photos in turn. */

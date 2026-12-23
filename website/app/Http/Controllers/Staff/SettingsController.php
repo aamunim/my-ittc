@@ -11,6 +11,7 @@ use App\Models\Version;
 use App\Support\Library;
 use App\Support\Media;
 use App\Support\Panel;
+use App\Support\Rows;
 use App\Support\Site;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -58,6 +59,7 @@ class SettingsController extends Controller
     public function saveHome(Request $request): RedirectResponse
     {
         $this->site->save('sections', $this->arranged($request));
+        $this->site->blocks()->filter->isDirty()->each->save();
         Activity::log('arranged', __('Home page'));
 
         return back()->with('ok', __('The home page is saved.'));
@@ -116,6 +118,12 @@ class SettingsController extends Controller
         $sections = collect($this->site->sections())
             ->map(fn ($s, $key) => ['show' => $request->boolean("sections.$key.show")] + $s)
             ->sortBy(fn ($s, $key) => (int) ($data[$key]['position'] ?? 99));
+        // A section of staff's own keeps its switch itself; saved only with the page.
+        foreach ($this->site->blocks() as $key => $block) {
+            if (isset($data[$key])) {
+                $block->is_published = $request->boolean("sections.$key.show");
+            }
+        }
 
         return $this->named($sections->all());
     }
@@ -238,8 +246,10 @@ class SettingsController extends Controller
             'number' => 'required|integer|min:0|max:10000000',
             'count' => 'required|integer|min:1|max:12',
             'seconds' => 'required|integer|min:3|max:30',
-            'choice' => ['required', Rule::in(array_keys($f['of']))],
-            'check' => 'required|boolean',
+            'choice' => ['sometimes', 'required', Rule::in(array_keys($f['of']))],
+            'check' => 'sometimes|required|boolean',
+            'rows' => ['nullable', 'string', 'max:30000', Rows::rule($f['of'])],
+            'pick' => ['nullable', 'regex:/^\d{1,9}(,\d{1,9}){0,23}$/'],
             'place' => Panel::PLACE,
             'email' => 'nullable|email|max:200',
             'url' => 'nullable|url:https|max:500',
@@ -276,8 +286,10 @@ class SettingsController extends Controller
                 } else {
                     continue;
                 }
+            } elseif (in_array($type, ['choice', 'check', 'rows', 'pick']) && ! $request->exists($key)) {
+                continue; // A form opened before the site had these.
             } else {
-                $new = $request->input($key);
+                $new = $type === 'rows' ? Rows::clean($fields[$key]['of'], $request->input($key)) : $request->input($key);
             }
             if ((string) $new !== (string) $old) {
                 $this->site->save($key, $new);

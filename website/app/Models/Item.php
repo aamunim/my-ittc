@@ -52,14 +52,25 @@ class Item extends Model
     /** A slide as parts/slider shows it: only what is switched on, in the page's language. */
     public function frame(): array
     {
-        $buttons = collect($this->show_buttons ? [1, 2, 3] : [])->map(fn ($n) => [$this->t("button_$n"), Site::place($this->{"button_{$n}_url"}), $this->{"button_{$n}_look"} ?: ($n === 1 ? 'gold' : 'clear')]);
-
         return [
             'image' => $this->image, 'phone' => $this->image_small, 'side' => $this->side ?: 'left', 'dark' => $this->dark ?? 90,
             'heading' => $this->show_heading ? $this->t('heading') : null, 'note' => $this->show_note ? $this->t('note') : null,
-            'buttons' => $buttons->filter(fn ($b) => filled($b[0]) && filled($b[1]))->values()->all(),
+            'buttons' => $this->show_buttons ? $this->buttons()->all() : [],
             'small' => $this->t('category'), 'foot' => $this->show_title ? $this->t('title') : null, 'url' => $this->href(), 'name' => $this->t('title'),
         ];
+    }
+
+    /** Is a section of staff's own on the page today? As scopeShown says it. */
+    public function isLive(): bool
+    {
+        return $this->is_published && $this->published_on <= today() && (! $this->ends_on || $this->ends_on >= today());
+    }
+
+    /** Its buttons with a text and an address: [text, address, colour]. */
+    public function buttons(): Collection
+    {
+        return collect([1, 2, 3])->map(fn ($n) => [$this->t("button_$n"), Site::place($this->{"button_{$n}_url"}), $this->{"button_{$n}_look"} ?: ($n === 1 ? 'gold' : 'clear')])
+            ->filter(fn ($b) => filled($b[0]) && filled($b[1]))->values();
     }
 
     /** Questions and answers read from the first one added. */
@@ -71,7 +82,7 @@ class Item extends Model
     /** Where its title goes: its own page when it has text, else straight to the file or link. */
     public function href(): string
     {
-        if (in_array($this->type, ['slide', 'news'])) {
+        if (in_array($this->type, ['slide', 'news', 'block'])) {
             return Site::place($this->link);
         }
         if (blank($this->t('body')) && ($this->file || $this->link)) {

@@ -1,6 +1,9 @@
 @extends('staff.layout')
 @php
     $name = $site->part($section);
+    // Its texts and lists first, then how it looks.
+    $fields = collect($fields);
+    $dress = $of ? $fields->only(array_map(fn ($part) => "{$section}_$part", ['look', 'head', 'ground', 'gap', 'place'])) : collect();
     // Where what is listed in the section is written.
     $more = ['hero' => ['slide' => __('Slides of the large picture'), 'news' => __('News')], 'slider' => ['slide' => __('Slides of the large picture')], 'notices' => ['notice' => __('Notices')], 'gallery' => ['album' => __('Photo gallery')],
         'reviews' => ['review' => __('Reviews')], 'faq' => ['faq' => __('Questions and answers')], 'principal' => ['page' => __('The full message (page text)')]][$section] ?? [];
@@ -18,10 +21,18 @@
         <fieldset>
             <legend class="sr">{{ $name }}</legend>
             @if ($of)@include('staff.pair', ['name' => 'section_title', 'label' => __('Title'), 'type' => 'text', 'en' => $of['en'], 'bn' => $of['bn']])@endif
-            @include('staff.fields')
+            @include('staff.fields', ['fields' => $fields->diffKeys($dress)])
         </fieldset>
+        @if ($dress->isNotEmpty())
+            <fieldset>
+                <legend>{{ __('Look of the section') }}</legend>
+                <p class="hint">{{ __('These are for the Gold design.') }}</p>
+                @include('staff.fields', ['fields' => $dress])
+            </fieldset>
+        @endif
         <div class="save"><button class="btn">{{ __('Save') }}</button>@include('staff.preview-buttons', ['to' => route('staff.section.preview', $section)]) <span class="saved" data-saved></span></div>
         @if (collect($fields)->contains(fn ($f) => $f[1] === 'image'))<p class="hint">{{ __('New pictures from this phone or computer are seen only after saving. Those chosen from the library also show in the preview.') }}</p>@endif
     </form>
+    @include('staff.live', ['to' => route('staff.section.preview', $section), 'part' => $of ? $section : ''])
     @include('staff.versions', ['to' => fn ($v) => route('staff.settings.restore', $v)])
 @endsection
