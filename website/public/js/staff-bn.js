@@ -3,6 +3,8 @@ window.ittcBn = {
   "Not uploaded. Check the internet and try again.": "আপলোড হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।",
   "Open the page again and try.": "পাতাটা আবার খুলে চেষ্টা করুন।",
   "Not uploaded. Try again.": "আপলোড হয়নি। আবার চেষ্টা করুন।",
+  "It is larger than 24 MB. Give a link instead.": "২৪ MB-এর বেশি। বদলে লিংক দিন।",
+  "{n} added. Open the page again to see them.": "{n}টি যোগ হয়েছে। দেখতে পাতাটা আবার খুলুন।",
   "Bring back": "ফেরান",
   "Opening…": "খুলছে…",
   "Not saved. Open the page again and try.": "সেভ হয়নি। পাতাটা আবার খুলে চেষ্টা করুন।",

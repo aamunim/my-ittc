@@ -39,6 +39,7 @@ use App\Http\Controllers\Staff\LoginController;
 use App\Http\Controllers\Staff\PeopleImportController;
 use App\Http\Controllers\Staff\RecordController;
 use App\Http\Controllers\Staff\ReportController;
+use App\Http\Controllers\Staff\RepositoryController;
 use App\Http\Controllers\Staff\ReviewImportController;
 use App\Http\Controllers\Staff\SettingsController;
 use App\Http\Controllers\Staff\StartController;
@@ -106,6 +107,20 @@ Route::middleware('web')->prefix('staff')->group(function () {
         Route::put('photos/{photo}', [AlbumPhotoController::class, 'update'])->name('photos.update');
         Route::post('photos/{photo}/picture', [AlbumPhotoController::class, 'replace'])->name('photos.replace');
         Route::delete('photos/{photo}', [AlbumPhotoController::class, 'destroy'])->name('photos.delete');
+
+        Route::controller(RepositoryController::class)->prefix('repository')->name('repo.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('{subject}', 'subject')->whereNumber('subject')->name('subject');
+            Route::post('{subject}/classes', 'add')->whereNumber('subject')->name('add');
+            Route::put('{subject}/order', 'order')->whereNumber('subject')->name('order');
+            Route::put('class/{lecture}', 'save')->name('class');
+            Route::delete('class/{lecture}', 'delete');
+            Route::post('class/{lecture}/files', 'store')->name('store');
+            Route::get('class/{lecture}/zip', 'zip')->name('zip');
+            Route::post('file/{item}', 'saveItem')->name('item');
+            Route::delete('file/{item}', 'deleteItem');
+            Route::post('version/{version}', 'use')->name('use');
+        });
 
         Route::prefix('lms')->name('lms.')->middleware(Beside::class)->group(function () {
             Route::get('/', [LearnSettingController::class, 'home'])->name('home');

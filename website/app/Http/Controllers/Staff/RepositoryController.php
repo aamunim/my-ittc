@@ -1,0 +1,246 @@
+<?php
+
+namespace App\Http\Controllers\Staff;
+
+use App\Http\Controllers\Controller;
+use App\Models\Activity;
+use App\Models\Learn\File;
+use App\Models\Learn\Subject;
+use App\Models\Repo\Item;
+use App\Models\Repo\Lecture;
+use App\Models\Repo\Version;
+use App\Support\Local;
+use App\Support\Sheet;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use ZipArchive;
+
+/** The teachers' repository: slides and other files of every class of every subject. It is not a part of the LMS, only its subjects and teachers are the same. */
+class RepositoryController extends Controller
+{
+    /** Every class of every subject on one page: where there are slides, and where nothing is. */
+    public function index(): View
+    {
+        $lectures = Lecture::with('items')->orderBy('position')->get();
+
+        return view('staff.repo.index', [
+            'subjects' => Subject::with('batches')->orderBy('position')->orderBy('id')->get(), 'lectures' => $lectures->groupBy('subject_id'), 'states' => $lectures->countBy(fn ($l) => $l->state()),
+            'size' => (int) File::whereIn('id', Version::select('file_id'))->sum('size'), 'late' => Version::with('item.lecture.subject')->latest('id')->limit(6)->get(),
+        ]);
+    }
+
+    /** A subject's classes in order, and one of them with its files. */
+    public function subject(Request $request, Subject $subject): View
+    {
+        $lectures = Lecture::where('subject_id', $subject->id)->with('items.versions.file', 'items.version.file')->orderBy('position')->orderBy('id')->get();
+        $chosen = $lectures->firstWhere('id', $request->integer('class'));
+
+        return view($request->has('arrange') && $lectures->count() > 1 ? 'staff.repo.arrange' : 'staff.repo.subject', ['subject' => $subject->load('batches', 'teachers'), 'lectures' => $lectures, 'lecture' => $chosen ?? $lectures->first(), 'chosen' => (bool) $chosen, 'accept' => '.'.implode(',.', Item::types())]);
+    }
+
+    /** New classes at the end: one on each line, from an Excel file, or only so many with a number. */
+    public function add(Request $request, Subject $subject): RedirectResponse
+    {
+        $data = $request->validate(['titles' => 'nullable|string|max:60000', 'file' => 'nullable|file|max:10240', 'count' => 'nullable|integer|min:1|max:'.Lecture::MOST], [], ['titles' => __('Title'), 'file' => __('File'), 'count' => __('How many')]);
+        $there = Lecture::where('subject_id', $subject->id)->pluck('title')->filter()->map(self::plain(...))->flip()->all();
+        $new = [];
+        $twice = 0;
+        foreach ($this->titles($request, $data) as [$title, $about]) {
+            if (isset($there[self::plain($title)])) {
+                $twice++;
+
+                continue;
+            }
+            $there[self::plain($title)] = true;
+            $new[] = ['title' => mb_substr($title, 0, 200), 'about' => $about ?: null];
+        }
+        if (! $new && ! $twice) {
+            $new = array_fill(0, (int) ($data['count'] ?? 0), []);
+        }
+        if (! $new) {
+            return back()->withInput()->with('notice', $twice ? __('These classes are there already.') : __('Write the classes, or say how many there are.'));
+        }
+        $first = DB::transaction(function () use ($subject, $new) {
+            $at = Lecture::where('subject_id', $subject->id)->lockForUpdate()->count();
+            if ($at + count($new) > Lecture::MOST) {
+                throw ValidationException::withMessages(['titles' => __('A subject can have at most :n classes.', ['n' => Local::digits(Lecture::MOST)])]);
+            }
+
+            return collect($new)->map(fn ($one, $i) => Lecture::create($one + ['subject_id' => $subject->id, 'position' => $at + $i + 1]))->first();
+        });
+        $n = ['n' => Local::digits(count($new))];
+        self::log('added', $subject, trans_choice(':n class|:n classes', count($new), $n));
+
+        return redirect()->route('staff.repo.subject', [$subject, 'class' => $first->id])
+            ->with('ok', trans_choice(':n class added.|:n classes added.', count($new), $n).($twice ? ' '.__('Left out, for they are there already: :n.', ['n' => Local::digits($twice)]) : ''));
+    }
+
+    /** @return list<array{string, string}> the title of each class, and what is in the column after it */
+    private function titles(Request $request, array $data): array
+    {
+        try {
+            $rows = $request->hasFile('file') ? Sheet::file($request->file('file')->getRealPath()) : array_map(fn ($line) => explode("\t", $line, 2), preg_split('/\R/u', (string) ($data['titles'] ?? '')));
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['file' => $e->getMessage()]);
+        }
+        $rows = array_map(fn ($row) => array_map(trim(...), array_values($row)) + ['', ''], $rows);
+        // A first column that only counts the classes is not their title.
+        $counted = collect($rows)->every(fn ($row) => $row[0] === '' || preg_match('/^(\d{1,3}\.?|no\.?|sl\.?|#|class|class no\.?|ক্রমিক|নং|ক্লাস|ক্লাস নং)$/iu', Local::latin($row[0]))) && collect($rows)->contains(fn ($row) => $row[1] !== '');
+        $rows = array_map(fn ($row) => $counted ? [$row[1], $row[2] ?? ''] : [$row[0], $row[1]], $rows);
+        if ($rows && preg_match('/^(class|class title|title|topic|classes|ক্লাস|ক্লাসের নাম|শিরোনাম|বিষয়বস্তু)$/iu', $rows[0][0])) {
+            array_shift($rows);
+        }
+
+        return array_values(array_filter($rows, fn ($row) => $row[0] !== ''));
+    }
+
+    private static function plain(string $title): string
+    {
+        return mb_strtolower(preg_replace('/\s+/u', ' ', trim($title)));
+    }
+
+    /** The classes in a new order: position[id]. */
+    public function order(Request $request, Subject $subject): RedirectResponse
+    {
+        $places = $request->validate(['position' => 'required|array', 'position.*' => 'required|integer'])['position'];
+        $there = Lecture::where('subject_id', $subject->id)->pluck('id')->all();
+        asort($places);
+        if (array_diff($there, array_keys($places)) || array_diff(array_keys($places), $there)) {
+            return back()->with('notice', __('Someone else has changed this. Open the page again.'));
+        }
+        Lecture::renumber($subject->id, array_keys($places));
+        self::log('changed', $subject, __('order of the classes'));
+
+        return redirect()->route('staff.repo.subject', $subject)->with('ok', __('Saved.'));
+    }
+
+    public function save(Request $request, Lecture $lecture): RedirectResponse
+    {
+        $lecture->update($request->validate(['title' => 'nullable|string|max:200', 'about' => 'nullable|string|max:5000', 'tip' => 'nullable|string|max:5000'], [], ['title' => __('Title'), 'about' => __('What is covered'), 'tip' => __('Tip')]));
+        self::log('changed', $lecture->subject, $lecture->name());
+
+        return self::to($lecture)->with('ok', __('Saved.'));
+    }
+
+    public function delete(Lecture $lecture): RedirectResponse
+    {
+        $lecture->delete();
+        Lecture::renumber($lecture->subject_id);
+        self::log('deleted', $lecture->subject, $lecture->name());
+
+        return redirect()->route('staff.repo.subject', $lecture->subject_id)->with('ok', __('The class is deleted.'));
+    }
+
+    /** Files or a link for a class. The page's script sends the files one by one, so that many large ones arrive too. */
+    public function store(Request $request, Lecture $lecture): RedirectResponse|JsonResponse
+    {
+        $data = $request->validate([
+            'kind' => ['nullable', Rule::in(array_keys(Item::KINDS))], 'title' => 'nullable|string|max:200', 'link' => 'required_if:kind,link|nullable|string|max:500|url:https,http',
+            'files' => 'nullable|array|max:20', 'files.*' => 'file', 'file' => 'nullable|file', 'count' => 'nullable|integer|min:1|max:500',
+        ], ['link.required_if' => __('Please give the link.'), 'files.max' => __('At most 20 files at once.')], ['title' => __('Title'), 'link' => __('Link')]);
+        $kind = $data['kind'] ?? null;
+        if ($kind === 'link') {
+            $lecture->items()->create(['kind' => 'link', 'title' => $data['title'] ?? mb_substr((string) parse_url($data['link'], PHP_URL_HOST), 0, 200), 'link' => $data['link']]);
+            self::log('added', $lecture->subject, $lecture->name());
+
+            return self::to($lecture)->with('ok', __('The link is added.'));
+        }
+        $one = $request->file('file');
+        $files = File::keepAll($one ? [$one] : $request->file('files', []), Item::types(), 'files');
+        if (! $files) {
+            throw ValidationException::withMessages(['files' => __('Please choose a file.')]);
+        }
+        foreach ($files as $file) {
+            // A title is for one file; several keep their own names.
+            $title = count($files) === 1 && ($data['count'] ?? 1) == 1 && filled($data['title'] ?? null) ? $data['title'] : $file->name;
+            $lecture->items()->create(['kind' => $kind ?? Item::kindOf($file), 'title' => $title])->renew($file, self::me());
+        }
+        self::log('added', $lecture->subject, $lecture->name());
+        $n = $one ? (int) ($data['count'] ?? 1) : count($files);
+        $request->session()->flash('ok', trans_choice(':n file added.|:n files added.', $n, ['n' => Local::digits($n)]));
+
+        return $request->expectsJson() ? response()->json(['ok' => true]) : self::to($lecture);
+    }
+
+    /** Its name, kind and class, and a newer file if one comes along. */
+    public function saveItem(Request $request, Item $item): RedirectResponse
+    {
+        $lecture = $item->lecture;
+        $data = $request->validate([
+            'title' => 'required|string|max:200', 'link' => [Rule::requiredIf($item->kind === 'link'), 'nullable', 'string', 'max:500', 'url:https,http'],
+            'kind' => ['nullable', Rule::in(array_keys(Item::KINDS)), Rule::notIn('link')], 'class' => ['required', Rule::exists('repo_lectures', 'id')->where('subject_id', $lecture->subject_id)], 'file' => 'nullable|file',
+        ], [], ['title' => __('Title'), 'link' => __('Link'), 'class' => __('Class')]);
+        $file = $item->kind !== 'link' && $request->hasFile('file') ? File::keep($request->file('file'), Item::types()) : null;
+        $item->update(['title' => $data['title'], 'lecture_id' => $data['class']] + ($item->kind === 'link' ? ['link' => $data['link']] : ['kind' => $data['kind'] ?? $item->kind]));
+        $file && $item->renew($file, self::me());
+        self::log('changed', $lecture->subject, $item->title);
+
+        return self::to($item->refresh()->lecture)->with('ok', $file ? __('The new version is in use. The one before it is kept.') : __('Saved.'));
+    }
+
+    /** An earlier version in use again. */
+    public function use(Version $version): RedirectResponse
+    {
+        $version->item->update(['version_id' => $version->id]);
+        self::log('changed', $version->item->lecture->subject, $version->item->title);
+
+        return self::to($version->item->lecture)->with('ok', __('This version is in use now. The others are kept.'));
+    }
+
+    public function deleteItem(Item $item): RedirectResponse
+    {
+        $item->delete();
+        self::log('deleted', $item->lecture->subject, $item->title);
+
+        return self::to($item->lecture)->with('ok', $item->kind === 'link' ? __('The link is deleted.') : __('The file is deleted.'));
+    }
+
+    /** The files of a class that are in use, in one ZIP. */
+    public function zip(Lecture $lecture): BinaryFileResponse
+    {
+        abort_unless(class_exists(ZipArchive::class), 404);
+        function_exists('set_time_limit') && set_time_limit(300);
+        $path = tempnam(sys_get_temp_dir(), 'class');
+        $zip = new ZipArchive;
+        $zip->open($path, ZipArchive::OVERWRITE);
+        $clean = fn (string $name) => trim(preg_replace('/[\\\\\/:*?"<>|\x00-\x1F]+/u', '-', $name), ' .');
+        foreach ($lecture->items()->with('version.file')->get() as $item) {
+            if (! $file = $item->version?->file) {
+                continue;
+            }
+            $from = Storage::disk('local')->path($file->path);
+            $name = $clean($item->title);
+            for ($i = 2; $zip->locateName("$name.$file->ext") !== false; $i++) {
+                $name = $clean($item->title)." $i";
+            }
+            is_file($from) && $zip->addFile($from, "$name.$file->ext") && $zip->setCompressionName("$name.$file->ext", ZipArchive::CM_STORE);
+        }
+        abort_unless($zip->count(), 404);
+        abort_unless($zip->close(), 500);
+
+        return response()->download($path, "class-$lecture->position.zip")->deleteFileAfterSend();
+    }
+
+    private static function to(Lecture $lecture): RedirectResponse
+    {
+        return redirect()->route('staff.repo.subject', [$lecture->subject_id, 'class' => $lecture->id]);
+    }
+
+    private static function me(): string
+    {
+        return (string) session('staff.name');
+    }
+
+    private static function log(string $action, Subject $subject, string $what): void
+    {
+        Activity::often($action, __("Teachers' repository: :name, :what", ['name' => $subject->t('name'), 'what' => $what]));
+    }
+}

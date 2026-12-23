@@ -206,6 +206,7 @@ class Panel
             ['picture', ...$list('album')],
             null,
             ['school', 'LMS', array_map(fn ($page) => [$page['name'], $page['url']], self::lms())],
+            ['stack', __("Teachers' repository"), route('staff.repo.index')],
             null,
             ['folder', __('File library'), route('staff.files')],
             null,
