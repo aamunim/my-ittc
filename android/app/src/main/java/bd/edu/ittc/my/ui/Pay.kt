@@ -25,14 +25,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -288,7 +286,6 @@ private fun Ticket(p: Payment?) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReceiptsScreen(s: Screen.ReceiptList, vm: AppViewModel) {
     BackHandler(onBack = vm::closeReceipts)
@@ -298,7 +295,7 @@ fun ReceiptsScreen(s: Screen.ReceiptList, vm: AppViewModel) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             PageBar(say("Receipts"), onBack = vm::closeReceipts)
-            PullToRefreshBox(isRefreshing = s.loading && s.receipts != null, onRefresh = vm::loadReceipts, modifier = Modifier.fillMaxSize()) {
+            Pulled(s.loading, vm::loadReceipts, Modifier.fillMaxSize()) {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge).navigationBarsPadding(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
