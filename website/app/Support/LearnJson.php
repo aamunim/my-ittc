@@ -34,14 +34,14 @@ use Illuminate\View\View;
  */
 class LearnJson
 {
-    /** Called for every page of the LMS before it is drawn. */
+    /** Called for every page of the LMS and the teachers' repository before it is drawn. */
     public static function instead(View $view): void
     {
         if (! request()->expectsJson()) {
             return;
         }
         $me = Learn::me();
-        $page = substr($view->name(), strlen('learn.'));
+        [$area, $page] = explode('.', $view->name(), 2);
         if (! $me) {
             // Before the sign-in: a teacher signs in on the app's own page.
             if (in_array($page, ['login', 'password'])) {
@@ -50,11 +50,11 @@ class LearnJson
 
             return;
         }
-        $of = $me->isTeacher() ? LearnTeacherJson::class : self::class;
+        $of = $area === 'teachers' ? RepoJson::class : ($me->isTeacher() ? LearnTeacherJson::class : self::class);
         if (! method_exists($of, $as = 'page'.str_replace('-', '', ucwords(preg_replace('~^teacher\.~', '', $page), '-')))) {
             return;
         }
-        $data = $of::$as($view->getData()) + ['page' => $page, 'csrf' => csrf_token(), 'unread' => (int) view()->shared('unread'), 'fee' => $of::fee()];
+        $data = $of::$as($view->getData()) + ['page' => ($area === 'teachers' ? 'repo.' : '').$page, 'csrf' => csrf_token(), 'unread' => (int) view()->shared('unread'), 'fee' => $of::fee()];
         throw new HttpResponseException(self::say($data));
     }
 

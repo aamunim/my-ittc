@@ -145,6 +145,10 @@ internal class Coming(val part: Float = 0f, val file: File? = null, val error: S
 internal fun coming(file: Attached, lms: Academic, turn: Int = 0): Coming {
     val files = phoneFiles()
     val state by produceState(Coming(), file.url, file.size, turn) {
+        files.ofRepo(file)?.let {
+            value = Coming(1f, it)
+            return@produceState
+        }
         val place = files.toRead(file)
         value = if (place.isNew()) {
             Coming(1f, place)
@@ -550,7 +554,7 @@ internal fun readPicture(file: File, most: Int = 2000): Bitmap? = runCatching {
 @Composable
 internal fun Voice(file: Attached, lms: Academic) {
     val files = phoneFiles()
-    Voice(file.url, file.name, file.size) { files.toRead(file).also { if (!it.isNew()) lms.bring(file.url, it) } }
+    Voice(file.url, file.name, file.size) { files.ofRepo(file) ?: files.toRead(file).also { if (!it.isNew()) lms.bring(file.url, it) } }
 }
 
 /** The sound [id]. [bring] gives its file on the phone. */

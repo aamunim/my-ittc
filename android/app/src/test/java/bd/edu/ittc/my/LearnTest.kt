@@ -574,6 +574,48 @@ class LearnTest {
         scope.coroutineContext.job.cancelAndJoin()
     }
 
+    @Test fun `a class of the repository is a part of its subject's page`() = runBlocking {
+        listOf("teachers", "teachers?q=memory", "teachers/5", "teachers/5?class=3", "teachers/edit/files/3").forEach { assertTrue(it, bd.edu.ittc.my.learn.isDrawn(it)) }
+        listOf("teachers/login", "teachers/file/3", "teachers/class/3", "teachers/5/../x").forEach { assertEquals(it, false, bd.edu.ittc.my.learn.isDrawn(it)) }
+        val store = MemoryLearnStore()
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.Default + kotlinx.coroutines.Job())
+        val lms = staff(scope, store) { MockResponse() }
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                asked += request.url.toString().substringAfter("/web/")
+                return MockResponse(body = """{"page":"repo.subject","id":5,"classes":[{"id":3,"n":"1","items":[{"id":7,"file":{"id":9,"url":"u"}}]}]}""")
+            }
+        }
+        lms.go("teachers/5?class=3")
+        assertEquals("teachers/5?class=3", lms.open.value.last())
+        val leaf = withTimeout(5000) { lms.leaves.first { it["teachers/5"]?.sheet != null } }.getValue("teachers/5")
+        assertEquals(9, leaf.sheet!!.read(bd.edu.ittc.my.learn.Classes.serializer()).classes.single().items.single().file!!.id)
+        assertEquals(listOf("teachers/5"), asked)
+        // Its classes open without internet from the one page kept.
+        withTimeout(5000) { while (store.pages.isEmpty()) delay(10) }
+        assertEquals(setOf("teacher/teachers/5"), store.pages.keys.toSet())
+        scope.coroutineContext.job.cancelAndJoin()
+    }
+
+    @Test fun `many files go one by one and those that went are told`() = runBlocking {
+        val bodies = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.Default + kotlinx.coroutines.Job())
+        val lms = staff(scope, MemoryLearnStore()) { r ->
+            bodies += r.body!!.utf8()
+            if (bodies.size == 3) MockResponse(code = 422, body = """{"message":"m","errors":{"files":["Too large."]}}""") else MockResponse(body = """{"ok":"3 files added.","to":"teachers/5?class=3"}""")
+        }
+        val files = List(3) { i -> "files[$i]" to java.io.File.createTempFile("file$i", ".pdf").apply { writeText("%PDF-$i"); deleteOnExit() } }
+        val went = java.util.concurrent.CopyOnWriteArrayList<java.io.File>()
+        var problem: String? = null
+        lms.send("teachers/class/3/files", JsonObject(mapOf("count" to JsonPrimitive(3))), files = files, sent = { went += it }, failed = { problem = it })
+        withTimeout(5000) { while (problem == null) delay(10) }
+        assertEquals("Too large.", problem)
+        assertEquals(files.take(2).map { it.second }, went)
+        bodies.forEachIndexed { i, body -> assertTrue(body, body.contains("files[$i]") && body.contains("%PDF-$i") && !body.contains("%PDF-${(i + 1) % 3}") && body.contains("name=\"count\"")) }
+        scope.coroutineContext.job.cancelAndJoin()
+    }
+
     @Test fun `with a file a form's lists go as the website reads them`() = runBlocking {
         val fields = kotlinx.serialization.json.Json.parseToJsonElement("""{"rubric":[["Aim",5],["Method","5"]],"marks":{"7":{"mid":"8"}},"none":null}""") as JsonObject
         assertEquals(listOf("rubric[0][0]" to "Aim", "rubric[0][1]" to "5", "rubric[1][0]" to "Method", "rubric[1][1]" to "5", "marks[7][mid]" to "8"), flat(fields))

@@ -425,7 +425,8 @@ $teachers = function () {
     Route::middleware('teacher')->controller(TeachersRepositoryController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('{subject}', 'subject')->whereNumber('subject')->name('subject');
-        Route::put('class/{lecture}', 'save')->name('class');
+        Route::get('edit/{what}/{id}', 'edit')->whereIn('what', ['class', 'files', 'item'])->whereNumber('id')->name('edit');
+        Route::match(['put', 'post'], 'class/{lecture}', 'save')->name('class');
         Route::post('class/{lecture}/files', 'store')->name('store');
         Route::get('class/{lecture}/zip', 'zip')->name('zip');
         Route::get('file/{version}', 'file')->name('file');
@@ -435,8 +436,8 @@ $teachers = function () {
     });
 };
 Route::middleware('web')->group(function () use ($learn, $teachers) {
-    Route::prefix('bn/teachers')->name('bn.teachers.')->group($teachers);
-    Route::prefix('teachers')->name('teachers.')->group($teachers);
+    Route::prefix('bn/teachers')->name('bn.teachers.')->middleware(AnswerApp::class)->group($teachers);
+    Route::prefix('teachers')->name('teachers.')->middleware(AnswerApp::class)->group($teachers);
     Route::prefix('bn/learn')->name('bn.learn.')->middleware(AnswerApp::class)->group($learn);
     Route::prefix('learn')->name('learn.')->middleware(AnswerApp::class)->group($learn);
     Route::get('learn/app/{ticket}', [LearnAppController::class, 'start'])->where('ticket', '[A-Za-z0-9]{48}')->name('learn.app.start');

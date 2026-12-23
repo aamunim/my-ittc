@@ -83,6 +83,7 @@ import bd.edu.ittc.my.learn.Line
 import bd.edu.ittc.my.learn.Sheet
 import bd.edu.ittc.my.learn.TODAY
 import bd.edu.ittc.my.learn.isDrawn
+import bd.edu.ittc.my.learn.wholeOf
 import bd.edu.ittc.my.util.Tongue
 import bd.edu.ittc.my.util.dateTime
 import bd.edu.ittc.my.util.say
@@ -149,7 +150,7 @@ internal fun Pages(s: Screen.Home?, vm: AppViewModel, lms: Academic) {
         ) { list ->
             val path = list.last()
             places.SaveableStateProvider(path) {
-                if (isDrawn(path)) Drawn(path, leaves[path] ?: Leaf(loading = true), s, vm, lms, leaves) else LearnPage(vm, lms, path)
+                if (isDrawn(path)) Drawn(path, leaves[wholeOf(path)] ?: Leaf(loading = true), s, vm, lms, leaves) else LearnPage(vm, lms, path)
             }
         }
         said?.let { words ->

@@ -56,9 +56,16 @@ private val DRAWN = listOf(
     Regex("learn/subjects/\\d+/edit-(lesson|material)(/\\d+)?"),
     Regex("learn/attendance/\\d+/[\\d-]+"),
     Regex("learn/teaching/observe/\\d+(/\\d+)?"),
+    // The teachers' repository, beside the LMS.
+    Regex("teachers"),
+    Regex("teachers/\\d+"),
+    Regex("teachers/edit/(class|files|item)/\\d+"),
 )
 
 fun isDrawn(path: String): Boolean = path.substringBefore('?').let { p -> DRAWN.any { it.matches(p) } }
+
+/** The page of the website that [path] is a part of: a subject of the repository comes with all its classes, so that they open without internet too. */
+internal fun wholeOf(path: String): String = if (path.startsWith("teachers/")) path.substringBefore('?') else path
 
 /** What the app has of a page. [sheet] stays while a newer one is [loading], and when that fails ([error]). */
 data class Leaf(
@@ -163,7 +170,8 @@ class Academic(
     }
 
     /** Brings the page. What the phone has of it shows at once. */
-    fun load(path: String) {
+    fun load(page: String) {
+        val path = wholeOf(page)
         if (!isDrawn(path)) return
         val bangla = Tongue.bangla
         if (jobs[path]?.isActive == true && _leaves.value[path]?.let { it.loading && it.bangla == bangla } == true) return
@@ -209,13 +217,16 @@ class Academic(
                     val key = keyOf(path, bangla)
                     val had = withContext(Dispatchers.IO) { store.page(key) }?.takeIf { now() - it.second < HALF_DAY }?.first
                     val sheet = had ?: try {
-                        bring(path, bangla)
+                        // Nobody has seen it yet: what it would mark as read stays new.
+                        bring(if (path.startsWith("$REPO/")) "$path?ahead=1" else path, bangla)
                     } catch (e: ApiException) {
                         // One that is gone does not keep the others back.
                         if (e.code == "not_found") continue else throw e
                     }
                     if (had == null) withContext(Dispatchers.IO) { store.keep(key, sheet) }
                     if (path == SUBJECTS) runCatching { sheet.read(Courses.serializer()) }.getOrNull()?.subjects?.take(MOST_SUBJECTS)?.forEach { pages += "$SUBJECTS/${it.id}" }
+                    // The files of their own classes, by name: those saved on the phone open from there.
+                    if (path == REPO) runCatching { sheet.read(Repo.serializer()) }.getOrNull()?.subjects?.filter { it.mine }?.take(MOST_SUBJECTS)?.forEach { pages += "$REPO/${it.id}" }
                     // And classes are observed in schools without it.
                     if (path == TEACHING && teacher) runCatching { sheet.read(Trainees.serializer()) }.getOrNull()?.let { all -> pages += all.waiting.mapNotNull { it.to } + all.trainees.map { "$TEACHING/observe/${it.id}" } }
                 }
@@ -381,15 +392,20 @@ class Academic(
 
     /**
      * Sends a form to [path] once, however often it is pressed. [done] gets the website's answer; what it
-     * says is shown. Without [failed] what went wrong is shown too.
+     * says is shown. Without [failed] what went wrong is shown too. With [sent] the files go one by one, so that
+     * only each has a limit, and it is told of each that is there.
      */
-    fun send(path: String, fields: JsonObject = JsonObject(emptyMap()), method: String = "POST", files: List<Pair<String, File>> = emptyList(), failed: ((String) -> Unit)? = null, done: (Done) -> Unit = {}) {
+    fun send(path: String, fields: JsonObject = JsonObject(emptyMap()), method: String = "POST", files: List<Pair<String, File>> = emptyList(), sent: ((File) -> Unit)? = null, failed: ((String) -> Unit)? = null, done: (Done) -> Unit = {}) {
         if (path in _busy.value) return
         _busy.update { it + path }
         val bangla = Tongue.bangla
         sending += scope.launch {
             try {
-                val answer = post(path, bangla, fields, method, files)
+                var answer = Done()
+                (if (sent != null && files.size > 1) files.map(::listOf) else listOf(files)).forEach { some ->
+                    answer = post(path, bangla, fields, method, some)
+                    some.forEach { sent?.invoke(it.second) }
+                }
                 (answer.ok ?: answer.notice)?.let { _said.value = it }
                 done(answer)
             } catch (_: SignedOut) {
@@ -456,6 +472,29 @@ class Academic(
         }
     }
 
+    /** Several, one after another. [done] when all are there. */
+    fun download(files: List<Pair<String, File>>, done: () -> Unit) {
+        val new = files.filter { it.first !in _busy.value }
+        val urls = new.map { it.first }.toSet()
+        if (new.isEmpty()) return
+        _busy.update { it + urls }
+        sending += scope.launch {
+            try {
+                new.forEach { (url, place) ->
+                    bring(url, place)
+                    _busy.update { it - url }
+                }
+                done()
+            } catch (_: SignedOut) {
+                signedOut()
+            } catch (e: ApiException) {
+                _said.value = e.message
+            } finally {
+                _busy.update { it - urls }
+            }
+        }
+    }
+
     /** What was typed and could not be saved yet, by its form's address. */
     val drafts = mutableMapOf<String, String>()
 
@@ -498,11 +537,12 @@ class Academic(
         const val MOST_SUBJECTS = 8
         const val SUBJECTS = "learn/subjects"
         const val TEACHING = "learn/teaching"
+        const val REPO = "teachers"
 
         /** A class the trainee wrote: it has its own number. */
         val ONE_CLASS = Regex(".*/observe/\\d+/\\d+")
         val NOT_NOW = setOf(NO_NETWORK, "failed", "unavailable", "too_many_requests")
-        val STAFF_AHEAD = listOf("learn/routine", TEACHING, "learn/work", SUBJECTS, "learn/materials")
+        val STAFF_AHEAD = listOf("learn/routine", TEACHING, "learn/work", SUBJECTS, REPO, "learn/materials")
         val AHEAD = listOf("learn/routine", "learn/work", SUBJECTS, "learn/materials", "learn/marks", "learn/attendance")
     }
 }

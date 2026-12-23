@@ -114,6 +114,9 @@ internal fun staffPage(path: String, leaf: Leaf, s: Place): Boolean {
         "teaching" -> TraineesPage(path, leaf, s)
         "observe" -> ObservePage(path, leaf, s)
         "edit-task", "edit-quiz", "edit-bank", "edit-lesson", "edit-material" -> FormPage(path, leaf, s)
+        "repo.index" -> RepoPage(path, leaf, s)
+        "repo.subject" -> RepoSubjectPage(path, leaf, s)
+        "repo.edit" -> FormPage(path, leaf, s)
         else -> return false
     }
     return true
@@ -137,6 +140,8 @@ private fun DeskPage(path: String, leaf: Leaf, s: Place) {
             ),
             s.lms::go,
         )
+        Spacer(Modifier.height(14.dp))
+        Lines(listOf(Line(to = "teachers", title = say("Teachers' repository"), sub = say("Slides and files of every subject, class by class"))), AppIcons.Stack, s.lms::go)
         if (desk.papers.rows.isNotEmpty()) {
             Heading(say("Papers to mark"))
             Lines(desk.papers.rows, null, s.lms::go)

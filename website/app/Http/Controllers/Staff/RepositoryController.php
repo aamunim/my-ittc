@@ -143,7 +143,7 @@ class RepositoryController extends Controller
         return redirect()->route('staff.repo.subject', $lecture->subject_id)->with('ok', __('The class is deleted.'));
     }
 
-    /** Files or a link for a class. The page's script sends the files one by one, so that many large ones arrive too. */
+    /** Files or a link for a class. The page's script and the app send the files one by one, and say how many there are, so that many large ones arrive too. */
     public function store(Request $request, Lecture $lecture): RedirectResponse|JsonResponse
     {
         $this->allow($lecture->subject_id);
@@ -170,10 +170,10 @@ class RepositoryController extends Controller
             $lecture->items()->create(['kind' => $kind ?? Item::kindOf($file), 'title' => $title, 'teacher_id' => $teacher])->renew($file, ...$this->by());
         }
         $this->log('added', $lecture->subject, $lecture->name());
-        $n = $one ? (int) ($data['count'] ?? 1) : count($files);
+        $n = (int) ($data['count'] ?? count($files));
         $request->session()->flash('ok', trans_choice(':n file added.|:n files added.', $n, ['n' => Local::digits($n)]));
 
-        return $request->expectsJson() ? response()->json(['ok' => true]) : $this->to($lecture);
+        return $one && $request->expectsJson() ? response()->json(['ok' => true]) : $this->to($lecture);
     }
 
     /** Its name, kind and class, and a newer file if one comes along. */

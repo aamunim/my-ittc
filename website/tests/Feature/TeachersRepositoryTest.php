@@ -150,4 +150,61 @@ class TeachersRepositoryTest extends LearnTestCase
         $this->get('/learn/notices')->assertOk()->assertSee($says)->assertSee("/teachers/{$this->mine->subject_id}");
         $this->getJson('/learn/notices')->assertOk();
     }
+
+    public function test_the_app_gets_the_pages_as_data(): void
+    {
+        $item = $this->office($this->mine, 'My slides.pdf');
+        $this->flushSession();
+        $this->getJson('/teachers')->assertUnauthorized();
+        $id = $this->mine->subject_id;
+        Notice::nudge('teacher', [$this->me->id], 'slides', ['name' => ['ম', 'Psychology'], 'go' => ['repo', $id]], 'x');
+        $this->as($this->me)->getJson('/learn/news?after=0')->assertJsonPath('news.0.url', route('learn.notices'))->assertJsonPath('news.0.page', "teachers/$id");
+        $this->getJson('/teachers')->assertOk()->assertJsonPath('page', 'repo.index')->assertJsonPath('unread', 1)->assertJsonPath('asked.0.to', "teachers/$id")->assertJsonPath('found', null)
+            ->assertJsonPath('subjects.0.name', 'Psychology')->assertJsonPath('subjects.0.mine', true)->assertJsonPath('subjects.0.states', ['slides'])->assertJsonPath('subjects.1.mine', false)
+            ->assertJsonPath('late.0.to', "teachers/$id?class={$this->mine->id}")->assertJsonPath('late.0.badge', 'PDF');
+        $this->getJson('/bn/teachers?q=forget')->assertJsonPath('found.0.sub', 'মনোবিজ্ঞান')->assertJsonPath('found.0.badge', '১')->assertJsonPath('more', null);
+
+        // Brought ahead by the app, nobody has seen it yet.
+        $this->getJson("/teachers/$id?ahead=1")->assertOk()->assertJsonPath('unread', 1);
+        $this->getJson("/teachers/$id?class={$this->mine->id}")->assertOk()->assertJsonPath('unread', 0)->assertJsonPath('page', 'repo.subject')->assertJsonPath('mine', true)
+            ->assertJsonPath('classes.0.tip', 'Begin slowly')->assertJsonPath('classes.0.items.0.badge', 'PDF')->assertJsonPath('classes.0.items.0.versions', [])
+            ->assertJsonPath('classes.0.items.0.file.id', $item->version_id)->assertJsonPath('classes.0.items.0.file.kind', 'pdf')->assertJsonPath('classes.0.items.0.file.url', route('teachers.file', $item->version_id));
+        $item->renew(tap($item->version->file->replicate()->fill(['path' => 'learn/x.pdf']))->save(), 'Sample Teacher', $this->me->id);
+        $this->getJson("/teachers/$id")->assertJsonPath('classes.0.items.0.versions.0.title', 'Version 2')->assertJsonPath('classes.0.items.0.versions.0.used', true)->assertJsonPath('classes.0.items.0.versions.1.file.id', $item->versions()->first()->id);
+    }
+
+    public function test_the_app_fills_in_the_forms(): void
+    {
+        $theirs = $this->office($this->other);
+        $offices = $this->office($this->mine);
+        $class = $this->mine->id;
+        $to = "teachers/{$this->mine->subject_id}?class=$class";
+        $this->as($this->me);
+        foreach (["class/{$this->other->id}", "files/{$this->other->id}", "item/$theirs->id"] as $form) {
+            $this->getJson("/teachers/edit/$form")->assertForbidden();
+            $this->get("/teachers/edit/$form")->assertForbidden();
+        }
+        $this->get("/teachers/edit/class/$class")->assertRedirect("/$to");
+        $this->get("/teachers/edit/other/$class")->assertNotFound();
+
+        $form = $this->getJson("/teachers/edit/class/$class")->assertOk()->assertJsonPath('fields.0.value', 'Memory and forgetting')->json();
+        $this->postJson('/'.$form['send'], ['title' => 'Memory', 'about' => '', 'tip' => 'Ask first'])->assertOk()->assertJson(['ok' => 'Saved.', 'to' => $to]);
+        $this->assertSame('Memory', $this->mine->refresh()->title);
+
+        $form = $this->getJson("/teachers/edit/files/$class")->assertOk()->assertJsonPath('each', true)->assertJsonPath('fields.1.on.1', '')->json();
+        foreach (['One slides.pdf', 'Two.pdf'] as $i => $name) {
+            $this->post('/'.$form['send'], ['kind' => '', 'title' => 'x', 'count' => 2, 'files' => [$i => $this->pdf($name)]], ['Accept' => 'application/json'])->assertOk()->assertJson(['ok' => '2 files added.', 'to' => $to]);
+        }
+        $this->assertSame(['One slides', 'Two'], Item::where('teacher_id', $this->me->id)->orderBy('id')->pluck('title')->all());
+        $this->postJson('/'.$form['send'], ['kind' => 'link', 'link' => 'https://', 'title' => ''])->assertUnprocessable();
+        $this->postJson('/'.$form['send'], ['kind' => 'link', 'link' => 'https://youtu.be/abc', 'title' => ''])->assertOk()->assertJsonPath('ok', 'The link is added.');
+
+        // Theirs may be deleted, the office's not.
+        $this->getJson("/teachers/edit/item/$offices->id")->assertOk()->assertJsonPath('drop', null)->assertJsonPath('fields.0.name', 'file')->assertJsonPath('fields.3.options.0', [(string) $class, '1. Memory']);
+        $own = Item::where('title', 'Two')->first();
+        $form = $this->getJson("/teachers/edit/item/$own->id")->assertJsonPath('drop.to', "teachers/file/$own->id")->json();
+        $this->postJson('/'.$form['send'], ['title' => 'Second', 'kind' => 'note', 'class' => (string) $class])->assertOk()->assertJsonPath('to', $to);
+        $this->deleteJson('/'.$form['drop']['to'])->assertOk()->assertJson(['ok' => 'The file is deleted.', 'to' => $to]);
+        $this->getJson('/teachers/edit/item/'.Item::where('kind', 'link')->first()->id)->assertJsonPath('fields.0.value', 'https://youtu.be/abc')->assertJsonPath('fields.2.name', 'class');
+    }
 }

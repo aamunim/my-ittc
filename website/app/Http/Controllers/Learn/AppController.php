@@ -75,12 +75,12 @@ class AppController extends Controller
         return response()->json(['open' => true] + $this->since(Learn::me(), $request));
     }
 
-    /** What is new after the last one the phone told, and not read yet. */
+    /** What is new after the last one the phone told, and not read yet. "page" is for apps that know the teachers' repository; older ones open "url". */
     private function since(Student|Teacher $who, Request $request): array
     {
         $news = ! $who->isTeacher() && $who->feeAct() === 'lock' ? collect() : Notice::of($who)->where('id', '>', $request->integer('after'))->whereNull('read_at')->latest('id')->limit(5)->get();
 
-        return ['news' => $news->map(fn ($n) => ['id' => $n->id, 'text' => $n->words(), 'url' => $n->kind === 'slides' ? route('learn.notices') : $n->url()])->values(), 'newest' => (int) Notice::of($who)->max('id')];
+        return ['news' => $news->map(fn ($n) => ['id' => $n->id, 'text' => $n->words(), 'url' => $n->kind === 'slides' ? route('learn.notices') : $n->url()] + ($n->kind === 'slides' ? ['page' => 'teachers/'.$n->data['go'][1]] : []))->values(), 'newest' => (int) Notice::of($who)->max('id')];
     }
 
     /** Opens the LMS in the app, at the page asked for. */

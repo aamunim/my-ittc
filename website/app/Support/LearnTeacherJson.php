@@ -354,7 +354,7 @@ class LearnTeacherJson extends LearnJson
      * @param  array<array>  $fields
      * @param  array{0: string, 1: string}|null  $drop  the address and the words of its deletion
      */
-    private static function form(string $title, string $to, string $press, array $fields, ?array $drop = null, ?string $note = null, ?string $sub = null): array
+    protected static function form(string $title, string $to, string $press, array $fields, ?array $drop = null, ?string $note = null, ?string $sub = null): array
     {
         return ['title' => $title, 'sub' => $sub, 'note' => $note, 'send' => $to, 'press' => $press, 'fields' => $fields, 'drop' => $drop ? ['to' => $drop[0], 'title' => $drop[1]] : null];
     }
@@ -363,7 +363,7 @@ class LearnTeacherJson extends LearnJson
      * "kind": text, area, number, date, time, choice, check, file, files, points (what and how many), answers (the right one is "value") or pick.
      * "on": only while the field named first has one of the values after it.
      */
-    private static function field(string $kind, string $name, string $label, string|int|bool|null $value = null, ?string $help = null, ?int $most = null, bool $required = false, array $options = [], array $accept = [], array $on = [], array $rows = []): array
+    protected static function field(string $kind, string $name, string $label, string|int|bool|null $value = null, ?string $help = null, ?int $most = null, bool $required = false, array $options = [], array $accept = [], array $on = [], array $rows = []): array
     {
         return array_filter(compact('kind', 'name', 'label', 'help', 'most', 'required', 'options', 'accept', 'on', 'rows')) + ['value' => is_bool($value) ? ($value ? '1' : '') : (string) $value];
     }

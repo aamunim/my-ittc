@@ -32,7 +32,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('learn-quiz', fn (Request $r) => Limit::perMinute(120)->by($who($r)));
         RateLimiter::for('learn-app', fn (Request $r) => [Limit::perMinute(1200)->by('ip|'.$r->ip()), Limit::perMinute(60)->by('one|'.sha1($r->bearerToken() ?? $r->ip()))]);
         // The app draws the LMS's pages itself: it gets what a page shows, not the page.
-        View::creator('learn.*', fn ($view) => LearnJson::instead($view));
+        View::creator(['learn.*', 'teachers.*'], fn ($view) => LearnJson::instead($view));
         View::composer('*', fn ($view) => $view->with('site', app(Site::class)));
     }
 }
