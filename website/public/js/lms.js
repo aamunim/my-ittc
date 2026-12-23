@@ -1,4 +1,4 @@
-// The LMS in Staff only: its colours, and the panel that opens beside a page.
+// The LMS in Staff only: its colours, forms that save themselves, rows that are moved, and the panel that opens beside a page.
 (() => {
   const root = document.documentElement;
   const flip = document.querySelector('[data-theme-flip]');
@@ -16,14 +16,260 @@
     show();
   }
 
+  const t = (...a) => window.ittcText(...a);
+  const say = (...a) => window.ittcSay(...a);
+  let typed = false; // in the panel beside the page
+  const token = document.querySelector('meta[name=csrf-token]').content;
+
+  /** Sends without leaving the page: how is "go", for the address that comes next, or "save". */
+  const send = (url, body, how, moving) =>
+    new Promise((done) => {
+      const x = new XMLHttpRequest();
+      x.open('POST', url);
+      Object.entries({ 'X-Beside': how, 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': token, Accept: 'application/json' }).forEach((h) => x.setRequestHeader(...h));
+      if (moving) x.upload.onprogress = (e) => e.lengthComputable && moving(Math.round((100 * e.loaded) / e.total));
+      x.onloadend = () => {
+        let data = null;
+        try {
+          data = JSON.parse(x.responseText);
+        } catch {}
+        const ok = x.status === 200 && data !== null;
+        const why = [401, 419].includes(x.status) ? t('Not saved. Open the page again and try.') : x.status === 413 ? t('The files are too big together.') : data?.errors ? Object.values(data.errors).flat().join(' ') : x.status >= 400 && x.status < 500 && data?.message;
+        done({ ok, data, why: ok ? '' : why || t('Not saved. Check the internet and try again.') });
+      };
+      x.send(body);
+    });
+
+  /** The parts of the page that show what was saved are taken from the server again. */
+  let fetched = 0;
+  const fresh = async () => {
+    const mine = ++fetched;
+    try {
+      const answer = await fetch(location.href);
+      if (!answer.ok || answer.redirected) return;
+      const page = new DOMParser().parseFromString(await answer.text(), 'text/html');
+      if (mine !== fetched) return;
+      document.querySelectorAll('[data-fresh]').forEach((old) => {
+        const now = page.getElementById(old.id);
+        if (!now || now.outerHTML === old.outerHTML || old.contains(document.activeElement)) return;
+        old.replaceWith(document.adoptNode(now));
+      });
+    } catch {}
+  };
+
+  /** The lesson being worked on stands in the list under the chapter its form names. chosen: the form was changed, not the list. */
+  const agree = (chosen) => {
+    const field = document.querySelector('[data-auto] [name=chapter]');
+    const row = document.querySelector('[data-order] [aria-current]')?.closest('[data-id]');
+    if (!field || !row || field.value === row.parentElement.dataset.list) return;
+    if (chosen) document.querySelector(`[data-list="${field.value}"]`)?.append(row);
+    else field.value = row.parentElement.dataset.list;
+  };
+
+  // A form with data-auto saves itself a moment after it changes.
+  const due = new Map(); // what is not saved yet: form => timer
+  const going = new Map();
+  const tell = (form, text, bad = false) => {
+    const line = form.closest('#pane, .pane')?.querySelector('[data-said]') ?? document.querySelector('[data-said]');
+    if (!line) return bad && say(text);
+    line.textContent = text;
+    line.classList.toggle('not', bad);
+  };
+  const save = (form) => {
+    clearTimeout(due.get(form));
+    if (going.has(form)) return going.get(form).then(() => (due.has(form) ? save(form) : true));
+    due.delete(form);
+    tell(form, t('Saving…'));
+    const files = [...form.querySelectorAll('input[type=file]')].some((i) => i.files.length);
+    const job = send(form.action, new FormData(form), 'save', files && ((n) => tell(form, t('Uploading {n}%', { n })))).then((answer) => {
+      going.delete(form);
+      if (!answer.ok) {
+        if (!due.has(form)) due.set(form, 0);
+        tell(form, answer.why, true);
+        return false;
+      }
+      // The file is in its place: the page shows it, and does not send it again.
+      if (files && !due.size) return location.reload();
+      if (!due.has(form)) {
+        tell(form, t('All changes saved'));
+        agree(true);
+      }
+      fresh();
+      return true;
+    });
+    going.set(form, job);
+    return job;
+  };
+  const wait = (form, ms) => {
+    clearTimeout(due.get(form));
+    due.set(form, setTimeout(save, ms, form));
+  };
+  const auto = (e) => e.target.closest?.('form[data-auto]');
+  document.addEventListener('input', (e) => auto(e) && e.target.type !== 'file' && wait(auto(e), 900));
+  document.addEventListener('change', (e) => auto(e) && wait(auto(e), 50));
+  addEventListener('beforeunload', (e) => due.size && e.preventDefault());
+  /** Saves what is not saved yet, then goes on. */
+  const settle = () => Promise.all([...new Set([...due.keys(), ...going.keys()])].map((form) => (due.has(form) ? save(form) : going.get(form))));
+
+  document.addEventListener('submit', async (e) => {
+    const form = e.target;
+    if (form.matches('[data-auto]')) {
+      e.preventDefault();
+      save(form);
+    } else if (form.matches('[data-send]')) {
+      e.preventDefault();
+      const button = form.querySelector('button:not([type=button])');
+      const text = button.innerHTML;
+      const files = [...form.querySelectorAll('input[type=file]')].some((i) => i.files.length);
+      button.disabled = true;
+      const answer = await send(form.action, new FormData(form), 'go', files && ((n) => (button.textContent = n < 100 ? t('Uploading {n}%', { n }) : t('Saving…'))));
+      if (answer.ok) {
+        typed = false;
+        await settle();
+        const to = new URL(answer.data.to, location.href).href;
+        if ((form.dataset.send === 'stay' && form.closest('#pane')) || to === location.href) location.reload();
+        else location.href = to;
+        return;
+      }
+      button.disabled = false;
+      button.innerHTML = text;
+      form.querySelector('.bad')?.remove();
+      const bad = Object.assign(document.createElement('p'), { className: 'bad', textContent: answer.why });
+      bad.setAttribute('role', 'alert');
+      form.querySelector('.in').prepend(bad);
+      bad.scrollIntoView({ block: 'center' });
+    } else if (form.dataset.ask) {
+      // It is asked about first, so it cannot wait here.
+      due.forEach((_, f) => save(f));
+    } else if (due.size) {
+      e.preventDefault();
+      const by = e.submitter;
+      await settle();
+      if (due.size && !confirm(t('Close without saving what you have written?'))) return;
+      due.forEach((timer) => clearTimeout(timer));
+      due.clear();
+      form.requestSubmit(by);
+    }
+  });
+  document.addEventListener('click', async (e) => {
+    const link = e.target.closest('a[href]');
+    if (!link || link.target || 'pane' in link.dataset || e.ctrlKey || e.metaKey || e.shiftKey || !(due.size || going.size)) return;
+    e.preventDefault();
+    await settle();
+    location.href = link.href;
+  });
+
+  // Rows moved by their grip, or with the arrow keys on it; also from one list to another that takes them.
+  document.querySelectorAll('[data-order]').forEach((box) => {
+    const lists = (kind) => [...box.querySelectorAll('[data-list]')].filter((l) => (kind === 'lesson') === (l.dataset.list !== ''));
+    const all = () => [...box.querySelectorAll('[data-list]')].map((list) => [list, [...list.children]]);
+    const put = (was) => was.forEach(([list, rows]) => list.append(...rows));
+    const same = (a, b) => a.every(([, rows], i) => rows.length === b[i][1].length && rows.every((r, k) => r === b[i][1][k]));
+    const store = () => {
+      const body = new FormData();
+      const inner = box.querySelectorAll('[data-list]:not([data-list=""])');
+      (inner.length ? inner : box.querySelectorAll('[data-list]')).forEach((list) => body.append(`order[${list.dataset.list || 'all'}]`, [...list.children].map((r) => r.dataset.id).join(',')));
+      return send(box.dataset.order, body, 'save');
+    };
+    let queue = Promise.resolve();
+    const keep = (was, undone = false) => {
+      agree();
+      queue = queue.then(async () => {
+        const answer = await store();
+        if (!answer.ok) {
+          put(was);
+          agree();
+        }
+        say(answer.ok ? (undone ? t('Back where it was') : t('Moved')) : answer.why, answer.ok && !undone ? () => {
+          const now = all();
+          put(was);
+          keep(now, true);
+        } : null, t('Undo'));
+        if (answer.ok) fresh();
+      });
+    };
+    let before = null;
+    let timer = 0;
+    box.addEventListener('keydown', (e) => {
+      const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+      const grip = e.target.closest('[data-grip]');
+      if (!step || !grip) return;
+      e.preventDefault();
+      const row = grip.closest('[data-id]');
+      const was = all();
+      const other = step > 0 ? row.nextElementSibling : row.previousElementSibling;
+      if (other) step > 0 ? other.after(row) : other.before(row);
+      else {
+        const near = lists(row.dataset.sort);
+        const next = near[near.indexOf(row.parentElement) + step];
+        if (!next) return;
+        step > 0 ? next.prepend(row) : next.append(row);
+      }
+      grip.focus();
+      before ??= was;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        keep(before);
+        before = null;
+      }, 700);
+    });
+    box.addEventListener('pointerdown', (e) => {
+      const row = e.target.closest('[data-grip]')?.closest('[data-id]');
+      if (!row || e.button) return;
+      e.preventDefault();
+      const was = all();
+      const mine = lists(row.dataset.sort);
+      let { clientX: x, clientY: y } = e;
+      let frame = 0;
+      row.classList.add('held');
+      const over = (el) => {
+        const b = el.getBoundingClientRect();
+        return x > b.left && x < b.right && y > b.top && y < b.bottom && b;
+      };
+      const follow = () => {
+        const edge = y < 90 ? y - 90 : Math.max(0, y - innerHeight + 110);
+        if (edge) scrollBy(0, edge / 5);
+        const list = mine.find(over) ?? (row.dataset.sort === 'lesson' && mine.find((l) => over(l.closest('[data-sort=chapter]'))));
+        if (list) {
+          const other = [...list.children].find((r) => r !== row && over(r));
+          const b = other && over(other);
+          if (list !== row.parentElement) {
+            if (other) y < b.top + b.height / 2 ? other.before(row) : other.after(row);
+            else y < list.getBoundingClientRect().top ? list.prepend(row) : list.append(row);
+          } else if (other) {
+            const down = row.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING;
+            // Rows differ in height: past the middle, so that the two do not swap back and forth. Cards stand side by side and are alike.
+            if (row.dataset.sort === 'subject' || (down ? y > b.bottom - row.offsetHeight : y < b.top + row.offsetHeight)) down ? other.after(row) : other.before(row);
+          }
+        }
+        frame = requestAnimationFrame(follow);
+      };
+      const move = (m) => ([x, y] = [m.clientX, m.clientY]);
+      const drop = () => {
+        cancelAnimationFrame(frame);
+        row.classList.remove('held');
+        removeEventListener('pointermove', move);
+        removeEventListener('pointerup', drop);
+        removeEventListener('pointercancel', drop);
+        if (!same(was, all())) keep(was);
+      };
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', drop);
+      addEventListener('pointercancel', drop);
+      follow();
+    });
+  });
+
   // A link with data-pane shows its page beside this one; when that does not work, it is a link like any other.
   const pane = document.getElementById('pane');
   if (!pane) return;
   const inside = pane.querySelector('[data-in]');
   let from = null;
   let turn = 0;
+  const lose = () => !typed || confirm(t('Close without saving what you have written?'));
   const shut = () => {
-    if (pane.hidden) return;
+    if (pane.hidden || !lose()) return;
+    typed = false;
     turn++;
     pane.hidden = true;
     from?.setAttribute('aria-expanded', 'false');
@@ -35,14 +281,16 @@
     from?.setAttribute('aria-expanded', 'false');
     from = link;
     link.setAttribute('aria-expanded', 'true');
-    inside.innerHTML = `<p class="in muted" role="status">${window.ittcText('Opening…')}</p>`;
+    inside.innerHTML = `<p class="in muted" role="status">${t('Opening…')}</p>`;
     pane.hidden = false;
     inside.focus({ preventScroll: true });
     try {
       const answer = await fetch(link.href, { headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html, application/json' } });
       if (!answer.ok || answer.redirected) throw new Error();
       const html = await answer.text();
-      if (mine === turn) inside.innerHTML = html;
+      if (mine !== turn) return;
+      inside.innerHTML = html;
+      document.dispatchEvent(new Event('ittc:new'));
     } catch {
       if (mine === turn) location.href = link.href;
     }
@@ -52,8 +300,39 @@
     if (link && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
       if (link === from) shut();
-      else open(link);
+      else if (lose()) {
+        typed = false;
+        open(link);
+      }
     } else if (e.target.closest('[data-shut]') || !pane.contains(e.target)) shut();
   });
+  inside.addEventListener('input', (e) => e.target.closest('[data-send]') && (typed = true));
+  addEventListener('beforeunload', (e) => typed && e.preventDefault());
+
+  // Files dropped on the page go into the form that opens beside it.
+  const zone = document.querySelector('[data-drop]');
+  if (zone) {
+    const inForm = (e) => e.target.closest?.('.drop');
+    ['dragenter', 'dragover'].forEach((name) => document.addEventListener(name, (e) => {
+      if (inForm(e) || !e.dataTransfer?.types.includes('Files')) return;
+      e.preventDefault();
+      zone.classList.add('over');
+    }));
+    document.addEventListener('dragleave', (e) => e.relatedTarget || zone.classList.remove('over'));
+    document.addEventListener('drop', async (e) => {
+      zone.classList.remove('over');
+      if (inForm(e) || !e.dataTransfer?.files.length) return;
+      e.preventDefault();
+      const kept = new DataTransfer(); // the event's own are gone once the form is there
+      [...e.dataTransfer.files].forEach((f) => kept.items.add(f));
+      if (!lose()) return;
+      await open(zone);
+      const input = inside.querySelector('input[type=file]');
+      if (!input) return;
+      input.files = kept.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      typed = true;
+    });
+  }
   document.addEventListener('keydown', (e) => e.key === 'Escape' && !document.querySelector('dialog[open]') && shut());
 })();

@@ -16,9 +16,9 @@ use App\Models\Learn\Task;
 use App\Models\Learn\Teacher;
 use App\Support\Local;
 use App\Support\Panel;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -28,9 +28,22 @@ class ContentController extends Controller
 {
     use SavesContent;
 
-    public function subjects(): View
+    public function subjects(Request $request): View
     {
-        return view('staff.lms.subjects', ['subjects' => Subject::with('teachers', 'batches')->withCount('lessons', 'materials')->orderBy('position')->orderBy('id')->get()] + $this->choices());
+        $subjects = Subject::with('teachers', 'batches')->withCount('lessons', 'materials')->orderBy('position')->orderBy('id')->get();
+        $show = $request->query('show');
+
+        return view('staff.lms.subjects', ['subjects' => $subjects, 'finished' => Subject::finished($subjects), 'show' => in_array($show, ['open', 'hidden'], true) ? $show : 'all']);
+    }
+
+    public function newSubject(): View
+    {
+        return Panel::beside('staff.lms.pane-subject', $this->choices(), __('New subject'), [__('Subjects and lessons'), route('staff.lms.subjects')]);
+    }
+
+    public function aboutSubject(Subject $subject): View
+    {
+        return Panel::beside('staff.lms.pane-subject', ['subject' => $subject->load('teachers', 'batches')] + $this->choices(), __('About the subject'), [$subject->t('name'), route('staff.lms.subject', $subject)]);
     }
 
     public function saveSubject(Request $request, ?Subject $subject = null): RedirectResponse
@@ -53,9 +66,15 @@ class ContentController extends Controller
         return redirect()->route('staff.lms.subject', $subject)->with('ok', $new ? __('The subject is added. Now add lessons.') : __('Saved.'));
     }
 
-    public function subject(Subject $subject): View
+    /** Its chapters and lessons in order, and beside them one lesson to work on. */
+    public function subject(Request $request, Subject $subject): View
     {
-        return view('staff.lms.subject', ['subject' => $subject->load('teachers', 'batches'), 'chapters' => $subject->chapters()->with('lessons')->get()] + $this->choices());
+        $chapters = $subject->chapters()->with('lessons')->get();
+        $lessons = $chapters->flatMap->lessons;
+        $chosen = $lessons->firstWhere('id', $request->integer('lesson'));
+        $lesson = ($chosen ?? $lessons->first())?->load('chapter', 'file');
+
+        return view('staff.lms.subject', ['subject' => $subject->setRelation('chapters', $chapters), 'chapters' => $chapters, 'lesson' => $lesson, 'chosen' => (bool) $chosen, 'materials' => $lesson ? $lesson->materials : collect()]);
     }
 
     private function choices(): array
@@ -74,21 +93,67 @@ class ContentController extends Controller
         return redirect()->route('staff.lms.subjects')->with('ok', __('The subject is deleted.'));
     }
 
-    /** Moves a subject, chapter or lesson one place up among its own. */
-    public function up(string $what, int $id): RedirectResponse
+    /** A new chapter, or a new lesson at the end of one. A lesson is hidden until it is ready. */
+    public function add(Request $request, Subject $subject): RedirectResponse
     {
-        $one = ['subject' => Subject::class, 'chapter' => Chapter::class, 'lesson' => Lesson::class][$what]::findOrFail($id);
-        $all = $one::when($what === 'chapter', fn ($q) => $q->where('subject_id', $one->subject_id))->when($what === 'lesson', fn ($q) => $q->where('chapter_id', $one->chapter_id))
-            ->orderBy('position')->orderBy('id')->get()->all();
-        $at = array_search($id, array_column($all, 'id'));
-        if ($at > 0) {
-            [$all[$at - 1], $all[$at]] = [$all[$at], $all[$at - 1]];
+        $chapter = $request->input('what') === 'chapter' ? null : ($subject->chapters()->find($request->integer('chapter')) ?? $subject->chapters()->get()->last());
+        $n = 1 + $subject->chapters()->count();
+        $chapter ??= $subject->chapters()->create(['title' => 'অধ্যায় '.strtr((string) $n, array_combine(range(0, 9), mb_str_split('০১২৩৪৫৬৭৮৯'))), 'title_en' => "Chapter $n", 'position' => 1 + (int) $subject->chapters()->max('position')]);
+        Activity::often('changed', __('LMS lessons of :name', ['name' => $subject->t('name')]));
+        if ($request->input('what') === 'chapter') {
+            return redirect()->route('staff.lms.subject', $subject)->with('chapter', $chapter->id);
         }
-        foreach ($all as $i => $row) {
-            $row->position === $i + 1 || $row->update(['position' => $i + 1]);
-        }
+        $lesson = $chapter->lessons()->create(['title' => 'নতুন পাঠ', 'title_en' => 'New lesson', 'kind' => 'text', 'is_published' => false, 'position' => 1 + (int) $chapter->lessons()->max('position')]);
+
+        return redirect()->route('staff.lms.subject', [$subject, 'lesson' => $lesson->id]);
+    }
+
+    /** The subjects in a new order: "ids" is their numbers with commas. */
+    public function orderSubjects(Request $request): RedirectResponse
+    {
+        $ids = self::numbers($request->input('order.all'));
+        self::unchanged($ids, Subject::pluck('id')->all());
+        self::place(Subject::class, $ids);
 
         return back();
+    }
+
+    /** The chapters of a subject in a new order, each with its lessons: order[chapter] = "lesson,lesson". */
+    public function order(Request $request, Subject $subject): RedirectResponse
+    {
+        $order = array_map(self::numbers(...), (array) $request->input('order'));
+        self::unchanged(array_keys($order), $subject->chapters()->pluck('id')->all());
+        self::unchanged(array_merge(...array_values($order) ?: [[]]), $subject->lessons()->pluck('learn_lessons.id')->all());
+        DB::transaction(function () use ($order) {
+            self::place(Chapter::class, array_keys($order));
+            foreach ($order as $chapter => $lessons) {
+                self::place(Lesson::class, $lessons, ['chapter_id' => $chapter]);
+            }
+        });
+        Activity::often('changed', __('LMS lessons of :name', ['name' => $subject->t('name')]));
+
+        return back();
+    }
+
+    /** @return list<int> */
+    private static function numbers(mixed $text): array
+    {
+        return array_map(intval(...), array_filter(explode(',', is_string($text) ? $text : ''), filled(...)));
+    }
+
+    /** Someone else may have added or deleted one since the page was opened. */
+    private static function unchanged(array $given, array $there): void
+    {
+        sort($given);
+        sort($there);
+        abort_if($given !== $there, 409, __('Someone else has changed this. Open the page again.'));
+    }
+
+    private static function place(string $model, array $ids, array $with = []): void
+    {
+        foreach ($ids as $i => $id) {
+            $model::whereKey($id)->update($with + ['position' => $i + 1]);
+        }
     }
 
     public function saveChapter(Request $request, Chapter $chapter): RedirectResponse
@@ -99,11 +164,20 @@ class ContentController extends Controller
         return back()->with('ok', __('Saved.'));
     }
 
-    public function lesson(Subject $subject, ?Lesson $lesson = null): View
+    public function deleteChapter(Chapter $chapter): RedirectResponse
     {
-        abort_if($lesson?->exists && $lesson->chapter->subject_id !== $subject->id, 404);
+        abort_if($chapter->lessons()->exists(), 409, __('Someone else has changed this. Open the page again.'));
+        $chapter->delete();
+        Activity::often('changed', __('LMS lessons of :name', ['name' => $chapter->subject->t('name')]));
 
-        return view('staff.lms.lesson', ['subject' => $subject, 'lesson' => $lesson ?? new Lesson(['kind' => 'video', 'is_published' => true])]);
+        return redirect()->route('staff.lms.subject', $chapter->subject_id)->with('ok', __('The chapter is deleted.'));
+    }
+
+    public function lesson(Subject $subject, Lesson $lesson): RedirectResponse
+    {
+        abort_if($lesson->chapter->subject_id !== $subject->id, 404);
+
+        return redirect()->route('staff.lms.subject', [$subject, 'lesson' => $lesson->id]);
     }
 
     public function storeLesson(Request $request, Subject $subject, ?Lesson $lesson = null): RedirectResponse
@@ -113,10 +187,9 @@ class ContentController extends Controller
         $new = ! $lesson->exists;
         $lesson->is_published = $request->boolean('is_published');
         $lesson = $this->saveLesson($request, $subject, $lesson);
-        $subject->chapters()->doesntHave('lessons')->delete();
-        Activity::log($new ? 'added' : 'changed', __('LMS lesson: :title', ['title' => $lesson->t('title')]));
+        Activity::often($new ? 'added' : 'changed', __('LMS lessons of :name', ['name' => $subject->t('name')]));
 
-        return redirect()->route('staff.lms.subject', $subject)->with('ok', $new ? __('The lesson is added.') : __('Saved.'));
+        return redirect()->route('staff.lms.subject', [$subject, 'lesson' => $lesson->id])->with('ok', $new ? __('The lesson is added.') : __('Saved.'));
     }
 
     public function deleteLesson(Lesson $lesson): RedirectResponse
@@ -137,12 +210,14 @@ class ContentController extends Controller
     {
         $words = mb_substr(trim((string) $request->string('q')), 0, 80);
         $of = $request->integer('subject') ?: null;
+        $view = $request->query('view') === 'list' ? 'list' : 'grid';
 
         return view('staff.lms.materials', [
+            'view' => $view,
             'subjects' => Subject::orderBy('position')->get(), 'words' => $words, 'of' => $of,
             'materials' => Material::with('subject', 'lesson', 'file', 'source')->withCount(['readers as opened' => fn ($q) => $q->where('is_opened', true)])
                 ->when($of, fn ($q) => $q->where('subject_id', $of))->when($words !== '', fn ($q) => Panel::like($q, ['title', 'title_en'], $words))
-                ->latest('id')->paginate(40)->withQueryString(),
+                ->latest('id')->paginate(48)->withQueryString(),
         ]);
     }
 
@@ -150,7 +225,38 @@ class ContentController extends Controller
     {
         $material ??= new Material(['is_downloadable' => true, 'is_published' => true, 'subject_id' => $request->integer('subject') ?: null, 'lesson_id' => $request->integer('lesson') ?: null]);
 
-        return view('staff.lms.material', ['material' => $material, 'subjects' => Subject::with('lessons')->orderBy('position')->get()]);
+        return Panel::beside('staff.lms.pane-material-form', ['material' => $material, 'subjects' => Subject::with('lessons')->orderBy('position')->get()], $material->exists ? $material->t('title') : __('New material'), [__('Course materials'), route('staff.lms.materials')]);
+    }
+
+    public function showMaterial(Material $material): View
+    {
+        return Panel::beside('staff.lms.pane-material', ['m' => $material->load('subject.batches', 'lesson', 'file', 'source'), 'opened' => $material->readers()->where('is_opened', true)->count(), 'all' => $material->subject->students()->count()], $material->t('title'), [__('Course materials'), route('staff.lms.materials')]);
+    }
+
+    /** The ticked ones: shown, hidden, moved to a subject or deleted. */
+    public function bulk(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['ids' => 'required|array', 'ids.*' => 'integer', 'do' => ['required', Rule::in(['show', 'hide', 'move', 'delete'])], 'to' => ['required_if:do,move', 'nullable', Rule::exists('learn_subjects', 'id')]], ['to.required_if' => __('Choose the subject to move them to.')]);
+        $all = Material::with('file', 'source')->findMany($data['ids']);
+        foreach ($all as $material) {
+            match ($data['do']) {
+                'show', 'hide' => $material->update(['is_published' => $data['do'] === 'show']),
+                // To another subject it goes without the lesson it stood under.
+                'move' => $material->subject_id === (int) $data['to'] || $material->update(['subject_id' => $data['to'], 'lesson_id' => null]),
+                'delete' => $this->drop($material),
+            };
+        }
+        $n = ['count' => Local::digits($all->count())];
+        Activity::log($data['do'] === 'delete' ? 'deleted' : 'changed', __('LMS material: :title', ['title' => trans_choice(':count file|:count files', $all->count(), $n)]));
+
+        return back()->with('ok', $data['do'] === 'delete' ? trans_choice(':count material deleted.|:count materials deleted.', $all->count(), $n) : trans_choice(':count material changed.|:count materials changed.', $all->count(), $n));
+    }
+
+    private function drop(Material $material): void
+    {
+        $files = array_filter([$material->file, $material->source]);
+        $material->delete();
+        array_map(fn ($file) => $file->delete(), $files);
     }
 
     public function storeMaterial(Request $request, ?Material $material = null): RedirectResponse
@@ -166,22 +272,18 @@ class ContentController extends Controller
         return redirect()->route('staff.lms.materials')->with('ok', $new ? trans_choice(':count material added.|:count materials added.', $count, ['count' => Local::digits($count)]) : __('Saved.'));
     }
 
-    /** The switches in the lists: shown or not, downloaded or not. */
-    public function flip(Request $request, string $what, int $id): RedirectResponse
+    /** A switch of a material: whether it shows, and whether it can be downloaded. */
+    public function flip(Request $request, Material $material): RedirectResponse
     {
-        /** @var Model $one */
-        $one = ['lesson' => Lesson::class, 'material' => Material::class][$what]::findOrFail($id);
-        $flag = $request->validate(['flag' => ['required', Rule::in($what === 'material' ? ['is_published', 'is_downloadable'] : ['is_published'])]])['flag'];
-        $one->update([$flag => ! $one->$flag]);
+        $flag = $request->validate(['flag' => ['required', Rule::in(['is_published', 'is_downloadable'])]])['flag'];
+        $material->update([$flag => $request->boolean('on')]);
 
         return back()->with('ok', __('Saved.'));
     }
 
     public function deleteMaterial(Material $material): RedirectResponse
     {
-        $files = array_filter([$material->file, $material->source]);
-        $material->delete();
-        array_map(fn ($file) => $file->delete(), $files);
+        $this->drop($material);
         Activity::log('deleted', __('LMS material: :title', ['title' => $material->t('title')]));
 
         return redirect()->route('staff.lms.materials')->with('ok', __('The material is deleted.'));

@@ -5,12 +5,13 @@
   const here = menu?.querySelector('[aria-current]');
   if (here) menu.scrollLeft = here.offsetLeft - menu.offsetLeft - 20;
   // A form that asks only for what goes with the chosen kind.
-  document.querySelectorAll('[data-kind]').forEach((select) => {
-    const show = () => select.form.querySelectorAll('[data-for]').forEach((el) => (el.hidden = !el.dataset.for.split(' ').includes(select.value)));
-    select.addEventListener('change', show);
-    addEventListener('pageshow', show);
-    show();
-  });
+  const kind = (select) => select.form.querySelectorAll('[data-for]').forEach((el) => (el.hidden = !el.dataset.for.split(' ').includes(select.value)));
+  const kinds = () => document.querySelectorAll('[data-kind]').forEach(kind);
+  document.addEventListener('change', (e) => e.target.matches('[data-kind]') && kind(e.target));
+  // Staff only opens forms beside a page, and says so.
+  document.addEventListener('ittc:new', kinds);
+  addEventListener('pageshow', kinds);
+  kinds();
 
   // A roll call: how many are here so far.
   document.querySelectorAll('[data-roll]').forEach((list) => {
@@ -23,11 +24,11 @@
   });
 
   // The names of the files chosen or dropped.
-  document.querySelectorAll('.drop input[type=file]').forEach((input) => {
-    const names = input.closest('.drop').querySelector('[data-names]');
+  document.addEventListener('change', ({ target }) => {
+    const names = target.matches('.drop input[type=file]') && target.closest('.drop').querySelector('[data-names]');
     if (!names) return;
-    const empty = names.textContent;
-    input.addEventListener('change', () => (names.textContent = [...input.files].map((f) => f.name).join(', ') || empty));
+    names.dataset.names ||= names.textContent;
+    names.textContent = [...target.files].map((f) => f.name).join(', ') || names.dataset.names;
   });
 
   // The pages of an assignment: photos are made smaller here, and each can be taken out before sending.

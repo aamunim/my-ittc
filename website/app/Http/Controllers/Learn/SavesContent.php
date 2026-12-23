@@ -18,24 +18,26 @@ trait SavesContent
 {
     protected function saveLesson(Request $request, Subject $subject, Lesson $lesson): Lesson
     {
+        // One that is hidden saves itself while it is being made, so it need not be complete.
+        $whole = ! $lesson->exists || $lesson->is_published;
         $data = $request->validate([
             'title' => 'required_without:title_en|nullable|string|max:200', 'title_en' => 'nullable|string|max:200',
             'chapter' => ['nullable', Rule::exists('learn_chapters', 'id')->where('subject_id', $subject->id)],
             'new_chapter' => 'required_without:chapter|nullable|string|max:200', 'new_chapter_en' => 'nullable|string|max:200',
             'kind' => ['required', Rule::in(array_keys(Lesson::KINDS))],
-            'link' => 'required_if:kind,video|nullable|string|max:500', 'file' => 'nullable|file',
+            'link' => [Rule::requiredIf($whole && $request->input('kind') === 'video'), 'nullable', 'string', 'max:500'], 'file' => 'nullable|file',
             'body' => 'nullable|string|max:20000', 'length' => 'nullable|integer|min:1|max:2000', 'opens_on' => 'nullable|date',
         ], [
             'title.required_without' => __('Please write the title.'), 'new_chapter.required_without' => __('Please choose a chapter, or write a new one.'),
-            'link.required_if' => __('Please give the YouTube link of the video.'),
+            'link.required' => __('Please give the YouTube link of the video.'),
         ]);
-        if ($data['kind'] === 'video' && ! Video::id($data['link'])) {
+        if ($data['kind'] === 'video' && ($whole || filled($data['link'] ?? null)) && ! Video::id($data['link'])) {
             $this->refuse('link', __('This is not a link of a YouTube video. For example https://youtu.be/…'));
         }
-        if ($data['kind'] === 'file' && ! $request->hasFile('file') && ! $lesson->file_id) {
+        if ($whole && $data['kind'] === 'file' && ! $request->hasFile('file') && ! $lesson->file_id) {
             $this->refuse('file', __('Please choose the PDF.'));
         }
-        if ($data['kind'] === 'text' && blank($data['body'] ?? null)) {
+        if ($whole && $data['kind'] === 'text' && blank($data['body'] ?? null)) {
             $this->refuse('body', __('Please write the lesson.'));
         }
         $old = null;
@@ -50,7 +52,7 @@ trait SavesContent
             $lesson->position = 1 + (int) $chapter->lessons()->max('position');
         }
         $lesson->fill(['title' => $data['title'] ?? ''] + Arr::only($data, ['title_en', 'kind', 'body', 'length', 'opens_on']) + ['chapter_id' => $chapter->id]);
-        $lesson->link = $data['kind'] === 'video' ? $data['link'] : null;
+        $lesson->link = $data['kind'] === 'video' ? ($data['link'] ?? null) : null;
         $lesson->save();
         $old?->delete();
 

@@ -122,18 +122,19 @@ window.ittcText = (text, of = {}) => {
   /** A line at the bottom that says what happened, and can take it back. */
   let toast;
   let gone = 0;
-  const say = (text, undo) => {
+  const say = (text, undo, back = t('Bring back')) => {
     if (!toast) {
       toast = document.body.appendChild(document.createElement('div'));
       toast.className = 'toast';
       toast.setAttribute('role', 'status');
     }
     toast.replaceChildren(Object.assign(document.createElement('span'), { textContent: text }));
-    if (undo) toast.append(Object.assign(document.createElement('button'), { type: 'button', textContent: t('Bring back'), onclick: undo }));
+    if (undo) toast.append(Object.assign(document.createElement('button'), { type: 'button', textContent: back, onclick: undo }));
     toast.hidden = false;
     clearTimeout(gone);
     gone = setTimeout(() => (toast.hidden = true), 6000);
   };
+  window.ittcSay = say;
 
   // A list's switches, and what can be done with the ticked ones.
   const bulk = document.getElementById('bulk');

@@ -9,6 +9,7 @@ use App\Models\Page;
 use App\Models\Person;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\View\View;
 
 /** What the Staff only panel is made of: the kinds of records and the menu. */
 class Panel
@@ -132,6 +133,12 @@ class Panel
             ['clock', __('Who changed what'), route('staff.activity')],
             ['bin', __('Trash'), route('staff.trash')],
         ];
+    }
+
+    /** What opens beside a page of the LMS (see public/js/lms.js), or as a page of its own. $from: [name, address] of the page it belongs to. */
+    public static function beside(string $view, array $data, string $title, array $from): View
+    {
+        return view(request()->ajax() ? $view : 'staff.lms.page', $data + ['inside' => $view, 'title' => $title, 'from' => $from]);
     }
 
     /** The pages of the LMS in their order; "group" stands over the first of its kind, "on" are the routes that belong to it. */
