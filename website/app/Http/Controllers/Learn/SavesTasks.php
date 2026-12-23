@@ -45,8 +45,7 @@ trait SavesTasks
         $task->fill(['title' => $data['title'] ?? '', 'rubric' => $rubric, 'counts' => $request->boolean('counts'), 'is_published' => $request->boolean('is_published')] + Arr::only($data, ['title_en', 'subject_id', 'batch_id', 'body', 'due_on']))->save();
         $old?->delete();
         if ($task->is_published && ! $wasSeen) {
-            $task->load('subject.batches');
-            Notice::tell('student', $task->students()->pluck('id'), 'task', ['name' => $task->names(), 'go' => ['task', $task->id]], "task-$task->id");
+            $this->tellTask($task);
         }
         // Another last day: what was cut for being late is counted again.
         if ($task->wasChanged('due_on')) {
@@ -57,6 +56,12 @@ trait SavesTasks
         }
 
         return $task;
+    }
+
+    protected function tellTask(Task $task): void
+    {
+        $task->load('subject.batches');
+        Notice::tell('student', $task->students()->pluck('id'), 'task', ['name' => $task->names(), 'go' => ['task', $task->id]], "task-$task->id");
     }
 
     /** Takes an assignment away. Not once papers have come. */

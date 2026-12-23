@@ -1,0 +1,1 @@
+<li data-chapter="{{ $chapter }}"><label><span>{{ $q->body }}<small><em class="tag {{ $colour }}">{{ $word }}</em> @if ($r){{ __(':n% right', ['n' => App\Support\Local::digits($r['percent'])]) }}@endif</small></span><input type="checkbox" name="questions[]" value="{{ $q->id }}" @checked($on)></label></li>

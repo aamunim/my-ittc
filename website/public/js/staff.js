@@ -243,6 +243,7 @@ window.ittcText = (text, of = {}) => {
   document.addEventListener('input', touch);
   document.addEventListener('trix-change', (e) => e.target.dataset.ready && touch(e));
   document.addEventListener('trix-initialize', (e) => setTimeout(() => (e.target.dataset.ready = '1')));
+  document.addEventListener('ittc:sent', () => (changed = false));
   addEventListener('beforeunload', (e) => changed && e.preventDefault());
 
   document.addEventListener('submit', (e) => {

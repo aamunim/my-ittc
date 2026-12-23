@@ -1,0 +1,3 @@
+<nav class="ptabs" aria-label="{{ __('Quizzes and question bank') }}"><a href="{{ route('staff.lms.quizzes', array_filter(['subject' => $of])) }}" @if ($tab === 'quizzes') aria-current="page" @endif>{{ __('Quizzes') }}</a><a href="{{ route('staff.lms.bank', array_filter(['subject' => $of])) }}" @if ($tab === 'bank') aria-current="page" @endif>{{ __('Question bank') }}</a></nav>
+@php $at = $tab === 'bank' ? 'staff.lms.bank' : 'staff.lms.quizzes'; @endphp
+<nav class="chips" aria-label="{{ __('Subject') }}"><a href="{{ route($at) }}" @unless ($of) aria-current="true" @endunless>{{ __('All subjects') }}</a>@foreach ($subjects as $s)<a href="{{ route($at, ['subject' => $s->id]) }}" @if ($of === $s->id) aria-current="true" @endif>{{ $s->t('name') }}</a>@endforeach</nav>

@@ -81,6 +81,17 @@ class Task extends Model
         return ['papers', 'papers as new_count' => fn ($q) => $q->where('state', 'sent'), 'papers as draft_count' => fn ($q) => $q->where('state', 'draft')];
     }
 
+    /** Where it stands for staff: "draft", "open", "mark" when its last day is over and papers wait, or "done". Needs counts(). */
+    public function stage(): string
+    {
+        return match (true) {
+            ! $this->is_published => 'draft',
+            $this->lateBy() === 0 => 'open',
+            $this->new_count + $this->draft_count > 0 => 'mark',
+            default => 'done',
+        };
+    }
+
     /** For a notice: in both languages. */
     public function names(): array
     {

@@ -9,6 +9,7 @@ use App\Models\Learn\Quiz;
 use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Teacher;
+use App\Support\Work;
 
 class LearnQuizTest extends LearnTestCase
 {
@@ -117,7 +118,10 @@ class LearnQuizTest extends LearnTestCase
         $mate = $this->trainee(['ittc_id' => '22222222-2222-4222-8222-222222222222', 'code' => 'ITTC-0002']);
         $this->as($mate)->post($answers, ['a' => [0 => 0]])->assertNotFound();
         $this->as($this->teacher)->get($url)->assertOk()->assertSee('1 / 3')->assertSee('On average 33% right.')->assertSee('ITTC-0002');
-        $this->staff()->get("/staff/lms/quiz/$quiz->id")->assertOk()->assertSee('১ / ৩');
+        $this->staff()->get("/staff/lms/quizzes/$quiz->id")->assertOk()->assertSee('১ / ৩')->assertSee('৩৩%');
+        $this->staff()->get('/staff/lms/quizzes')->assertSee('৩৩%');
+        $this->assertSame([100, 0, 0], Work::right([$this->subject->id])->sortKeys()->pluck('percent')->sortDesc()->values()->all());
+        $this->staff()->get("/staff/lms/quiz/$quiz->id")->assertOk()->assertSee('দিয়ে ফেলেছেন, তাই');
     }
 
     public function test_time_runs_out(): void
@@ -176,6 +180,27 @@ class LearnQuizTest extends LearnTestCase
             $this->get("/learn/quizzes$page")->assertOk()->assertSee('Closed until the fee is paid');
         }
         $this->post('/learn/quizzes/1/start')->assertForbidden();
+    }
+
+    public function test_the_office_gives_a_quiz_and_tidies_the_bank(): void
+    {
+        $beside = ['X-Requested-With' => 'XMLHttpRequest'];
+        $this->staff()->get('/staff/lms/quiz')->assertRedirect('/staff/lms/quizzes/new');
+        $this->staff()->get('/staff/lms/quizzes/new', $beside)->assertOk()->assertSee("/staff/lms/quiz?subject={$this->subject->id}")->assertDontSee('<html', false);
+        $this->staff()->get('/staff/lms/bank/new', $beside)->assertOk()->assertSee("/staff/lms/bank/{$this->subject->id}");
+        $quiz = $this->quiz(['is_published' => false]);
+        $this->assertSame(0, Notice::where('kind', 'quiz')->count());
+        $this->staff()->post("/staff/lms/quizzes/$quiz->id/flip", ['on' => 1], ['X-Beside' => 'save'])->assertOk();
+        $this->assertSame([true, 1], [$quiz->refresh()->is_published, Notice::where('kind', 'quiz')->count()]);
+        $this->staff()->get("/staff/lms/quizzes/$quiz->id", $beside)->assertOk()->assertSee($this->me->name);
+
+        $spare = BankQuestion::create(['subject_id' => $this->subject->id, 'body' => 'Spare', 'options' => ['a', 'b'], 'in_practice' => false]);
+        $used = $quiz->questions()->first();
+        $this->staff()->post('/staff/lms/bank/bulk', ['ids' => [$spare->id], 'do' => 'practice'])->assertSessionHas('ok');
+        $this->assertTrue($spare->refresh()->in_practice);
+        $this->staff()->post('/staff/lms/bank/bulk', ['ids' => [$used->id], 'do' => 'delete'])->assertSessionHas('notice');
+        $this->staff()->post('/staff/lms/bank/bulk', ['ids' => [$used->id, $spare->id], 'do' => 'delete'])->assertSessionHas('ok');
+        $this->assertSame([true, false], [$used->exists(), BankQuestion::whereKey($spare->id)->exists()]);
     }
 
     public function test_the_office_has_the_same_tools(): void

@@ -51,7 +51,7 @@ class SearchController extends Controller
             ->concat($of(Subject::query(), $names)->map(fn ($s) => ['book', $s->t('name'), __('Subject'), route('staff.lms.subject', $s)]))
             ->concat($of(Lesson::with('chapter.subject'), $titles)->map(fn ($l) => [$l->icon(), $l->t('title'), __('Lesson, :subject', ['subject' => $l->chapter->subject->t('name')]), route('staff.lms.lesson', [$l->chapter->subject_id, $l])]))
             ->concat($of(Material::query(), $titles)->map(fn ($m) => ['folder', $m->t('title'), __('Material'), route('staff.lms.material.show', $m)]))
-            ->concat($of(Task::query(), $titles)->map(fn ($t) => ['pen', $t->t('title'), __('Assignment'), route('staff.lms.task', $t)]))
-            ->concat($of(Quiz::query(), $titles)->map(fn ($q) => ['quiz', $q->t('title'), __('Quiz'), route('staff.lms.quiz', $q)]));
+            ->concat($of(Task::query(), $titles)->map(fn ($t) => ['pen', $t->t('title'), __('Assignment'), route('staff.lms.task.show', $t)]))
+            ->concat($of(Quiz::query(), $titles)->map(fn ($q) => ['quiz', $q->t('title'), __('Quiz'), route('staff.lms.quiz.show', $q)]));
     }
 }
