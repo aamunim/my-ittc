@@ -170,7 +170,16 @@ private fun Drawn(path: String, leaf: Leaf, s: Screen.Home, vm: AppViewModel, lm
         "learn/materials" -> MaterialsPage(path, leaf, one)
         "learn/work" -> WorksPage(path, leaf, one)
         "learn/quizzes" -> QuizzesPage(path, leaf, one)
+        "learn/questions" -> QuestionsPage(path, leaf, one)
+        "learn/questions/ask" -> AskPage(path, leaf, one)
+        "learn/marks" -> MarksPage(path, leaf, one)
+        "learn/attendance" -> AttendancePage(path, leaf, one)
+        "learn/teaching" -> TeachingPage(path, leaf, one)
+        "learn/notices" -> NoticesPage(path, leaf, one)
         else -> when {
+            path.startsWith("learn/questions/") -> QuestionPage(path, leaf, one)
+            path.startsWith("learn/teaching/edit") -> EditTaughtPage(path, leaf, one)
+            path.startsWith("learn/teaching/") -> TaughtPage(path, leaf, one)
             path.startsWith("learn/work/") -> WorkPage(path, leaf, one)
             path.startsWith("learn/quizzes/") -> when (sheet.frame.page) {
                 "answer" -> AnswerPage(path, leaf, one)
