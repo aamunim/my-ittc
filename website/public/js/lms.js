@@ -82,13 +82,22 @@
     due.delete(form);
     tell(form, t('Saving…'));
     const files = [...form.querySelectorAll('input[type=file]')].some((i) => i.files.length);
-    const job = send(form.action, new FormData(form), 'save', files && ((n) => tell(form, t('Uploading {n}%', { n })))).then((answer) => {
+    const body = new FormData(form);
+    // With data-some only the boxes that changed are sent: someone else may be writing in the others.
+    const boxes = 'some' in form.dataset ? [...form.querySelectorAll('input:not([type=hidden])')] : [];
+    const sent = boxes.filter((b) => b.value !== b.defaultValue).map((b) => [b, b.value]);
+    if (boxes.length) {
+      boxes.forEach((b) => b.value === b.defaultValue && body.delete(b.name));
+      body.append('some', '1');
+    }
+    const job = send(form.action, body, 'save', files && ((n) => tell(form, t('Uploading {n}%', { n })))).then((answer) => {
       going.delete(form);
       if (!answer.ok) {
         if (!due.has(form)) due.set(form, 0);
         tell(form, answer.why, true);
         return false;
       }
+      sent.forEach(([b, value]) => (b.defaultValue = value));
       // The file is in its place: the page shows it, and does not send it again.
       if (files && !due.size) return location.reload();
       if (!due.has(form)) {
@@ -123,7 +132,9 @@
       const text = button.innerHTML;
       const files = [...form.querySelectorAll('input[type=file]')].some((i) => i.files.length);
       button.disabled = true;
-      const answer = await send(form.action, new FormData(form), form.dataset.send === 'next' ? 'save' : 'go', files && ((n) => (button.textContent = n < 100 ? t('Uploading {n}%', { n }) : t('Saving…'))));
+      const body = new FormData(form);
+      if (e.submitter?.name) body.append(e.submitter.name, e.submitter.value);
+      const answer = await send(form.action, body, form.dataset.send === 'next' ? 'save' : 'go', files && ((n) => (button.textContent = n < 100 ? t('Uploading {n}%', { n }) : t('Saving…'))));
       if (answer.ok) {
         typed = false;
         if (form.dataset.send === 'next') {
@@ -274,6 +285,101 @@
     });
   });
 
+  // Boxes of marks: the arrow keys and Enter go from one to the next, and what is copied from Excel fills those below and beside.
+  const cells = document.querySelector('.cells');
+  if (cells) {
+    const grid = [...cells.tBodies[0].rows].map((row) => [...row.querySelectorAll('input')]);
+    const at = (box) => [grid.findIndex((row) => row.includes(box)), box.closest('tr') ? [...box.closest('tr').querySelectorAll('input')].indexOf(box) : 0];
+    const over = (box) => {
+      const value = box.value.trim().replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d));
+      if (value !== '' && !(/^\d{1,3}(\.\d)?$/.test(value) && +value <= +box.dataset.most)) box.setAttribute('aria-invalid', 'true');
+      else box.removeAttribute('aria-invalid');
+    };
+    cells.addEventListener('focusin', (e) => e.target.matches('input') && e.target.select());
+    cells.addEventListener('input', (e) => over(e.target));
+    cells.addEventListener('keydown', (e) => {
+      const box = e.target;
+      if (!box.matches('input') || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      const whole = box.selectionStart === 0 && box.selectionEnd === box.value.length;
+      const edge = { ArrowLeft: whole || box.selectionEnd === 0, ArrowRight: whole || box.selectionStart === box.value.length };
+      const [down, right] = { ArrowUp: [-1, 0], ArrowDown: [1, 0], Enter: [e.shiftKey ? -1 : 1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key] ?? [0, 0];
+      if (!(down || right) || edge[e.key] === false) return;
+      e.preventDefault();
+      const [r, c] = at(box);
+      grid[r + down]?.[c + right]?.focus();
+    });
+    cells.addEventListener('paste', (e) => {
+      const text = e.clipboardData.getData('text').replace(/[\r\n]+$/, '');
+      if (!e.target.matches('input') || !/[\t\n]/.test(text)) return;
+      e.preventDefault();
+      const [r, c] = at(e.target);
+      const lines = text.split(/\r?\n/);
+      if (r + lines.length > grid.length) say(t('{n} rows did not fit: this page has no more trainees.', { n: r + lines.length - grid.length }));
+      lines.forEach((line, i) => line.split('\t').forEach((mark, k) => {
+        const box = grid[r + i]?.[c + k];
+        if (!box) return;
+        box.value = mark.trim().slice(0, 5);
+        over(box);
+      }));
+      e.target.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+
+  // The parts of the marks: a slide and a box for each, and what they come to.
+  const add = () => document.querySelectorAll('[data-parts]').forEach((box) => {
+    const all = [...box.querySelectorAll('input[type=number]')];
+    const sum = all.reduce((n, i) => n + (+i.value || 0), 0);
+    all.forEach((i) => {
+      const part = i.name.slice(6, -1);
+      const bar = box.querySelector(`[data-bar="${part}"]`);
+      bar.style.flex = +i.value || 0;
+      bar.textContent = +i.value ? t('{n}', { n: +i.value }) : '';
+      box.querySelector(`[data-slide="${part}"]`).value = i.value;
+    });
+    const line = box.querySelector('[data-sum]');
+    line.textContent = sum === 100 ? t('100 in all') : t('{n} in all, it must be 100', { n: sum });
+    line.className = `tag ${sum === 100 ? 'g' : 'r'}`;
+  });
+  document.addEventListener('input', (e) => {
+    const box = e.target.closest?.('[data-parts]');
+    if (!box) return;
+    if (e.target.dataset.slide) box.querySelector(`[name="split[${e.target.dataset.slide}]"]`).value = e.target.value;
+    add();
+  });
+  document.addEventListener('ittc:new', add);
+  addEventListener('DOMContentLoaded', add);
+
+  // Questions in a list, and beside it the one that was pressed.
+  const inbox = document.querySelector('[data-inbox]');
+  if (inbox) {
+    const box = inbox.querySelector('[data-box]');
+    let asked = 0;
+    inbox.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-all-talks]')) return inbox.classList.remove('open');
+      const link = e.target.closest('a[data-talk]');
+      if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      const mine = ++asked;
+      try {
+        const answer = await fetch(link.href, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        if (!answer.ok || answer.redirected) throw new Error();
+        const html = await answer.text();
+        if (mine !== asked) return;
+        box.innerHTML = html;
+        inbox.querySelector('[data-talk][aria-current]')?.removeAttribute('aria-current');
+        link.setAttribute('aria-current', 'true');
+        inbox.classList.add('open');
+        box.parentElement.focus({ preventScroll: true });
+        // So that the same one is there after a reload, or once an answer is deleted.
+        const here = new URL(location.href);
+        here.searchParams.set('id', link.dataset.talk);
+        history.replaceState(null, '', here);
+      } catch {
+        location.href = link.href;
+      }
+    });
+  }
+
   // A long form in steps: each is looked at before the next one opens. Without this script all of them are there.
   const steps = document.querySelector('[data-steps]');
   if (steps) {
@@ -400,6 +506,12 @@
   };
   const open = async (link) => {
     const mine = ++turn;
+    // What it shows, or does, is about what was typed: that has to be saved first.
+    if ((due.size || going.size) && (await settle()).includes(false) && 'saved' in link.dataset) {
+      say(document.querySelector('[data-said]')?.textContent || t('Not saved. Check the internet and try again.'));
+      return document.querySelector('.cells [aria-invalid]')?.focus();
+    }
+    if (mine !== turn) return;
     from?.setAttribute('aria-expanded', 'false');
     from = link;
     link.setAttribute('aria-expanded', 'true');

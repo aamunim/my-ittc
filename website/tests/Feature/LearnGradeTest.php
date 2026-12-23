@@ -93,7 +93,7 @@ class LearnGradeTest extends LearnTestCase
         $this->as($this->me)->get('/learn/marks')->assertOk()->assertDontSee('82.5')->assertSee('No marks yet.');
 
         $office = "/staff/lms/grades/{$this->subject->id}/{$this->batch->id}";
-        $this->staff()->get("/staff/lms/grades?subject={$this->subject->id}")->assertOk()->assertSee('১ জনের ফল প্রকাশ হবে।');
+        $this->staff()->get("/staff/lms/grades?subject={$this->subject->id}")->assertOk()->assertSee('<span class="count">১</span>', false);
         $this->staff()->post("$office/publish")->assertSessionHas('ok', '১ জনের ফল প্রকাশ হয়েছে। ১ জনের সব ঘর পূরণ হয়নি, তাঁদেরটা প্রকাশ হয়নি।');
         $this->staff()->post("$office/publish")->assertSessionHas('notice');
         $this->assertSame(1, Notice::of($this->me)->where('kind', 'result')->count());
@@ -118,6 +118,26 @@ class LearnGradeTest extends LearnTestCase
         $this->me->update(['overdue' => 3000, 'overdue_since' => today()->subDays(20)]);
         $this->get('/learn/marks')->assertDontSeeText('83')->assertSee('Closed until the fee is paid');
         $this->as($this->teacher(['phone' => '01800000000']))->put($page, ['marks' => []])->assertNotFound();
+    }
+
+    public function test_the_page_sends_only_the_boxes_that_changed(): void
+    {
+        $url = "/staff/lms/grades/{$this->subject->id}/{$this->batch->id}";
+        $save = ['X-Beside' => 'save', 'Accept' => 'application/json'];
+        $this->staff()->put($url, ['some' => 1, 'marks' => [$this->me->id => ['mid' => '20']]], $save)->assertOk();
+        $this->staff()->put($url, ['some' => 1, 'marks' => [$this->me->id => ['task' => '15', 'quiz' => '৮']]], $save)->assertOk();
+        $this->assertEquals(['mid' => 20, 'task' => 15, 'quiz' => 8], Grade::sole()->typed);
+        $this->staff()->put($url, ['some' => 1, 'marks' => [$this->me->id => ['quiz' => ''], $this->mate->id => ['mid' => '']]], $save)->assertOk();
+        $this->assertEquals(['mid' => 20, 'task' => 15], Grade::sole()->typed);
+        $this->staff()->put($url, ['some' => 1, 'marks' => [$this->me->id => ['mid' => '99']]], $save)->assertStatus(422)->assertJsonValidationErrors('marks');
+
+        $this->staff()->put($url, ['some' => 1, 'marks' => [$this->me->id => ['quiz' => '5', 'practice' => '30']]], $save)->assertOk();
+        $beside = ['X-Requested-With' => 'XMLHttpRequest'];
+        $this->staff()->get("$url/publish", $beside)->assertOk()->assertSee('Second Trainee')->assertDontSee('name="why"', false);
+        $this->staff()->post("$url/publish")->assertSessionHas('ok');
+        $this->staff()->put($url, ['some' => 1, 'marks' => [$this->me->id => ['mid' => '25']]], $save)->assertOk();
+        $this->staff()->get("$url/publish", $beside)->assertSee('name="why"', false)->assertSee('২০ → ২৫')->assertSee('৭৫');
+        $this->staff()->get("/staff/lms/grades/{$this->subject->id}", $beside)->assertOk()->assertSee('split[mid]', false);
     }
 
     public function test_the_split_and_the_excel_file(): void

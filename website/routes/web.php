@@ -124,8 +124,10 @@ Route::middleware('web')->prefix('staff')->group(function () {
                 Route::get('/', 'show')->name('grades');
                 Route::get('{subject}/{batch}/excel', 'excel')->name('grades.excel');
                 Route::put('{subject}/{batch}', 'save')->name('grades.save');
-                Route::post('{subject}/{batch}/publish', 'publish')->name('grades.publish');
-                Route::put('{subject}', 'split')->name('grades.split');
+                Route::get('{subject}/{batch}/publish', 'check')->name('grades.publish');
+                Route::post('{subject}/{batch}/publish', 'publish');
+                Route::get('{subject}', 'parts')->whereNumber('subject')->name('grades.split');
+                Route::put('{subject}', 'split');
             });
             Route::controller(StaffQuizController::class)->group(function () {
                 Route::get('quizzes', 'index')->name('quizzes');
@@ -144,6 +146,7 @@ Route::middleware('web')->prefix('staff')->group(function () {
             });
             Route::controller(StaffQuestionController::class)->group(function () {
                 Route::get('questions', 'index')->name('questions');
+                Route::get('questions/{question}', 'show')->whereNumber('question')->name('question');
                 Route::delete('questions/{question}', 'delete')->name('question.delete');
                 Route::delete('answers/{answer}', 'deleteAnswer')->name('answer.delete');
             });

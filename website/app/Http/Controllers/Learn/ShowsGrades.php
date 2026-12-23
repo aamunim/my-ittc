@@ -13,12 +13,13 @@ trait ShowsGrades
 {
     private const PAGE = 60; // more boxes than this times four may be too many for the server
 
-    protected function book(Request $request, Builder $subjects): array
+    /** $first: with nothing chosen it opens the first subject and batch. */
+    protected function book(Request $request, Builder $subjects, bool $first = false): array
     {
         $subjects = (clone $subjects)->with('batches')->get();
-        $of = $subjects->find($request->integer('subject')) ?? ($subjects->count() === 1 ? $subjects->first() : null);
+        $of = $subjects->find($request->integer('subject')) ?? ($first || $subjects->count() === 1 ? $subjects->first() : null);
         $batches = Batch::whereHas('students', fn ($q) => $q->where('is_active', true))->when($of?->batches->isNotEmpty(), fn ($q) => $q->whereKey($of->batches->modelKeys()))->orderBy('course')->orderByDesc('name')->get();
-        $batch = $batches->find($request->integer('batch')) ?? ($batches->count() === 1 ? $batches->first() : null);
+        $batch = $batches->find($request->integer('batch')) ?? ($first || $batches->count() === 1 ? $batches->first() : null);
         if (! $of || ! $batch) {
             return compact('subjects', 'of', 'batches', 'batch') + ['rows' => null];
         }

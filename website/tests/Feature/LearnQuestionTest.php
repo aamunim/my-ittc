@@ -78,9 +78,14 @@ class LearnQuestionTest extends LearnTestCase
         $this->get("/learn/questions/answer/$answer->id/voice")->assertNotFound();
         $this->delete($url)->assertNotFound();
         $this->staff()->get('/staff/lms/questions')->assertOk()->assertSee('ZPD')->assertSee('Test Trainee');
+        $this->staff()->get("/staff/lms/questions/$question->id", ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertSee('<audio', false)->assertDontSee('<html', false);
+        $this->staff()->get('/staff/lms/questions?show=wait')->assertOk()->assertSee('কোনো প্রশ্ন উত্তরের অপেক্ষায় নেই');
         $this->staff()->delete("/staff/lms/answers/$answer->id")->assertSessionHas('ok');
         $this->assertSame(0, File::count());
         $this->as($this->teacher)->delete($url)->assertSessionHas('ok');
+        $this->assertSame(0, Question::count());
+        $page = '/staff/lms/questions/'.Question::create(['subject_id' => $this->subject->id, 'student_id' => $this->me->id, 'body' => 'ZPD'])->id;
+        $this->staff()->from($page)->delete($page)->assertRedirect('/staff/lms/questions');
         $this->assertSame(0, Question::count());
     }
 
