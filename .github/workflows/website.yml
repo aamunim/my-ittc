@@ -95,7 +95,7 @@ jobs:
           WEB_URL: ${{ vars.WEB_URL }}
         run: |
           for ((try = 1; try <= 45; try++)); do
-            page=$(curl -fsS --max-time 15 "$WEB_URL/?$RANDOM$try" 2> /dev/null) || page=
+            page=$(curl -fsSL --max-time 15 "$WEB_URL/?$RANDOM$try" 2> /dev/null) || page=
             if [[ "$page" == *"data-release=\"$GITHUB_SHA\""* ]]; then
               echo "✅ $WEB_URL" | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0

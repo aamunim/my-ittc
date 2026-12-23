@@ -4,7 +4,8 @@
 # fetches it by itself because the host's firewall lets nobody in from GitHub.
 #
 # The folder this file is in holds .env, storage/ (uploads, logs) and releases/<commit>, with
-# "current" pointing at the one in use. public_html has only a link to its public/.
+# "current" pointing at the one in use. public_html has only a link to its public/, and, when APP_URL is
+# the domain itself, an .htaccess that sends everything there (root.htaccess).
 # What happened last is in status.txt there; the commands' own output is in storage/logs/deploy.log.
 set -euo pipefail
 export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
@@ -52,10 +53,81 @@ done
 
 current=$(readlink "$path/current" 2> /dev/null || true)
 
-# The settings are cached: a changed .env is read again.
-if [[ -n "$current" && -n "$php" && "$path/.env" -nt "$current/bootstrap/cache/config.php" ]]; then
+# The site at the domain's own address, beside whatever else is in public_html: root.htaccess there.
+web="$(dirname "$path")/public_html"
+rules="$web/.htaccess" before="$path/old-site.htaccess" mark="# ittc-web/update.sh"
+is_root() { [[ "$1" =~ ^https://[^/]+$ ]]; }
+at_root() { grep -qsF "$mark" "$rules"; }
+to_root() { # <address> <folder of the release whose rules to use>
+  local host=${1#https://} sum had=$rules
+  sum=$(cksum < "$2/deploy/root.htaccess")
+  ! grep -qsxF "$mark $sum" "$rules" || return 0
+  at_root || [[ ! -f "$rules" ]] || cp -p "$rules" "$before" || return 1
+  {
+    echo "$mark $sum"
+    sed "s/@HOST_RE@/${host//./\\\\.}/g; s/@HOST@/$host/g; s/@FOLDER@/$(basename "$path")/g" "$2/deploy/root.htaccess"
+    # What cPanel put there itself: the domain's PHP version.
+    [[ -f "$had" ]] || had=$before
+    [[ ! -f "$had" ]] || sed -n '/BEGIN cPanel-generated/,/END cPanel-generated/p' "$had"
+  } > "$rules.new" && chmod 644 "$rules.new" && mv -f "$rules.new" "$rules"
+}
+from_root() {
+  at_root || return 0
+  if [[ -f "$before" ]]; then cp -p "$before" "$rules.new" && mv -f "$rules.new" "$rules"; else rm -f "$rules"; fi
+}
+
+# The settings are cached: a changed .env is read again. With it the address may have changed: the domain's
+# own is tried before the site takes it for its links, and one that did not open waits for the next change of .env.
+if [[ -n "$current" && -n "$php" && "$path/.env" -nt "$current/bootstrap/cache/config.php" ]] \
+  && { [[ ! -f "$path/root-failed" ]] || [[ "$path/.env" -nt "$path/root-failed" ]]; }; then
   echo "== $(date) .env changed" >> "$log"
-  (cd "$current" && "$php" artisan optimize) >> "$log" 2>&1 < /dev/null || true
+  url=$("$php" -d display_errors=0 "$current/deploy/check.php" "$path" 2>> "$log" < /dev/null | sed -n 's/^url //p') || true
+  good=1
+  if [[ -n "$url" ]] && is_root "$url"; then
+    moved=0
+    at_root || moved=1
+    if ! to_root "$url" "$current"; then
+      good=0
+    elif [[ $moved == 1 ]]; then
+      good=0
+      for ((try = 1; try <= 12; try++)); do
+        for page in "" about; do
+          code=$(curl -sS --max-time 30 -o "$path/page.out" -w '%{http_code}' "$url/$page?$RANDOM$try" 2>> "$log") || true
+          if [[ "$code" != 000 ]] && { [[ "$code" != 200 ]] || ! grep -q 'data-release="' "$path/page.out"; }; then
+            sleep 5
+            continue 2
+          fi
+        done
+        good=1
+        break
+      done
+      rm -f "$path/page.out"
+      echo "$(date '+%Y-%m-%d %H:%M') ঠিকানা বদল" > "$status"
+      if [[ $good == 1 ]]; then say "🎉 সাইট এখন মূল ঠিকানায়: $url"; fi
+      [[ "$code" != 000 ]] || say "⚠️ সার্ভার নিজের ঠিকানা খুলে দেখতে পারেনি: ব্রাউজারে দেখে নিন"
+    fi
+    if [[ $good == 0 ]]; then
+      [[ $moved == 0 ]] || from_root || true
+      touch "$path/root-failed"
+      say "❌ মূল ঠিকানায় নতুন সাইট খুলছে না (উত্তর: ${code:-নেই})। আগের মতো ফিরিয়ে রাখা হয়েছে। .env আবার সেভ করলে আবার চেষ্টা হবে।"
+    fi
+  elif [[ -n "$url" ]] && at_root; then
+    from_root || good=0
+    echo "$(date '+%Y-%m-%d %H:%M') সাইট আবার $url-এ, মূল ঠিকানায় আগের সাইট" > "$status"
+  fi
+  if [[ $good == 1 ]]; then
+    rm -f "$path/root-failed"
+    if [[ -n "$url" ]] && is_root "$url"; then echo "$url" > "$path/root"; else rm -f "$path/root"; fi
+    (cd "$current" && "$php" artisan optimize) >> "$log" 2>&1 < /dev/null || true
+  fi
+fi
+
+# Emptying public_html of the old website may have taken these with it.
+root=$(cat "$path/root" 2> /dev/null || true)
+if [[ -n "$current" && -n "$root" ]]; then
+  door="$web/$(basename "$path")"
+  [[ -e "$door" || -L "$door" ]] || ln -s "$path/current/public" "$door" || true
+  [[ -f "$rules" ]] || to_root "$root" "$current" || true
 fi
 
 # Once a day: new videos of the reviews' playlist, for staff to turn on; the trash of a month ago goes; and links are looked at.
@@ -125,9 +197,14 @@ rm -f "$path/check.out"
 [[ $bad == 0 && -n "$url" ]] || fail "ওপরের ❌ চিহ্নের জায়গাগুলো ঠিক করুন"
 
 # Where visitors come in: a link in public_html named after the address's last part.
-door="$(dirname "$path")/public_html/${url##*/}"
+if is_root "$url"; then
+  at_root || fail "মূল ঠিকানা এখনো খোলা হয়নি: .env আবার সেভ করুন, বা APP_URL-এর শেষে /$(basename "$path") দিন"
+  door="$web/$(basename "$path")"
+else
+  door="$web/${url##*/}"
+fi
 if [[ -e "$door" && ! -L "$door" ]]; then
-  rmdir "$door" 2> /dev/null || fail "public_html-এ ${url##*/} নামে একটা ফোল্ডার আছে, ভেতরে ফাইলও আছে: দেখে সরান"
+  rmdir "$door" 2> /dev/null || fail "public_html-এ ${door##*/} নামে একটা ফোল্ডার আছে, ভেতরে ফাইলও আছে: দেখে সরান"
 fi
 
 ln -sfn "$path/storage" "$new/storage"
@@ -144,6 +221,7 @@ step "নতুন সংস্করণ খুলে দেখা" "$php" artis
 
 point "$new"
 ln -sfn "$path/current/public" "$door"
+if is_root "$url"; then to_root "$url" "$new" || true; fi
 
 # From outside, the page must carry the new release's name. PHP remembers for up to two minutes where
 # "current" pointed, so the release before may answer for a while: that is waited out. An error page
@@ -180,7 +258,8 @@ if [[ "$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' "$url/" 2>> "$log"
   say "⚠️ ঠিকানাটায় এখনো পুরোনো সাইটের জমানো পাতা আসছে: পুরোনো WordPress → LiteSpeed Cache → Purge All চাপুন"
 fi
 
-"$php" artisan site:import-old >> "$log" 2>&1 < /dev/null || say "⚠️ পুরোনো সাইটের সব ফাইল আসেনি, পরের বার আবার চেষ্টা হবে"
+# At the domain's own address the old website can no longer be read.
+is_root "$url" || "$php" artisan site:import-old >> "$log" 2>&1 < /dev/null || say "⚠️ পুরোনো সাইটের সব ফাইল আসেনি, পরের বার আবার চেষ্টা হবে"
 
 # Keeps this release and the one that was online before it: each is some 7,000 files of the host's limit.
 find "$path/releases" -mindepth 1 -maxdepth 1 -type d \

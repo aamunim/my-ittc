@@ -102,7 +102,7 @@ It fetches the script once; after that every release brings its own. When there 
 3. makes `APP_KEY` if it is empty, migrates the database, puts the first texts in once, and opens the
    home and login pages there. If any of this fails, visitors keep the old release;
 4. points `current` at it. `public_html/<last part of APP_URL>` is a link to its `public/`. A real
-   folder of that name with files in it is never touched;
+   folder of that name with files in it is never touched. For the domain itself see below;
 5. opens the page from outside, and goes back to the release before if it shows an error;
 6. copies the old website's files, each once (`php artisan site:import-old`);
 7. keeps this release and the one before it. Each is some 7,000 files and 45 MB of the hosting plan's
@@ -119,9 +119,26 @@ key): without them the site works but nobody can enter Staff only.
 
 The website's own PHP must be 8.3 or newer, in cPanel → Select PHP Version (or MultiPHP Manager).
 
-**Moving to the domain's root** (once the old site goes): the link in `public_html` is made only for a
-folder name, so change `update.sh` and `check.php` for the root first; then `APP_URL`, `WEB_URL` and
-Supabase's `WEBSITE_API_URL` lose `/ittc-web`. Search engines are kept away until then.
+**Moving to the domain's root**, in place of the old website. Nothing has to be deleted for it.
+
+1. In cPanel take a full backup of the old website (its files and its database) and download it.
+2. In `ittc-web/.env` make it `APP_URL=https://ittc.edu.bd` (no folder, no `/` at the end) and save.
+3. Within five minutes `update.sh` puts `website/deploy/root.htaccess` in place of `public_html/.htaccess`
+   (the one that was there is kept as `ittc-web/old-site.htaccess`), opens the home page and one more from
+   outside, and only then lets the site use the address. If they do not open, everything is put back.
+   `status.txt` says which.
+
+From then on search engines are let in; `/ittc-web/…` leads to the same page at the root, but still
+answers the installed app, which knows only that address; the old website's addresses lead to the pages
+that have the same now (`website/config/old-site.php`); and none of the old website's PHP can be opened.
+Its pictures and documents still open while `public_html/wp-content/uploads` is there.
+
+To go back, give `APP_URL` its `/ittc-web` again: the old website returns within five minutes, as long
+as its files and database are there.
+
+Once all is well the old website can be deleted from `public_html`. **Keep `ittc-web`, `.htaccess`,
+`.well-known` and `cgi-bin`** (the first two come back by themselves within five minutes if deleted).
+`WEB_URL` may stay as it is: the check follows the redirect.
 
 ### `production` only (Android release)
 

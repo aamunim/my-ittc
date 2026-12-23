@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureLearner;
 use App\Http\Middleware\EnsureStaff;
+use App\Http\Middleware\OldAddress;
 use App\Http\Middleware\PageLanguage;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
@@ -18,7 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
         using: fn () => Route::middleware(SubstituteBindings::class)->group(base_path('routes/web.php')),
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->prepend(PageLanguage::class);
+        $middleware->prepend([OldAddress::class, PageLanguage::class]);
         $middleware->encryptCookies(except: [PageLanguage::STAFF]);
         $middleware->append(SecurityHeaders::class);
         $middleware->alias(['staff' => EnsureStaff::class, 'learn' => EnsureLearner::class]);
