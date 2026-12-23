@@ -61,4 +61,18 @@ class TongueTest {
         assertEquals("learn/marks", inTongue("bn/learn/marks", false))
         assertEquals(null, inTongue(null, false))
     }
+
+    @Test
+    fun `blanks are filled, and no pattern has a brace that Android refuses`() {
+        assertEquals("MY ITTC v4.0.7 · Pull down to refresh", say("MY ITTC v{0} · Pull down to refresh", "4.0.7"))
+        assertEquals("2 of 3 installments paid", say("{0} of {1} installments paid", 2, 3))
+        // Android's regex (ICU) throws on a "}" that closes nothing; the computer's, which runs these tests, does not.
+        val bad = File("src/main/java").walk().filter { it.extension == "kt" }.flatMap { f ->
+            Regex("""Regex\("((?:[^"\\]|\\.)*)"""").findAll(f.readText()).map { it.groupValues[1] }
+        }.filter { p ->
+            val rest = p.replace("\\\\", "\\").replace(Regex("""\\[pP]\{\w+\}|\\.|\[(?:\\.|[^\]])*\]|\{\d+(?:,\d*)?\}"""), "")
+            '{' in rest || '}' in rest
+        }.toList()
+        assertEquals(emptyList<String>(), bad)
+    }
 }
