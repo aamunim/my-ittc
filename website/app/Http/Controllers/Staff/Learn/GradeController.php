@@ -6,16 +6,20 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Learn\ShowsGrades;
 use App\Models\Activity;
 use App\Models\Learn\Batch;
+use App\Models\Learn\Grade;
 use App\Models\Learn\MarkChange;
 use App\Models\Learn\Subject;
 use App\Support\Gradebook;
 use App\Support\Local;
+use App\Support\MarkSheet;
 use App\Support\Panel;
 use App\Support\Sheet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** The in-course marks: written, published and taken away as an Excel file. */
@@ -31,12 +35,56 @@ class GradeController extends Controller
     public function save(Request $request, Subject $subject, Batch $batch): RedirectResponse
     {
         // The page sends the boxes that changed; without its script, all of them.
-        if ($wrong = Gradebook::type($subject, Gradebook::students($subject, $batch), $request->input('marks'), $request->boolean('some'))) {
+        $marks = $request->input('marks');
+        // Those of an Excel file come as one text: a large batch has more boxes than the server takes.
+        $sheet = is_string($marks);
+        if ($wrong = Gradebook::type($subject, Gradebook::students($subject, $batch), $sheet ? json_decode($marks, true) : $marks, $request->boolean('some'))) {
             throw ValidationException::withMessages(['marks' => $wrong]);
         }
         Activity::often('changed', __('LMS marks: :name, :batch', ['name' => $subject->t('name'), 'batch' => $batch->label()]));
 
-        return back()->with('ok', __('Saved. Trainees do not see them until they are published.'));
+        return ($sheet ? redirect()->route('staff.lms.grades', ['subject' => $subject->id, 'batch' => $batch->id]) : back())->with('ok', __('Saved. Trainees do not see them until they are published.'));
+    }
+
+    /** Opens the published marks for a change, or locks them again. */
+    public function open(Request $request, Subject $subject, Batch $batch): RedirectResponse
+    {
+        $open = $request->boolean('open');
+        Gradebook::open($subject, Gradebook::students($subject, $batch), $open);
+        $of = ['name' => $subject->t('name'), 'batch' => $batch->label()];
+        Activity::log('changed', $open ? __('LMS marks opened for a change: :name, :batch', $of) : __('LMS marks locked: :name, :batch', $of));
+
+        return back()->with('ok', $open ? __('The published marks can be changed now. They are locked again when you publish.') : __('The published marks are locked.'));
+    }
+
+    /** One part of the marks from an Excel file: the form for it. */
+    public function import(Subject $subject, Batch $batch): View
+    {
+        return Panel::beside('staff.lms.pane-marks-in', ['subject' => $subject, 'batch' => $batch, 'split' => Gradebook::split($subject)], __('Marks from Excel'), self::from($subject, $batch));
+    }
+
+    /** What the file would change, before it is saved. */
+    public function read(Request $request, Subject $subject, Batch $batch): View
+    {
+        $split = Gradebook::split($subject);
+        $data = $request->validate(['part' => ['required', Rule::in(array_keys($split))], 'file' => 'nullable|file|max:10240', 'text' => 'nullable|string|max:500000|required_without:file'],
+            ['text.required_without' => __('Give a file, or copy from Excel and paste.')], ['file' => __('File'), 'text' => __('Text')]);
+        $students = Gradebook::students($subject, $batch);
+        $grades = Grade::where('subject_id', $subject->id)->whereIn('student_id', $students->modelKeys())->get()->keyBy('student_id');
+        try {
+            $sheet = $request->hasFile('file') ? Sheet::file($request->file('file')->getRealPath()) : Sheet::text($data['text']);
+            $read = MarkSheet::read($sheet, $students, $grades, $data['part'], $split[$data['part']]);
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['file' => $e->getMessage()]);
+        }
+
+        return view('staff.lms.marks-in', ['subject' => $subject, 'batch' => $batch, 'part' => $data['part'], 'most' => $split[$data['part']], 'read' => $read, 'left' => $students->count() - $read->changes->count() - $read->same]);
+    }
+
+    /** The page the panels of a subject and batch belong to: [name, address]. */
+    private static function from(Subject $subject, Batch $batch): array
+    {
+        return [__('Marks and results'), route('staff.lms.grades', ['subject' => $subject->id, 'batch' => $batch->id])];
     }
 
     /** What publishing now would do, before it is done. */
@@ -45,7 +93,7 @@ class GradeController extends Controller
         $rows = Gradebook::rows($subject, Gradebook::students($subject, $batch));
 
         return Panel::beside('staff.lms.pane-publish', ['subject' => $subject, 'batch' => $batch, 'changed' => $rows->filter(fn ($r) => $r->changed && $r->total !== null), 'new' => $rows->filter(fn ($r) => $r->total !== null && ! $r->grade?->published), 'gaps' => $rows->whereNull('total')],
-            __('Publish the results?'), [__('Marks and results'), route('staff.lms.grades', ['subject' => $subject->id, 'batch' => $batch->id])]);
+            __('Publish the results?'), self::from($subject, $batch));
     }
 
     public function parts(Subject $subject): View

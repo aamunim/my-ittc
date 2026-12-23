@@ -252,7 +252,7 @@ class LearnJson
         $counts = fn ($counts) => $counts ? __('counts towards the total') : __('practice only');
 
         return [
-            'grades' => static::list($d['grades'], fn ($g) => ['subject' => $g->subject->t('name'), 'colour' => static::colour($g->subject), 'total' => Gradebook::show($g->published['total']), 'part' => (int) round($g->published['total']), 'on' => __('Published :day', ['day' => Local::date($g->published_at)]),
+            'grades' => static::list($d['grades'], fn ($g) => ['subject' => $g->subject->t('name'), 'colour' => static::colour($g->subject), 'total' => Gradebook::show($g->published['total']), 'part' => (int) round($g->published['total']), 'on' => Results::said($g),
                 'parts' => array_map(fn ($part, $most) => ['name' => Gradebook::names()[$part] ?? $part, 'got' => Gradebook::show($g->published['parts'][$part]), 'most' => Local::digits($most), 'part' => (int) min(100, 100 * ($g->published['parts'][$part] ?? 0) / max(1, $most))], array_keys($g->published['split']), $g->published['split'])]),
             'tasks' => static::list($d['papers'], fn ($p) => static::row(['task', $p->task_id], $p->task->t('title'), $p->task->subject->t('name').', '.$counts($p->task->counts), [$p->outOf(), 'g'], $p->task->subject)),
             'quizzes' => static::list($d['attempts'], fn ($a) => static::row(['quiz', $a->quiz_id], $a->quiz->t('title'), $a->quiz->subject->t('name').', '.$counts($a->quiz->counts), [$a->outOf(), 'g'], $a->quiz->subject)),

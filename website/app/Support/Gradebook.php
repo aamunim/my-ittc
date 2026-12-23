@@ -25,9 +25,9 @@ class Gradebook
     // The parts of the total, and the most each can give until the office changes it.
     public const SPLIT = ['task' => 20, 'quiz' => 10, 'mid' => 30, 'practice' => 40];
 
-    public static function names(): array
+    public static function names(?string $lang = null): array
     {
-        return ['task' => __('Assignments'), 'quiz' => __('Quizzes'), 'mid' => __('Mid-term'), 'practice' => __('Practice Teaching')];
+        return ['task' => __('Assignments', [], $lang), 'quiz' => __('Quizzes', [], $lang), 'mid' => __('Mid-term', [], $lang), 'practice' => __('Practice Teaching', [], $lang)];
     }
 
     /** The parts that count, with the most each gives: the subject's own, or the LMS's. */
@@ -134,38 +134,55 @@ class Gradebook
     public static function type(Subject $subject, Collection $students, mixed $marks, bool $some = false): ?string
     {
         $split = self::split($subject);
-        $clean = [];
-        foreach ($students as $student) {
-            if (! is_array($given = $marks[$student->id] ?? null)) {
-                continue;
-            }
-            foreach ($some ? array_intersect_key($split, $given) : $split as $part => $most) {
-                $mark = is_string($given[$part] ?? null) ? trim(Local::latin($given[$part])) : '';
-                if ($mark !== '' && (! preg_match('/^\d{1,3}(\.\d)?$/', $mark) || $mark > $most)) {
-                    return __(':name: :part must be from 0 to :most.', ['name' => $student->name, 'part' => self::names()[$part], 'most' => Local::digits($most)]);
+
+        return DB::transaction(function () use ($subject, $students, $marks, $some, $split) {
+            $grades = Grade::where('subject_id', $subject->id)->whereIn('student_id', $students->modelKeys())->lockForUpdate()->get()->keyBy('student_id');
+            $clean = [];
+            foreach ($students as $student) {
+                if (! is_array($given = $marks[$student->id] ?? null)) {
+                    continue;
                 }
-                $clean[$student->id][$part] = $mark === '' ? null : (float) $mark;
+                $grade = $grades[$student->id] ?? null;
+                foreach ($some ? array_intersect_key($split, $given) : $split as $part => $most) {
+                    $mark = is_string($given[$part] ?? null) ? trim(Local::latin($given[$part])) : '';
+                    if ($grade?->isLocked()) {
+                        // A form sends the locked ones too, as they were.
+                        if ($mark !== (string) ($grade->typed[$part] ?? '')) {
+                            return __(':name: the marks are published and locked. The office can open them.', ['name' => $student->name]);
+                        }
+
+                        continue;
+                    }
+                    if ($mark !== '' && (! preg_match('/^\d{1,3}(\.\d)?$/', $mark) || $mark > $most)) {
+                        return __(':name: :part must be from 0 to :most.', ['name' => $student->name, 'part' => self::names()[$part], 'most' => Local::digits($most)]);
+                    }
+                    $clean[$student->id][$part] = $mark === '' ? null : (float) $mark;
+                }
             }
-        }
-        DB::transaction(function () use ($clean, $subject, $some) {
-            $grades = Grade::where('subject_id', $subject->id)->whereIn('student_id', array_keys($clean))->lockForUpdate()->get()->keyBy('student_id');
             foreach ($clean as $id => $typed) {
                 $typed = array_filter($typed + ($some ? $grades[$id]?->typed ?? [] : []), fn ($m) => $m !== null) ?: null;
                 if ($typed || isset($grades[$id])) {
                     ($grades[$id] ?? new Grade(['subject_id' => $subject->id, 'student_id' => $id]))->fill(['typed' => $typed])->save();
                 }
             }
-        });
 
-        return null;
+            return null;
+        });
     }
 
-    /** Publishes every full row that is new or changed. A changed one leaves a trace with its reason. Returns how many. */
+    /** Opens the published marks of these trainees for a change, or locks them again. */
+    public static function open(Subject $subject, Collection $students, bool $open): void
+    {
+        Grade::where('subject_id', $subject->id)->whereIn('student_id', $students->modelKeys())->whereNotNull('published')->update(['opened_at' => $open ? now() : null]);
+    }
+
+    /** Publishes every full row that is new or changed. A changed one leaves a trace with its reason. All are locked then. Returns how many. */
     public static function publish(Subject $subject, Collection $rows, string $who, ?string $why): int
     {
         $split = self::split($subject);
+        $all = $rows->pluck('student');
         $rows = $rows->filter(fn ($row) => $row->total !== null && (! $row->grade?->published || $row->changed));
-        DB::transaction(function () use ($rows, $subject, $split, $who, $why) {
+        DB::transaction(function () use ($rows, $all, $subject, $split, $who, $why) {
             foreach ($rows as $row) {
                 if ($row->grade?->published) {
                     MarkChange::create(['student_id' => $row->student->id, 'what' => mb_substr($subject->t('name'), 0, 250), 'was' => $row->grade->published['total'], 'now' => $row->total, 'who' => $who, 'why' => $why]);
@@ -173,6 +190,7 @@ class Gradebook
                 ($row->grade ?? new Grade(['subject_id' => $subject->id, 'student_id' => $row->student->id]))
                     ->fill(['published' => ['parts' => $row->parts, 'split' => $split, 'total' => $row->total], 'published_at' => now()])->save();
             }
+            self::open($subject, $subject->newCollection($all->all()), false);
             Notice::tell('student', $rows->map(fn ($row) => $row->student->id)->values(), 'result', ['name' => $subject->names(), 'go' => ['marks']]);
         });
 

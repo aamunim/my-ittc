@@ -14,7 +14,7 @@ class Grade extends Model
 
     protected function casts(): array
     {
-        return ['typed' => 'array', 'published' => 'array', 'published_at' => 'immutable_datetime'];
+        return ['typed' => 'array', 'published' => 'array', 'published_at' => 'immutable_datetime', 'opened_at' => 'immutable_datetime'];
     }
 
     public function subject(): BelongsTo
@@ -25,5 +25,11 @@ class Grade extends Model
     public function student(): BelongsTo
     {
         return $this->belongsTo(Student::class);
+    }
+
+    /** Published marks do not change until the office opens them. */
+    public function isLocked(): bool
+    {
+        return $this->published && ! $this->opened_at;
     }
 }

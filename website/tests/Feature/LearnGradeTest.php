@@ -100,6 +100,7 @@ class LearnGradeTest extends LearnTestCase
         $this->as($this->me)->get('/learn/marks')->assertSee('82.5')->assertSee('8.5 / 10');
 
         // A change waits until it is published again, with its reason.
+        $this->staff()->post("$office/open", ['open' => 1]);
         $this->staff()->put($office, ['marks' => [$this->me->id => ['task' => '17', 'quiz' => '9', 'mid' => '24', 'practice' => '33']]])->assertSessionHas('ok');
         $this->assertTrue($this->row($this->me)->changed);
         $this->as($this->me)->get('/learn/marks')->assertSee('82.5');
@@ -110,6 +111,7 @@ class LearnGradeTest extends LearnTestCase
         $this->staff()->get('/staff/lms/grades')->assertSee('ভুল গোনা');
 
         // Emptied boxes go back to what is counted: nothing here.
+        $this->staff()->post("$office/open", ['open' => 1]);
         $this->staff()->put($office, ['marks' => [$this->me->id => ['task' => '', 'quiz' => '', 'mid' => '', 'practice' => '']]]);
         $this->assertNull($this->row($this->me)->total);
         $this->as($this->me)->get('/learn/marks')->assertSee('83');
@@ -135,6 +137,7 @@ class LearnGradeTest extends LearnTestCase
         $beside = ['X-Requested-With' => 'XMLHttpRequest'];
         $this->staff()->get("$url/publish", $beside)->assertOk()->assertSee('Second Trainee')->assertDontSee('name="why"', false);
         $this->staff()->post("$url/publish")->assertSessionHas('ok');
+        $this->staff()->post("$url/open", ['open' => 1]);
         $this->staff()->put($url, ['some' => 1, 'marks' => [$this->me->id => ['mid' => '25']]], $save)->assertOk();
         $this->staff()->get("$url/publish", $beside)->assertSee('name="why"', false)->assertSee('২০ → ২৫')->assertSee('৭৫');
         $this->staff()->get("/staff/lms/grades/{$this->subject->id}", $beside)->assertOk()->assertSee('split[mid]', false);

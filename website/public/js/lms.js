@@ -329,7 +329,7 @@
       if (r + lines.length > grid.length) say(t('{n} rows did not fit: this page has no more trainees.', { n: r + lines.length - grid.length }));
       lines.forEach((line, i) => line.split('\t').forEach((mark, k) => {
         const box = grid[r + i]?.[c + k];
-        if (!box) return;
+        if (!box || box.readOnly) return;
         box.value = mark.trim().slice(0, 5);
         over(box);
       }));
@@ -689,6 +689,25 @@
   addEventListener('DOMContentLoaded', post);
   // Enter in the title does not send it to everyone.
   document.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.matches?.('[data-post] input:not([type=file])') && e.preventDefault());
+
+  // A printed sheet on the screen: as wide as its place, or as large as it is.
+  const table = document.querySelector('[data-table]');
+  if (table) {
+    const fit = document.querySelector('[data-fit]');
+    const size = () => {
+      const paper = table.querySelector('.paper');
+      const full = fit.lastElementChild.getAttribute('aria-pressed') === 'true';
+      const { paddingLeft } = getComputedStyle(table);
+      table.style.setProperty('--fit', full || !paper ? 1 : Math.min(1.15, (table.clientWidth - 2 * parseFloat(paddingLeft)) / (paper.classList.contains('land') ? 1123 : 794)));
+    };
+    fit.addEventListener('click', (e) => {
+      const button = e.target.closest('button');
+      if (!button) return;
+      [...fit.children].forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+      size();
+    });
+    new ResizeObserver(size).observe(table);
+  }
 
   // The parts of a panel, one at a time.
   document.addEventListener('click', (e) => {

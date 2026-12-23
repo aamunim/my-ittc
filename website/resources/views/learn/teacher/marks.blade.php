@@ -6,7 +6,7 @@
     @if (! $rows)<p>{{ __('Choose a subject and a batch.') }}</p>
     @elseif ($rows->isEmpty())<p>{{ __('Nobody is in it yet.') }}</p>
     @else
-        <p>{{ __('Marks in grey are counted from the assignments and quizzes. Write in a box to use your own. The office publishes the result.') }}</p>
+        <p>{{ __('Marks in grey are counted from the assignments and quizzes. Write in a box to use your own. The office publishes the result.') }}@if ($all->contains(fn ($r) => $r->grade?->isLocked())) {{ __('Published marks are locked. The office can open them.') }}@endif</p>
         <form method="post" action="{{ route('learn.marks.save', [$of->id, $batch->id]) }}">@csrf @method('PUT') @include('learn.parts.grades')<button class="btn blue gap">{{ __('Save') }}</button></form>{{ $rows->links('parts.pages') }}
     @endif
 @endsection

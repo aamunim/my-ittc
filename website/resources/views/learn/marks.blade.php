@@ -1,13 +1,13 @@
 @extends('learn.layout')
 @section('title', __('Marks'))
-@php use App\Support\{Gradebook, Local}; @endphp
+@php use App\Support\{Gradebook, Local, Results}; @endphp
 @section('content')
     <h1>{{ __('Marks') }}</h1>
     <p class="sub">{{ __('Only what has been published.') }}</p>
     @include('learn.fee')
     @if ($grades->isNotEmpty())<div class="sums">@foreach ($grades as $g)
         <section class="sum {{ $g->subject->colour() }}"><header><h2>{{ $g->subject->t('name') }}</h2>@include('learn.parts.ring', ['part' => $g->published['total'], 'n' => Gradebook::show($g->published['total']), 'of' => ' / '.Local::digits(100)])</header>
-            <ul class="rb">@foreach ($g->published['split'] as $part => $most)<li><span>{{ Gradebook::names()[$part] ?? $part }}</span><b>{{ Gradebook::show($g->published['parts'][$part]) }} / {{ Local::digits($most) }}</b><span class="bar"><i style="width:{{ min(100, 100 * ($g->published['parts'][$part] ?? 0) / max(1, $most)) }}%"></i></span></li>@endforeach</ul><small>{{ __('Published :day', ['day' => Local::date($g->published_at)]) }}</small></section>
+            <ul class="rb">@foreach ($g->published['split'] as $part => $most)<li><span>{{ Gradebook::names()[$part] ?? $part }}</span><b>{{ Gradebook::show($g->published['parts'][$part]) }} / {{ Local::digits($most) }}</b><span class="bar"><i style="width:{{ min(100, 100 * ($g->published['parts'][$part] ?? 0) / max(1, $most)) }}%"></i></span></li>@endforeach</ul><small>{{ Results::said($g) }}</small></section>
     @endforeach</div>@endif
     @if ($papers->isEmpty() && $attempts->isEmpty() && $grades->isEmpty())<p class="none"><x-icon name="mark"/>{{ __('No marks yet.') }}</p>@endif
     <div class="half wide">
