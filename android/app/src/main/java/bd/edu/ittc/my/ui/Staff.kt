@@ -113,7 +113,7 @@ internal fun staffPage(path: String, leaf: Leaf, s: Place): Boolean {
         "call" -> CallPage(path, leaf, s)
         "teaching" -> TraineesPage(path, leaf, s)
         "observe" -> ObservePage(path, leaf, s)
-        "edit-task", "edit-quiz", "edit-bank", "edit-lesson", "edit-material" -> FormPage(path, leaf, s)
+        "edit-task", "edit-quiz", "edit-bank", "edit-lesson", "edit-material", "edit-recording" -> FormPage(path, leaf, s)
         "repo.index" -> RepoPage(path, leaf, s)
         "repo.subject" -> RepoSubjectPage(path, leaf, s)
         "repo.edit" -> FormPage(path, leaf, s)
@@ -145,6 +145,10 @@ private fun DeskPage(path: String, leaf: Leaf, s: Place) {
         if (desk.papers.rows.isNotEmpty()) {
             Heading(say("Papers to mark"))
             Lines(desk.papers.rows, null, s.lms::go)
+        }
+        if (desk.recordings.isNotEmpty()) {
+            Heading(say("Recordings to add"))
+            Lines(desk.recordings, AppIcons.Video, s.lms::go)
         }
         if (desk.asked.questions.isNotEmpty()) {
             Heading(say("Questions without an answer"), say("See all")) { s.lms.go("learn/questions") }

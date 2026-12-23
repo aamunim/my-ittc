@@ -7,7 +7,7 @@
         <p>{{ collect([$subject->taughtBy(), $done ? __(':n% done', ['n' => Local::digits($done->share)]) : null])->filter()->join(', ') }}</p></div>@include('learn.parts.pil', ['parts' => $done ? $done->parts : [100, 100, 100, 100, 100, 100]])</header>
     @unless ($me->isTeacher())@include('learn.fee')@endunless
     <nav class="tabs {{ $subject->colour() }}" aria-label="{{ $subject->t('name') }}">
-        @foreach (['lessons' => __('Lessons'), 'materials' => __('Materials'), 'work' => __('Assignments'), 'questions' => __('Questions')] as $key => $label)
+        @foreach (['lessons' => __('Lessons'), 'recordings' => __('Class recordings'), 'materials' => __('Materials'), 'work' => __('Assignments'), 'questions' => __('Questions')] as $key => $label)
             <a href="{{ route('learn.subject', [$subject->id] + ($key === 'lessons' ? [] : ['show' => $key])) }}" @if ($tab === $key) aria-current="true" @endif>{{ $label }}</a>
         @endforeach
     </nav>
@@ -39,6 +39,10 @@
             <p class="none"><x-icon name="book"/>{{ __('No lessons yet.') }}</p>
         @endforelse
         </div>
+    @elseif ($tab === 'recordings')
+        @if ($adds)<p><a class="btn blue" href="{{ route('learn.recording.edit', $subject->id) }}">{{ __('Add a recording') }}</a></p>@endif
+        @if ($missing->isNotEmpty())<section class="gap"><h2>{{ __('Recording not added yet') }}</h2>@unless ($adds)<p class="sub">{{ __('The office adds it.') }}</p>@endunless @include('learn.parts.missing')</section>@if ($recordings->isNotEmpty())<h2 class="gap">{{ __('Added') }}</h2>@endif @endif
+        @if ($recordings->isEmpty())<p class="none"><x-icon name="play"/>{{ __('No recordings yet.') }}</p>@else<ul class="ls">@foreach ($recordings as $r)@include('learn.parts.recording')@endforeach</ul>@endif
     @elseif ($tab === 'questions')
         @unless ($me->isTeacher())<p><a class="btn blue" href="{{ route('learn.ask', ['subject' => $subject->id]) }}">{{ __('Ask a question') }}</a></p>@endunless
         @if ($questions->isEmpty())<p>{{ __('No questions yet.') }}</p>@else<ul>@foreach ($questions as $q)@include('learn.parts.question')@endforeach</ul>@endif

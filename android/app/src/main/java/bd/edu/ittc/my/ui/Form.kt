@@ -137,7 +137,7 @@ internal fun FormPage(path: String, leaf: Leaf, s: Place) {
             Heading(it.title)
             Fields(it, "many:$path", path, leaf, s)
         }
-        form.drop?.let { Sure(it.title, form.ask ?: say("Delete it for good?"), it.to, path, s) }
+        form.drop?.let { Sure(it.title, form.ask ?: say("Delete it for good?"), it.to, path, s, press = if (form.ask != null) it.title else say("Delete")) }
     }
 }
 
@@ -157,7 +157,8 @@ private fun Fields(form: Form, name: String, path: String, leaf: Leaf, s: Place)
             if (all) later.forEach { f -> key(f.name) { FieldOf(f, of(f), typed, s.lms) } }
         }
         ErrorText(problem)
-        MainButton(form.press, {
+        // One that is only to be read.
+        if (form.send.isNotEmpty()) MainButton(form.press, {
             problem = null
             val files = shown.filter { it.kind == "file" || it.kind == "files" || it.kind == "picture" }.flatMap { f ->
                 pathsOf(typed[f.name]).mapIndexed { i, file -> (if (f.kind == "files") "${f.name}[$i]" else f.name) to file }

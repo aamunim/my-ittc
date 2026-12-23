@@ -9,6 +9,7 @@ use App\Models\Learn\Lesson;
 use App\Models\Learn\Material;
 use App\Models\Learn\Paper;
 use App\Models\Learn\Quiz;
+use App\Models\Learn\Recording;
 use App\Models\Learn\RollCall;
 use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
@@ -41,6 +42,7 @@ class LearnTeacherJson extends LearnJson
                 'to' => self::call($roll, today()->toDateString()), 'title' => $roll->subject->t('name'), 'sub' => $roll->batch?->label() ?? __('All who learn the subject'),
                 'at' => collect([$roll->isNow() ? __('Now') : ClassTime::time($roll->starts_at), $roll->place()])->filter()->join(', '),
             ] : null],
+            'recordings' => self::list($d['missing']->take(4), fn ($c) => self::missing($c, true, true)),
             'classes' => self::classes($d['classes'], today()->toDateString()),
             'subjects' => self::list($d['subjects'], fn ($s) => self::subject($s, null)),
         ];
@@ -52,11 +54,54 @@ class LearnTeacherJson extends LearnJson
         $add = match ($d['tab']) {
             'lessons' => $d['adds'] ? ['to' => "learn/subjects/$id/edit-lesson", 'title' => __('Add a lesson')] : null,
             'materials' => $d['adds'] ? ['to' => "learn/subjects/$id/edit-material", 'title' => __('Add a material')] : null,
+            'recordings' => $d['adds'] ? ['to' => "learn/subjects/$id/edit-recording", 'title' => __('Add a recording')] : null,
             'work' => ['to' => "learn/work/edit?subject=$id", 'title' => __('New assignment')],
             default => null,
         };
 
-        return ['add' => $add] + parent::pageSubject(['done' => null] + $d);
+        return ['add' => $add, 'missing' => self::list($d['missing'], fn ($c) => self::missing($c, $d['adds'], false))] + parent::pageSubject(['done' => null] + $d);
+    }
+
+    /** A class whose recording is not there yet. */
+    private static function missing(ClassTime $c, bool $adds, bool $of): array
+    {
+        $at = Recording::at($c->on, $c->starts_at);
+
+        return ['title' => $of ? $c->subject->t('name') : $at, 'sub' => collect([$of ? $at : null, $c->batch?->label(), $c->takenBy()])->filter()->join(', '), 'tag' => $adds ? __('Add') : __('Not added yet'), 'tone' => 'y',
+            'colour' => self::colour($c->subject), 'to' => $adds ? "learn/subjects/$c->subject_id/edit-recording?class=$c->id&day=$c->on" : null];
+    }
+
+    protected static function recording(Recording $r): array
+    {
+        return ['sub' => collect([$r->when(), $r->batch?->label(), trans_choice(':n trainee opened it|:n trainees opened it', $r->opened, ['n' => Local::digits($r->opened)])])->filter()->join(', ')] + parent::recording($r);
+    }
+
+    protected static function pageRecording(array $d): array
+    {
+        return ['edit' => $d['adds'] ? "learn/subjects/{$d['one']->subject_id}/edit-recording/{$d['one']->id}" : null] + parent::pageRecording($d);
+    }
+
+    protected static function pageEditRecording(array $d): array
+    {
+        [$r, $of] = [$d['one'], $d['subject']];
+        $to = "learn/subjects/$of->id/edit-recording".($r->exists ? "/$r->id" : ($r->class_id ? "?class=$r->class_id&day=".$r->day->toDateString() : ''));
+
+        return self::form(__('Class recording'), $to, __('Save'), [
+            ...($r->class_id ? [] : [self::batch($d['batches'], $r->batch_id), self::field('date', 'day', __('Day of the class'), $r->day->toDateString(), required: true)]),
+            ...self::recordingFields($r),
+        ], $r->class_id && ! $r->exists ? ["learn/subjects/$of->id/no-recording?class=$r->class_id&day=".$r->day->toDateString(), __('It was not recorded')] : null, sub: $r->class_id ? collect([$of->t('name'), $r->when(), $r->batch?->label()])->filter()->join(', ') : $of->t('name'))
+            + ['ask' => __('Was this class not recorded? Then it is not asked for any more.')];
+    }
+
+    /** What the office's form in the app has too. */
+    public static function recordingFields(Recording $r): array
+    {
+        return [
+            self::field('text', 'link', __('YouTube link'), $r->link, __('Upload the video to YouTube as Unlisted: only those who have the link see it.'), 500),
+            self::field('text', 'about', __('What the class was about'), $r->about, most: 200),
+            self::field('area', 'parts', __('Parts of it, if you like'), $r->partsText(), __('On each line the minute and a name, for example 12:30 Kinds of question. Pressed, the video goes there.'), 10000),
+            ...($r->isTold() ? [] : [self::field('check', 'tell', __('Tell the trainees'), ! $r->exists)]),
+        ];
     }
 
     protected static function pageLesson(array $d): array
@@ -363,7 +408,7 @@ class LearnTeacherJson extends LearnJson
      * "kind": text, area, number, date, time, choice, check, file, files, points (what and how many), answers (the right one is "value") or pick.
      * "on": only while the field named first has one of the values after it.
      */
-    protected static function field(string $kind, string $name, string $label, string|int|bool|null $value = null, ?string $help = null, ?int $most = null, bool $required = false, array $options = [], array $accept = [], array $on = [], array $rows = []): array
+    public static function field(string $kind, string $name, string $label, string|int|bool|null $value = null, ?string $help = null, ?int $most = null, bool $required = false, array $options = [], array $accept = [], array $on = [], array $rows = []): array
     {
         return array_filter(compact('kind', 'name', 'label', 'help', 'most', 'required', 'options', 'accept', 'on', 'rows')) + ['value' => is_bool($value) ? ($value ? '1' : '') : (string) $value];
     }

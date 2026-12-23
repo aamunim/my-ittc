@@ -392,6 +392,10 @@ class LearnTest {
         assertEquals(listOf(false to listOf("One", "two"), true to listOf("a", "b"), false to listOf("- a", "b")), proseOf("One\r\ntwo\n\n- a\n• b\n\n\n- a\nb\n"))
         assertEquals("1:01", clock(61_000))
         assertTrue("embed/abc?" in filmPage("a\"b<c"))
+        assertTrue("autoplay=1" !in filmPage("abc"))
+        assertTrue("&start=750&autoplay=1" in filmPage("abc", 750))
+        assertTrue(isDrawn(pathOf(listOf(JsonPrimitive("recording"), JsonPrimitive(7)))!!))
+        assertTrue(isDrawn("learn/subjects/3/edit-recording?class=5&day=2027-01-05"))
     }
 
     @Test fun `a long list grows, and names lead to pages`() {

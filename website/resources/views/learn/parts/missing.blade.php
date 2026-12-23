@@ -1,0 +1,3 @@
+{{-- Classes whose recording is not there yet, for their teacher. --}}
+@php use App\Models\Learn\Recording; @endphp
+<ul class="ls">@foreach ($missing as $c)<li>@if ($adds)<a href="{{ route('learn.recording.edit', [$c->subject_id, 'class' => $c->id, 'day' => $c->on]) }}">@else<div>@endif<span class="ico y"><x-icon name="film"/></span><span class="grow"><b>{{ isset($of) ? $c->subject->t('name') : Recording::at($c->on, $c->starts_at) }}</b><small>{{ collect([isset($of) ? Recording::at($c->on, $c->starts_at) : null, $c->batch?->label(), $c->takenBy()])->filter()->join(', ') }}</small></span><span class="tag y">{{ $adds ? __('Add') : __('Not added yet') }}</span>@if ($adds)</a>@else</div>@endif</li>@endforeach</ul>

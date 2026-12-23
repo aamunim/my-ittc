@@ -3,11 +3,15 @@
 namespace App\Http\Controllers\Learn;
 
 use App\Models\Learn\Chapter;
+use App\Models\Learn\ClassTime;
 use App\Models\Learn\File;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Material;
+use App\Models\Learn\Recording;
 use App\Models\Learn\Subject;
+use App\Support\Calendar;
 use App\Support\Video;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
@@ -124,6 +128,40 @@ trait SavesContent
         }
 
         return count($sets);
+    }
+
+    /** The recording asked for: that of a class on a day ("class" and "day"), or a new one. */
+    protected function recordingOf(Request $request): Recording
+    {
+        $day = Calendar::day($request->input('day'));
+        $class = $request->integer('class') ? ClassTime::with('subject', 'batch')->findOrFail($request->integer('class')) : null;
+        abort_if($class && ! ($day && $class->falls($day)), 404);
+
+        return $class ? Recording::for($class, $day) : new Recording(['day' => $day ?? today()]);
+    }
+
+    /** Whose recording it is stands when it is of a class of the routine; otherwise the form says it. */
+    protected function saveRecording(Request $request, Recording $one, ?Subject $subject = null): Recording
+    {
+        $free = ! $one->class_id;
+        $data = $request->validate([
+            'link' => 'required|string|max:500', 'about' => 'nullable|string|max:200', 'parts' => 'nullable|string|max:10000',
+        ] + ($free ? ['day' => 'required|date_format:Y-m-d|before_or_equal:today', 'batch_id' => ['nullable', Rule::exists('learn_batches', 'id')]] + ($subject ? [] : ['subject_id' => ['required', Rule::exists('learn_subjects', 'id')]]) : []),
+            ['link.required' => __('Please give the YouTube link of the video.'), 'day.before_or_equal' => __('The class has not been held yet.')], ['subject_id' => __('Subject'), 'day' => __('Day'), 'batch_id' => __('Batch')]);
+        Video::id($data['link']) ?? $this->refuse('link', __('This is not a link of a YouTube video. For example https://youtu.be/…'));
+        $parts = Recording::read($data['parts'] ?? null) ?? $this->refuse('parts', __('Write each part on its own line: the minute and its name, for example 12:30 Kinds of question.'));
+        if ($free) {
+            $one->fill(['subject_id' => $subject->id ?? $data['subject_id'], 'batch_id' => $data['batch_id'] ?? null, 'day' => $day = CarbonImmutable::parse($data['day'])]);
+            // The class of the routine it must be of, when there is only one.
+            $classes = ClassTime::where('subject_id', $one->subject_id)->where('batch_id', $one->batch_id)->get()->filter(fn ($c) => $c->falls($day) && ! Recording::for($c, $day)->exists);
+            if ($classes->count() === 1) {
+                $one->fill(['class_id' => $classes->first()->id, 'starts_at' => $classes->first()->starts_at]);
+            }
+        }
+        $one->fill(['link' => $data['link'], 'about' => $data['about'] ?? null, 'parts' => $parts ?: null])->save();
+        $request->boolean('tell') && $one->tell();
+
+        return $one;
     }
 
     protected function refuse(string $field, string $why): never

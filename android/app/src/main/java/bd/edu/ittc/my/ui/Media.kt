@@ -216,10 +216,10 @@ private fun linked(text: String, colour: Color, onLink: (String) -> Unit): Annot
     append(text.substring(at))
 }
 
-/** A video of YouTube in its own small player. It can fill the screen. */
+/** A video of YouTube in its own small player. It can fill the screen. [from]: it plays at once, from that second. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun Film(id: String, title: String, site: String, onLink: (String) -> Unit) {
+internal fun Film(id: String, title: String, site: String, onLink: (String) -> Unit, from: Int? = null) {
     val open by rememberUpdatedState(onLink)
     var web by remember { mutableStateOf<WebView?>(null) }
     var full by remember { mutableStateOf<Pair<View, WebChromeClient.CustomViewCallback>?>(null) }
@@ -238,6 +238,7 @@ internal fun Film(id: String, title: String, site: String, onLink: (String) -> U
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.allowFileAccess = false
+                        settings.mediaPlaybackRequiresUserGesture = from == null
                         settings.allowContentAccess = false
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -262,7 +263,7 @@ internal fun Film(id: String, title: String, site: String, onLink: (String) -> U
                             }
                         }
                         // YouTube plays only for a page that says who it is.
-                        loadDataWithBaseURL("$site/", filmPage(id), "text/html", "utf-8", null)
+                        loadDataWithBaseURL("$site/", filmPage(id, from), "text/html", "utf-8", null)
                         web = this
                     }
                 },
@@ -278,9 +279,9 @@ internal fun Film(id: String, title: String, site: String, onLink: (String) -> U
     full?.let { (view, callback) -> FullScreen(view) { callback.onCustomViewHidden() } }
 }
 
-internal fun filmPage(id: String): String {
+internal fun filmPage(id: String, from: Int? = null): String {
     val video = id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
-    return """<!doctype html><meta name="viewport" content="width=device-width"><meta name="referrer" content="strict-origin-when-cross-origin"><style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%;display:block}</style><iframe src="https://www.youtube-nocookie.com/embed/$video?rel=0&playsinline=1" allow="fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>"""
+    return """<!doctype html><meta name="viewport" content="width=device-width"><meta name="referrer" content="strict-origin-when-cross-origin"><style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%;display:block}</style><iframe src="https://www.youtube-nocookie.com/embed/$video?rel=0&playsinline=1${if (from == null) "" else "&start=$from&autoplay=1"}" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>"""
 }
 
 /** A file on its page: a picture or a voice at once, a PDF as a button that opens it. */

@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Learn;
 
 use App\Http\Controllers\Controller;
+use App\Models\Learn\Batch;
+use App\Models\Learn\ClassTime;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Material;
 use App\Models\Learn\MaterialReader;
 use App\Models\Learn\Progress;
 use App\Models\Learn\Question;
+use App\Models\Learn\Recording;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Task;
 use App\Support\Learn;
@@ -40,12 +43,14 @@ class SubjectController extends Controller
         if ($this->shut('lesson')) {
             return $this->locked($subject->t('name'));
         }
-        $tab = in_array($request->query('show'), ['materials', 'work', 'questions']) ? $request->query('show') : 'lessons';
+        $tab = in_array($request->query('show'), ['recordings', 'materials', 'work', 'questions']) ? $request->query('show') : 'lessons';
 
         return view('learn.subject', [
             'subject' => $subject, 'tab' => $tab, 'done' => $me->isTeacher() ? null : Subject::progress($me, collect([$subject]))[$id], 'adds' => $me->isTeacher() && Learn::teachersAdd(),
             'chapters' => $tab === 'lessons' ? $subject->chapters()->with(['lessons' => fn ($q) => $me->isTeacher() ? $q : $q->where('is_published', true)])->get()->filter(fn ($c) => $c->lessons->isNotEmpty()) : collect(),
             'finished' => $me->isTeacher() ? [] : Progress::where('student_id', $me->id)->whereNotNull('done_at')->pluck('lesson_id')->all(),
+            'recordings' => $tab === 'recordings' ? Recording::of($me)->where('subject_id', $id)->limit(100)->get() : collect(),
+            'missing' => $tab === 'recordings' && $me->isTeacher() ? Recording::missing(ClassTime::where('subject_id', $id)) : collect(),
             'questions' => $tab === 'questions' ? Question::of($me)->where('subject_id', $id)->orderByDesc('is_pinned')->latest('id')->limit(30)->get() : collect(),
             'tasks' => $tab !== 'work' ? collect() : ($me->isTeacher() ? Task::of($me)->withCount(Task::counts()) : Task::withMine($me))->where('subject_id', $id)->latest('due_on')->get(),
             'materials' => $tab === 'materials' ? Material::of($me)->where('subject_id', $id)->latest('id')->get() : collect(),
@@ -155,6 +160,20 @@ class SubjectController extends Controller
         return (($download ? $material->source : null) ?? $material->file ?? abort(404))->send($download);
     }
 
+    /** The recording of a class; "at" is the second it begins from. */
+    public function recording(Request $request, int $id): View
+    {
+        $me = Learn::me();
+        $one = Recording::of($me)->findOrFail($id);
+        if ($this->shut('lesson')) {
+            return $this->locked($one->subject->t('name'));
+        }
+        $me->isTeacher() || $one->open($me);
+
+        return view('learn.recording', ['one' => $one, 'at' => max(0, $request->integer('at')), 'adds' => $me->isTeacher() && Learn::teachersAdd(),
+            'others' => Recording::of($me)->where('subject_id', $one->subject_id)->whereKeyNot($id)->limit(10)->get()]);
+    }
+
     // ---- what a teacher adds, when the settings let them
 
     public function editLesson(Request $request, int $subject, ?int $id = null): View|RedirectResponse
@@ -179,6 +198,31 @@ class SubjectController extends Controller
         $count = $this->saveMaterial($request, $subject, $material);
 
         return redirect()->route('learn.subject', [$subject->id, 'show' => 'materials'])->with('ok', $count > 1 ? __(':n materials added.', ['n' => Local::digits($count)]) : __('Saved.'));
+    }
+
+    public function editRecording(Request $request, int $subject, ?int $id = null): View|RedirectResponse
+    {
+        $subject = $this->teaches($subject);
+        $one = $id ? Recording::where('subject_id', $subject->id)->findOrFail($id) : $this->recordingOf($request);
+        abort_if($one->subject_id && $one->subject_id !== $subject->id, 404);
+        if ($request->isMethod('GET')) {
+            return view('learn.teacher.edit-recording', ['subject' => $subject, 'one' => $one, 'batches' => $subject->batches->isEmpty() ? Batch::orderBy('course')->orderByDesc('name')->get() : $subject->batches]);
+        }
+        $one->who ??= mb_substr(Learn::me()->name, 0, 150);
+        $this->saveRecording($request, $one, $subject);
+
+        return redirect()->route('learn.recording', $one->id)->with('ok', __('Saved.'));
+    }
+
+    /** The class of that day was not recorded. */
+    public function noRecording(Request $request, int $subject): RedirectResponse
+    {
+        $subject = $this->teaches($subject);
+        $one = $this->recordingOf($request);
+        abort_unless($one->class_id && $one->subject_id === $subject->id, 404);
+        Recording::none(ClassTime::find($one->class_id), $one->day, mb_substr(Learn::me()->name, 0, 150));
+
+        return redirect()->route('learn.subject', [$subject->id, 'show' => 'recordings'])->with('ok', __('It is not asked for any more.'));
     }
 
     private function teaches(int $subject): Subject

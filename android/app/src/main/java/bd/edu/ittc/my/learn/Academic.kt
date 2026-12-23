@@ -31,6 +31,7 @@ private val DRAWN = listOf(
     Regex("learn/subjects"),
     Regex("learn/subjects/\\d+"),
     Regex("learn/subjects/lesson/\\d+"),
+    Regex("learn/recordings/\\d+"),
     Regex("learn/materials"),
     Regex("learn/materials/\\d+"),
     Regex("learn/work"),
@@ -55,7 +56,7 @@ private val DRAWN = listOf(
     Regex("learn/work/paper/\\d+"),
     Regex("learn/quizzes/edit(/\\d+)?"),
     Regex("learn/quizzes/bank(/\\d+){0,2}"),
-    Regex("learn/subjects/\\d+/edit-(lesson|material)(/\\d+)?"),
+    Regex("learn/subjects/\\d+/edit-(lesson|material|recording)(/\\d+)?"),
     Regex("learn/attendance/\\d+/[\\d-]+"),
     Regex("learn/teaching/observe/\\d+(/\\d+)?"),
     // The teachers' repository, beside the LMS.

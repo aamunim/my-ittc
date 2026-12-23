@@ -207,6 +207,7 @@ private fun Drawn(path: String, leaf: Leaf, s: Screen.Home?, vm: AppViewModel, l
             }
             path.startsWith("learn/subjects/lesson/") -> LessonPage(path, leaf, one)
             path.startsWith("learn/subjects/") -> SubjectPage(path, leaf, one)
+            path.startsWith("learn/recordings/") -> RecordingPage(path, leaf, one)
             path.startsWith("learn/materials/") -> MaterialPage(path, leaf, one)
         }
     }

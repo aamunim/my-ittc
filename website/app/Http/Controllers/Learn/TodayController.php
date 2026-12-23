@@ -15,6 +15,7 @@ use App\Models\Learn\Paper;
 use App\Models\Learn\Progress;
 use App\Models\Learn\Question;
 use App\Models\Learn\Quiz;
+use App\Models\Learn\Recording;
 use App\Models\Learn\RollCall;
 use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
@@ -42,7 +43,7 @@ class TodayController extends Controller
             $called = RollCall::whereIn('class_id', $classes->pluck('id'))->whereDate('day', today())->pluck('class_id');
             $rolls = $classes->filter(fn ($c) => ! $c->off && $c->starts_at <= now()->format('H:i') && ! $called->contains($c->id))->values();
 
-            return view('learn.teacher.today', ['subjects' => $subjects, 'classes' => $classes, 'rolls' => $rolls, 'count' => $papers->count(), 'papers' => $papers->with('student', 'task')->limit(4)->get(),
+            return view('learn.teacher.today', ['missing' => Learn::teachersAdd() ? Recording::missing($me)->whereIn('subject_id', $subjects->modelKeys())->values() : collect(), 'subjects' => $subjects, 'classes' => $classes, 'rolls' => $rolls, 'count' => $papers->count(), 'papers' => $papers->with('student', 'task')->limit(4)->get(),
                 'questions' => $open->limit(3)->get(), 'asked' => $open->toBase()->getCountForPagination()]);
         }
 

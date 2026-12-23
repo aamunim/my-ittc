@@ -291,7 +291,7 @@ private fun Others(n: Int) = Text(if (n == 1) say("1 more asks this") else say("
 
 /** A button that deletes, after asking once more. [stays]: only a part of the page goes. */
 @Composable
-internal fun Sure(name: String, ask: String, form: String, page: String, s: Place, stays: Boolean = false) {
+internal fun Sure(name: String, ask: String, form: String, page: String, s: Place, stays: Boolean = false, press: String = say("Delete")) {
     val busy by s.lms.busy.collectAsStateWithLifecycle()
     var asking by rememberSaveable { mutableStateOf(false) }
     if (!stays) Spacer(Modifier.height(10.dp))
@@ -301,7 +301,7 @@ internal fun Sure(name: String, ask: String, form: String, page: String, s: Plac
             onDismissRequest = { asking = false },
             text = { Text(ask, fontSize = 16.sp) },
             confirmButton = {
-                LinkButton(say("Delete"), {
+                LinkButton(press, {
                     asking = false
                     // With a notice it stays, and the notice says why.
                     s.lms.send(form, method = "DELETE") { done -> if (done.notice == null && !stays) s.lms.follow(done.to, page) else s.lms.load(page) }
@@ -593,6 +593,7 @@ internal fun NoticePage(path: String, leaf: Leaf, s: Place) {
 }
 
 private fun noticeIcon(name: String?): ImageVector = when (name) {
+    "film" -> AppIcons.Video
     "pen", "back" -> AppIcons.Pen
     "quiz" -> AppIcons.Quiz
     "chat" -> AppIcons.Chat
