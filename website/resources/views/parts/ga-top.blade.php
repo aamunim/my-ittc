@@ -5,7 +5,7 @@
 @endphp
 <header class="top">
     <div class="wrap">
-        <a class="crest" href="{{ route('home') }}" tabindex="-1" aria-hidden="true"><img src="{{ asset('img/logo.png') }}" alt="" width="62" height="57"></a>
+        <a class="crest" href="{{ route('home') }}" tabindex="-1" aria-hidden="true"><x-mark id="mk-top"/></a>
         <div>
             <a class="brand" href="{{ route('home') }}"><span>{{ $site->get('name') }}<small lang="{{ App\Support\Local::bangla() ? 'en' : 'bn' }}">{{ $site->otherName() }}</small></span></a>
             <ul class="ids">
@@ -24,12 +24,12 @@
 <div class="strip">
     <div class="wrap">
         <a class="mini" href="{{ route('home') }}">
-            <span class="crest"><img src="{{ asset('img/logo.png') }}" alt="" width="31" height="28"></span>
+            <span class="plate"><x-mark id="mk-mini"/></span>
             <span>{{ $site->get('name') }}<small>{{ collect(['NU Affiliated', $code ? __('Code').' '.$code : null, $eiin ? "EIIN $eiin" : null])->filter()->join(' | ') }}</small></span>
         </a>
-        @include('parts.nav')
+        @include('parts.ga-menu')
         <x-lang/>
         <a class="btn gold" href="{{ route('page', 'admission') }}">{{ __('Admission details') }}</a>
-        <button class="burger" type="button" aria-expanded="false" aria-controls="nav"><b>{{ __('Menu') }}</b><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 13h18M3 19h12"/></svg></button>
+        <button class="burger" type="button" aria-expanded="false" aria-controls="menu" aria-label="{{ __('Menu') }}"><b>{{ __('Menu') }}</b><span aria-hidden="true"><i></i><i></i><i></i></span></button>
     </div>
 </div>

@@ -1,7 +1,8 @@
 (() => {
   const burger = document.querySelector('.burger');
-  const nav = document.getElementById('nav');
-  burger?.addEventListener('click', () => {
+  const menu = document.getElementById('menu'); // of the Gold design
+  const nav = menu ?? document.getElementById('nav');
+  if (!menu) burger?.addEventListener('click', () => {
     burger.setAttribute('aria-expanded', String(nav.classList.toggle('open')));
   });
 
@@ -15,6 +16,87 @@
       open.querySelector('summary').focus();
     }
   });
+
+  if (menu) {
+    const wide = matchMedia('(min-width: 1181px)');
+    const groups = [...menu.querySelectorAll('details')];
+    const line = menu.querySelector('.glide');
+    const rest = menu.querySelector('.ways > [aria-current]') ?? menu.querySelector('.here > summary');
+    const under = (el) => {
+      line.style.opacity = el ? 1 : 0;
+      if (!el) return;
+      line.style.width = `${el.offsetWidth}px`;
+      line.style.transform = `translate(${el.offsetLeft}px, ${el.offsetTop + el.offsetHeight}px)`;
+    };
+    const now = () => under(groups.find((d) => d.open)?.firstElementChild ?? rest);
+    const turn = (one) => {
+      groups.forEach((d) => (d.open = d === one));
+      now();
+    };
+
+    // The row: a mouse opens a panel by standing on its name, a finger or a key by pressing it.
+    let late;
+    let by;
+    menu.addEventListener('pointerdown', (e) => (by = e.pointerType));
+    groups.forEach((d) => {
+      d.addEventListener('pointerenter', (e) => {
+        if (!wide.matches || e.pointerType !== 'mouse') return;
+        clearTimeout(late);
+        late = setTimeout(() => turn(d), groups.some((o) => o.open) ? 0 : 60);
+      });
+      d.addEventListener('pointerleave', (e) => {
+        if (!wide.matches || e.pointerType !== 'mouse') return;
+        clearTimeout(late);
+        late = setTimeout(() => turn(null), 200);
+      });
+      d.addEventListener('toggle', () => wide.matches && now());
+      d.firstElementChild.addEventListener('click', (e) => {
+        if (!wide.matches || !e.detail || by !== 'mouse') return;
+        e.preventDefault();
+        clearTimeout(late);
+        turn(d);
+      });
+    });
+    menu.querySelectorAll('.ways > a').forEach((a) => {
+      a.addEventListener('pointerenter', () => wide.matches && under(a));
+      a.addEventListener('pointerleave', () => wide.matches && now());
+    });
+    menu.addEventListener('focusout', (e) => wide.matches && e.relatedTarget && !menu.contains(e.relatedTarget) && turn(null));
+    new ResizeObserver(() => wide.matches && now()).observe(menu);
+
+    // The drawer: what is behind it cannot be reached while it is out.
+    const behind = [...document.querySelectorAll('body > :not(.strip)'), ...document.querySelectorAll('.strip .wrap > :not(#menu, .shade)')];
+    const draw = (out) => {
+      if (menu.classList.contains('open') === out) return;
+      menu.classList.toggle('open', out);
+      document.documentElement.classList.toggle('drawn', out);
+      burger.setAttribute('aria-expanded', String(out));
+      behind.forEach((el) => (el.inert = out));
+      if (out) menu.querySelector('.drawer-top button').focus({ preventScroll: true });
+      else if (!wide.matches) burger.focus({ preventScroll: true });
+    };
+    burger.addEventListener('click', () => draw(true));
+    document.querySelectorAll('[data-shut]').forEach((el) => el.addEventListener('click', () => draw(false)));
+    document.addEventListener('keydown', (e) => e.key === 'Escape' && !e.defaultPrevented && draw(false));
+    wide.addEventListener('change', () => {
+      draw(false);
+      turn(null);
+    });
+    addEventListener('pageshow', (e) => {
+      if (!e.persisted) return;
+      draw(false);
+      turn(null);
+    });
+
+    // The logo is built up again when a mouse comes to it.
+    document.querySelectorAll('.mk').forEach((mark) => mark.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse' || mark.getAnimations({ subtree: true }).some((a) => a.playState === 'running')) return;
+      document.documentElement.classList.remove('first');
+      mark.classList.remove('again');
+      void mark.getBoundingClientRect();
+      mark.classList.add('again');
+    }));
+  }
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const digits = (n) => document.documentElement.lang === 'en' ? n : String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);

@@ -206,6 +206,27 @@ class SiteTest extends TestCase
         $this->get('/')->assertDontSee('href="'.route('album', $album).'" class="card"', false)->assertSee('<div class="card" hidden', false);
     }
 
+    public function test_the_gold_menu_says_what_is_where(): void
+    {
+        app(Site::class)->save('design', 'ga');
+        Page::create(['slug' => 'library', 'title' => 'পাঠাগার', 'title_en' => 'Library', 'menu' => 'college']);
+        $this->app->forgetScopedInstances();
+        $page = $this->get('/history')->assertOk()->assertSeeInOrder(['id="menu"', 'College', 'How the college began', 'Library', 'B.Ed. admission 2027 is open', 'Rules, fees and instalments', 'Staff only', 'WhatsApp'], false)
+            ->assertSee('js/first.js')->assertDontSee('class="crest"><img', false)->getContent();
+        $this->assertSame(1, substr_count($page, '<details name="menu" class="here"'));
+        $this->get('/bn')->assertSee('কলেজ শুরুর কথা')->assertDontSee('How the college began');
+        // Every id of the drawn logos is there once, or one would be cut by another's curve.
+        preg_match_all('/ id="([^"]+)"/', $page, $ids);
+        $this->assertSame($ids[1], array_unique($ids[1]));
+
+        // Whatever is in the menu has its look, and nothing else of the site gets the new menu.
+        $names = [...array_keys(config('site.menu')), ...collect(config('site.menu'))->pluck('items')->flatten()];
+        $this->assertSame([], array_diff($names, array_keys(config('site.menu_looks'))));
+        app(Site::class)->save('design', 'ko');
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSee('id="nav"', false)->assertDontSee('id="menu"', false)->assertDontSee('js/first.js');
+    }
+
     public function test_contact_message_is_kept_and_mailed(): void
     {
         app(Site::class)->save('email', 'office@example.com');

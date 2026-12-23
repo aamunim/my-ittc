@@ -18,7 +18,8 @@
     @endunless
     <link rel="preload" href="{{ asset($bangla ? 'fonts/anek-bangla.woff2' : 'fonts/anek-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ asset('css/site.css') }}?v={{ filemtime(public_path('css/site.css')) }}">
-    @if ($site->design === 'ga')<link rel="stylesheet" href="{{ asset('css/ga.css') }}?v={{ filemtime(public_path('css/ga.css')) }}">@endif
+    @if ($site->design === 'ga')<link rel="stylesheet" href="{{ asset('css/ga.css') }}?v={{ filemtime(public_path('css/ga.css')) }}">
+    <script src="{{ asset('js/first.js') }}?v={{ filemtime(public_path('js/first.js')) }}"></script>@endif
     <script src="{{ asset('js/site.js') }}?v={{ filemtime(public_path('js/site.js')) }}" defer></script>
 </head>
 <body class="{{ $site->design }} @yield('body')">

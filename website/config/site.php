@@ -29,6 +29,34 @@ return [
         'media' => ['label' => 'গবেষণা ও মিডিয়া', 'en' => 'Research & Media', 'items' => ['research-centre', 'publication', 'blog', 'gallery', 'video', 'notice']],
     ],
 
+    // How the Gold design's menu shows them: icon, and a few words in Bangla and English. Pages staff add have none.
+    'menu_looks' => [
+        'college' => ['college'], 'admission' => ['pen'], 'academic' => ['book'], 'people' => ['people'], 'media' => ['picture'],
+        'history' => ['book', 'কলেজ শুরুর কথা', 'How the college began'],
+        'features' => ['star', 'কলেজটা কোথায় আলাদা', 'What makes it different'],
+        'goals' => ['flag', 'যে লক্ষ্যে কলেজ চলে', 'What the college works for'],
+        'nu-affiliation' => ['shield', 'কোড ও অনুমোদন', 'Codes and approval'],
+        'partners' => ['people', 'যাদের সাথে কাজ', 'Who we work with'],
+        'principal' => ['person', 'প্রশিক্ষণার্থীদের উদ্দেশে', 'A word to the trainees'],
+        'admission-page' => ['file', 'নিয়ম, ফি ও কিস্তি', 'Rules, fees and instalments'],
+        'e-prospectus' => ['book', 'কোর্সের সব তথ্য এক জায়গায়', 'The whole course in one place'],
+        'faq' => ['quiz', 'সবাই যা জানতে চান', 'What people ask most'],
+        'curriculum' => ['book', 'বি.এড কোর্সের বিষয়', 'Subjects of the B.Ed.'],
+        'question' => ['file', 'আগের বছরের প্রশ্ন', 'Papers of past years'],
+        'lesson' => ['pen', 'বিষয় ধরে সাজানো', 'Arranged by subject'],
+        'aid' => ['star', 'ছবি আর বানানোর নিয়ম', 'Pictures and how to make them'],
+        'demo' => ['play', 'প্রশিক্ষণার্থীদের ডেমো ক্লাস', 'Demo classes by trainees'],
+        'trainee' => ['people', 'সেশন ধরে সাজানো', 'Arranged by session'],
+        'alumni' => ['school', 'যাঁরা কোর্স শেষ করেছেন', 'Those who finished the course'],
+        'review' => ['star', 'তাঁদের নিজের কথায়', 'In their own words'],
+        'research-centre' => ['flag', 'কলেজের গবেষণা', 'Research at the college'],
+        'publication' => ['book', 'প্রবন্ধ ও বই', 'Papers and books'],
+        'blog' => ['pen', 'পড়ানো নিয়ে লেখা', 'Writing about teaching'],
+        'gallery' => ['picture', 'ক্যাম্পাসের দিনগুলো', 'Days on campus'],
+        'video' => ['play', 'কলেজের চ্যানেল থেকে', 'From our channel'],
+        'notice' => ['bell', 'সব ঘোষণা', 'All announcements'],
+    ],
+
     // Lists of items. fields: what staff fill in besides the title and the date.
     'lists' => [
         'notice' => ['path' => 'notices', 'label' => 'নোটিশ', 'en' => 'Notices', 'one' => 'নোটিশ', 'look' => 'rows', 'fields' => ['body', 'file', 'is_urgent', 'is_pinned']],
