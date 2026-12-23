@@ -178,14 +178,16 @@ class Academic(
         val bangla = Tongue.bangla
         if (jobs[path]?.isActive == true && _leaves.value[path]?.let { it.loading && it.bangla == bangla } == true) return
         jobs[path]?.cancel()
-        put(path) { (if (it.bangla == bangla) it else Leaf(bangla = bangla)).copy(loading = true, error = null) }
+        // What went wrong before stays written over an older copy until this has ended: the page does not jump.
+        put(path) { (if (it.bangla == bangla) it else Leaf(bangla = bangla)).let { had -> had.copy(loading = true, error = had.error.takeIf { had.sheet != null }) } }
         jobs[path] = scope.launch {
             try {
                 if (_leaves.value[path]?.sheet == null) {
                     withContext(Dispatchers.IO) { store.page(keyOf(path, bangla)) }?.let { (sheet, at) -> put(path) { if (it.sheet == null) it.copy(sheet = sheet, kept = true, at = at) else it } }
                 }
                 val sheet = bring(path, bangla)
-                put(path) { Leaf(sheet, at = now(), bangla = bangla) }
+                // Nothing new: what is seen is not drawn again.
+                put(path) { had -> Leaf(had.sheet?.takeIf(sheet::same) ?: sheet, at = now(), bangla = bangla) }
                 withContext(Dispatchers.IO) { store.keep(keyOf(path, bangla), sheet) }
                 if (path == TODAY && !sheet.frame.shut) ahead(bangla, sheet)
                 // The internet is there.

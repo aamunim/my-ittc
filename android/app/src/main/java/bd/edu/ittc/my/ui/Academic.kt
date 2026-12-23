@@ -2,11 +2,11 @@ package bd.edu.ittc.my.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -27,7 +28,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -47,9 +50,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -89,6 +94,8 @@ import bd.edu.ittc.my.util.dateTime
 import bd.edu.ittc.my.util.say
 import java.time.Instant
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 
 // The LMS, drawn by the app: the pages one over the other, and what they are all made of.
@@ -143,7 +150,7 @@ internal fun Pages(s: Screen.Home?, vm: AppViewModel, lms: Academic) {
             open,
             transitionSpec = {
                 val way = if (targetState.size >= initialState.size) 1 else -1
-                (slideInHorizontally(tween(220)) { way * it / 6 } + fadeIn(tween(220))) togetherWith (slideOutHorizontally(tween(180)) { -way * it / 6 } + fadeOut(tween(120)))
+                (slideInHorizontally(tween(180)) { way * it / 14 } + fadeIn(tween(180))) togetherWith fadeOut(tween(90))
             },
             contentKey = { it.last() },
             label = "pages",
@@ -170,7 +177,7 @@ private fun Drawn(path: String, leaf: Leaf, s: Screen.Home?, vm: AppViewModel, l
     val one = Place(vm, lms, leaves)
     val sheet = leaf.sheet
     if (sheet == null) {
-        if (leaf.loading || leaf.error == null) Opening() else DidNotCome(leaf.error, path, lms, onLeave = if (lms.teacher && path == TODAY) vm::leaveTeacher else null)
+        if (leaf.loading || leaf.error == null) Coming(path, one) else DidNotCome(leaf.error, path, lms, onLeave = if (lms.teacher && path == TODAY) vm::leaveTeacher else null)
         return
     }
     if (sheet.frame.shut) return Closed(path, sheet.frame, leaf, vm, lms)
@@ -207,6 +214,77 @@ private fun Drawn(path: String, leaf: Leaf, s: Screen.Home?, vm: AppViewModel, l
             path.startsWith("learn/materials/") -> MaterialPage(path, leaf, one)
         }
     }
+}
+
+/** While a page comes that the phone does not have: its shape, so that what comes finds its place. The LMS's first page has a greeting. */
+@Composable
+internal fun Coming(path: String, s: Place) {
+    val c = MaterialTheme.colorScheme
+    // A copy kept on the phone is here in a moment: nothing blinks before it.
+    val late = later(200, path)
+    val seen by animateFloatAsState(if (late) 1f else 0f, tween(200), label = "coming")
+    if (path == TODAY) return Box(Modifier.fillMaxSize().background(pale).alpha(seen)) { Opening() }
+    val wait = say("Loading")
+    Column(Modifier.fillMaxSize().background(pale).semantics { contentDescription = wait }) {
+        Hero("", colour = if (path.startsWith("learn/teaching")) Blue else Ink, onBack = s.back) {
+            // Where the title will be, over the empty one.
+            Box(Modifier.alpha(seen).height(0.dp)) { Box(Modifier.offset(y = (-15).dp).requiredSize(180.dp, 18.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f))) }
+        }
+        Column(Modifier.alpha(seen).padding(horizontal = Edge, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            repeat(4) {
+                Card {
+                    Box(Modifier.fillMaxWidth(0.6f).height(14.dp).clip(CircleShape).background(c.outlineVariant))
+                    Spacer(Modifier.height(12.dp))
+                    Box(Modifier.fillMaxWidth(0.85f).height(10.dp).clip(CircleShape).background(c.outlineVariant.copy(alpha = 0.6f)))
+                }
+            }
+        }
+    }
+}
+
+/** True when [ms] have gone by since [key] became what it is. */
+@Composable
+private fun later(ms: Long, key: Any?): Boolean {
+    var gone by remember(key) { mutableStateOf(false) }
+    LaunchedEffect(key) {
+        delay(ms)
+        gone = true
+    }
+    return gone
+}
+
+/** The arrow of a page pulled down. A page also looks for something new by itself when it is opened: that is not shown. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Pulled(leaf: Leaf, onRefresh: () -> Unit, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    var pulled by remember { mutableStateOf(false) }
+    val loading by rememberUpdatedState(leaf.loading)
+    if (pulled) {
+        LaunchedEffect(Unit) {
+            withTimeoutOrNull(500) { snapshotFlow { loading }.first { it } }
+            snapshotFlow { loading }.first { !it }
+            pulled = false
+        }
+    }
+    PullToRefreshBox(isRefreshing = pulled, onRefresh = {
+        pulled = true
+        onRefresh()
+    }, modifier = modifier) {
+        content()
+        Slow(leaf, pulled)
+    }
+}
+
+/** An old copy is seen and the new one takes long: said over the page, which stays where it is. */
+@Composable
+private fun BoxScope.Slow(leaf: Leaf, pulled: Boolean) {
+    val c = MaterialTheme.colorScheme
+    val waits = leaf.kept && leaf.loading && leaf.error == null
+    if (!later(2500, waits) || !waits || pulled) return
+    Text(
+        say("Updating… saved {0}", dateTime(Instant.ofEpochMilli(leaf.at).toString())), color = c.inverseOnSurface, fontSize = 12.5.sp, textAlign = TextAlign.Center,
+        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = Edge, end = Edge, bottom = MenuSpace).clip(CircleShape).background(c.inverseSurface.copy(alpha = 0.92f)).padding(16.dp, 8.dp),
+    )
 }
 
 /** What every page of the LMS works with. */
@@ -273,12 +351,11 @@ internal fun <T> read(sheet: Sheet?, kind: KSerializer<T>): T? = remember(sheet,
  * The scrolling body of a page: pulled down it is asked again. [top] is over the first part, edge to edge;
  * [foot] stays below, above the keyboard.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PageBody(path: String, leaf: Leaf, lms: Academic, top: @Composable ColumnScope.() -> Unit, foot: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
-        PullToRefreshBox(isRefreshing = leaf.loading && !leaf.kept, onRefresh = { lms.load(path) }, modifier = Modifier.fillMaxWidth().weight(1f)) {
+        Pulled(leaf, { lms.load(path) }, Modifier.fillMaxWidth().weight(1f)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 top()
                 Column(Modifier.fillMaxWidth().padding(horizontal = Edge)) {
@@ -297,14 +374,12 @@ internal fun PageBody(path: String, leaf: Leaf, lms: Academic, top: @Composable 
     }
 }
 
-/** Above an old copy: from when it is, or why no newer one came. */
+/** Above what is seen: why no newer one came, and from when it is. */
 @Composable
 internal fun Kept(leaf: Leaf) {
+    if (leaf.error == null) return
     val since = if (leaf.kept) dateTime(Instant.ofEpochMilli(leaf.at).toString()) else null
-    when {
-        leaf.error != null -> Box(Modifier.padding(top = 14.dp)) { ErrorText(if (since == null) leaf.error else leaf.error + " " + say("This is from {0}.", since)) }
-        since != null && leaf.loading -> Text(say("Updating… saved {0}", since), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, modifier = Modifier.padding(top = 12.dp))
-    }
+    Box(Modifier.padding(top = 14.dp)) { ErrorText(if (since == null) leaf.error else leaf.error + " " + say("This is from {0}.", since)) }
 }
 
 /** The dark top of a page, round below, with the way back. */
@@ -448,12 +523,11 @@ internal fun FeeCard(fee: FeeNote, onFees: () -> Unit) {
 }
 
 /** Closed until the fee is paid: the whole LMS, or this page of it. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Closed(path: String, frame: Frame, leaf: Leaf, vm: AppViewModel, lms: Academic) {
     val c = MaterialTheme.colorScheme
     val uri = LocalUriHandler.current
-    PullToRefreshBox(isRefreshing = leaf.loading && !leaf.kept, onRefresh = { lms.load(path) }, modifier = Modifier.fillMaxSize()) {
+    Pulled(leaf, { lms.load(path) }, Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = Edge), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(90.dp))
             Box(Modifier.size(84.dp).clip(CircleShape).background(c.error.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) { Icon(AppIcons.Lock, contentDescription = null, Modifier.size(36.dp), tint = c.error) }

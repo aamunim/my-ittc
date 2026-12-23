@@ -219,6 +219,34 @@ class LearnTest {
         assertEquals("unauthorized", runCatching { client.page("learn") }.exceptionOrNull().let { (it as ApiException).code })
     }
 
+    @Test fun `a page that brings nothing new is not drawn again, and what went wrong stays until the next answer`() = runBlocking {
+        var name = "A"
+        var key = 0
+        var down = false
+        lms(mutableListOf()) { if (down) MockResponse(code = 503) else MockResponse(body = """{"page":"today","csrf":"${key++}","name":"$name"}""") }
+        var at = 1000L
+        val client = LearnClient(server.url("/web").toString())
+        val lms = Academic(this, client, MemoryLearnStore(), { "s1" }, { client.enter("t", "s1") }, {}, { at })
+        suspend fun again(): Leaf {
+            at += 1000
+            lms.load(TODAY)
+            return lms.leaf(TODAY)
+        }
+        val first = again().sheet
+        assertTrue(first === again().sheet)
+        name = "B"
+        val second = again().sheet
+        assertTrue(first !== second)
+        assertEquals("B", second!!.read(Today.serializer()).name)
+        down = true
+        assertEquals(errorText("unavailable"), again().error)
+        down = false
+        lms.load(TODAY)
+        lms.leaves.value.getValue(TODAY).let { assertTrue(it.loading && it.error != null) }
+        assertEquals(null, lms.leaf(TODAY).error)
+        lms.forget()
+    }
+
     @Test fun `without a network the kept page shows, and says so`() = runBlocking {
         lms(mutableListOf()) { MockResponse(code = 503) }
         val store = MemoryLearnStore().apply { keep("s1/learn", Sheet("""{"page":"today","name":"Kept"}""")) }
@@ -560,7 +588,8 @@ class LearnTest {
         lms.giveLater()
         withTimeout(5000) { lms.later.first { it != null && it.isEmpty() } }
         assertEquals(listOf("3/9 {\"points\":2}", "3 {\"points\":3}", "3 {\"points\":4}"), sent)
-        assertEquals(emptyList<Later>(), store.later)
+        // It is written down a moment after it is said.
+        withTimeout(5000) { while (store.later.isNotEmpty()) delay(10) }
         scope.coroutineContext.job.cancelAndJoin()
     }
 
