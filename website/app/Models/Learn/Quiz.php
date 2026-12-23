@@ -4,6 +4,7 @@ namespace App\Models\Learn;
 
 use App\Models\Bilingual;
 use App\Support\Local;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Quiz extends Model
 {
-    use Bilingual;
+    use Bilingual, TakesMoreTime;
 
     protected $table = 'learn_quizzes';
 
@@ -50,17 +51,56 @@ class Quiz extends Model
             ->when(! $who->isTeacher(), fn ($q) => $q->where('is_published', true)->where(fn ($q) => $q->whereNull('batch_id')->orWhere('batch_id', $who->batch_id)));
     }
 
-    /** With the trainee's own attempt in "attempts". */
+    /** With the trainee's own attempt in "attempts", and the time this trainee has. */
     public static function withMine(Student $me): Builder
     {
-        return self::of($me)->with(['subject', 'attempts' => fn ($q) => $q->where('student_id', $me->id)])->withCount('questions');
+        return self::of($me)->with(['subject', 'extensions', 'attempts' => fn ($q) => $q->where('student_id', $me->id)])->withCount('questions')
+            ->afterQuery(self::whole(fn ($some) => $some->each(fn (self $quiz) => $quiz->stretch($me))));
     }
 
-    /** Open now, and not finished by this trainee. */
+    /** Open now, and not finished by this trainee, or to be taken again. */
     public static function waiting(Student $me): Builder
     {
-        return self::withMine($me)->where('opens_at', '<=', now())->where('closes_at', '>', now())
-            ->whereDoesntHave('attempts', fn ($q) => $q->where('student_id', $me->id)->where(fn ($q) => $q->whereNotNull('done_at')->orWhere('ends_at', '<=', now())))->orderBy('closes_at')->orderBy('id');
+        $again = fn ($q) => $q->where('student_id', $me->id)->where('again_until', '>', now());
+
+        return self::withMine($me)->where('opens_at', '<=', now())
+            ->where(fn ($q) => $q->where('closes_at', '>', now())->orWhereHas('extensions', self::runs($me, now()->addSecond()->toDateTimeString()))->orWhereHas('attempts', $again))
+            ->where(fn ($q) => $q->whereDoesntHave('attempts', fn ($q) => $q->where('student_id', $me->id)->where(fn ($q) => $q->whereNotNull('done_at')->orWhere('ends_at', '<=', now())))->orWhereHas('attempts', $again))
+            ->orderBy('closes_at')->orderBy('id')->afterQuery(self::whole(fn ($some) => $some->sortBy('closes_at')->values()));
+    }
+
+    /** Not over yet for someone: open or to come, with more time for some, or to be taken again. */
+    public static function going(Builder $of): Builder
+    {
+        return $of->where(fn ($q) => $q->where('closes_at', '>', now())->orWhereHas('extensions', fn ($q) => $q->where('until', '>', now()))->orWhereHas('attempts', fn ($q) => $q->where('again_until', '>', now())));
+    }
+
+    /** When it closes for this trainee, with the time given to them or their batch. */
+    public function closesFor(Student $who): CarbonImmutable
+    {
+        return $this->moreFor($who)->pluck('until')->filter()->push($this->closes_at)->max();
+    }
+
+    /** When the right answers may be shown: not while someone still has time. */
+    public function tellsAt(): CarbonImmutable
+    {
+        return $this->extensions->pluck('until')->filter()->push($this->closes_at)->max();
+    }
+
+    /** Its time as this trainee has it. Their own attempt is in "attempts". */
+    private function stretch(Student $me): void
+    {
+        $mine = $this->mine();
+        $this->shown('closes_at', $mine?->mayRepeat() ? $mine->again_until->max($this->closesFor($me)) : $this->closesFor($me));
+        if ($this->minutes) {
+            $this->shown('minutes', $this->minutes + (int) $this->moreFor($me)->max('minutes'));
+        }
+    }
+
+    /** How often it may be taken, for the trainee who is about to. */
+    public function once(): string
+    {
+        return $this->mine() ? __('You may take it once more. The new result takes the place of the one you have now: :score.', ['score' => $this->mine()->outOf()]) : __('You can take it once.');
     }
 
     public function names(): array
@@ -96,6 +136,7 @@ class Quiz extends Model
         $mine = $this->mine();
 
         return match (true) {
+            (bool) $mine?->mayRepeat() => [__('Take it again'), 'y'],
             (bool) $mine?->done_at => [$mine->outOf(), 'g'],
             (bool) $mine => [__('Go on'), 'y'],
             $this->isOpen() => [__('Start'), 'y'],

@@ -9,7 +9,7 @@
         <ul class="prose plain">
             @if ($quiz->minutes)<li>{{ __('The time runs from when you press Start, also if you close the page.') }}</li>@endif
             <li>{{ __('Your answers are saved as you choose them.') }}</li>
-            <li>{{ __('You can take it once.') }}</li>
+            <li>{{ $quiz->once() }}</li>
             <li>{{ $quiz->tells_now ? __('You see the right answers when you finish.') : __('You see the right answers once the quiz has closed.') }}</li>
             @if ($quiz->counts)<li>{{ __('It counts towards the in-course total.') }}</li>@endif
         </ul>

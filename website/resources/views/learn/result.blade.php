@@ -6,7 +6,7 @@
     <header class="res {{ $part >= 50 ? '' : 'low' }}">
         @include('learn.parts.ring', ['n' => Local::digits($attempt->score), 'of' => ' / '.Local::digits($attempt->out_of)])
         <div><small>{{ $title }}</small><h1>{{ $part >= 80 ? __('Very well done') : ($part >= 50 ? __('Good. A little more practice') : __('Read the lessons again, and it will be better')) }}</h1>
-            @unless ($tells)<p>{{ __('The right answers show here once the quiz has closed: :at.', ['at' => App\Models\Learn\Quiz::at($attempt->quiz->closes_at)]) }}</p>@endunless
+            @unless ($tells)<p>{{ __('The right answers show here once the quiz has closed: :at.', ['at' => App\Models\Learn\Quiz::at($attempt->quiz->tellsAt())]) }}</p>@endunless
             @if (! $attempt->quiz_id)<form method="post" action="{{ route('learn.practise', $attempt->subject_id) }}">@csrf <button class="btn sun">{{ __('Practise again') }}</button></form>@endif</div>
     </header>
     @if ($tells)

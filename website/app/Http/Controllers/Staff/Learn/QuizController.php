@@ -8,6 +8,7 @@ use App\Models\Activity;
 use App\Models\Learn\Attempt;
 use App\Models\Learn\BankQuestion;
 use App\Models\Learn\Batch;
+use App\Models\Learn\PastAttempt;
 use App\Models\Learn\Quiz;
 use App\Models\Learn\Subject;
 use App\Support\Local;
@@ -45,10 +46,11 @@ class QuizController extends Controller
 
     public function show(Quiz $quiz): View
     {
-        $results = $this->quizResults($quiz->load('subject.batches', 'batch')->loadCount('questions'));
+        $results = $this->quizResults($quiz->load('subject.batches', 'batch', 'extensions.student', 'extensions.batch')->loadCount('questions'));
         $done = $results['attempts']->filter(fn ($a) => $a->done_at && $a->out_of);
 
-        return Panel::beside('staff.lms.pane-quiz', $results + ['done' => $done->count(), 'bands' => collect(range(0, 4))->map(fn ($i) => $done->filter(fn ($a) => min(4, intdiv(5 * $a->score, $a->out_of)) === $i)->count())],
+        return Panel::beside('staff.lms.pane-quiz', $results + ['odd' => Work::odd([$quiz->subject_id]), 'past' => PastAttempt::where('quiz_id', $quiz->id)->oldest('done_at')->get(['student_id', 'score', 'out_of'])->groupBy('student_id'), 'people' => $quiz->students()->with('batch')->whereNotIn('id', $results['attempts']->pluck('student_id'))->orderBy('code')->get(['id', 'name', 'code', 'batch_id']),
+            'done' => $done->count(), 'bands' => collect(range(0, 4))->map(fn ($i) => $done->filter(fn ($a) => min(4, intdiv(5 * $a->score, $a->out_of)) === $i)->count())],
             $quiz->t('title'), [__('Quizzes and question bank'), route('staff.lms.quizzes')]);
     }
 
@@ -72,7 +74,7 @@ class QuizController extends Controller
             return redirect()->route('staff.lms.quiz.new');
         }
 
-        return view('staff.lms.quiz', $this->quizForm($quiz ?? $this->newQuiz(), $subject) + ['right' => Work::right([$subject->id]), 'batches' => Batch::orderBy('course')->orderByDesc('name')->get()]);
+        return view('staff.lms.quiz', $this->quizForm($quiz ?? $this->newQuiz(), $subject) + ['right' => Work::right([$subject->id]), 'odd' => Work::odd([$subject->id]), 'batches' => Batch::orderBy('course')->orderByDesc('name')->get()]);
     }
 
     public function save(Request $request, ?Quiz $quiz = null): RedirectResponse
@@ -96,16 +98,24 @@ class QuizController extends Controller
 
     public function bank(Request $request): View
     {
-        $list = $this->bankList($request, Subject::orderBy('position'));
+        $look = in_array($request->query('look'), ['twice', 'odd']) ? $request->query('look') : null;
+        $odd = $twice = null;
+        $list = $this->bankList($request, Subject::orderBy('position'), function (array $in) use ($look, &$odd, &$twice) {
+            [$odd, $twice] = [Work::odd($in), Work::twice($in)];
 
-        return view('staff.lms.bank', $list + ['right' => Work::right($list['questions']->pluck('subject_id')->unique()->all()), 'quizzes' => Quiz::count()]);
+            return match ($look) {
+                'twice' => $twice, 'odd' => $odd->keys()->all(), default => null
+            };
+        });
+
+        return view('staff.lms.bank', $list + ['look' => $look, 'odd' => $odd, 'twice' => $twice, 'right' => Work::right($list['questions']->pluck('subject_id')->unique()->all()), 'quizzes' => Quiz::count()]);
     }
 
     public function question(Subject $subject, ?BankQuestion $question = null): View
     {
         abort_if($question && $question->subject_id !== $subject->id, 404);
 
-        return Panel::beside('staff.lms.pane-question', ['subject' => $subject->load('chapters'), 'question' => $question?->loadCount('quizzes') ?? new BankQuestion(['options' => []]), 'right' => $question ? Work::right([$subject->id])->get($question->id) : null],
+        return Panel::beside('staff.lms.pane-question', ['subject' => $subject->load('chapters'), 'question' => $question?->loadCount('quizzes') ?? new BankQuestion(['options' => []]), 'right' => $question ? Work::right([$subject->id])->get($question->id) : null, 'odd' => $question ? Work::odd([$subject->id])->get($question->id) : null],
             $question ? __('Change the question') : __('Add questions'), [__('Question bank'), route('staff.lms.bank', ['subject' => $subject->id])]);
     }
 
@@ -132,10 +142,10 @@ class QuizController extends Controller
     {
         abort_if($question && $question->subject_id !== $subject->id, 404);
         if (! $question && $request->has('many')) {
-            $n = $this->pasteBank($request, $subject);
+            [$n, $twice] = $this->pasteBank($request, $subject);
             Activity::log('added', __('LMS question bank: :name, :n questions', ['name' => $subject->t('name'), 'n' => Local::digits($n)]));
 
-            return redirect()->route('staff.lms.bank', ['subject' => $subject->id])->with('ok', trans_choice(':n question added.|:n questions added.', $n, ['n' => Local::digits($n)]));
+            return redirect()->route('staff.lms.bank', ['subject' => $subject->id])->with('ok', trim(trans_choice(':n question added.|:n questions added.', $n, ['n' => Local::digits($n)]).' '.$this->leftOut($twice)));
         }
         $this->saveBank($request, $question ?? new BankQuestion, $subject);
         Activity::log($question ? 'changed' : 'added', __('LMS question bank: :name, 1 question', ['name' => $subject->t('name')]));

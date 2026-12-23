@@ -94,8 +94,8 @@ class Gradebook
     /** From the assignments and quizzes that count, and the average of the observations: [student id => [[part => share from 0 to 1], papers waiting]]. */
     private static function counted(Subject $subject, Collection $students): array
     {
-        $tasks = Task::where('subject_id', $subject->id)->where('is_published', true)->where('counts', true)->get();
-        $quizzes = Quiz::where('subject_id', $subject->id)->where('is_published', true)->where('counts', true)->withCount('questions')->get();
+        $tasks = Task::where('subject_id', $subject->id)->where('is_published', true)->where('counts', true)->with('extensions')->get();
+        $quizzes = Quiz::where('subject_id', $subject->id)->where('is_published', true)->where('counts', true)->with('extensions')->withCount('questions')->get();
         Attempt::settle(Attempt::whereIn('quiz_id', $quizzes->modelKeys()));
         $papers = Paper::whereIn('task_id', $tasks->modelKeys())->whereIn('student_id', $students->modelKeys())->get(['student_id', 'task_id', 'state', 'score'])->groupBy('student_id');
         $attempts = Attempt::whereIn('quiz_id', $quizzes->modelKeys())->whereIn('student_id', $students->modelKeys())->get(['student_id', 'quiz_id', 'score', 'out_of', 'done_at'])->groupBy('student_id');
@@ -111,7 +111,7 @@ class Gradebook
                 $paper = $mine[$task->id] ?? null;
                 if ($paper && $paper->state !== 'done') {
                     $waiting++;
-                } elseif ($paper || $task->lateBy()) {
+                } elseif ($paper || $task->lateBy($student)) {
                     // Not handed in by its last day: nothing out of its points.
                     $got['task'] += $paper->score ?? 0;
                     $most['task'] += $task->points();
@@ -119,7 +119,7 @@ class Gradebook
             }
             foreach ($quizzes->filter($of) as $quiz) {
                 $try = $took[$quiz->id] ?? null;
-                if ($try?->done_at || (! $try && $quiz->closes_at->isPast())) {
+                if ($try?->done_at || (! $try && $quiz->closesFor($student)->isPast())) {
                     $got['quiz'] += $try->score ?? 0;
                     $most['quiz'] += $try->out_of ?? $quiz->size();
                 }

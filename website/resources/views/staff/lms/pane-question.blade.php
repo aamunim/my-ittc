@@ -3,8 +3,9 @@
 <header><div><small class="subj {{ $subject->colour() }}"><i></i>{{ $subject->t('name') }}</small><h2>{{ $question->exists ? __('Change the question') : __('Add questions') }}</h2></div></header>
 @if ($question->exists)
     <form id="drop" method="post" action="{{ route('staff.lms.bank.delete', [$subject, $question]) }}" data-ask="{{ __('Delete the question?') }}">@csrf @method('DELETE')</form>
+    @if ($odd)<form id="fine" method="post" action="{{ route('staff.lms.bank.fine', $question) }}" data-send="stay">@csrf</form>@endif
     <form method="post" action="{{ $save }}" data-send="stay">@csrf
-        <div class="in"><p><em class="tag {{ $colour }}">{{ $word }}</em> <span class="muted">{{ collect([$right ? trans_choice('asked once, :right% right|asked :n times, :right% right', $right['asked'], ['n' => Local::digits($right['asked']), 'right' => Local::digits($right['percent'])]) : null, $question->quizzes_count ? trans_choice('in :quizzescount quiz|in :quizzescount quizzes', $question->quizzes_count, ['quizzescount' => Local::digits($question->quizzes_count)]) : null])->filter()->join(', ') }}</span></p>@include('learn.parts.bank-form')</div>
+        <div class="in"><p><em class="tag {{ $colour }}">{{ $word }}</em> <span class="muted">{{ collect([$right ? trans_choice('asked once, :right% right|asked :n times, :right% right', $right['asked'], ['n' => Local::digits($right['asked']), 'right' => Local::digits($right['percent'])]) : null, $question->quizzes_count ? trans_choice('in :quizzescount quiz|in :quizzescount quizzes', $question->quizzes_count, ['quizzescount' => Local::digits($question->quizzes_count)]) : null])->filter()->join(', ') }}</span></p>@if ($odd)<div class="note odd"><p><b>{{ __('Look again') }}:</b> {{ $odd }}</p><button class="btn line small" type="submit" form="fine">{{ __('It is right as it is') }}</button></div>@endif @include('learn.parts.bank-form')</div>
         <footer><button class="btn">{{ __('Save') }}</button><button class="link" type="submit" form="drop">{{ __('Delete the question') }}</button></footer></form>
 @else
     <div class="in" data-tabs>

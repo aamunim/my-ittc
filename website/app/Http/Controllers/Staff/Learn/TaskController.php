@@ -14,8 +14,10 @@ use App\Support\Work;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use ZipArchive;
 
 /** All assignments, and the papers that came for them. */
 class TaskController extends Controller
@@ -49,9 +51,11 @@ class TaskController extends Controller
 
     public function show(Task $task): View
     {
+        $papers = $task->papers()->with('student.batch', 'task.extensions', 'files')->orderByRaw("state = 'sent' desc")->orderBy('sent_at')->get();
+
         return Panel::beside('staff.lms.pane-task', [
-            'task' => $task->load('subject.batches', 'subject.teachers', 'batch', 'file')->loadCount(Task::counts()), 'all' => $task->students()->count(),
-            'papers' => $task->papers()->with('student.batch', 'task', 'files')->orderByRaw("state = 'sent' desc")->orderBy('sent_at')->get(),
+            'task' => $task->load('subject.batches', 'subject.teachers', 'batch', 'file', 'extensions.student', 'extensions.batch')->loadCount(Task::counts()), 'all' => $task->students()->count(),
+            'papers' => $papers, 'zips' => class_exists(ZipArchive::class) ? Work::parts($papers)->count() : 0, 'people' => $task->students()->with('batch')->orderBy('code')->get(['id', 'name', 'code', 'batch_id']),
             'missing' => $task->students()->whereDoesntHave('papers', fn ($q) => $q->where('task_id', $task->id))->orderBy('code')->get(['id', 'name', 'code']),
         ], $task->t('title'), [__('Assignments'), route('staff.lms.tasks')]);
     }
@@ -93,6 +97,33 @@ class TaskController extends Controller
         Activity::log('deleted', __('LMS assignment: :title', ['title' => $task->t('title')]));
 
         return redirect()->route('staff.lms.tasks')->with('ok', __('The assignment is deleted.'));
+    }
+
+    /** The papers in one file, each named by its roll. Many large ones come in parts. */
+    public function zip(Request $request, Task $task): BinaryFileResponse
+    {
+        abort_unless(class_exists(ZipArchive::class), 404);
+        $papers = Work::parts($task->papers()->with('student', 'files')->get())->get($request->integer('part', 1) - 1) ?? abort(404);
+        // Some hosts do not let it be changed.
+        function_exists('set_time_limit') && set_time_limit(300);
+        $path = tempnam(sys_get_temp_dir(), 'papers');
+        $zip = new ZipArchive;
+        $zip->open($path, ZipArchive::OVERWRITE);
+        foreach ($papers as $paper) {
+            foreach ($paper->files as $i => $file) {
+                $from = Storage::disk('local')->path($file->path);
+                $name = preg_replace('/[\\\\\/:*?"<>|\x00-\x1F]+/u', '-', $paper->student->code.' '.$paper->student->name).($paper->files->count() > 1 ? sprintf(' %02d', $i + 1) : '').".$file->ext";
+                if (is_file($from) && $zip->addFile($from, $name)) {
+                    // Pictures and PDFs do not get smaller.
+                    $zip->setCompressionName($name, ZipArchive::CM_STORE);
+                }
+            }
+        }
+        // Without a single file in it there is no zip.
+        abort_unless($zip->count(), 404);
+        abort_unless($zip->close(), 500);
+
+        return response()->download($path, 'papers-'.$task->id.($request->has('part') ? '-'.$request->integer('part') : '').'.zip')->deleteFileAfterSend();
     }
 
     public function page(Paper $paper, int $file): BinaryFileResponse

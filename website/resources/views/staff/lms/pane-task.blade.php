@@ -2,7 +2,7 @@
 @php
     use App\Support\{Learn, Local};
     $n = fn ($x) => Local::digits($x); $came = $papers->count(); $open = $task->lateBy() === 0; $first = $came || $missing->isNotEmpty() && $task->is_published ? 'papers' : 'what';
-    $tabs = ['papers' => __('Papers').' '.$n($came), 'missing' => __('Not handed in').' '.$n($missing->count()), 'what' => __('What to do')];
+    $tabs = ['papers' => __('Papers').' '.$n($came), 'missing' => __('Not handed in').' '.$n($missing->count()), 'more' => trim(__('More time').' '.($task->extensions->count() ? $n($task->extensions->count()) : '')), 'what' => __('What to do')];
 @endphp
 <header><div><small class="subj {{ $task->subject->colour() }}"><i></i>{{ $task->subject->t('name') }}</small><h2>{{ $task->t('title') }}</h2><small>{{ $task->batch?->label() ?? __('All who learn the subject') }}, {{ $open ? $task->left() : __('Last day was :day', ['day' => Local::shortDate($task->due_on)]) }}</small></div></header>
 <div class="in" data-tabs>
@@ -10,12 +10,14 @@
     <form method="post" action="{{ route('staff.lms.task.flip', $task) }}" data-auto>@csrf<label class="onoff"><span class="switch"><input type="checkbox" name="on" value="1" @checked($task->is_published)></span><span><b>{{ __('Trainees see it') }}</b><small>{{ __('They get a notice when it is first given.') }}</small></span></label></form><p class="saved" data-said role="status"></p>
     <div class="ptabs" role="tablist">@foreach ($tabs as $key => $label)<button type="button" role="tab" data-tab="{{ $key }}" aria-selected="{{ $key === $first ? 'true' : 'false' }}">{{ $label }}</button>@endforeach</div>
     <section data-part="papers" @if ($first !== 'papers') hidden @endif>
+        @if ($zips)<p class="zips">@for ($i = 1; $i <= $zips; $i++)<a class="btn line small" href="{{ route('staff.lms.task.zip', $zips > 1 ? [$task, 'part' => $i] : $task) }}"><x-icon name="file"/>{{ $zips > 1 ? __('All papers, ZIP :n of :all', ['n' => $n($i), 'all' => $n($zips)]) : __('All papers in a ZIP') }}</a>@endfor</p>@endif
         <ul class="people">@forelse ($papers as $p)
             <li>@include('staff.lms.face', ['name' => $p->student->name, 'id' => $p->student_id])<span><a href="{{ route('staff.lms.student', $p->student) }}" data-pane>{{ $p->student->name }}</a><small>{{ collect([__('Roll :code', ['code' => $n($p->student->code)]), $p->sentAt(), $p->late(), $p->number()])->filter()->join(', ') }}</small>
                 <small class="sides">@foreach ($p->files as $f)<a href="{{ route('staff.lms.paper.page', [$p, $f->id]) }}" target="_blank" rel="noopener">{{ __('Page :n', ['n' => $n($loop->iteration)]) }}</a>@endforeach</small></span>
                 <em class="tag {{ $p->mark()[1] }}">{{ $p->state === 'done' ? $p->outOf() : $p->mark()[0] }}</em></li>
         @empty<li><span class="muted">{{ __('Nobody has handed it in yet.') }}</span></li>@endforelse</ul>
     </section>
+    <section data-part="more" hidden>@include('staff.lms.more', ['of' => $task, 'to' => route('staff.lms.task.more', $task)])</section>
     <section data-part="missing" hidden>
         <ul class="people">@forelse ($missing as $s)<li>@include('staff.lms.face', ['name' => $s->name, 'id' => $s->id])<span><a href="{{ route('staff.lms.student', $s) }}" data-pane>{{ $s->name }}</a><small>{{ __('Roll :code', ['code' => $n($s->code)]) }}</small></span></li>@empty<li><span class="muted">{{ __('All have handed it in.') }}</span></li>@endforelse</ul>
     </section>

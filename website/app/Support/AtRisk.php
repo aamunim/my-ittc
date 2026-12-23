@@ -30,7 +30,7 @@ class AtRisk
     {
         $from = today()->subDays(self::LAST);
         $students = Student::where('is_active', true)->with('batch')->orderBy('code')->get();
-        $tasks = Task::where('is_published', true)->where('due_on', '<', today()->toDateString())->where('due_on', '>=', $from->toDateString())->whereHas('subject', fn ($q) => $q->where('is_published', true))->with('subject.batches')->get();
+        $tasks = Task::where('is_published', true)->where('due_on', '<', today()->toDateString())->where('due_on', '>=', $from->toDateString())->whereHas('subject', fn ($q) => $q->where('is_published', true))->with('subject.batches', 'extensions')->get();
         $papers = Paper::whereIn('task_id', $tasks->modelKeys())->get(['student_id', 'task_id'])->groupBy('student_id')->map(fn ($p) => $p->pluck('task_id')->flip());
         $calls = RollCall::sums('student_id', fn ($q) => $q->where('day', '>=', $from->toDateString()));
 
@@ -39,7 +39,7 @@ class AtRisk
             if ($s->seen_at && ($days = (int) $s->seen_at->diffInDays(now())) >= self::AWAY) {
                 $why[] = trans_choice(':days day away from the LMS|:days days away from the LMS', $days, ['days' => Local::digits($days)]);
             }
-            $missed = $tasks->filter(fn ($t) => ($t->batch_id === null || $t->batch_id === $s->batch_id) && ($t->subject->batches->isEmpty() || $t->subject->batches->contains('id', $s->batch_id)) && ! isset($papers[$s->id][$t->id]))->count();
+            $missed = $tasks->filter(fn ($t) => ($t->batch_id === null || $t->batch_id === $s->batch_id) && ($t->subject->batches->isEmpty() || $t->subject->batches->contains('id', $s->batch_id)) && ! isset($papers[$s->id][$t->id]) && $t->lateBy($s))->count();
             if ($missed >= self::MISSED) {
                 $why[] = trans_choice(':missed assignment not handed in|:missed assignments not handed in', $missed, ['missed' => Local::digits($missed)]);
             }

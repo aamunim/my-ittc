@@ -49,13 +49,18 @@ trait SavesTasks
         }
         // Another last day: what was cut for being late is counted again.
         if ($task->wasChanged('due_on')) {
-            foreach ($task->papers()->whereNotNull('marks')->with('task')->get() as $paper) {
-                $paper->score($paper->marks, Learn::me()?->name ?? (string) session('staff.name'));
-                $paper->save();
-            }
+            $this->scoreAgain($task);
         }
 
         return $task;
+    }
+
+    protected function scoreAgain(Task $task): void
+    {
+        foreach ($task->papers()->whereNotNull('marks')->with('task.extensions', 'student')->get() as $paper) {
+            $paper->score($paper->marks, Learn::me()?->name ?? (string) session('staff.name'));
+            $paper->save();
+        }
     }
 
     protected function tellTask(Task $task): void

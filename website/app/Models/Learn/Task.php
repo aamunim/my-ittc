@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** An assignment. */
 class Task extends Model
 {
-    use Bilingual;
+    use Bilingual, TakesMoreTime;
 
     // What a new one is marked by, until its teacher changes it.
     public const RUBRIC = [['Content', 10], ['Presentation', 5], ['Language', 5]];
@@ -61,18 +61,25 @@ class Task extends Model
             ->when(! $who->isTeacher(), fn ($q) => $q->where('is_published', true)->where(fn ($q) => $q->whereNull('batch_id')->orWhere('batch_id', $who->batch_id)));
     }
 
-    /** With the trainee's own paper in "mine". */
+    /** With the trainee's own paper in "mine", and the last day this trainee has. */
     public static function withMine(Student $me): Builder
     {
-        return self::of($me)->with(['subject', 'papers' => fn ($q) => $q->where('student_id', $me->id)->with('task', 'student')]);
+        return self::of($me)->with(['subject', 'extensions', 'papers' => fn ($q) => $q->where('student_id', $me->id)->with('task.extensions', 'student')])
+            ->afterQuery(self::whole(fn ($some) => $some->each(fn (self $task) => $task->shown('due_on', $task->dueFor($me)))));
+    }
+
+    /** The last day for this trainee, with the time given to them or their batch. */
+    public function dueFor(Student $who): CarbonImmutable
+    {
+        return $this->moreFor($who)->pluck('until')->filter()->push($this->due_on)->max();
     }
 
     /** What a trainee still has to hand in, the nearest day first. */
     public static function waiting(Student $me): Builder
     {
         return self::withMine($me)->whereDoesntHave('papers', fn ($q) => $q->where('student_id', $me->id)->where('state', '!=', 'back'))
-            ->when(Learn::late() === 'no', fn ($q) => $q->where(fn ($q) => $q->where('due_on', '>=', today()->toDateString())->orWhereHas('papers', fn ($q) => $q->where('student_id', $me->id))))
-            ->orderBy('due_on')->orderBy('id');
+            ->when(Learn::late() === 'no', fn ($q) => $q->where(fn ($q) => $q->where('due_on', '>=', today()->toDateString())->orWhereHas('papers', fn ($q) => $q->where('student_id', $me->id))->orWhereHas('extensions', self::runs($me, today()->toDateTimeString()))))
+            ->orderBy('due_on')->orderBy('id')->afterQuery(self::whole(fn ($some) => $some->sortBy('due_on')->values()));
     }
 
     /** For withCount: its papers, those that wait, and the marks not yet published. */
@@ -114,10 +121,10 @@ class Task extends Model
         return array_sum(array_column($this->rubric, 1));
     }
 
-    /** How many days past its last day it is now. */
-    public function lateBy(): int
+    /** How many days past its last day it is now: for all, or for this trainee. */
+    public function lateBy(?Student $for = null): int
     {
-        return max(0, (int) $this->due_on->diffInDays(CarbonImmutable::today()));
+        return max(0, (int) ($for ? $this->dueFor($for) : $this->due_on)->diffInDays(CarbonImmutable::today()));
     }
 
     /** May this trainee hand it in now? For the first time, again when it came back, or in place of what is not marked yet. */

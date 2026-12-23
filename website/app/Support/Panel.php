@@ -237,7 +237,7 @@ class Panel
             $page('people', __('Trainees'), 'students', ['risk'], __('People')),
             $page('school', __('Teachers'), 'teachers'),
             $page('pen', __('Assignments'), 'tasks', ['task', 'task.show'], __('Work')),
-            $page('quiz', __('Quizzes and question bank'), 'quizzes', ['quiz', 'quiz.new', 'quiz.show', 'bank', 'bank.new', 'bank.question']),
+            $page('quiz', __('Quizzes and question bank'), 'quizzes', ['quiz', 'quiz.new', 'quiz.show', 'bank', 'bank.new', 'bank.question', 'bank.import']),
             $page('mark', __('Marks and results'), 'grades', ['grades.publish', 'grades.split', 'grades.import']),
             $page('file', __('Result sheet'), 'result', ['rules']),
             $page('layout', __('Tabulation sheet'), 'tabulation'),
