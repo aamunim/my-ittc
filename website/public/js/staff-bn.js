@@ -17,6 +17,7 @@ window.ittcBn = {
   "100 in all": "মোট ১০০",
   "{n} in all, it must be 100": "মোট {n}, হতে হবে ১০০",
   "Please write the title.": "শিরোনাম লিখুন।",
+  "It now touches {n} of {count} trainees.": "এখন {count} জনের মধ্যে {n} জন এই নিয়মে পড়ছেন।",
   "It must close after it opens.": "শুরুর পরের কোনো সময়ে শেষ করুন।",
   "Please choose its questions.": "প্রশ্ন বেছে নিন।",
   "Undo": "ফেরান",
