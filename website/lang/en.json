@@ -197,5 +197,9 @@
     "নাম বা বিভাগ": "Name or office",
     "ফোন নম্বর": "Phone number",
     "WhatsApp নম্বর (থাকলে)": "WhatsApp number (if there is one)",
-    "কখন ফোন করা যাবে (না দিলেও চলে)": "When to call (optional)"
+    "কখন ফোন করা যাবে (না দিলেও চলে)": "When to call (optional)",
+    "নোটিশের ধরন": "Kinds",
+    "স্মারক নম্বর (না দিলেও চলে)": "Memo number (optional)",
+    "আরও PDF (নামানোর জন্য; সব মিলিয়ে ১০টি)": "More PDFs (to download; ten at most)",
+    "হোম পেজের Latest news-এও দেখান": "Show in Latest news on the home page too"
 }

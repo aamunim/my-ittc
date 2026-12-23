@@ -191,6 +191,7 @@ class Site
         return $this->sections()[$key]['title'] ?? match ($key) {
             'slider' => __('How the slides look and move'),
             'helpline' => __('Helpline'),
+            'kinds' => __('Kinds of notices'),
             default => __('The large part at the top'),
         };
     }
@@ -199,6 +200,13 @@ class Site
     public function resources(): Collection
     {
         return collect($this->rows('resources_rows'))->filter(fn ($r) => filled($r['text']) && filled($r['url']));
+    }
+
+    /** What a notice may be about: the key that names it in an address => [Bangla, English]. */
+    public function kinds(): array
+    {
+        return collect(Rows::read($this->own('notice_kinds')))->map(fn ($r) => [$r['name'] ?? null, $r['name_en'] ?? null])
+            ->keyBy(fn ($r) => $r[0] ?? $r[1])->all();
     }
 
     /** Who answers the helpline: name, phone, whatsapp and hours of each; none when it is switched off. */

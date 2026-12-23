@@ -74,7 +74,8 @@ return [
 
     // Lists of items. fields: what staff fill in besides the title and the date.
     'lists' => [
-        'notice' => ['path' => 'notices', 'label' => 'নোটিশ', 'en' => 'Notices', 'one' => 'নোটিশ', 'look' => 'rows', 'fields' => ['body', 'file', 'is_urgent', 'is_pinned']],
+        'notice' => ['path' => 'notices', 'label' => 'নোটিশ', 'en' => 'Notices', 'one' => 'নোটিশ', 'look' => 'rows',
+            'fields' => ['category', 'memo', 'body', 'image', 'file', 'files', 'ends_on', 'in_news', 'is_urgent', 'is_pinned']],
         'question' => ['path' => 'question-bank', 'label' => 'প্রশ্ন ব্যাংক', 'en' => 'Question Bank', 'one' => 'প্রশ্নপত্র', 'look' => 'rows', 'fields' => ['category', 'file', 'link']],
         'lesson' => ['path' => 'lesson-plans', 'label' => 'আদর্শ পাঠ পরিকল্পনা', 'en' => 'Model Lesson Plans', 'one' => 'পাঠ পরিকল্পনা', 'look' => 'rows', 'fields' => ['category', 'author', 'body', 'file', 'link']],
         'aid' => ['path' => 'teaching-aids', 'label' => 'শিক্ষা উপকরণ', 'en' => 'Teaching Aids', 'one' => 'উপকরণ', 'look' => 'cards', 'fields' => ['category', 'author', 'image', 'body', 'file', 'link']],
@@ -141,6 +142,12 @@ return [
             'helpline_text' => ['শিরোনামের নিচের লেখা', 'text', 'কল করুন বা WhatsApp-এ লিখুন', 'Call us or write on WhatsApp'],
             'helpline_rows' => ['কারা ধরবেন', 'rows', $list($both('name', 'ভর্তির তথ্য', 'Admission help') + ['phone' => '01717-754741', 'whatsapp' => '01717-754741']), 'of' => [
                 'name' => ['নাম বা বিভাগ', 'pair'], 'phone' => ['ফোন নম্বর', 'phone'], 'whatsapp' => ['WhatsApp নম্বর (থাকলে)', 'whatsapp'], 'hours' => ['কখন ফোন করা যাবে (না দিলেও চলে)', 'pair'],
+            ]],
+        ],
+        // What a notice may be about.
+        'kinds' => [
+            'notice_kinds' => ['নোটিশের ধরন', 'rows', $list($both('name', 'ভর্তি', 'Admission'), $both('name', 'পরীক্ষা', 'Exam'), $both('name', 'ছুটি', 'Holiday'), $both('name', 'সাধারণ', 'General')), 'of' => [
+                'name' => ['নাম', 'pair'],
             ]],
         ],
         // How the slides look and move (Gold design). A choice: its words and, for some, a small drawing.

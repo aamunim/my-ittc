@@ -22,7 +22,7 @@ class Item extends Model
     protected function casts(): array
     {
         return ['published_on' => 'date', 'ends_on' => 'date', 'is_urgent' => 'boolean', 'is_pinned' => 'boolean', 'is_published' => 'boolean',
-            'show_heading' => 'boolean', 'show_note' => 'boolean', 'show_buttons' => 'boolean', 'show_title' => 'boolean', 'show_whole' => 'boolean'];
+            'show_heading' => 'boolean', 'show_note' => 'boolean', 'show_buttons' => 'boolean', 'show_title' => 'boolean', 'show_whole' => 'boolean', 'in_news' => 'boolean', 'files' => 'array'];
     }
 
     /** What visitors see: published, dated today or before, and not past its last day. */
@@ -79,13 +79,13 @@ class Item extends Model
         $query->shown('faq')->orderByDesc('is_pinned')->orderBy('id');
     }
 
-    /** Where its title goes: its own page when it has text, else straight to the file or link. */
+    /** Where its title goes: its own page when it has text (a notice always), else straight to the file or link. */
     public function href(): string
     {
         if (in_array($this->type, ['slide', 'news', 'block'])) {
             return Site::place($this->link);
         }
-        if (blank($this->t('body')) && ($this->file || $this->link)) {
+        if ($this->type !== 'notice' && blank($this->t('body')) && ($this->file || $this->link)) {
             return $this->file ? Media::url($this->file) : $this->link;
         }
 
@@ -116,6 +116,41 @@ class Item extends Model
     public function scopeInCategory(Builder $query, string $key): void
     {
         $query->where(fn ($q) => $q->where('category', $key)->orWhere(fn ($q) => $q->whereNull('category')->where('category_en', $key)));
+    }
+
+    /** A notice of the last seven days. */
+    public function isNew(): bool
+    {
+        return (bool) $this->published_on?->gt(today()->subDays(7));
+    }
+
+    /** On the site now ("live"), before its day ("waiting"), after its last ("ended") or switched off ("off"). */
+    public function state(): string
+    {
+        return match (true) {
+            ! $this->is_published => 'off',
+            $this->published_on > today() => 'waiting',
+            $this->ends_on && $this->ends_on < today() => 'ended',
+            default => 'live',
+        };
+    }
+
+    public function scopeInState(Builder $query, string $state): void
+    {
+        $query->where('is_published', true);
+        match ($state) {
+            'waiting' => $query->whereDate('published_on', '>', today()),
+            'ended' => $query->whereDate('published_on', '<=', today())->whereDate('ends_on', '<', today()),
+            default => $query->whereDate('published_on', '<=', today())->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', today())),
+        };
+    }
+
+    /** Its PDFs, the one shown on its page first: [path, name]. */
+    public function papers(): array
+    {
+        $first = $this->file ? [['path' => $this->file, 'name' => Upload::whereKey($this->file)->value('name') ?: __('The notice').'.pdf']] : [];
+
+        return [...$first, ...($this->files ?? [])];
     }
 
     public function video(): ?string

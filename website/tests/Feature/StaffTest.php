@@ -360,7 +360,22 @@ class StaffTest extends TestCase
         Storage::disk('public')->assertMissing($old)->assertExists($notice->refresh()->file);
         $this->put("/staff/content/notice/$notice->id", $data);
         $this->assertNotNull($notice->refresh()->file);
-        $this->put("/staff/content/notice/$notice->id", $data + ['file_remove' => 1]);
+        // More PDFs, their names, what it is about, and what the list says of it.
+        $all = $data + ['category' => 'পরীক্ষা', 'memo' => 'M-1', 'in_news' => '1', 'is_published' => '1', 'ends_on' => today()->addDay()->toDateString()];
+        $this->put("/staff/content/notice/$notice->id", $all + ['files' => [$pdf(), $php]])->assertSessionHasErrors('files');
+        $this->put("/staff/content/notice/$notice->id", $all + ['files' => [$pdf(), $pdf()]])->assertSessionHasNoErrors();
+        [$one, $two] = $notice->refresh()->files;
+        $this->assertSame(['Exam', 'M-1', true], [$notice->category_en, $notice->memo, $notice->in_news]);
+        $this->get("/staff/content/notice/$notice->id")->assertSee('files_was['.basename($one['path'], '.pdf').'][name]', false);
+        $this->put("/staff/content/notice/$notice->id", ['category' => 'made up', 'files_was' => [basename($one['path'], '.pdf') => ['name' => 'Seats'], basename($two['path'], '.pdf') => ['drop' => '1'], 'x' => ['name' => 'y']]] + $all);
+        $this->assertSame([['path' => $one['path'], 'name' => 'Seats']], $notice->refresh()->files);
+        $this->assertNull($notice->category);
+        Storage::disk('public')->assertExists($one['path'])->assertMissing($two['path']);
+        $this->get("/notices/$notice->id")->assertOk();
+        $this->get('/staff/content/notice?show=live')->assertSee('১ বার পড়া হয়েছে')->assertSee('class="live"', false);
+        $this->get('/staff/content/notice?show=ended')->assertDontSee('১ বার পড়া হয়েছে');
+        $this->put("/staff/content/notice/$notice->id", ['ends_on' => '2020-01-01'] + $all)->assertSessionHasErrors('ends_on');
+        $this->put("/staff/content/notice/$notice->id", $data + ['file_remove' => 1, 'files_was' => [basename($one['path'], '.pdf') => ['drop' => '1']]]);
         $this->assertNull($notice->refresh()->file);
         $this->assertSame([], Storage::disk('public')->allFiles());
     }

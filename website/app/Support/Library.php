@@ -23,7 +23,7 @@ class Library
 
     // The tables that may name a file, and their columns.
     private const PLACES = [
-        'items' => ['image', 'image_small', 'file', 'link', 'body', 'body_en', 'cards'], 'people' => ['photo', 'link', 'note', 'note_en'], 'photos' => ['path'],
+        'items' => ['image', 'image_small', 'file', 'files', 'link', 'body', 'body_en', 'cards'], 'people' => ['photo', 'link', 'note', 'note_en'], 'photos' => ['path'],
         'pages' => ['body', 'body_en'], 'links' => ['url'], 'settings' => ['value'], 'versions' => ['data'], 'drafts' => ['data'],
     ];
 

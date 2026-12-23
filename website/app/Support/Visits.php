@@ -35,6 +35,12 @@ class Visits
         }
     }
 
+    /** How often each of these pages has been opened since the site began: page => count. */
+    public static function of(array $pages): Collection
+    {
+        return DB::table('visits')->whereIn('page', $pages)->groupBy('page')->selectRaw('page, sum(n) as n')->pluck('n', 'page');
+    }
+
     private static function add(string $day, string $page): void
     {
         DB::table('visits')->upsert([['day' => $day, 'page' => $page, 'n' => 1]], ['day', 'page'], ['n' => DB::raw('visits.n + 1')]);

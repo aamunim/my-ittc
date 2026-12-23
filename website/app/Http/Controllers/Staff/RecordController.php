@@ -17,6 +17,7 @@ use App\Support\Panel;
 use App\Support\Rows;
 use App\Support\Site;
 use App\Support\Trash;
+use App\Support\Visits;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
@@ -50,6 +51,9 @@ class RecordController extends Controller
         'image' => ['ছবি', 'image', 'nullable|file|max:20480'],
         'photo' => ['ছবি', 'image', 'nullable|file|max:20480'],
         'file' => ['PDF ফাইল (২০ MB পর্যন্ত)', 'pdf', 'nullable|file|max:20480'],
+        'memo' => ['স্মারক নম্বর (না দিলেও চলে)', 'text', 'nullable|string|max:80'],
+        'files' => ['আরও PDF (নামানোর জন্য; সব মিলিয়ে ১০টি)', 'files', 'nullable|array|max:10'],
+        'in_news' => ['হোম পেজের Latest news-এও দেখান', 'check', 'boolean'],
         'link' => ['লিংক (YouTube ভিডিও হলে এখানেই চলবে)', 'url', 'nullable|url:https|max:500'],
         'url' => ['কোথায় যাবে (https://… বা এই সাইটের /notices)', 'text', ''],
         'body' => ['লেখা', 'rich', 'nullable|string|max:400000'],
@@ -69,6 +73,11 @@ class RecordController extends Controller
         $shows = [
             '' => [__('All'), fn ($q) => $q],
             'off' => [__('Not on the site'), fn ($q) => $q->where('is_published', false)],
+            ...(in_array('ends_on', $spec['fields']) && $spec['model'] === Item::class ? [
+                'live' => [__('On the site'), fn ($q) => $q->inState('live')],
+                'waiting' => [__('Its day has not come'), fn ($q) => $q->inState('waiting')],
+                'ended' => [__('Past'), fn ($q) => $q->inState('ended')],
+            ] : []),
             'en' => [__('No English'), fn ($q) => Panel::withoutEnglish($q, $spec)],
         ];
         $show = isset($shows[(string) $request->string('show')]) ? (string) $request->string('show') : '';
@@ -93,6 +102,7 @@ class RecordController extends Controller
 
         return view('staff.records.index', [
             'kind' => $kind, 'spec' => $spec, 'search' => $search, 'show' => $show, 'records' => $records,
+            'reads' => $kind === 'notice' ? Visits::of($records->map(fn ($r) => "/notices/$r->id")->all()) : collect(),
             'shows' => array_map(fn ($s) => [$s[0], $s[1](Panel::query($kind))->count()], $shows),
         ]);
     }
@@ -143,7 +153,7 @@ class RecordController extends Controller
         $fields = $this->fields($kind, $record);
         // A mistake in one field does not keep the others from being seen.
         foreach ($this->validator($request, $kind, $record)->valid() as $name => $value) {
-            if (isset($fields[$name]) && ! in_array($fields[$name][1], ['image', 'pdf'])) {
+            if (isset($fields[$name]) && ! in_array($fields[$name][1], ['image', 'pdf', 'files', 'topic'])) {
                 $record->$name = match ($fields[$name][1]) {
                     'rich' => Html::clean($value), 'rows' => Rows::clean($fields[$name]['of'], $value), default => $value,
                 };
@@ -154,7 +164,13 @@ class RecordController extends Controller
                 $record->$name = $pick;
             }
         }
+        if (($fields['category'][1] ?? null) === 'topic') {
+            $this->topic($request, $record);
+        }
         PageLanguage::set($request->query('lang') === 'bn');
+        if ($spec = Panel::spec($kind)['column']) {
+            $record->$spec = $kind;
+        }
         if (in_array($kind, ['slide', 'block'])) {
             $record->type = $kind;
             $site = app(Site::class);
@@ -167,7 +183,7 @@ class RecordController extends Controller
             return SiteController::homeView($kind === 'slide' ? $record : null)->with('preview', 'ga');
         }
 
-        return view(...$kind === 'page' ? ['page', ['page' => $record]] : ['item', ['item' => $record, 'list' => config("site.lists.$kind")]])
+        return ($kind === 'page' ? view('page', ['page' => $record]) : SiteController::itemView($record))
             ->with('preview', app(Site::class)->design);
     }
 
@@ -239,7 +255,7 @@ class RecordController extends Controller
         $fields = [];
         foreach ($names as $name) {
             $fields[$name] = $own[$name] ?? self::FIELDS[$name];
-            if (in_array($name, self::PAIRS)) {
+            if (in_array($name, self::PAIRS) && $fields[$name][1] !== 'topic') {
                 $fields["{$name}_en"] = $fields[$name];
             }
         }
@@ -254,6 +270,7 @@ class RecordController extends Controller
         return view('staff.records.form', [
             'subject' => $subject, 'draft' => Draft::open($subject), 'versions' => $record->exists ? Version::of($subject) : collect(),
             'kind' => $kind, 'spec' => Panel::spec($kind), 'record' => $record, 'fields' => $this->fields($kind, $record),
+            'topics' => $kind === 'notice' ? $this->topics($record) : [],
             'categories' => $record instanceof Item ? array_map(fn ($column) => Panel::query($kind)->whereNotNull($column)->distinct()->pluck($column), ['category' => 'category', 'category_en' => 'category_en']) : [],
         ]);
     }
@@ -280,6 +297,10 @@ class RecordController extends Controller
         }
         if (isset($rules['url'])) {
             $rules['url'] = ['required', ...array_slice(Panel::PLACE, 1)];
+        }
+
+        if (isset($rules['files'])) {
+            $rules['files.*'] = 'file|max:20480';
         }
 
         return ValidatorFacade::make($request->all(), $rules, array_fill_keys(['url.regex', 'link.regex', 'button_1_url.regex', 'button_2_url.regex', 'button_3_url.regex'], __('Begin with https://, or with / for a page of this site.'))
@@ -311,6 +332,11 @@ class RecordController extends Controller
                     if (array_key_exists($name, $data)) {
                         $old[] = $record->$name;
                     }
+                } elseif ($type === 'files') {
+                    $data[$name] = $this->papers($request, $name, $record->$name ?? [], $old, $fresh);
+                } elseif ($type === 'topic') {
+                    unset($data[$name]);
+                    $this->topic($request, $record);
                 } elseif ($type === 'check') {
                     $data[$name] = $request->boolean($name);
                 } elseif ($type === 'rich' && array_key_exists($name, $data)) {
@@ -328,6 +354,51 @@ class RecordController extends Controller
         Draft::drop($new ? "$kind-new" : "$kind-$record->id");
     }
 
+    /** What a notice may be about; the one it has now stays, though its name is gone from the list. */
+    private function topics(Model $record): array
+    {
+        $all = app(Site::class)->kinds();
+        $now = $record->categoryKey();
+
+        return $now === null || isset($all[$now]) ? $all : $all + [$now => [$record->category, $record->category_en]];
+    }
+
+    private function topic(Request $request, Model $record): void
+    {
+        [$record->category, $record->category_en] = $this->topics($record)[(string) $request->string('category')] ?? [null, null];
+    }
+
+    /**
+     * The further PDFs of a record: those it had, named anew or taken away, then the new ones.
+     *
+     * @param  list<string>  $gone  takes the files that go
+     * @param  list<string>  $come  takes the files that came
+     * @return ?list<array{path: string, name: string}>
+     */
+    private function papers(Request $request, string $name, array $had, array &$gone, array &$come): ?array
+    {
+        $kept = [];
+        $said = (array) $request->input("{$name}_was");
+        foreach ($had as $paper) {
+            $of = (array) ($said[basename($paper['path'], '.pdf')] ?? []);
+            if (! empty($of['drop'])) {
+                $gone[] = $paper['path'];
+
+                continue;
+            }
+            $kept[] = ['path' => $paper['path'], 'name' => mb_substr(trim(is_string($of['name'] ?? null) ? $of['name'] : ''), 0, 120) ?: $paper['name']];
+        }
+        $new = $request->file($name) ?? [];
+        if (count($kept) + count($new) > 10) {
+            throw ValidationException::withMessages([$name => __('At most :n files.', ['n' => Local::digits(10)])]);
+        }
+        foreach ($new as $file) {
+            $kept[] = ['path' => $come[] = Library::add($file, true), 'name' => mb_substr($file->getClientOriginalName(), 0, 120)];
+        }
+
+        return $kept ?: null;
+    }
+
     /** Saves the record, and its texts from before when they change. */
     private function saveTexts(string $kind, Model $record): void
     {
@@ -341,7 +412,7 @@ class RecordController extends Controller
     /** The fields earlier versions hold: name => label. Files are not kept, and an address or a switch is no text. */
     private function texts(string $kind, Model $record): array
     {
-        $fields = array_filter($this->fields($kind, $record), fn ($f, $name) => ! in_array($f[1], ['image', 'pdf', 'check', 'menu', 'choice', 'range']) && $name !== 'slug', ARRAY_FILTER_USE_BOTH);
+        $fields = array_filter($this->fields($kind, $record), fn ($f, $name) => ! in_array($f[1], ['image', 'pdf', 'files', 'topic', 'check', 'menu', 'choice', 'range']) && $name !== 'slug', ARRAY_FILTER_USE_BOTH);
 
         return collect($fields)->map(fn ($f, $name) => $f[0].(str_ends_with($name, '_en') ? ' '.__('(English)') : ''))->all();
     }

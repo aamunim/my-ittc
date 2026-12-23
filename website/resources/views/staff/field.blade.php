@@ -52,6 +52,24 @@
                     @foreach (config('site.menu') as $key => $group)<option value="{{ $key }}" @selected($value === $key)>{{ App\Support\Site::label($group) }}</option>@endforeach
                 </select>
                 @break
+            @case('topic')
+                <select id="{{ $id }}" name="{{ $name }}">
+                    <option value="">{{ __('Nothing chosen') }}</option>
+                    @foreach ($topics as $key => $of)<option value="{{ $key }}" @selected((string) old($name, $record->categoryKey()) === (string) $key)>{{ App\Support\Local::pick($of[1], $of[0]) }}</option>@endforeach
+                </select>
+                <p class="hint"><a href="{{ route('staff.section', 'kinds') }}">{{ __('Change the kinds of notices') }}</a></p>
+                @break
+            @case('files')
+                @foreach ($record->$name ?? [] as $paper)
+                    @php $was = "{$name}_was[".basename($paper['path'], '.pdf').']'; @endphp
+                    <div class="paperrow">
+                        <input name="{{ $was }}[name]" value="{{ $paper['name'] }}" maxlength="120" aria-label="{{ __('Name of the file') }}">
+                        <a class="link" href="{{ App\Support\Media::url($paper['path']) }}" target="_blank" rel="noopener">{{ __('Open') }}</a>
+                        <label class="check"><input type="checkbox" name="{{ $was }}[drop]" value="1"> {{ __('Remove') }}</label>
+                    </div>
+                @endforeach
+                <input id="{{ $id }}" type="file" name="{{ $name }}[]" multiple accept="application/pdf">
+                @break
             @case('category')
                 <input id="{{ $id }}" name="{{ $name }}" value="{{ $value }}" list="{{ $id }}-list" autocomplete="off">
                 <datalist id="{{ $id }}-list">@foreach ($categories[$name] as $c)<option value="{{ $c }}">@endforeach</datalist>
