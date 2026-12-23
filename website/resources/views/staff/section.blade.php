@@ -10,7 +10,7 @@
 @endphp
 @section('title', $name)
 @section('content')
-    @if ($section !== 'helpline')<p class="crumb"><a href="{{ route('staff.home') }}">{{ __('Home page') }}</a></p>@endif
+    @if ($section === 'kinds')<p class="crumb"><a href="{{ route('staff.records.index', 'notice') }}">{{ __('Notices') }}</a></p>@elseif ($section !== 'helpline')<p class="crumb"><a href="{{ route('staff.home') }}">{{ __('Home page') }}</a></p>@endif
     <h1>{{ $name }}</h1>
     @if ($section === 'helpline')<p class="lead">{{ __('The round button at the corner of every page. It opens these names, each with a button to call and one for WhatsApp.') }}</p>@endif
     @if ($more)<p>{{ __('To add or change what is shown here:') }} @foreach ($more as $kind => $label)<a href="{{ route('staff.records.index', $kind) }}">{{ $label }}</a>{{ $loop->last ? '' : ', ' }}@endforeach</p>@endif

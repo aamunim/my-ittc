@@ -17,6 +17,9 @@ class Panel
 {
     public const PHONE = 'regex:/^[0-9০-৯+ -]{6,20}$/u';
 
+    // The fields of a notice that stand after its date.
+    private const DATED = ['ends_on', 'in_news', 'is_urgent', 'is_pinned'];
+
     // An address on this site or any https one.
     public const PLACE = ['nullable', 'max:500', 'regex:~^(https://\S+|/(?!/)\S*)$~'];
 
@@ -38,7 +41,8 @@ class Panel
     {
         if ($list = config("site.lists.$kind")) {
             return ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => Site::label($list), 'one' => __($list['one']),
-                'fields' => ['title', ...$list['fields'], 'published_on', 'is_published']];
+                'fields' => $kind === 'notice' ? ['title', ...array_diff($list['fields'], self::DATED), 'published_on', ...self::DATED, 'is_published'] : ['title', ...$list['fields'], 'published_on', 'is_published']]
+                + ($kind === 'notice' ? self::notice() : []);
         }
         if ($people = config("site.people.$kind")) {
             return ['model' => Person::class, 'column' => 'kind', 'title' => 'name', 'label' => Site::label($people), 'one' => __($people['one']),
@@ -55,6 +59,22 @@ class Panel
             'link' => ['model' => Link::class, 'column' => null, 'title' => 'label', 'label' => __('Quick links'), 'one' => __('Menu'), 'fields' => ['label', 'url', 'ends_on', 'is_urgent', 'is_published']],
             default => abort(404),
         };
+    }
+
+    /** What the form of a notice has that others do not. */
+    private static function notice(): array
+    {
+        return [
+            'own' => [
+                'category' => [__('What it is about'), 'topic', 'nullable|string|max:80'],
+                'file' => [__('The notice as a PDF, up to 20 MB (it is shown on the page)'), 'pdf', 'nullable|file|max:20480'],
+                'image' => [__('A photo of the notice (optional)'), 'image', 'nullable|file|max:20480'],
+                'published_on' => [__('Goes up on (a later date waits until then)'), 'date', 'required|date_format:Y-m-d'],
+                'ends_on' => [__('Comes down after (empty means it stays)'), 'date', 'nullable|date_format:Y-m-d|after_or_equal:published_on'],
+            ],
+            'heads' => ['image' => __('Files'), 'published_on' => __('When and where it is seen')],
+            'new' => ['in_news' => true],
+        ];
     }
 
     /** A slide of the large picture. "heads" stand over the field they are named by; "new" is what a new one begins with. */

@@ -1,0 +1,21 @@
+/* The list of notices and a notice's own page. */
+.notes{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.notes li{position:relative;display:flex;gap:20px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px 22px 14px 14px}.notes li:hover{border-color:var(--blue)}
+.notes time{flex:none;width:76px;text-align:center;background:var(--ink);color:#fff;border-radius:12px;padding:8px 4px 9px;font-size:15px;line-height:1.25;font-weight:600}.notes time b{display:block;font-size:28px;line-height:1.1}.notes time small{display:block;font-weight:400;font-size:13px;opacity:.8}
+.notes div{flex:1;min-width:0}.notes a{font-weight:700;font-size:20px;line-height:1.35}.notes a::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.notes p{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-top:5px;color:var(--muted);font-size:16px}.notes p:not(:has(*)):empty{display:none}
+.notes em,.about em,.kind{font-style:normal;font-weight:700;font-size:14.5px;border-radius:99px;padding:2px 12px;background:#EEF1F5;color:var(--soft)}
+.notes em.hot,.head .about em.hot{background:#C8111A;color:#fff}.notes em.new{background:#DDF5E5;color:#0E6B36}
+.notes i{flex:none;font-style:normal;color:var(--muted);font-weight:600;display:flex;gap:6px;align-items:center;font-size:15px}
+.chips.years{align-items:center;margin-top:-14px}.chips.years a{padding:4px 14px}
+.head .about{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;max-width:none}
+.notice{max-width:860px}.notice .calls{margin:0 0 28px}.notice .calls .btn{gap:9px}.notice h2{font-size:23px;margin:34px 0 12px}
+.notice .photo{display:block;margin-top:28px}.notice .photo img{display:block;max-width:100%;height:auto;border-radius:14px;border:1px solid var(--line)}
+.papers{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:10px}.papers a{display:flex;gap:14px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:14px 18px;background:#fff}.papers a:hover{border-color:var(--blue)}.papers b{flex:1;min-width:0;overflow-wrap:anywhere}.papers .i{flex:none;color:#C8111A}.papers span{color:var(--blue);font-weight:700}
+.pdf{overflow-x:auto;background:#DDE5EB;border-radius:14px;padding:14px;min-height:300px}.pdf>.leaf{position:relative;background:#fff;margin:0 0 12px;box-shadow:0 3px 14px #0a2c4726}.pdf>.leaf:last-child{margin:0}.pdf canvas{display:block;width:100%;height:100%}.pdf .wait{text-align:center;padding:90px 0;margin:auto;color:var(--soft)}
+.beside{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:44px}.beside a{border:1px solid var(--line);border-radius:14px;padding:14px 18px;font-weight:600;background:#fff}.beside a:hover{border-color:var(--blue)}.beside small{display:block;color:var(--muted);font-weight:400;font-size:15px}.beside .next{text-align:right;grid-column:2}
+@media(max-width:620px){
+  .notes li{gap:14px;padding:12px;align-items:flex-start}.notes time{width:62px}.notes time b{font-size:23px}.notes a{font-size:18px}.notes i{position:absolute;right:14px;bottom:10px;font-size:13.5px}.notes p{padding-right:52px;font-size:15px}
+  .notice .calls .btn{flex:1 1 40%;padding-inline:12px;justify-content:center}.pdf{padding:6px}.beside{grid-template-columns:1fr}.beside .next{grid-column:auto}
+}
+@media print{body>*:not(main),.notice .calls,.papers,.notice h2,.pdf,.beside,.crumb{display:none!important}.head{background:none!important;color:#000!important;padding:0 0 12px!important}.head h1{font-size:26px!important;color:#000!important;max-width:none}.head p{color:#333!important}.body{padding:0!important}main::before{content:attr(data-from);display:block;font-weight:700;font-size:18px;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:16px}}

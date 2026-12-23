@@ -1,11 +1,17 @@
 @extends('layout')
 @section('title', $site::label($list))
+@if ($type === 'notice')
+    @push('head')
+        <link rel="stylesheet" href="{{ asset('css/notice.css') }}?v={{ filemtime(public_path('css/notice.css')) }}">
+    @endpush
+@endif
 @section('head')
     <h1>{{ $site::label($list) }}</h1>
-    @if ($items->total() > 8 || $search !== '' || $category !== '')
+    @if ($items->total() > 8 || $search !== '' || $category !== '' || $year || $type === 'notice' && $items->total())
         <form class="find" role="search">
             <input type="search" name="q" value="{{ $search }}" placeholder="{{ __('Search by title') }}" aria-label="{{ __('Search by title') }}">
             @if ($category !== '')<input type="hidden" name="category" value="{{ $category }}">@endif
+            @if ($year)<input type="hidden" name="year" value="{{ $year }}">@endif
             <button class="btn">{{ __('Search') }}</button>
         </form>
     @endif
@@ -19,13 +25,23 @@
             @endforeach
         </p>
     @endif
+    @if ($years->count() > 1)
+        <p class="chips years"><b>{{ __('Year') }}</b>
+            <a href="{{ request()->fullUrlWithQuery(['year' => null, 'page' => null]) }}" @if (! $year) aria-current="true" @endif>{{ __('All') }}</a>
+            @foreach ($years as $y)
+                <a href="{{ request()->fullUrlWithQuery(['year' => $y, 'page' => null]) }}" @if ($year === $y) aria-current="true" @endif>{{ App\Support\Local::digits($y) }}</a>
+            @endforeach
+        </p>
+    @endif
     @if ($items->isEmpty())
-        <p class="none">{{ $search !== '' || $category !== '' ? __('Nothing was found by that name.') : __('Nothing has been added here yet.') }}</p>
+        <p class="none">{{ $search !== '' || $category !== '' || $year ? __('Nothing was found by that name.') : __('Nothing has been added here yet.') }}</p>
+    @elseif ($type === 'notice')
+        @include('parts.notice-list', ['notices' => $items])
     @elseif ($list['look'] === 'rows')
         <ul class="rows big">
             @foreach ($items as $item)
                 <li>
-                    @if ($type === 'notice' || $type === 'publication')
+                    @if ($type === 'publication')
                         <time datetime="{{ $item->published_on->toDateString() }}">{{ App\Support\Local::date($item->published_on) }}</time>
                     @else
                         <time>{{ $categories[$item->categoryKey()]['label'] ?? '' }}</time>

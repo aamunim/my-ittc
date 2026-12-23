@@ -15,6 +15,7 @@ use App\Support\Site;
 use App\Support\Video;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class SiteTest extends TestCase
@@ -83,6 +84,31 @@ class SiteTest extends TestCase
         Setting::create(['key' => 'helpline_show', 'value' => '0']);
         $this->app->forgetInstance(Site::class);
         $this->get('/notices')->assertDontSee('class="helpline"', false)->assertSee('class="ways4"', false);
+    }
+
+    public function test_each_notice_has_a_page_and_the_list_can_be_narrowed(): void
+    {
+        $exam = $this->item(['title' => 'রুটিন', 'title_en' => 'Exam routine', 'body' => null, 'category' => 'পরীক্ষা', 'category_en' => 'Exam', 'memo' => 'ITTC/2026/114',
+            'file' => 'files/'.str_repeat('a', 24).'.pdf', 'files' => [['path' => 'files/'.str_repeat('b', 24).'.pdf', 'name' => 'Seat plan.pdf']]]);
+        $old = $this->item(['title' => 'ছুটি', 'title_en' => 'Holiday', 'category' => 'ছুটি', 'category_en' => 'Holiday', 'published_on' => today()->subYear()->subDay()]);
+        $last = $this->item(['title_en' => 'Last', 'published_on' => today()->subYear()]);
+        $page = "/notices/$exam->id";
+        $this->get('/notices')->assertSee('href="'.url($page).'"', false)->assertSee('class="new"', false)->assertSeeInOrder(['Exam routine', 'Last', 'Holiday']);
+        $this->get('/notices?category='.urlencode('পরীক্ষা'))->assertSee('Exam routine')->assertDontSee("/notices/$old->id", false);
+        $this->get('/notices?year='.$old->published_on->year)->assertSee("/notices/$old->id", false)->assertDontSee(url($page).'"', false);
+        $this->get('/notices?q=2026/114')->assertSee('Exam routine')->assertDontSee("/notices/$old->id", false);
+        $this->get($page)->assertSee('ITTC/2026/114')->assertSee('data-pdf=', false)->assertSee('download="Seat plan.pdf"', false)->assertSee('target="_blank" rel="noopener"><svg', false)
+            ->assertSee(url("/notices/$last->id"), false)->assertDontSee(url("/notices/$old->id"), false)->assertDontSee('class="next"', false);
+        $this->get("/notices/$last->id")->assertSee('data-print', false)->assertSeeInOrder([url("/notices/$old->id"), 'class="next" href="'.url($page)], false);
+        $this->get('/sitemap.xml')->assertSee(url($page));
+        $this->item(['type' => 'news', 'title' => 'n', 'title_en' => 'Own news', 'body' => null]);
+        app(Site::class)->save('design', 'ga');
+        $this->app->forgetInstance(Site::class);
+        $news = fn () => Str::betweenFirst($this->get('/')->getContent(), 'class="news"', '</ul>');
+        $this->assertStringNotContainsString('Exam routine', $news());
+        $exam->update(['in_news' => true]);
+        $this->assertStringContainsString('Exam routine', $news());
+        $this->assertStringContainsString('Own news', $news());
     }
 
     public function test_the_language_switch_keeps_the_page_and_links_keep_the_language(): void

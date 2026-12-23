@@ -21,6 +21,7 @@
     @if ($site->design === 'ga')<link rel="stylesheet" href="{{ asset('css/ga.css') }}?v={{ filemtime(public_path('css/ga.css')) }}">
     <script src="{{ asset('js/first.js') }}?v={{ filemtime(public_path('js/first.js')) }}"></script>@endif
     <script src="{{ asset('js/site.js') }}?v={{ filemtime(public_path('js/site.js')) }}" defer></script>
+    @stack('head')
 </head>
 <body class="{{ $site->design }} @yield('body')">
 <a class="skip" href="#main">{{ __('Skip to the text') }}</a>
@@ -50,7 +51,7 @@
     </div>
 </header>
 @endif
-<main id="main">
+<main id="main" data-from="{{ $site->get('name') }}">
 @hasSection('head')
     <div class="head"><div class="wrap">@yield('head')</div></div>
     <div class="body"><div class="wrap">@yield('content')</div></div>
@@ -98,5 +99,6 @@
         </div>
     </div>
 </footer>
+@stack('scripts')
 </body>
 </html>

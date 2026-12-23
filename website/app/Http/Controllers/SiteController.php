@@ -38,7 +38,7 @@ class SiteController extends Controller
             'rating' => Local::digits(number_format($average, 1)),
             'reviews' => self::picked(Person::shown('review'), $site->picks('reviews_pick')) ?? Person::shown('review')->newest()->limit((int) $site->get('reviews_count') ?: 12)->get(),
         ] + ($site->design === 'ga' ? [
-            'news' => Item::shown('news')->inOrder()->limit(50)->get(),
+            'news' => self::news(),
             'frames' => self::frames($site, $first),
             'questions' => Item::categories('question')->sortByDesc('n')->take(4),
             'questionCount' => Item::shown('question')->count(),
@@ -52,6 +52,15 @@ class SiteController extends Controller
         $found = $ids ? $query->whereKey($ids)->get()->sortBy(fn ($r) => array_search($r->getKey(), $ids))->values() : null;
 
         return $found?->isNotEmpty() ? $found : null;
+    }
+
+    /** The thin line below the menu: staff's own news in their order, and with those without a number the notices sent there. */
+    private static function news(): Collection
+    {
+        $own = Item::shown('news')->inOrder()->limit(50)->get();
+        $rest = $own->whereNull('position')->concat(Item::shown('notice')->where('in_news', true)->newest()->limit(10)->get());
+
+        return $own->whereNotNull('position')->concat($rest->sortByDesc('published_on')->values());
     }
 
     /** What the large picture shows. Until staff make slides: the texts of the settings, over the newest photos in turn. */
@@ -90,8 +99,15 @@ class SiteController extends Controller
         }
         $category = (string) $request->string('category');
         $query = Item::shown($type)
-            ->when($search !== '', fn ($q) => $q->whereAny(['title', 'title_en'], 'like', '%'.addcslashes($search, '%_\\').'%'))
+            ->when($search !== '', fn ($q) => $q->tap(fn ($q) => Panel::like($q, ['title', 'title_en', ...$type === 'notice' ? ['memo', 'body', 'body_en'] : []], $search)))
             ->when($category !== '', fn ($q) => $q->inCategory($category));
+        $year = $request->integer('year');
+        $years = $type === 'notice' ? Item::shown($type)->distinct()->pluck('published_on')->map->year->unique()->sortDesc()->values() : collect();
+        if ($years->contains($year)) {
+            $query->whereBetween('published_on', ["$year-01-01", "$year-12-31 23:59:59"]);
+        } else {
+            $year = null;
+        }
 
         return view('list', [
             'type' => $type,
@@ -100,6 +116,8 @@ class SiteController extends Controller
             'categories' => Item::categories($type),
             'search' => $search,
             'category' => $category,
+            'years' => $years,
+            'year' => $year,
         ]);
     }
 
@@ -116,7 +134,23 @@ class SiteController extends Controller
     {
         $type = $this->key('lists', $path);
 
-        return view('item', ['item' => Item::shown($type)->findOrFail($item), 'list' => config("site.lists.$type")]);
+        return self::itemView(Item::shown($type)->findOrFail($item));
+    }
+
+    /** An item's own page, saved or not. */
+    public static function itemView(Item $item): View
+    {
+        $with = ['item' => $item, 'list' => config("site.lists.$item->type")];
+        if ($item->type !== 'notice') {
+            return view('item', $with);
+        }
+        // By date alone, whatever is kept at the top of the list.
+        $day = ($item->published_on ?? today())->toDateString();
+        $beside = fn (string $than, string $turn) => Item::shown('notice')
+            ->where(fn ($q) => $q->whereDate('published_on', $than, $day)->orWhere(fn ($q) => $q->whereDate('published_on', $day)->where('id', $than, $item->id ?? PHP_INT_MAX)))
+            ->orderBy('published_on', $turn)->orderBy('id', $turn)->first();
+
+        return view('notice', $with + ['older' => $beside('<', 'desc'), 'newer' => $beside('>', 'asc')]);
     }
 
     public function people(Request $request, string $path): View
@@ -182,7 +216,7 @@ class SiteController extends Controller
             ->concat(Page::shown()->pluck('slug')->map(fn ($s) => $at('page', $s)))
             ->concat(Album::shown()->pluck('id')->map(fn ($id) => $at('album', $id)));
         foreach (config('site.lists') as $type => $list) {
-            $ids = Item::shown($type)->where(fn ($q) => $q->whereNotNull('body')->orWhereNotNull('body_en'))->pluck('id');
+            $ids = Item::shown($type)->when($type !== 'notice', fn ($q) => $q->where(fn ($q) => $q->whereNotNull('body')->orWhereNotNull('body_en')))->pluck('id');
             $paths = $paths->concat($ids->map(fn ($id) => $at('item', [$list['path'], $id])));
         }
         $urls = $paths->flatMap(fn ($path) => [url($path), url(rtrim(PageLanguage::bangla($path), '/'))]);

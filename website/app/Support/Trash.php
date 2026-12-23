@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Album;
 use App\Models\Draft;
+use App\Models\Item;
 use App\Models\Message;
 use App\Models\Photo;
 use App\Models\Version;
@@ -53,7 +54,7 @@ class Trash
     {
         Version::where('subject', $name)->delete();
         Draft::where('subject', $name)->delete();
-        $files = [$record->image, $record->photo, $record->file, $record instanceof Photo ? $record->path : null];
+        $files = [$record->image, $record->photo, $record->file, $record instanceof Photo ? $record->path : null, ...array_column($record instanceof Item ? $record->files ?? [] : [], 'path')];
         if ($record instanceof Album) {
             // Its pictures too, those deleted before it included.
             $files = $record->photos()->withTrashed()->pluck('path')->all();

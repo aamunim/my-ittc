@@ -10,6 +10,7 @@
     </div>
     @if ($kind === 'slide')<p class="hint">{{ __('In the Gold design these are the large picture of the home page, up to ten, in the order you number them. A slide without a picture has the large picture of the settings. With no slides, the texts of the settings are shown over the newest gallery photos.') }} <a href="{{ route('staff.section', 'slider') }}">{{ __('Change the design and movement of the slider') }}</a></p>@endif
     @if ($kind === 'news')<p class="hint">{{ __('In the Gold design these take turns in the thin line below the menu of the home page. With no news here, the two newest notices are shown.') }}</p>@endif
+    @if ($kind === 'notice')<p class="hint">{{ __('Each notice has its own page, with its PDF on it.') }} <a href="{{ route('staff.section', 'kinds') }}">{{ __('Change the kinds of notices') }}</a></p>@endif
     <div class="bar">
         <nav class="tabs" aria-label="{{ __('Which to show') }}">
             @foreach ($shows as $key => [$label, $count])
@@ -44,10 +45,11 @@
                             $r->published_on || $r->held_on ? App\Support\Local::date($r->published_on ?? $r->held_on) : null,
                             $kind === 'album' ? trans_choice(':photoscount photo|:photoscount photos', $r->photos_count, ['photoscount' => App\Support\Local::digits($r->photos_count)]) : null,
                             $r->position && in_array($kind, ['news', 'slide']) ? __('Order :position', ['position' => App\Support\Local::digits($r->position)]) : null, $r->t('category'), $r->session, $r->rating ? __('Rating :rating', ['rating' => App\Support\Local::digits($r->rating)]) : null,
+                            $r->memo, $r->in_news ? __('In Latest news') : null, $kind === 'notice' ? trans_choice('read :n time|read :n times', $n = (int) ($reads["/notices/$r->id"] ?? 0), ['n' => App\Support\Local::digits($n)]) : null,
                             $r->is_urgent ? __('Urgent') : null, $r->is_pinned ? __('On top') : null, $r->ends_on ? __('until :endson', ['endson' => App\Support\Local::date($r->ends_on)]) : null,
                         ])->filter()->join(', ') }}</small>
                         <em class="off">{{ __('Not on the site') }}</em>
-                        @if ($r->published_on?->isFuture())<em>{{ __('Its day has not come') }}</em>@elseif ($r->ends_on?->lt(today()))<em>{{ __('Past') }}</em>@endif
+                        @if ($r->published_on?->isFuture())<em>{{ __('Its day has not come') }}</em>@elseif ($r->ends_on?->lt(today()))<em>{{ __('Past') }}</em>@elseif ($kind === 'notice')<em class="live">{{ __('On the site') }}</em>@endif
                         @if (App\Support\Panel::lacksEnglish($r, $spec))<em class="en">{{ __('No English') }}</em>@endif
                     </div>
                     <label class="switch"><input type="checkbox" role="switch" data-show="{{ $r->id }}" autocomplete="off" @checked($r->is_published)><span class="sr">{{ __(':title: show on the site', ['title' => $title]) }}</span></label>
