@@ -309,6 +309,36 @@
   inside.addEventListener('input', (e) => e.target.closest('[data-send]') && (typed = true));
   addEventListener('beforeunload', (e) => typed && e.preventDefault());
 
+  // The parts of a panel, one at a time.
+  document.addEventListener('click', (e) => {
+    const tab = e.target.closest('[data-tab]');
+    if (!tab) return;
+    const box = tab.closest('[data-tabs]');
+    box.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b === tab)));
+    box.querySelectorAll('[data-part]').forEach((p) => (p.hidden = p.dataset.part !== tab.dataset.tab));
+  });
+
+  // Which columns of a table are shown, as this browser chose them.
+  document.querySelectorAll('[data-cols]').forEach((pick) => {
+    const key = `ittc-cols-${pick.dataset.cols}`;
+    const table = document.querySelector(`[data-table="${pick.dataset.cols}"]`);
+    const boxes = [...pick.querySelectorAll('input')];
+    let off = [];
+    try {
+      off = JSON.parse(localStorage.getItem(key)) ?? [];
+    } catch {}
+    const show = () => boxes.forEach((b) => table?.querySelectorAll(`.co-${b.value}`).forEach((cell) => (cell.hidden = !b.checked)));
+    boxes.forEach((b) => (b.checked = !off.includes(b.value)));
+    show();
+    pick.addEventListener('change', () => {
+      show();
+      try {
+        localStorage.setItem(key, JSON.stringify(boxes.filter((b) => !b.checked).map((b) => b.value)));
+      } catch {}
+    });
+    document.addEventListener('click', (e) => pick.contains(e.target) || (pick.open = false));
+  });
+
   // Files dropped on the page go into the form that opens beside it.
   const zone = document.querySelector('[data-drop]');
   if (zone) {

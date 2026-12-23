@@ -19,8 +19,14 @@ class AtRisk
 
     private const CLASSES = 4; // fewer roll calls than this say nothing
 
-    /** Those with the most reasons first: each student with "why", a list. */
+    /** Those with the most reasons first. */
     public static function all(): Collection
+    {
+        return self::look()->filter(fn ($s) => $s->why)->sortByDesc(fn ($s) => count($s->why))->values();
+    }
+
+    /** Every active trainee, by roll, with the reasons in "why", a list. */
+    public static function look(): Collection
     {
         $from = today()->subDays(self::LAST);
         $students = Student::where('is_active', true)->with('batch')->orderBy('code')->get();
@@ -41,6 +47,6 @@ class AtRisk
                 $why[] = __('Attendance :percent%', ['percent' => Local::digits($c->percent)]);
             }
             $s->setAttribute('why', $why);
-        })->filter(fn ($s) => $s->why)->sortByDesc(fn ($s) => count($s->why))->values();
+        });
     }
 }

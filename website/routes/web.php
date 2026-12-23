@@ -105,6 +105,8 @@ Route::middleware('web')->prefix('staff')->group(function () {
             Route::put('settings', [LearnSettingController::class, 'save']);
             Route::get('trainees', [LearnPeopleController::class, 'students'])->name('students');
             Route::post('trainees/fetch', [LearnPeopleController::class, 'fetch'])->name('students.fetch');
+            Route::post('trainees/bulk', [LearnPeopleController::class, 'bulk'])->name('students.bulk');
+            Route::get('trainees/{student}', [LearnPeopleController::class, 'student'])->name('student');
             Route::put('trainees/{student}', [LearnPeopleController::class, 'exempt'])->name('students.exempt');
             Route::get('attendance', [StaffAttendanceController::class, 'index'])->name('attendance');
             Route::get('risk', [StaffAttendanceController::class, 'risk'])->name('risk');
@@ -182,6 +184,8 @@ Route::middleware('web')->prefix('staff')->group(function () {
             });
             Route::get('teachers', [LearnPeopleController::class, 'teachers'])->name('teachers');
             Route::post('teachers', [LearnPeopleController::class, 'addTeacher']);
+            Route::get('teachers/new', [LearnPeopleController::class, 'newTeacher'])->name('teacher.new');
+            Route::get('teachers/{teacher}', [LearnPeopleController::class, 'showTeacher'])->name('teacher');
             Route::put('teachers/{teacher}', [LearnPeopleController::class, 'saveTeacher'])->name('teachers.save');
             Route::post('teachers/{teacher}/password', [LearnPeopleController::class, 'newPassword'])->name('teachers.password');
         });

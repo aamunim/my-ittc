@@ -80,6 +80,17 @@ class Student extends Model
         };
     }
 
+    /** How the LMS stands to this trainee: [word, colour]. */
+    public function feeTag(): array
+    {
+        return $this->is_exempt ? [__('Exempted'), 'b'] : match ($this->feeAct()) {
+            'limit' => [__('Partly closed'), 'y'],
+            'lock' => [__('Fully closed'), 'r'],
+            'remind' => [__('Reminding'), 'y'],
+            default => [__('Fully open'), 'g'],
+        };
+    }
+
     /** What MY ITTC says about the fees: every instalment past its date, up to the whole balance. */
     public function setFees(iterable $installments, float|int|null $balance = null): void
     {

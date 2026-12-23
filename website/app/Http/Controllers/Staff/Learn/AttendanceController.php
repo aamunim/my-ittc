@@ -8,7 +8,6 @@ use App\Models\Learn\ClassTime;
 use App\Models\Learn\RollCall;
 use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
-use App\Support\AtRisk;
 use App\Support\Overview;
 use App\Support\Sheet;
 use Illuminate\Http\RedirectResponse;
@@ -54,8 +53,9 @@ class AttendanceController extends Controller
             'count' => $class->subject->students()->when($class->batch_id, fn ($q) => $q->where('batch_id', $class->batch_id))->count()]);
     }
 
-    public function risk(): View
+    /** Its address of before. */
+    public function risk(): RedirectResponse
     {
-        return view('staff.lms.risk', ['students' => AtRisk::all()]);
+        return redirect()->route('staff.lms.students', ['show' => 'call']);
     }
 }

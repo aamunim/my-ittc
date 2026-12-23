@@ -168,11 +168,11 @@ class Panel
     {
         return [
             ['book', __('Lesson'), route('staff.lms.subjects')],
-            ['folder', __('Material'), route('staff.lms.material')],
+            ['folder', __('Material'), route('staff.lms.material'), true],
             ['pen', __('Assignment'), route('staff.lms.task')],
             ['quiz', __('Quiz'), route('staff.lms.quizzes')],
             ['calendar', __('Class'), route('staff.lms.class')],
-            ['school', __('Teacher'), route('staff.lms.teachers')],
+            ['school', __('Teacher'), route('staff.lms.teacher.new'), true],
         ];
     }
 

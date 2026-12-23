@@ -1,0 +1,2 @@
+{{-- A share in per cent as a ring; $low colours it red. --}}
+<div class="ring"><svg viewBox="0 0 66 66" aria-hidden="true"><circle cx="33" cy="33" r="28"/>@if ($of)<circle cx="33" cy="33" r="28" class="{{ $low ? 'low' : 'got' }}" stroke-dasharray="{{ round($of * 1.759, 1) }} 200" transform="rotate(-90 33 33)"/>@endif</svg><b>{{ $of === null ? '–' : App\Support\Local::digits($of).'%' }}</b><span>{{ $name }}</span></div>
