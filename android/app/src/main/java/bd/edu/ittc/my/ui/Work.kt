@@ -377,6 +377,7 @@ internal fun QuizPage(path: String, leaf: Leaf, s: Place) {
     val c = MaterialTheme.colorScheme
     val busy by s.lms.busy.collectAsStateWithLifecycle()
     val form = "learn/quizzes/${one.id}/start"
+    var started by remember { mutableStateOf(false) }
     PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub, onBack = s.back) }) {
         Spacer(Modifier.height(18.dp))
         Card {
@@ -392,7 +393,7 @@ internal fun QuizPage(path: String, leaf: Leaf, s: Place) {
         if (one.open) {
             Spacer(Modifier.height(16.dp))
             // Not with an old copy: it may have been taken since.
-            MainButton(say("Start"), { s.lms.send(form) { s.lms.load(path) } }, enabled = !leaf.kept, busy = form in busy || (leaf.loading && !leaf.kept), icon = AppIcons.Play)
+            MainButton(say("Start"), { s.lms.send(form) { started = true; s.lms.load(path) } }, enabled = !leaf.kept, busy = form in busy || (started && leaf.loading), icon = AppIcons.Play)
         }
     }
 }
@@ -402,7 +403,7 @@ internal fun QuizPage(path: String, leaf: Leaf, s: Place) {
 internal fun AnswerPage(path: String, leaf: Leaf, s: Place) {
     val paper = read(leaf.sheet, Exam.serializer())?.takeIf { it.questions.isNotEmpty() } ?: return Unreadable(path, s.lms)
     // A copy kept on the phone may have older answers than the website: they would be written over the newer ones.
-    if (leaf.kept) return if (leaf.error == null) Opening() else DidNotCome(leaf.error, path, s.lms)
+    if (leaf.kept) return if (leaf.error == null) Coming(path, s) else DidNotCome(leaf.error, path, s.lms)
     val quiz = remember(paper.attempt) { s.lms.answering(path, paper, leaf) }
     val chosen by quiz.chosen.collectAsStateWithLifecycle()
     val trouble by quiz.trouble.collectAsStateWithLifecycle()

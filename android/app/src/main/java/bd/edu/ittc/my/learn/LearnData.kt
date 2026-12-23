@@ -402,6 +402,9 @@ class Sheet(val text: String) {
     private val tree = LearnJson.parseToJsonElement(text) as JsonObject
     val frame: Frame = LearnJson.decodeFromJsonElement(Frame.serializer(), tree)
 
+    /** Shows just what [other] shows: only the key of its forms may be another one. */
+    fun same(other: Sheet): Boolean = text == other.text || tree - "csrf" == other.tree - "csrf"
+
     /** The next part of a long list, or null. */
     val more: Int? get() = (tree["next"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.toIntOrNull()
 
