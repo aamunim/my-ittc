@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\CountController;
 use App\Http\Controllers\Learn\AppController as LearnAppController;
 use App\Http\Controllers\Learn\AttendanceController;
 use App\Http\Controllers\Learn\GradeController;
@@ -513,6 +514,9 @@ $public = function () {
         Route::get('{slug}', 'page')->where('slug', '[a-z0-9-]+')->name('page');
     });
 };
+// The pages say that they are looked at (js/count.js). No session: it must cost next to nothing.
+Route::post('count', CountController::class)->middleware('throttle:count')->name('count');
+
 // The same pages in both languages. Links use the names without "bn.": PageLanguage puts /bn before them.
 Route::middleware(CountVisit::class)->group(function () use ($public) {
     Route::prefix('bn')->name('bn.')->group($public);

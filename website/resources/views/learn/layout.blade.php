@@ -54,5 +54,6 @@
 <footer class="foot"><a href="{{ route('home') }}">{{ $site->get('name') }}</a>@if ($phone = $site->get('phone'))<a href="tel:+{{ $site::dial($phone) }}">{{ $phone }}</a>@endif</footer>
 <script src="{{ asset('js/learn.js') }}?v={{ filemtime(public_path('js/learn.js')) }}" defer></script>
 @stack('scripts')
+@include('parts.count', ['who' => $me ?? null])
 </body>
 </html>

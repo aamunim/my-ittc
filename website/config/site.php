@@ -121,6 +121,9 @@ return [
             'facebook' => ['Facebook লিংক', 'url', 'https://www.facebook.com/share/1CUV7yieiW/'],
             'youtube' => ['YouTube লিংক', 'url', 'https://www.youtube.com/@Dr.TareqZayed'],
         ],
+        'Google Analytics (না দিলেও চলে)' => [
+            'ga_id' => ['Measurement ID (যেমন G-AB12CD34EF)। শুধু সবার জন্য খোলা পাতায় চলবে; ভিজিটর পাতার হিসাব এটি ছাড়াই হয়', 'ga', null],
+        ],
     ],
 
     // The texts, pictures and numbers of the home page's sections and of its top ("hero"), as in "settings".

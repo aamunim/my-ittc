@@ -201,5 +201,7 @@
     "নোটিশের ধরন": "Kinds",
     "স্মারক নম্বর (না দিলেও চলে)": "Memo number (optional)",
     "আরও PDF (নামানোর জন্য; সব মিলিয়ে ১০টি)": "More PDFs (to download; ten at most)",
-    "হোম পেজের Latest news-এও দেখান": "Show in Latest news on the home page too"
+    "হোম পেজের Latest news-এও দেখান": "Show in Latest news on the home page too",
+    "Google Analytics (না দিলেও চলে)": "Google Analytics (optional)",
+    "Measurement ID (যেমন G-AB12CD34EF)। শুধু সবার জন্য খোলা পাতায় চলবে; ভিজিটর পাতার হিসাব এটি ছাড়াই হয়": "Measurement ID (such as G-AB12CD34EF). It runs on the public pages only; the Visitors page counts without it"
 }

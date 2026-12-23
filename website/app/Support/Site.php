@@ -23,6 +23,8 @@ class Site
 
     private ?bool $faq = null;
 
+    private ?bool $privacy = null;
+
     public string $design;
 
     public function __construct()
@@ -251,6 +253,12 @@ class Site
         [$icon, $bn, $en] = config('site.menu_looks')[$name === $group ? "$name-page" : $name];
 
         return ['icon' => $icon, 'text' => Local::bangla() ? $bn : $en];
+    }
+
+    /** Is the privacy policy on the site? It waits, switched off, until it has been read. */
+    public function hasPrivacy(): bool
+    {
+        return $this->privacy ??= Page::shown()->where('slug', 'privacy-policy')->exists();
     }
 
     public function hasFaq(): bool

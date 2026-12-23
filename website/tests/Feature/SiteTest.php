@@ -37,7 +37,7 @@ class SiteTest extends TestCase
         Album::create(['title' => 'নমুনা'])->photos()->create(['path' => 'images/a.webp']);
         $paths = collect(['/', '/about', '/gallery', '/gallery/1', '/contact', '/notices/1', '/sitemap.xml', '/robots.txt'])
             ->concat(array_map(fn ($l) => '/'.$l['path'], [...array_values(config('site.lists')), ...array_values(config('site.people'))]))
-            ->concat(Page::pluck('slug')->map(fn ($s) => "/$s"));
+            ->concat(Page::shown()->pluck('slug')->map(fn ($s) => "/$s"));
         foreach (array_keys(config('site.designs')) as $design) {
             app(Site::class)->save('design', $design);
             foreach ($paths as $path) {
@@ -57,7 +57,7 @@ class SiteTest extends TestCase
         Item::create(['type' => 'question', 'title' => 'ক', 'title_en' => 'A', 'category' => 'খ', 'category_en' => 'B', 'published_on' => today()]);
         $paths = collect(['/', '/about', '/gallery', '/gallery/1', '/contact', '/nothing-here'])
             ->concat(array_map(fn ($l) => '/'.$l['path'], [...array_values(config('site.lists')), ...array_values(config('site.people'))]))
-            ->concat(Page::pluck('slug')->map(fn ($s) => "/$s"));
+            ->concat(Page::shown()->pluck('slug')->map(fn ($s) => "/$s"));
         foreach (array_keys(config('site.designs')) as $design) {
             app(Site::class)->save('design', $design);
             $this->app->forgetScopedInstances();

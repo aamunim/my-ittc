@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\Album;
 use App\Models\Draft;
 use App\Models\Item;
+use App\Models\Learn\Student;
 use App\Models\Link;
 use App\Models\Message;
 use App\Models\Page;
@@ -17,7 +18,7 @@ use App\Support\LinkCheck;
 use App\Support\Media;
 use App\Support\Rows;
 use App\Support\Site;
-use App\Support\Visits;
+use App\Support\Usage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -987,29 +988,77 @@ class StaffTest extends TestCase
         $this->post('/staff/content/trainee/import')->assertSessionHasErrors('text');
     }
 
-    public function test_visitors_are_counted_without_a_cookie(): void
+    public function test_visitors_and_their_time_are_counted(): void
     {
-        $visit = fn ($path, $agent = 'Mozilla/5.0 Firefox', $ip = '10.0.0.1') => $this->withServerVariables(['REMOTE_ADDR' => $ip])->get($path, ['User-Agent' => $agent]);
         $this->travelTo(now()->setTime(12, 0));
-        $this->assertSame([], $visit('/')->assertOk()->headers->getCookies());
-        $visit('/bn');
-        $visit('/notices', ip: '10.0.0.2');
-        $visit('/bn/notices?category=x');
-        $visit('/nothing-here')->assertNotFound();
-        $visit('/', 'Googlebot/2.1');
-        $visit('/', '');
-        $visit('/robots.txt');
-        $this->assertSame(['*' => 2, '/' => 2, '/notices' => 2], DB::table('visits')->orderBy('page')->pluck('n', 'page')->map(fn ($n) => (int) $n)->all());
-        $this->assertStringNotContainsString('10.0.0', json_encode(DB::table('visitors')->get()));
+        $get = fn ($path, $agent = 'Mozilla/5.0 Firefox') => $this->get($path, ['User-Agent' => $agent]);
+        $this->assertSame([], $get('/')->assertOk()->assertSee('js/count.js', false)->assertDontSee('data-ga', false)->headers->getCookies());
+        $get('/bn/notices?category=x');
+        $get('/notices', 'Googlebot/2.1');
+        $get('/nothing-here')->assertNotFound()->assertDontSee('js/count.js', false);
+        $this->assertSame(['/' => 1, '/notices' => 1], DB::table('visits')->orderBy('page')->pluck('n', 'page')->map(fn ($n) => (int) $n)->all());
 
-        $this->travel(1)->days();
-        $visit('/');
+        $sign = fn (string $who, string $page, int $seconds = 0, bool $opened = true, array $more = [], string $agent = 'Mozilla/5.0 (Linux; Android 14) Mobile') => $this
+            ->postJson('/count', ['v' => str_repeat($who, 32), 'p' => $page, 's' => $seconds, 'o' => $opened] + $more, ['User-Agent' => $agent]);
+        DB::table('visits')->insert(['day' => today()->subDay()->toDateString(), 'page' => '*', 'n' => 4]);
+        $sign('a', '/', more: ['r' => 'l.facebook.com'])->assertNoContent();
+        $this->travel(25)->seconds();
+        $sign('a', '/', 25, false);
+        // More seconds than have passed are not believed.
+        $sign('a', '/bn/notices', 3000, false);
+        $sign('b', '/notices', agent: 'Mozilla/5.0 (Windows NT 10.0)');
+        $sign('c', '/', agent: 'Googlebot/2.1')->assertNoContent();
+        $sign('x', '/')->assertUnprocessable();
+        $this->assertSame([[1, 30, 'phone', 'Facebook', 'web'], [1, 0, 'computer', null, 'web']], DB::table('trips')->get()->map(fn ($t) => [(int) $t->is_new, (int) $t->seconds, $t->device, $t->source, $t->place])->all());
+        $this->assertStringNotContainsString('aaaa', json_encode(DB::table('trips')->get()));
+        $this->assertSame(2, Usage::now());
+
+        $student = Student::create(['ittc_id' => 'i1', 'code' => '101', 'name' => 'Sample One', 'is_active' => true]);
+        Student::create(['ittc_id' => 'i2', 'code' => '102', 'name' => 'Sample Two', 'is_active' => true]);
+        $this->travel(1)->hours();
+        $sign('a', '/learn/subjects/7', more: ['w' => Usage::pass($student)]);
+        $this->travel(70)->seconds();
+        $sign('a', '/learn/subjects/7', 70, false, ['w' => 'forged']);
+        $sign('a', '/');
+        $this->assertSame([2, 4, 1], [Usage::sum(1)->people, Usage::sum(1)->visits, Usage::sum(1, 'lms')->people]);
+        $this->assertSame([4, 2], array_values(Usage::days(2)->all()));
+        $this->assertSame([-50, null], [Usage::change(1), Usage::change(7)]);
+
+        $sign('a', '/learn', more: ['w' => Usage::pass(Student::firstWhere('code', '102'))]);
+        $this->assertSame([4, 5], [Usage::sum(1)->people + 2, Usage::sum(1)->visits]);
+        DB::table('trips')->latest('id')->limit(1)->delete();
+
+        $this->signedIn()->get('/staff/visits?days=7')->assertOk()->assertSee('হোম পেজ')->assertSee('Facebook')->assertDontSee('Sample One');
+        $this->get('/staff/visits?place=lms&days=7')->assertSee('LMS: একটি বিষয়')->assertSeeInOrder(['Sample Two', 'আসেননি', 'Sample One', '১ মিনিট ১০ সেকেন্ড']);
+        $this->get('/staff/visits?place=lms&who=teachers&days=365')->assertOk();
+        foreach (['days', 'people'] as $sheet) {
+            $this->get("/staff/visits?place=lms&excel=$sheet")->assertDownload();
+        }
+        $this->get('/staff')->assertSee('এই সপ্তাহের ভিজিটর')->assertSee('<b>৬</b> জন', false);
+        $this->travel(401)->days();
         $this->artisan('site:empty-trash');
-        $this->assertSame(1, DB::table('visitors')->count());
-        $this->signedIn()->get('/staff/visits?days=7')->assertOk()->assertSee('<b>৩</b> জন', false)->assertSee('হোম পেজ')->assertSee('নোটিশ');
-        $this->get('/staff')->assertSee('এই সপ্তাহের ভিজিটর')->assertSee('<b>৩</b> জন', false);
-        $this->assertSame([2, 1], array_values(Visits::days(2)->all()));
-        $this->assertSame([-50, null], [Visits::change(1), Visits::change(7)]);
+        $this->assertSame(0, DB::table('trips')->count());
+    }
+
+    public function test_google_analytics_runs_on_public_pages_when_its_id_is_given(): void
+    {
+        $this->assertStringNotContainsString('google', $this->get('/')->headers->get('Content-Security-Policy'));
+        $this->signedIn()->put('/staff/settings', ['name' => 'x', 'ga_id' => '"><script>'])->assertSessionHasErrors('ga_id');
+        app(Site::class)->save('ga_id', 'G-AB12CD34');
+        $this->app->forgetInstance(Site::class);
+        $this->assertStringContainsString("script-src 'self' https://*.googletagmanager.com", $this->get('/')->assertSee('data-ga="G-AB12CD34"', false)->headers->get('Content-Security-Policy'));
+        $this->assertStringNotContainsString('google', $this->get('/learn/login')->assertDontSee('data-ga', false)->headers->get('Content-Security-Policy'));
+    }
+
+    public function test_the_privacy_policy_waits_until_it_is_switched_on(): void
+    {
+        $this->get('/privacy-policy')->assertNotFound();
+        $this->get('/')->assertDontSee('/privacy-policy', false);
+        Page::where('slug', 'privacy-policy')->update(['is_published' => true]);
+        $this->app->forgetInstance(Site::class);
+        $this->get('/')->assertSee('/privacy-policy', false);
+        $this->get('/privacy-policy')->assertSee('Who else handles it');
+        $this->get('/bn/privacy-policy')->assertSee('আর কারা এই তথ্য পায়');
     }
 
     public function test_the_calendar_shows_what_comes_and_goes(): void

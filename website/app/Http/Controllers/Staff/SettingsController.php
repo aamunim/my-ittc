@@ -254,6 +254,7 @@ class SettingsController extends Controller
             'email' => 'nullable|email|max:200',
             'url' => 'nullable|url:https|max:500',
             'phone' => ['nullable', Panel::PHONE],
+            'ga' => ['nullable', 'regex:/^G-[A-Z0-9]{4,20}$/'],
             'image' => 'nullable|file|max:20480',
             'area' => 'nullable|string|max:1000',
             default => 'nullable|string|max:200',

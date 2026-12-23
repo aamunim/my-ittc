@@ -52,6 +52,15 @@ class Local
         return $bytes < 1_048_576 ? self::digits((int) ceil($bytes / 1024)).' KB' : self::digits(number_format($bytes / 1_048_576, 1)).' MB';
     }
 
+    /** A length of time: "45 s", "4 min 10 s", "2 h 5 min". */
+    public static function span(int $seconds): string
+    {
+        [$h, $m, $s] = [intdiv($seconds, 3600), intdiv($seconds, 60) % 60, $seconds % 60];
+        $parts = $h ? [':n h' => $h, ':n min' => $m] : [':n min' => $m, ':n s' => $m >= 10 ? 0 : $s];
+
+        return collect($parts)->filter()->map(fn ($n, $of) => __($of, ['n' => self::digits($n)]))->join(' ') ?: __(':n s', ['n' => self::digits($s)]);
+    }
+
     public static function shortDate(CarbonInterface $date): string
     {
         return self::digits($date->day).' '.(self::bangla() ? self::MONTHS[$date->month - 1] : $date->format('F'));
