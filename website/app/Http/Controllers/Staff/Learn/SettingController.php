@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Staff\Learn;
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
 use App\Models\Learn\ClassTime;
+use App\Models\Learn\Contact;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Paper;
 use App\Models\Learn\Question;
@@ -33,6 +34,7 @@ class SettingController extends Controller
         $papers = Paper::where('state', 'sent')->count();
         $open = Question::doesntHave('answers')->count();
         $away = AtRisk::all();
+        $again = Contact::last()->filter->isDue()->whereIn('student_id', (clone $active)->pluck('id'))->count();
         $owing = Roster::teachers()->filter(fn ($t) => $t->is_active && ($t->papers || $t->questions))->sortByDesc(fn ($t) => $t->papers + $t->questions)->values();
         $days = Visits::trainees(14)->chunk(7);
         $week = (clone $active)->where('seen_at', '>=', now()->subDays(7))->count();
@@ -58,6 +60,7 @@ class SettingController extends Controller
                 [$papers, 'pen', $oldest > 7 ? 'r' : 'y', trans_choice('paper waits for marks|papers wait for marks', $papers), $oldest ? __('The oldest: :days, :name', ['days' => $since($oldest), 'name' => $old->t('name')]) : null, route('staff.lms.tasks')],
                 [$open, 'chat', 'b', trans_choice('question without an answer|questions without an answer', $open), null, route('staff.lms.questions', ['open' => 1])],
                 [$away->count(), 'people', 'y', trans_choice('trainee worth a call|trainees worth a call', $away->count()), __('Away for long, work not handed in, or often absent'), route('staff.lms.students', ['show' => 'call'])],
+                [$again, 'phone', 'y', trans_choice('trainee to call again|trainees to call again', $again), __('The day set for the next call has come'), route('staff.lms.students', ['show' => 'again'])],
             ], fn ($row) => $row[0]),
             'owing' => $owing,
             'away' => $away,

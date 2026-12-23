@@ -42,7 +42,7 @@ class PeopleController extends Controller
         $sort = in_array($request->query('sort'), Roster::ORDERS, true) ? $request->query('sort') : 'code';
         $everyone = Roster::trainees();
         $here = $batch ? $everyone->where('batch_id', $batch) : $everyone;
-        $groups = ['all' => $here, 'call' => $here->filter(fn ($s) => $s->why), 'fee' => $here->filter(fn ($s) => $s->overdue), 'today' => $here->filter(fn ($s) => $s->seen_at?->isToday())];
+        $groups = ['all' => $here, 'call' => $here->filter(fn ($s) => $s->why), 'again' => $here->filter(fn ($s) => $s->call?->isDue()), 'fee' => $here->filter(fn ($s) => $s->overdue), 'today' => $here->filter(fn ($s) => $s->seen_at?->isToday())];
         $show = is_string($show) && isset($groups[$show]) ? $show : 'all';
         $found = $groups[$show];
         if ($words !== '') {
@@ -80,9 +80,9 @@ class PeopleController extends Controller
 
     private function sheet(Collection $students): BinaryFileResponse
     {
-        $rows = [[__('Roll'), __('Name'), __('Batch'), __('Last here'), __('Lessons finished (%)'), __('Attendance (%)'), __('Overdue'), __('Days late'), 'LMS', __('Worth a call')]];
+        $rows = [[__('Roll'), __('Name'), __('Batch'), __('Last here'), __('Lessons finished (%)'), __('Attendance (%)'), __('Overdue'), __('Days late'), 'LMS', __('Worth a call'), __('Last call'), __('What was said'), __('Call again on')]];
         foreach ($students as $s) {
-            $rows[] = [$s->code, $s->name, $s->batch?->label() ?? '', $s->seen_at?->format('Y-m-d') ?? '', $s->share ?? '', $s->attends ?? '', $s->overdue, $s->lateDays(), $s->feeTag()[0], implode('; ', $s->why)];
+            $rows[] = [$s->code, $s->name, $s->batch?->label() ?? '', $s->seen_at?->format('Y-m-d') ?? '', $s->share ?? '', $s->attends ?? '', $s->overdue, $s->lateDays(), $s->feeTag()[0], implode('; ', $s->why), $s->call?->said() ?? '', $s->call?->body ?? '', $s->call?->again_on?->format('Y-m-d') ?? ''];
         }
         [$path, $type] = Sheet::make($rows);
 
@@ -99,7 +99,7 @@ class PeopleController extends Controller
         $quizzes = Quiz::withMine($student)->where('opens_at', '<=', now())->orderByDesc('closes_at')->get();
 
         return Panel::beside('staff.lms.pane-student', [
-            's' => $student->load('school'), 'subjects' => $subjects, 'progress' => Subject::progress($student, $subjects), 'tasks' => $tasks, 'quizzes' => $quizzes,
+            's' => $student->load('school', 'leaves', 'contacts'), 'subjects' => $subjects, 'progress' => Subject::progress($student, $subjects), 'tasks' => $tasks, 'quizzes' => $quizzes,
             'handed' => $due->isEmpty() ? null : (int) round(100 * $due->filter(fn ($t) => $t->mine())->count() / $due->count()),
             'marks' => $subjects->mapWithKeys(fn ($s) => [$s->id => Gradebook::rows($s, $student->newCollection([$student]))->first()]),
             'taught' => $student->taught()->with('school')->orderByDesc('day')->orderByDesc('id')->get(),

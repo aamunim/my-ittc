@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Learn;
 
 use App\Http\Controllers\Controller;
 use App\Models\Learn\ClassTime;
+use App\Models\Learn\Leave;
 use App\Models\Learn\RollCall;
 use App\Models\Learn\Subject;
 use App\Support\Learn;
@@ -19,10 +20,11 @@ class AttendanceController extends Controller
     public function index(): View
     {
         $me = Learn::me();
-        $sums = RollCall::sums('subject_id', fn ($q) => $q->where('x.student_id', $me->id));
+        $mine = fn ($q) => $q->where('x.student_id', $me->id);
+        $sums = RollCall::sums('subject_id', $mine);
 
         return view('learn.attendance', ['sums' => $sums, 'subjects' => Subject::whereKey($sums->keys())->orderBy('position')->get(),
-            'missed' => RollCall::whereHas('students', fn ($q) => $q->whereKey($me->id)->where('state', 'a'))->with('subject')->orderByDesc('day')->limit(30)->get()]);
+            'missed' => RollCall::whereIn('id', RollCall::marks($mine)->where('state', 'a')->select('call_id'))->with('subject')->orderByDesc('day')->limit(30)->get()]);
     }
 
     /** The roll call of a class of the routine on one of its days, today or before. */
@@ -35,7 +37,11 @@ class AttendanceController extends Controller
         $students = $class->subject->students()->when($class->batch_id, fn ($q) => $q->where('batch_id', $class->batch_id))->orderBy('code')->get();
         $call = RollCall::where('class_id', $class->id)->whereDate('day', $day)->first();
         if ($request->isMethod('GET')) {
-            return view('learn.teacher.call', ['class' => $class, 'day' => $day, 'students' => $students, 'call' => $call, 'was' => $call ? $call->students()->pluck('state', 'learn_students.id') : collect()]);
+            $leaves = Leave::between($day, $day)->whereIn('student_id', $students->modelKeys())->pluck('student_id');
+
+            return view('learn.teacher.call', ['class' => $class, 'day' => $day, 'students' => $students, 'call' => $call, 'leaves' => $leaves,
+                // Those with leave are taken to be away until the teacher says otherwise.
+                'was' => ($call ? $call->students()->pluck('state', 'learn_students.id') : collect())->union($leaves->mapWithKeys(fn ($id) => [$id => 'a']))]);
         }
         $given = (array) $request->input('state');
         $states = $students->mapWithKeys(fn ($s) => [$s->id => ['state' => is_string($given[$s->id] ?? null) && isset(RollCall::states()[$given[$s->id]]) ? $given[$s->id] : null]]);

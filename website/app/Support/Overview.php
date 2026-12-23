@@ -18,9 +18,8 @@ class Overview
     /** In per cent, of all roll calls: this week, the week before, and each of the last weeks that had one. */
     public static function attendance(): object
     {
-        $days = RollCall::query()->join('learn_roll_call_student as x', 'x.roll_call_id', '=', 'learn_roll_calls.id')
-            ->where('day', '>=', today()->subDays(7 * self::WEEKS - 1)->toDateString())->where('day', '<', today()->addDay()->toDateString())
-            ->selectRaw("day, count(*) as n, sum(case when x.state = 'a' then 1 else 0 end) as absent")->groupBy('day')->toBase()->get();
+        $days = RollCall::marks(fn ($q) => $q->where('day', '>=', today()->subDays(7 * self::WEEKS - 1)->toDateString())->where('day', '<', today()->addDay()->toDateString()))
+            ->where('state', '!=', 'v')->selectRaw("day, count(*) as n, sum(case when state = 'a' then 1 else 0 end) as absent")->groupBy('day')->get();
 
         return self::weeks($days->map(fn ($d) => [self::ago($d->day), $d->n - $d->absent, $d->n]));
     }

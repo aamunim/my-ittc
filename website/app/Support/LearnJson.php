@@ -301,7 +301,7 @@ class LearnJson
                 $x = $d['sums'][$s->id];
 
                 return ['name' => $s->t('name'), 'colour' => static::colour($s), 'part' => $x->percent, 'percent' => Local::digits($x->percent), 'low' => $x->percent < RollCall::LOW,
-                    'sub' => __('Here in :n of :all classes', ['n' => Local::digits($x->all - $x->absent), 'all' => Local::digits($x->all)]).($x->late ? ', '.trans_choice('late once|late :n times', $x->late, ['n' => Local::digits($x->late)]) : '')];
+                    'sub' => __('Here in :n of :all classes', ['n' => Local::digits($x->all - $x->absent), 'all' => Local::digits($x->all)]).($x->late ? ', '.trans_choice('late once|late :n times', $x->late, ['n' => Local::digits($x->late)]) : '').($x->leave ? ', '.trans_choice('on leave once|on leave :n times', $x->leave, ['n' => Local::digits($x->leave)]) : '')];
             }),
             'missed' => static::list($d['missed'], fn ($c) => ['name' => $c->subject->t('name'), 'sub' => Local::date($c->day).', '.ClassTime::time($c->starts_at)]),
         ];
@@ -420,7 +420,7 @@ class LearnJson
 
             return ['title' => $c->subject->t('name'), 'colour' => static::colour($c->subject), 'from' => ClassTime::time($c->starts_at), 'to' => ClassTime::time($c->ends_at),
                 'sub' => collect([$c->takenBy(), $c->place(), $c->off?->why, $at->in])->filter()->join(', '), 'off' => (bool) $c->off, 'now' => $at->now, 'past' => $at->past, 'join' => $at->join,
-                'tag' => $c->off ? __('Cancelled') : ($at->now ? __('Now') : ($state ? RollCall::states()[$state] : null)), 'tone' => $c->off || $state === 'a' ? 'r' : ($at->now ? 'y' : 'g')];
+                'tag' => $c->off ? __('Cancelled') : ($at->now ? __('Now') : ($state ? RollCall::names()[$state] : null)), 'tone' => $c->off || $state === 'a' ? 'r' : ($at->now ? 'y' : 'g')];
         });
     }
 

@@ -4,7 +4,7 @@
     use App\Models\Learn\RollCall; use App\Support\{AtRisk, Local, Roster};
     $query = ['show' => $show === 'all' ? null : $show, 'batch' => $batch, 'q' => $words, 'sort' => $sort === 'code' ? null : $sort, 'down' => $down ?: null];
     $here = fn (array $with = []) => route('staff.lms.students', array_filter($with + $query));
-    $chips = ['all' => __('All'), 'call' => __('Worth a call'), 'fee' => __('Fees overdue'), 'today' => __('Here today')];
+    $chips = ['all' => __('All'), 'call' => __('Worth a call'), 'again' => __('Call again today'), 'fee' => __('Fees overdue'), 'today' => __('Here today')];
     $columns = ['seen' => __('Last here'), 'share' => __('Finished'), 'attends' => __('Attendance'), 'overdue' => __('Overdue')];
     $numbers = ['attends', 'overdue'];
 @endphp
@@ -21,6 +21,7 @@
                 <a class="btn line" href="{{ $here(['excel' => 1]) }}"><x-icon name="down"/>Excel</a></div>
         </div>
         @if ($show === 'call')<p class="muted">{{ __('The last 60 days: 14 days away from the LMS, two or more assignments not handed in, or attendance under 75%.') }}</p>@endif
+        @if ($show === 'again')<p class="muted">{{ __('Those whose day for the next call has come. Writing down a new call takes them off this list.') }}</p>@endif
         @if ($students->isEmpty())<p>{{ __('Nobody here.') }}</p>@else
             <div class="box over"><table class="tbl ppl" data-table="trainees">
                 <thead><tr><th><input type="checkbox" data-all aria-label="{{ __('Choose all') }}"></th>
@@ -33,7 +34,8 @@
                     @php $away = $s->seen_at && $s->seen_at->diffInDays(now()) >= AtRisk::AWAY; [$word, $colour] = $s->feeTag(); @endphp
                     <tr>
                         <td><input type="checkbox" form="bulk" name="ids[]" value="{{ $s->id }}" aria-label="{{ __('Choose :name', ['name' => $s->name]) }}"></td>
-                        <td><a class="pers" href="{{ route('staff.lms.student', $s) }}" data-pane>@include('staff.lms.face', ['name' => $s->name, 'id' => $s->id])<span><b>{{ $s->name }}</b><small>{{ __('Roll :code', ['code' => Local::digits($s->code)]) }}@if ($s->batch), {{ $s->batch->label() }}@endif</small>@if ($show === 'call')@foreach ($s->why as $why)<em class="tag {{ count($s->why) > 1 ? 'r' : 'y' }}">{{ $why }}</em> @endforeach @endif</span></a></td>
+                        <td><a class="pers" href="{{ route('staff.lms.student', $s) }}" data-pane>@include('staff.lms.face', ['name' => $s->name, 'id' => $s->id])<span><b>{{ $s->name }}</b><small>{{ __('Roll :code', ['code' => Local::digits($s->code)]) }}@if ($s->batch), {{ $s->batch->label() }}@endif</small>@if (in_array($show, ['call', 'again']))@foreach ($s->why as $why)<em class="tag {{ count($s->why) > 1 ? 'r' : 'y' }}">{{ $why }}</em> @endforeach @endif @if ($s->leave)<em class="tag b">{{ __('On leave until :day', ['day' => Local::shortDate($s->leave->to_day)]) }}</em>@endif</span></a>
+                            @if (in_array($show, ['call', 'again']))<div class="lastcall">@if ($s->call)<b>{{ $s->call->said() }}</b>@if ($s->call->body)<span>{{ Str::limit($s->call->body, 140) }}</span>@endif @if ($s->call->again_on)<em class="tag {{ $s->call->isDue() ? 'r' : 'y' }}">{{ __('Call again on :day', ['day' => Local::shortDate($s->call->again_on)]) }}</em>@endif @else<span>{{ __('Not called yet') }}</span>@endif<a href="{{ route('staff.lms.student', [$s, 'tab' => 'care']) }}" data-pane>{{ __('Write down a call') }}</a></div>@endif</td>
                         <td class="co-seen" data-l="{{ __('Last here') }}">@if ($away)<span class="tag r">{{ Roster::ago($s->seen_at) }}</span>@else{{ Roster::ago($s->seen_at) }}@endif</td>
                         <td class="co-share" data-l="{{ __('Finished') }}">@if ($s->share === null)–@else<span class="load"><i><u style="width:{{ $s->share }}%"></u></i><b>{{ Local::digits($s->share) }}%</b></span>@endif</td>
                         <td class="n co-attends" data-l="{{ __('Attendance') }}">@if ($s->attends === null)–@elseif ($s->attends < RollCall::LOW)<span class="tag r">{{ Local::digits($s->attends) }}%</span>@else{{ Local::digits($s->attends) }}%@endif</td>

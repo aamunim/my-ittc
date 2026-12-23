@@ -45,6 +45,18 @@ class Student extends Model
         return $this->hasMany(Paper::class);
     }
 
+    /** The approved leaves, the latest first. */
+    public function leaves(): HasMany
+    {
+        return $this->hasMany(Leave::class)->orderByDesc('from_day')->orderByDesc('id');
+    }
+
+    /** The calls and notes of the office, the latest first. */
+    public function contacts(): HasMany
+    {
+        return $this->hasMany(Contact::class)->latest('id');
+    }
+
     public function isTeacher(): bool
     {
         return false;
