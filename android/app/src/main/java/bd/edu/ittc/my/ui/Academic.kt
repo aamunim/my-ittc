@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -121,6 +122,12 @@ fun AcademicPage(s: Screen.Home, vm: AppViewModel) {
     val lms = vm.academic
     BackHandler { if (lms?.back() != true) vm.showPage(Page.Dashboard) }
     if (!s.learn || lms == null) return NotYet { vm.showPage(Page.Dashboard) }
+    Pages(s, vm, lms)
+}
+
+/** The open pages, the last one seen. [s] is null for a teacher. */
+@Composable
+internal fun Pages(s: Screen.Home?, vm: AppViewModel, lms: Academic) {
     AskToTell()
     // The language changed: the pages again, in it.
     val bangla = Tongue.bangla
@@ -142,7 +149,7 @@ fun AcademicPage(s: Screen.Home, vm: AppViewModel) {
         ) { list ->
             val path = list.last()
             places.SaveableStateProvider(path) {
-                if (isDrawn(path)) Drawn(path, leaves[path] ?: Leaf(loading = true), s, vm, lms, leaves) else LearnPage(vm, path)
+                if (isDrawn(path)) Drawn(path, leaves[path] ?: Leaf(loading = true), s, vm, lms, leaves) else LearnPage(vm, lms, path)
             }
         }
         said?.let { words ->
@@ -158,16 +165,18 @@ fun AcademicPage(s: Screen.Home, vm: AppViewModel) {
 
 /** The page at [path], by its kind. */
 @Composable
-private fun Drawn(path: String, leaf: Leaf, s: Screen.Home, vm: AppViewModel, lms: Academic, leaves: Map<String, Leaf>) {
+private fun Drawn(path: String, leaf: Leaf, s: Screen.Home?, vm: AppViewModel, lms: Academic, leaves: Map<String, Leaf>) {
     val one = Place(vm, lms, leaves)
     val sheet = leaf.sheet
     if (sheet == null) {
-        if (leaf.loading || leaf.error == null) Opening() else DidNotCome(leaf.error, path, lms)
+        if (leaf.loading || leaf.error == null) Opening() else DidNotCome(leaf.error, path, lms, onLeave = if (lms.teacher && path == TODAY) vm::leaveTeacher else null)
         return
     }
     if (sheet.frame.shut) return Closed(path, sheet.frame, leaf, vm, lms)
+    if (sheet.frame.page == "portfolio") return PortfolioPage(path, leaf, one)
+    if (s == null && staffPage(path, leaf, one)) return
     when (path.substringBefore('?')) {
-        TODAY -> TodayPage(path, leaf, s, vm, lms)
+        TODAY -> if (s != null) TodayPage(path, leaf, s, vm, lms)
         "learn/routine" -> RoutinePage(path, one)
         "learn/subjects" -> SubjectsPage(path, leaf, one)
         "learn/materials" -> MaterialsPage(path, leaf, one)
@@ -198,7 +207,7 @@ private fun Drawn(path: String, leaf: Leaf, s: Screen.Home, vm: AppViewModel, lm
 
 /** What every page of the LMS works with. */
 internal class Place(val vm: AppViewModel, val lms: Academic, private val leaves: Map<String, Leaf>) {
-    val back: () -> Unit = { if (!lms.back()) vm.showPage(Page.Dashboard) }
+    val back: () -> Unit = { if (!lms.back() && !lms.teacher) vm.showPage(Page.Dashboard) }
 
     /** What is at [key]: a tab, a week or a search of the page. Asked again on coming back to it. */
     @Composable
@@ -216,10 +225,10 @@ internal class Place(val vm: AppViewModel, val lms: Academic, private val leaves
 
 /** The page is not on the phone and did not come. The files saved on the phone still open. */
 @Composable
-internal fun DidNotCome(why: String, path: String, lms: Academic) {
+internal fun DidNotCome(why: String, path: String, lms: Academic, onLeave: (() -> Unit)? = null) {
     val files = phoneFiles()
     var shelf by rememberSaveable { mutableStateOf(false) }
-    NotOpen(why, hasFiles = remember(shelf) { files.all().isNotEmpty() }, onFiles = { shelf = true }, onAgain = { lms.load(path) }, onLeave = null)
+    NotOpen(why, hasFiles = remember(shelf) { files.all().isNotEmpty() }, onFiles = { shelf = true }, onAgain = { lms.load(path) }, onLeave = onLeave)
     if (shelf) Shelf(lms) { shelf = false }
 }
 
@@ -256,17 +265,29 @@ internal fun More(key: String, leaf: Leaf, lms: Academic) {
 @Composable
 internal fun <T> read(sheet: Sheet?, kind: KSerializer<T>): T? = remember(sheet, kind) { runCatching { sheet?.read(kind) }.getOrNull() }
 
-/** The scrolling body of a page: pulled down it is asked again. [top] is over the first part, edge to edge. */
+/**
+ * The scrolling body of a page: pulled down it is asked again. [top] is over the first part, edge to edge;
+ * [foot] stays below, above the keyboard.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PageBody(path: String, leaf: Leaf, lms: Academic, top: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    PullToRefreshBox(isRefreshing = leaf.loading && !leaf.kept, onRefresh = { lms.load(path) }, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            top()
-            Column(Modifier.fillMaxWidth().padding(horizontal = Edge)) {
-                Kept(leaf)
-                content()
-                Spacer(Modifier.navigationBarsPadding().height(MenuSpace))
+internal fun PageBody(path: String, leaf: Leaf, lms: Academic, top: @Composable ColumnScope.() -> Unit, foot: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize()) {
+        PullToRefreshBox(isRefreshing = leaf.loading && !leaf.kept, onRefresh = { lms.load(path) }, modifier = Modifier.fillMaxWidth().weight(1f)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                top()
+                Column(Modifier.fillMaxWidth().padding(horizontal = Edge)) {
+                    Kept(leaf)
+                    content()
+                    if (foot != null) Spacer(Modifier.height(24.dp)) else Spacer(Modifier.navigationBarsPadding().then(if (lms.teacher) Modifier.imePadding() else Modifier).height(if (lms.teacher) 40.dp else MenuSpace))
+                }
+            }
+        }
+        if (foot != null) {
+            Column(Modifier.fillMaxWidth().background(c.surface)) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.outlineVariant))
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = Edge, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), content = foot)
             }
         }
     }
@@ -294,7 +315,7 @@ internal fun Hero(title: String, sub: String? = null, colour: Color = Ink, onBac
             Spacer(Modifier.weight(1f))
             action()
         }
-        Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 31.sp, letterSpacing = (-0.4).sp, modifier = Modifier.padding(top = 14.dp).semantics { heading() })
+        Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 31.sp, letterSpacing = (-0.4).sp, modifier = Modifier.fillMaxWidth().padding(top = 14.dp).semantics { heading() })
         if (!sub.isNullOrEmpty()) Text(sub, color = Color.White.copy(alpha = 0.82f), fontSize = 14.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp))
         below()
     }
@@ -354,7 +375,7 @@ internal fun LineRow(line: Line, icon: ImageVector?, onOpen: (String) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(ink.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-            if (icon != null) Icon(icon, contentDescription = null, Modifier.size(20.dp), tint = ink) else Text(line.badge.orEmpty(), color = ink, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, maxLines = 1)
+            if (icon != null) Icon(icon, contentDescription = null, Modifier.size(20.dp), tint = ink) else Text(line.badge.orEmpty(), color = ink, fontWeight = FontWeight.ExtraBold, fontSize = if (line.badge.orEmpty().length < 3) 18.sp else 12.sp, maxLines = 1)
         }
         Column(Modifier.weight(1f)) {
             Text(line.title, color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)

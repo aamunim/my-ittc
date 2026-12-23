@@ -12,7 +12,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
+import android.provider.OpenableColumns
 import android.webkit.WebStorage
+import kotlinx.serialization.builtins.ListSerializer
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import bd.edu.ittc.my.session.Sealer
@@ -37,13 +39,24 @@ interface LearnStore {
 
     fun keep(path: String, sheet: Sheet) = Unit
 
+    /** The teacher who signed in on this phone last. */
+    var owner: String
+
+    /** What waits for the internet. */
+    var later: List<Later>
+
     /** On signing out: nothing of the LMS stays on the phone. */
     fun clear()
+
+    /** Another teacher signed in: nothing of the one before stays. */
+    fun sweep()
 }
 
 /** For tests. */
 class MemoryLearnStore(override var teacher: Boolean = false) : LearnStore {
     var cleared = 0
+    override var owner = ""
+    override var later = emptyList<Later>()
     var watching = false
     val pages = java.util.concurrent.ConcurrentHashMap<String, Pair<Sheet, Long>>()
     override fun watch(open: Boolean) {
@@ -55,8 +68,13 @@ class MemoryLearnStore(override var teacher: Boolean = false) : LearnStore {
     }
     override fun clear() {
         teacher = false
-        pages.clear()
+        sweep()
         cleared++
+    }
+    override fun sweep() {
+        owner = ""
+        later = emptyList()
+        pages.clear()
     }
 }
 
@@ -75,6 +93,18 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
         set(value) = prefs.edit { putBoolean("teacher", value) }
 
     override fun watch(open: Boolean) = if (open) news().start() else news().stop()
+
+    override var owner: String
+        get() = prefs.getString("owner", "").orEmpty()
+        set(value) = prefs.edit { putString("owner", value) }
+
+    private val queue = File(context.filesDir, "learn-later")
+
+    override var later: List<Later>
+        get() = runCatching { LearnJson.decodeFromString(ListSerializer(Later.serializer()), Sealer.open(queue.readBytes()).decodeToString()) }.getOrDefault(emptyList())
+        set(value) {
+            if (value.isEmpty()) queue.delete() else runCatching { queue.writeBytes(Sealer.seal(LearnJson.encodeToString(ListSerializer(Later.serializer()), value).encodeToByteArray())) }
+        }
 
     private val leaves = File(context.filesDir, "learn-pages")
 
@@ -107,9 +137,7 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
      * as it is. Null when it is neither.
      */
     suspend fun page(from: Uri): File? = withContext(Dispatchers.IO) {
-        going.mkdirs()
-        // Those of last week were sent, or forgotten.
-        going.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 7 * 24 * 3600_000L }?.forEach { it.delete() }
+        tidy()
         val raw = File.createTempFile("page-", PART, going)
         try {
             (context.contentResolver.openInputStream(from) ?: return@withContext null).use { file -> raw.outputStream().use { file.copyTo(it) } }
@@ -131,6 +159,37 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
 
     private fun InputStream.readNBytesOf(n: Int): ByteArray = ByteArray(n).also { DataInputStream(this).run { runCatching { readFully(it) } } }
 
+    private fun tidy() {
+        going.mkdirs()
+        // Those of last week were sent, or forgotten.
+        going.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 7 * 24 * 3600_000L }?.forEach { it.deleteRecursively() }
+    }
+
+    /** A copy of a file a teacher chose, to send as it is, with its own name. Null when it cannot be read. */
+    suspend fun whole(from: Uri): File? = withContext(Dispatchers.IO) {
+        tidy()
+        val own = File(going, "of-" + System.nanoTime())
+        try {
+            val name = context.contentResolver.query(from, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+            val end = MimeTypeMap.getSingleton().getExtensionFromMimeType(context.contentResolver.getType(from))
+            own.mkdirs()
+            val file = File(own, fileName("filename=\"${name.orEmpty().replace('"', ' ')}\"", "", end))
+            (context.contentResolver.openInputStream(from) ?: return@withContext null).use { all -> file.outputStream().use { all.copyTo(it) } }
+            file
+        } catch (_: IOException) {
+            own.deleteRecursively()
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    /** A new, empty place for a spoken comment. */
+    fun newVoice(): File {
+        tidy()
+        return File.createTempFile("voice-", ".m4a", going)
+    }
+
     private val reading = File(context.cacheDir, "learn-read")
 
     /** Where a file is kept to be read inside the app. The phone may take the room back. */
@@ -140,6 +199,12 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
     fun toKeep(file: Attached, title: String): File {
         val end = file.name.substringAfterLast('.', "")
         return File(dir, fileName("filename=\"${title.replace('"', ' ').take(60).trim()}${if (end.isEmpty()) "" else ".$end"}\"", file.url, null))
+    }
+
+    /** Keeps a PDF the app made among the downloaded files. */
+    suspend fun keepPdf(title: String, make: () -> ByteArray): File = withContext(Dispatchers.IO) {
+        dir.mkdirs()
+        toKeep(Attached(name = "$title.pdf"), title).also { it.writeBytes(make()) }
     }
 
     /** Brings a file with the page's own sign-in. */
@@ -187,16 +252,22 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
     override fun clear() {
         teacher = false
         news().stop()
-        dir.deleteRecursively()
-        shots.deleteRecursively()
-        leaves.deleteRecursively()
-        reading.deleteRecursively()
-        going.deleteRecursively()
+        sweep()
         CookieManager.getInstance().run {
             removeAllCookies(null)
             flush()
         }
         WebStorage.getInstance().deleteAllData()
+    }
+
+    override fun sweep() {
+        owner = ""
+        queue.delete()
+        dir.deleteRecursively()
+        shots.deleteRecursively()
+        leaves.deleteRecursively()
+        reading.deleteRecursively()
+        going.deleteRecursively()
     }
 
     private companion object {

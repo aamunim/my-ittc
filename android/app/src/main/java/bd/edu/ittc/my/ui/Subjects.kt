@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.edu.ittc.my.learn.Academic
 import bd.edu.ittc.my.learn.Asked
@@ -116,7 +117,7 @@ internal fun RoutinePage(path: String, s: Place) {
                     Text(day.sub, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     if (day.today) Tag(say("Today"), "b")
                 }
-                Classes(day.classes, s.vm::openLink)
+                Classes(day.classes, s.vm::openLink, s.lms::go)
             }
         }
     }
@@ -151,14 +152,20 @@ internal fun SubjectPage(path: String, first: Leaf, s: Place) {
     }) {
         s.Fee(leaf)
         Spacer(Modifier.height(18.dp))
+        seen?.add?.let {
+            MainButton(it.title, { s.lms.go(it.to) }, icon = AppIcons.Plus)
+            Spacer(Modifier.height(14.dp))
+        }
         when {
             seen == null -> Waiting(key, leaf, s.lms)
             tab == "materials" -> if (seen.rows.isEmpty()) Nothing(say("No materials yet."), AppIcons.Folder) else Lines(seen.rows, null, s.lms::go)
             tab == "work" -> if (seen.rows.isEmpty()) Nothing(say("No assignments yet."), AppIcons.Pen) else Lines(seen.rows, AppIcons.Pen, s.lms::go)
             tab == "questions" -> {
                 Questions(seen.questions, s.lms::go)
-                Spacer(Modifier.height(12.dp))
-                QuietButton(say("Ask a question"), { s.lms.go("learn/questions/ask?subject=${course.id}") })
+                if (!s.lms.teacher) {
+                    Spacer(Modifier.height(12.dp))
+                    QuietButton(say("Ask a question"), { s.lms.go("learn/questions/ask?subject=${course.id}") })
+                }
             }
             seen.chapters.isEmpty() -> Nothing(say("No lessons yet."), AppIcons.Book)
             else -> Path(seen.chapters, course.colour, s.lms::go)
@@ -268,6 +275,7 @@ private fun Steps(lessons: List<Step>, ink: Color, onOpen: (String) -> Unit) {
                     Text(one.title, color = if (one.here) ink else if (open) c.onSurface else c.onSurfaceVariant, fontWeight = if (one.here) FontWeight.ExtraBold else FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp)
                     Text(one.opens ?: one.sub, color = c.onSurfaceVariant, fontSize = 12.5.sp)
                 }
+                if (one.hidden) Tag(say("Hidden"), "")
                 if (one.here) Icon(AppIcons.Next, contentDescription = null, Modifier.size(18.dp), tint = ink)
             }
         }
@@ -280,7 +288,7 @@ internal fun LessonPage(path: String, leaf: Leaf, s: Place) {
     val c = MaterialTheme.colorScheme
     val ink = subjectInk(one.subject.colour)
     val busy by s.lms.busy.collectAsStateWithLifecycle()
-    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub, subjectColour(one.subject.colour), s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub, subjectColour(one.subject.colour), s.back, action = { one.edit?.let { edit -> RoundIcon(AppIcons.Pen, say("Change")) { s.lms.go(edit) } } }) }) {
         Spacer(Modifier.height(18.dp))
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             one.video?.let { Film(it, one.title, s.vm.learnSite, s.vm::openLink) }
@@ -290,7 +298,9 @@ internal fun LessonPage(path: String, leaf: Leaf, s: Place) {
             }
             if (!one.body.isNullOrBlank()) Card { Prose(one.body, s.vm::openLink) }
             val form = "learn/subjects/lesson/${one.id}/done"
-            if (one.done) {
+            if (s.lms.teacher) {
+                one.add?.let { QuietButton(say("Add a material"), { s.lms.go(it) }) }
+            } else if (one.done) {
                 DoneButton(form in busy) { s.lms.send(form, JsonObject(mapOf("done" to JsonPrimitive(0)))) { s.lms.load(path) } }
             } else {
                 MainButton(say("Mark as finished"), { s.lms.send(form, JsonObject(mapOf("done" to JsonPrimitive(1)))) { s.lms.load(path) } }, busy = form in busy, icon = AppIcons.Check)
@@ -308,8 +318,10 @@ internal fun LessonPage(path: String, leaf: Leaf, s: Place) {
                 }
             }
         }
-        Heading(say("My notes"))
-        MyNote("learn/subjects/lesson/${one.id}/note", one.note.orEmpty(), leaf, s.lms)
+        if (!s.lms.teacher) {
+            Heading(say("My notes"))
+            MyNote("learn/subjects/lesson/${one.id}/note", one.note.orEmpty(), leaf, s.lms)
+        }
         if (one.materials.isNotEmpty()) {
             Heading(say("Materials for this lesson"))
             Lines(one.materials, null, s.lms::go)
@@ -320,8 +332,10 @@ internal fun LessonPage(path: String, leaf: Leaf, s: Place) {
         }
         Heading(say("Questions on this lesson"))
         Questions(one.questions, s.lms::go)
-        Spacer(Modifier.height(12.dp))
-        QuietButton(say("Ask a question"), { s.lms.go("learn/questions/ask?lesson=${one.id}") })
+        if (!s.lms.teacher) {
+            Spacer(Modifier.height(12.dp))
+            QuietButton(say("Ask a question"), { s.lms.go("learn/questions/ask?lesson=${one.id}") })
+        }
     }
 }
 
@@ -524,7 +538,9 @@ internal fun MaterialPage(path: String, leaf: Leaf, s: Place) {
     val form = "learn/materials/${one.id}/star"
     PageBody(path, leaf, s.lms, top = {
         Hero(one.title, one.sub, subjectColour(one.colour), s.back, action = {
-            RoundIcon(AppIcons.Star, if (one.starred) say("Saved for later. Press to undo") else say("Save for later"), on = one.starred) {
+            if (s.lms.teacher) {
+                one.edit?.let { edit -> RoundIcon(AppIcons.Pen, say("Change")) { s.lms.go(edit) } }
+            } else RoundIcon(AppIcons.Star, if (one.starred) say("Saved for later. Press to undo") else say("Save for later"), on = one.starred) {
                 s.lms.send(form, JsonObject(mapOf("on" to JsonPrimitive(if (one.starred) 0 else 1)))) { s.lms.load(path) }
             }
         })

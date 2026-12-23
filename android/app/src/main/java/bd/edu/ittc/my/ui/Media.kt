@@ -17,6 +17,7 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,10 +70,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
@@ -302,27 +306,23 @@ private fun Paper(file: Attached, title: String, lms: Academic, pins: List<Pin>)
             Icon(AppIcons.Next, contentDescription = null, Modifier.size(22.dp), tint = c.primary)
         }
     }
-    if (open) Reader(file, title, lms, pins, place) { open = false }
+    if (open) Reader(listOf(file), title, lms, pins, place) { open = false }
 }
 
-/** A PDF over the whole screen: its pages one under the other, larger with two fingers or the buttons. */
+/** How a teacher marks what is read: a press on a page at [at] (0 to 1), or on a mark. [bar] is under the pages. */
+internal class Marking(val at: (Attached, Int, Offset) -> Unit, val out: (Pin) -> Unit, val bar: @Composable () -> Unit)
+
+/** A page to read: of an open PDF, or a picture. */
+private class Side(val file: Attached, val book: Book? = null, val n: Int = 0)
+
+/** Files over the whole screen: their pages one under the other, larger with two fingers or the buttons. */
 @Composable
-private fun Reader(file: Attached, title: String, lms: Academic, pins: List<Pin>, place: LazyListState, onClose: () -> Unit) {
-    val c = MaterialTheme.colorScheme
+internal fun Reader(files: List<Attached>, title: String, lms: Academic, pins: List<Pin>, place: LazyListState, marking: Marking? = null, onClose: () -> Unit) {
     var turn by remember { mutableIntStateOf(0) }
     var zoom by rememberSaveable { mutableFloatStateOf(1f) }
-    val come = coming(file, lms, turn)
-    val book by produceState<Result<Book>?>(null, come.file) {
-        val from = come.file ?: return@produceState
-        val opened = withContext(Dispatchers.IO) { runCatching { Book(from) } }
-        value = opened
-        try {
-            awaitCancellation()
-        } finally {
-            opened.getOrNull()?.close()
-        }
-    }
-    val pages = book?.getOrNull()
+    val opened = files.map { file -> key(file.url) { file to if (file.kind == "pdf") opened(file, lms, turn) else null } }
+    // A PDF is one side until its pages are known.
+    val sides = opened.flatMap { (file, come) -> come?.second?.getOrNull()?.let { book -> List(book.count) { Side(file, book, it) } } ?: listOf(Side(file)) }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(pale)) {
             Row(Modifier.fillMaxWidth().background(Ink).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -330,32 +330,84 @@ private fun Reader(file: Attached, title: String, lms: Academic, pins: List<Pin>
                 Column(Modifier.weight(1f)) {
                     Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val at by remember(place) { derivedStateOf { place.firstVisibleItemIndex } }
-                    if (pages != null) Text(say("Page {0} of {1}", at + 1, pages.count), color = Color.White.copy(alpha = 0.8f), fontSize = 12.5.sp)
+                    Text(say("Page {0} of {1}", minOf(at + 1, sides.size), sides.size), color = Color.White.copy(alpha = 0.8f), fontSize = 12.5.sp)
                 }
-                if (pages != null) {
-                    RoundIcon(AppIcons.Minus, say("Smaller")) { zoom = (zoom / 1.4f).coerceAtLeast(1f) }
-                    RoundIcon(AppIcons.Plus, say("Larger")) { zoom = (zoom * 1.4f).coerceAtMost(MOST) }
-                }
+                RoundIcon(AppIcons.Minus, say("Smaller")) { zoom = (zoom / 1.4f).coerceAtLeast(1f) }
+                RoundIcon(AppIcons.Plus, say("Larger")) { zoom = (zoom * 1.4f).coerceAtMost(MOST) }
             }
-            when {
-                pages != null -> {
-                    val fingers = rememberTransformableState { by, _, _ -> zoom = (zoom * by).coerceIn(1f, MOST) }
-                    BoxWithConstraints(Modifier.fillMaxSize().transformable(fingers, canPan = { false })) {
-                        val wide = maxWidth
-                        Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
-                            LazyColumn(Modifier.width(wide * zoom).fillMaxHeight(), state = place, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(pages.count) { n -> Leaflet(pages, n, wide, pins.filter { it.p == n + 1 }) }
-                                item { Spacer(Modifier.navigationBarsPadding().height(20.dp)) }
+            val fingers = rememberTransformableState { by, _, _ -> zoom = (zoom * by).coerceIn(1f, MOST) }
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clipToBounds().transformable(fingers, canPan = { false })) {
+                val wide = maxWidth
+                Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
+                    LazyColumn(Modifier.width(wide * zoom).fillMaxHeight(), state = place, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(sides) { side ->
+                            val book = side.book
+                            when {
+                                book != null -> Leaflet(book, side.n, wide, pins.filter { it.f == side.file.id && it.p == side.n + 1 }, marking, side.file)
+                                side.file.kind == "pdf" -> {
+                                    val (come, failed) = opened.first { it.first === side.file }.second!!
+                                    Box(Modifier.fillMaxWidth().heightIn(min = 360.dp), contentAlignment = Alignment.Center) {
+                                        when {
+                                            come.error != null -> Missed(come.error) { turn++ }
+                                            failed != null -> Missed(say("This PDF cannot be shown here. Please download it."), null)
+                                            else -> CircularProgressIndicator({ come.part }, Modifier.size(44.dp))
+                                        }
+                                    }
+                                }
+                                else -> Snapshot(side.file, title, lms, pins.filter { it.f == side.file.id }, marking)
                             }
                         }
+                        item { Spacer(Modifier.navigationBarsPadding().height(20.dp)) }
                     }
                 }
-                come.error != null -> Missed(come.error) { turn++ }
-                book?.isFailure == true -> Missed(say("This PDF cannot be shown here. Please download it."), null)
-                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator({ come.part }, Modifier.size(44.dp), color = c.primary) }
             }
+            marking?.bar?.invoke()
         }
     }
+}
+
+/** An open PDF on its way: it is closed when it is not looked at any more. */
+@Composable
+private fun opened(file: Attached, lms: Academic, turn: Int): Pair<Coming, Result<Book>?> {
+    val come = coming(file, lms, turn)
+    val book by produceState<Result<Book>?>(null, come.file) {
+        val from = come.file ?: return@produceState
+        val one = withContext(Dispatchers.IO) { runCatching { Book(from) } }
+        value = one
+        try {
+            awaitCancellation()
+        } finally {
+            one.getOrNull()?.close()
+        }
+    }
+    return come to book
+}
+
+/** A picture among the pages. */
+@Composable
+private fun Snapshot(file: Attached, title: String, lms: Academic, pins: List<Pin>, marking: Marking?) {
+    var turn by remember { mutableIntStateOf(0) }
+    val come = coming(file, lms, turn)
+    val picture by produceState<Bitmap?>(null, come.file) { value = come.file?.let { from -> withContext(Dispatchers.IO) { readPicture(from) } } }
+    val shown = picture
+    Box(Modifier.fillMaxWidth().then(if (shown == null) Modifier.heightIn(min = 360.dp) else Modifier.aspectRatio(shown.width.toFloat() / shown.height).pressed(file, 0, marking)), contentAlignment = Alignment.Center) {
+        when {
+            shown != null -> {
+                Image(shown.asImageBitmap(), contentDescription = title, Modifier.fillMaxSize())
+                Pins(pins, marking?.out)
+            }
+            come.error != null -> Missed(come.error) { turn++ }
+            else -> CircularProgressIndicator({ come.part }, Modifier.size(44.dp))
+        }
+    }
+}
+
+/** Where the page is pressed, a mark is put. */
+@Composable
+private fun Modifier.pressed(file: Attached, p: Int, marking: Marking?): Modifier {
+    if (marking == null) return this
+    val now by rememberUpdatedState(marking)
+    return pointerInput(file.id, p) { detectTapGestures { now.at(file, p, Offset((it.x / size.width).coerceIn(0f, 1f), (it.y / size.height).coerceIn(0f, 1f))) } }
 }
 
 private const val MOST = 4f
@@ -368,14 +420,14 @@ private fun Missed(why: String, onAgain: (() -> Unit)?) = Centered {
 
 /** One page of a PDF, drawn when it comes into sight. */
 @Composable
-private fun Leaflet(book: Book, n: Int, wide: Dp, pins: List<Pin>) {
+private fun Leaflet(book: Book, n: Int, wide: Dp, pins: List<Pin>, marking: Marking?, file: Attached) {
     val shape by produceState(0.7f, book, n) { value = book.shape(n) }
     // Sharp enough to be made larger, and not more than the phone can hold.
     val across = with(LocalDensity.current) { (wide.toPx() * 1.6f).toInt().coerceIn(400, 1800) }
     val picture by produceState<Bitmap?>(null, book, n, across) { value = book.draw(n, across) }
-    Box(Modifier.fillMaxWidth().aspectRatio(shape).background(Color.White)) {
+    Box(Modifier.fillMaxWidth().aspectRatio(shape).background(Color.White).pressed(file, n + 1, marking)) {
         picture?.let { Image(it.asImageBitmap(), contentDescription = say("Page {0}", n + 1), Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
-        Pins(pins)
+        Pins(pins, marking?.out)
     }
 }
 
@@ -446,20 +498,20 @@ internal fun Photo(file: Attached, title: String, lms: Academic, pins: List<Pin>
     }
 }
 
-/** The teacher's marks on a page. A comment near the right edge grows to the left. */
+/** The teacher's marks on a page. A comment near the right edge grows to the left. [onOut]: pressed, one is taken away. */
 @Composable
-private fun Pins(pins: List<Pin>) {
+private fun Pins(pins: List<Pin>, onOut: ((Pin) -> Unit)? = null) {
     if (pins.isEmpty()) return
     val right = say("Right")
     val wrong = say("Wrong")
     Layout(
         {
             pins.forEach { pin ->
-                when (pin.k) {
+                Box(if (onOut == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = say("Take this mark away")) { onOut(pin) }) { when (pin.k) {
                     "ok" -> Icon(AppIcons.Check, contentDescription = right, Modifier.size(30.dp).clip(CircleShape).background(Good).padding(5.dp), tint = Color.White)
                     "no" -> Icon(AppIcons.Cross, contentDescription = wrong, Modifier.size(30.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error).padding(7.dp), tint = Color.White)
                     else -> Text(pin.t, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, lineHeight = 16.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Yellow).padding(horizontal = 8.dp, vertical = 4.dp))
-                }
+                } }
             }
         },
         Modifier.fillMaxSize(),
@@ -497,15 +549,21 @@ internal fun readPicture(file: File, most: Int = 2000): Bitmap? = runCatching {
 /** A voice or another sound. It is brought when it is first played. */
 @Composable
 internal fun Voice(file: Attached, lms: Academic) {
-    val c = MaterialTheme.colorScheme
     val files = phoneFiles()
+    Voice(file.url, file.name, file.size) { files.toRead(file).also { if (!it.isNew()) lms.bring(file.url, it) } }
+}
+
+/** The sound [id]. [bring] gives its file on the phone. */
+@Composable
+internal fun Voice(id: String, name: String, size: String, bring: suspend () -> File) {
+    val c = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    val player = remember(file.url) { MediaPlayer() }
-    var ready by remember(file.url) { mutableStateOf(false) }
-    var busy by remember(file.url) { mutableStateOf(false) }
-    var playing by remember(file.url) { mutableStateOf(false) }
-    var at by remember(file.url) { mutableIntStateOf(0) }
-    var problem by remember(file.url) { mutableStateOf<String?>(null) }
+    val player = remember(id) { MediaPlayer() }
+    var ready by remember(id) { mutableStateOf(false) }
+    var busy by remember(id) { mutableStateOf(false) }
+    var playing by remember(id) { mutableStateOf(false) }
+    var at by remember(id) { mutableIntStateOf(0) }
+    var problem by remember(id) { mutableStateOf<String?>(null) }
     DisposableEffect(player) { onDispose { player.release() } }
     var seen by remember { mutableStateOf(false) }
     LifecycleStartEffect(player) {
@@ -534,8 +592,7 @@ internal fun Voice(file: Attached, lms: Academic) {
         busy = true
         scope.launch {
             try {
-                val place = files.toRead(file)
-                if (!place.isNew()) lms.bring(file.url, place)
+                val place = bring()
                 withContext(Dispatchers.IO) {
                     player.setDataSource(place.path)
                     player.prepare()
@@ -579,9 +636,9 @@ internal fun Voice(file: Attached, lms: Academic) {
                 },
                 valueRange = 0f..long.toFloat(),
                 enabled = ready,
-                modifier = Modifier.weight(1f).semantics { contentDescription = file.name },
+                modifier = Modifier.weight(1f).semantics { contentDescription = name },
             )
-            Text(if (ready) clock(at) + " / " + clock(long) else file.size, color = c.onSurfaceVariant, fontSize = 12.5.sp)
+            Text(if (ready) clock(at) + " / " + clock(long) else size, color = c.onSurfaceVariant, fontSize = 12.5.sp)
         }
         problem?.let { Text(it, color = c.error, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
     }

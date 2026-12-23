@@ -79,9 +79,9 @@ internal fun TodayPage(path: String, leaf: Leaf, s: Screen.Home, vm: AppViewMode
     val frame = leaf.sheet!!.frame
     PageBody(path, leaf, lms, top = { Top(today, frame.unread, s, lms) }) {
         frame.fee?.let { FeeCard(it, vm::showFees) }
-        Parts(today, lms::go)
+        Parts(studentParts(today), lms::go)
         Heading(say("Today's classes"), say("Whole week")) { lms.go("learn/routine") }
-        if (today.classes.isEmpty()) Nothing(say("No classes today."), AppIcons.Calendar) else Classes(today.classes, vm::openLink)
+        if (today.classes.isEmpty()) Nothing(say("No classes today."), AppIcons.Calendar) else Classes(today.classes, vm::openLink, lms::go)
         Heading(say("Due soon"))
         if (today.quizzes.rows.isEmpty() && today.tasks.rows.isEmpty()) {
             Nothing(say("Nothing is waiting. Well done."))
@@ -126,7 +126,7 @@ private fun Top(today: Today, unread: Int, s: Screen.Home, lms: Academic) {
 
 /** A small red number. */
 @Composable
-private fun Count(n: Int, modifier: Modifier) {
+internal fun Count(n: Int, modifier: Modifier) {
     Box(modifier.heightIn(min = 21.dp).widthIn(min = 21.dp).clip(CircleShape).background(Bad).padding(horizontal = 5.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         Text(digits(if (n > 99) "99+" else "$n"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 15.sp)
     }
@@ -182,21 +182,23 @@ private fun Continue(today: Today, onOpen: (String) -> Unit) {
     }
 }
 
-private class Part(val path: String, val icon: ImageVector, val label: String, val count: Int = 0)
+internal class Part(val path: String, val icon: ImageVector, val label: String, val count: Int = 0)
+
+@Composable
+private fun studentParts(today: Today) = listOf(
+    Part("learn/subjects", AppIcons.Book, say("Subjects")),
+    Part("learn/materials", AppIcons.Folder, say("Materials")),
+    Part("learn/work", AppIcons.Pen, say("Assignments"), today.tasks.count),
+    Part("learn/quizzes", AppIcons.Quiz, say("Quizzes"), today.quizzes.count),
+    Part("learn/questions", AppIcons.Chat, say("Q&A")),
+    Part("learn/marks", AppIcons.Mark, say("Marks")),
+    Part("learn/teaching", AppIcons.School, say("Teaching")),
+    Part("learn/attendance", AppIcons.Calendar, say("Attendance")),
+)
 
 /** The LMS's parts, four in a row. */
 @Composable
-private fun Parts(today: Today, onOpen: (String) -> Unit) {
-    val parts = listOf(
-        Part("learn/subjects", AppIcons.Book, say("Subjects")),
-        Part("learn/materials", AppIcons.Folder, say("Materials")),
-        Part("learn/work", AppIcons.Pen, say("Assignments"), today.tasks.count),
-        Part("learn/quizzes", AppIcons.Quiz, say("Quizzes"), today.quizzes.count),
-        Part("learn/questions", AppIcons.Chat, say("Q&A")),
-        Part("learn/marks", AppIcons.Mark, say("Marks")),
-        Part("learn/teaching", AppIcons.School, say("Teaching")),
-        Part("learn/attendance", AppIcons.Calendar, say("Attendance")),
-    )
+internal fun Parts(parts: List<Part>, onOpen: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // Three with large letters, which then stop growing.
@@ -226,7 +228,7 @@ private fun Parts(today: Today, onOpen: (String) -> Unit) {
 
 /** The classes of one day, by the clock. */
 @Composable
-internal fun Classes(classes: List<Lecture>, onJoin: (String) -> Unit) {
+internal fun Classes(classes: List<Lecture>, onJoin: (String) -> Unit, onCall: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
     Card(padding = 0) {
         classes.forEachIndexed { i, one ->
@@ -250,7 +252,12 @@ internal fun Classes(classes: List<Lecture>, onJoin: (String) -> Unit) {
                     Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(Blue).clickable(role = Role.Button) { onJoin(one.join) }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                         Text(say("Join"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
-                } else {
+                }
+                if (one.call != null) {
+                    Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(c.primary.copy(alpha = 0.12f)).clickable(role = Role.Button, onClickLabel = say("Call the roll")) { onCall(one.call) }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                        Text(say("Roll"), color = c.primary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                } else if (one.join == null) {
                     one.tag?.let { Tag(it, one.tone) }
                 }
             }
@@ -270,6 +277,8 @@ internal fun CourseCard(one: Course, onOpen: () -> Unit) {
                 Text(listOfNotNull(one.by, one.lessons).joinToString(", "), color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp)
             }
         }
+        // How far they are: not for a teacher.
+        if (one.done.isEmpty()) return@Card
         Spacer(Modifier.height(12.dp))
         Meter(one.part, subjectInk(one.colour))
         Text(one.done, color = c.onSurfaceVariant, fontSize = 12.5.sp, modifier = Modifier.padding(top = 5.dp))

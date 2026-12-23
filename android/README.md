@@ -30,8 +30,8 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 | `.../AppViewModel.kt` | The flow: start, sign in, (a new password), (pick a student), dashboard, fees, pay, receipts |
 | `.../session/SnapshotStore.kt` | The last dashboard and ID card, encrypted the same way: shown at once on the next start, also without a network |
 | `.../brand/` | The institute's name, logo and address (from `/v1/institution`), kept on the phone |
-| `.../receipt/` | Receipts as PDF (A5, with a QR code to the receipt check page) and saving them to Downloads |
-| `.../learn/`, `.../ui/Learn.kt` | The LMS: the website's pages in a WebView, opened with the app's sign-in (`POST /learn/app`); which links stay in it; files kept on the phone; the teachers' way in |
+| `.../receipt/` | Receipts as PDF (A5, with a QR code to the receipt check page) and saving them to Downloads; the practice teaching portfolio as PDF (A4) |
+| `.../learn/`, `.../ui/Learn.kt` | The LMS of students and teachers, drawn by the app from the website's JSON (`docs/app-api.md`); a page the app does not know opens in a WebView (`ui/Learn.kt`); files kept on the phone. A student is signed in with the app's sign-in (`POST /learn/app`), a teacher with the LMS's own (`/learn/login`), kept in the phone's cookies |
 | `.../PayOptions.kt` | The pay screen's choices, a typed amount, and the gateway charge as the server works it out |
 | `.../ui/` | The screens: `SignIn.kt`, `Home.kt` (dashboard and fees), `Pay.kt` (pay, result, receipts), `Kit.kt` (shared pieces), `Theme.kt` |
 | `.../util/Format.kt` | Taka, dates; reading roll numbers, phone numbers and codes (Bangla digits too); password rules |
@@ -42,6 +42,7 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 - HTTPS only.
 - News of the LMS: no push service. While the LMS is open to this student or teacher, `learn/News.kt` asks
   the website about every hour (not from 10 pm to 7 am) and shows what is new. Android may delay it.
+- Points a teacher gives to a class without internet are kept encrypted on the phone and sent when it is back.
 - The LMS's WebView shows only `/learn` pages of the college's website. Everything else opens in the
   browser, and paying is always the app's own fees page. Signing out removes its cookies and files.
 - Paying online: the payment page opens in a Custom Tab (never a WebView). `myittc://payment?tran=…`
