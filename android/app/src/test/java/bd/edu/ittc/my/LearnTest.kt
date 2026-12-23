@@ -282,6 +282,18 @@ class LearnTest {
         assertEquals(listOf("learn", "learn/subjects/1", "learn/subjects/lesson/2", "learn/questions/9"), lms.open.value)
     }
 
+    @Test fun `the pages needed most are kept for later, but never the notices`() = runBlocking {
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        lms(mutableListOf()) { r ->
+            asked += r.url.encodedPath
+            if (r.url.encodedPath.endsWith("/work")) MockResponse(code = 404) else MockResponse(body = if (r.url.encodedPath.endsWith("/subjects")) """{"page":"subjects","subjects":[{"id":7,"name":"A"}]}""" else """{"page":"today"}""")
+        }
+        vm(signedIn = true)
+        withTimeout(20_000) { while (asked.none { it.endsWith("learn/subjects/7") }) delay(50) }
+        for (page in listOf("routine", "work", "subjects", "materials", "marks", "attendance", "subjects/7")) assertEquals(page, 1, asked.count { it.endsWith("learn/$page") })
+        assertTrue(asked.none { "notices" in it })
+    }
+
     @Test fun `a note saved after its page came is the one shown`() = runBlocking {
         answers { open() }
         val lms = vm(signedIn = true).academic!!
