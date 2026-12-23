@@ -130,8 +130,8 @@ class Gradebook
         return $all;
     }
 
-    /** Keeps what was typed: {student id: {part: mark}}. An empty box goes back to what is counted. Returns the first mistake, if any. */
-    public static function type(Subject $subject, Collection $students, mixed $marks): ?string
+    /** Keeps what was typed: {student id: {part: mark}}. An empty box goes back to what is counted. $some: only these boxes were sent, the others stay. Returns the first mistake, if any. */
+    public static function type(Subject $subject, Collection $students, mixed $marks, bool $some = false): ?string
     {
         $split = self::split($subject);
         $clean = [];
@@ -139,7 +139,7 @@ class Gradebook
             if (! is_array($given = $marks[$student->id] ?? null)) {
                 continue;
             }
-            foreach ($split as $part => $most) {
+            foreach ($some ? array_intersect_key($split, $given) : $split as $part => $most) {
                 $mark = is_string($given[$part] ?? null) ? trim(Local::latin($given[$part])) : '';
                 if ($mark !== '' && (! preg_match('/^\d{1,3}(\.\d)?$/', $mark) || $mark > $most)) {
                     return __(':name: :part must be from 0 to :most.', ['name' => $student->name, 'part' => self::names()[$part], 'most' => Local::digits($most)]);
@@ -147,10 +147,10 @@ class Gradebook
                 $clean[$student->id][$part] = $mark === '' ? null : (float) $mark;
             }
         }
-        DB::transaction(function () use ($clean, $subject) {
-            $grades = Grade::where('subject_id', $subject->id)->whereIn('student_id', array_keys($clean))->get()->keyBy('student_id');
+        DB::transaction(function () use ($clean, $subject, $some) {
+            $grades = Grade::where('subject_id', $subject->id)->whereIn('student_id', array_keys($clean))->lockForUpdate()->get()->keyBy('student_id');
             foreach ($clean as $id => $typed) {
-                $typed = array_filter($typed, fn ($m) => $m !== null) ?: null;
+                $typed = array_filter($typed + ($some ? $grades[$id]?->typed ?? [] : []), fn ($m) => $m !== null) ?: null;
                 if ($typed || isset($grades[$id])) {
                     ($grades[$id] ?? new Grade(['subject_id' => $subject->id, 'student_id' => $id]))->fill(['typed' => $typed])->save();
                 }

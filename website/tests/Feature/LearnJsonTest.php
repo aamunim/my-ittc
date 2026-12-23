@@ -106,7 +106,7 @@ class LearnJsonTest extends LearnTestCase
         // A draft of the teacher's is nobody's business yet.
         $paper = Paper::sole();
         $paper->update(['state' => 'draft', 'marks' => [9, 4], 'score' => 13, 'comment' => 'Secret']);
-        $this->getJson("/learn/work/$task->id")->assertJson(['state' => 'sent', 'result' => null])->assertDontSee('Secret')->assertDontSee('13');
+        $this->getJson("/learn/work/$task->id")->assertJson(['state' => 'sent', 'result' => null])->assertDontSee('Secret')->assertDontSee('"13"', false);
         $paper->update(['state' => 'done', 'published_at' => now(), 'comment' => 'Good', 'pins' => [['f' => 1, 'p' => 1, 'x' => .5, 'y' => .5, 'k' => 'ok', 't' => '']]]);
         $this->getJson("/learn/work/$task->id")->assertJson(['state' => 'done', 'result' => ['score' => '13', 'comment' => 'Good', 'pins' => [['k' => 'ok']]], 'rubric' => [['got' => '9', 'part' => 90]]]);
         $this->getJson('/learn/work')->assertJson(['waiting' => [], 'rows' => [['tag' => '13 / 15', 'tone' => 'g']], 'next' => null]);

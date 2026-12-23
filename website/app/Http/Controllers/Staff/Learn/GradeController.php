@@ -10,9 +10,11 @@ use App\Models\Learn\MarkChange;
 use App\Models\Learn\Subject;
 use App\Support\Gradebook;
 use App\Support\Local;
+use App\Support\Panel;
 use App\Support\Sheet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -23,17 +25,32 @@ class GradeController extends Controller
 
     public function show(Request $request): View
     {
-        return view('staff.lms.grades', $this->book($request, Subject::orderBy('position')->orderBy('id')) + ['changes' => MarkChange::with('student')->latest('id')->limit(20)->get()]);
+        return view('staff.lms.grades', $this->book($request, Subject::orderBy('position')->orderBy('id'), true) + ['changes' => MarkChange::with('student')->latest('id')->limit(20)->get()]);
     }
 
     public function save(Request $request, Subject $subject, Batch $batch): RedirectResponse
     {
-        if ($wrong = Gradebook::type($subject, Gradebook::students($subject, $batch), $request->input('marks'))) {
-            return back()->withInput()->withErrors(['marks' => $wrong]);
+        // The page sends the boxes that changed; without its script, all of them.
+        if ($wrong = Gradebook::type($subject, Gradebook::students($subject, $batch), $request->input('marks'), $request->boolean('some'))) {
+            throw ValidationException::withMessages(['marks' => $wrong]);
         }
-        Activity::log('changed', __('LMS marks: :name, :batch', ['name' => $subject->t('name'), 'batch' => $batch->label()]));
+        Activity::often('changed', __('LMS marks: :name, :batch', ['name' => $subject->t('name'), 'batch' => $batch->label()]));
 
         return back()->with('ok', __('Saved. Trainees do not see them until they are published.'));
+    }
+
+    /** What publishing now would do, before it is done. */
+    public function check(Subject $subject, Batch $batch): View
+    {
+        $rows = Gradebook::rows($subject, Gradebook::students($subject, $batch));
+
+        return Panel::beside('staff.lms.pane-publish', ['subject' => $subject, 'batch' => $batch, 'changed' => $rows->filter(fn ($r) => $r->changed && $r->total !== null), 'new' => $rows->filter(fn ($r) => $r->total !== null && ! $r->grade?->published), 'gaps' => $rows->whereNull('total')],
+            __('Publish the results?'), [__('Marks and results'), route('staff.lms.grades', ['subject' => $subject->id, 'batch' => $batch->id])]);
+    }
+
+    public function parts(Subject $subject): View
+    {
+        return Panel::beside('staff.lms.pane-split', ['subject' => $subject, 'split' => Gradebook::split($subject)], __('Parts of the marks'), [__('Marks and results'), route('staff.lms.grades', ['subject' => $subject->id])]);
     }
 
     public function publish(Request $request, Subject $subject, Batch $batch): RedirectResponse
@@ -67,10 +84,10 @@ class GradeController extends Controller
         $split = $request->boolean('common') ? null : Gradebook::readSplit($request->input('split'));
         $next = $split ?? Gradebook::split();
         if (is_string($next)) {
-            return back()->withInput()->withErrors(['split' => $next]);
+            throw ValidationException::withMessages(['split' => $next]);
         }
         if (Gradebook::tooMuch($next, $subject)) {
-            return back()->withInput()->withErrors(['split' => __('Higher marks than this are already written. Correct those first.')]);
+            throw ValidationException::withMessages(['split' => __('Higher marks than this are already written. Correct those first.')]);
         }
         $subject->update(['split' => $split]);
         Activity::log('changed', __('LMS parts of the marks: :name', ['name' => $subject->t('name')]));
