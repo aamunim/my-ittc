@@ -12,6 +12,10 @@ import bd.edu.ittc.my.learn.Sheet
 import bd.edu.ittc.my.learn.TODAY
 import bd.edu.ittc.my.learn.Today
 import bd.edu.ittc.my.learn.pathOf
+import bd.edu.ittc.my.ui.clock
+import bd.edu.ittc.my.ui.filmPage
+import bd.edu.ittc.my.ui.proseOf
+import kotlinx.serialization.json.JsonObject
 import bd.edu.ittc.my.ui.DoorSign
 import bd.edu.ittc.my.ui.academicDoor
 import bd.edu.ittc.my.ui.feesDoor
@@ -218,6 +222,73 @@ class LearnTest {
         vm.signOut()
         assertEquals(emptyMap<String, Leaf>(), vm.academic!!.leaves.value)
         assertTrue(store.pages.isEmpty())
+    }
+
+    @Test fun `a form goes with the page's key, signs in again when that is old, and says what is wrong`() = runBlocking {
+        val tickets = mutableListOf<String>()
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        lms(tickets) { r ->
+            val session = r.headers["Cookie"]
+            when {
+                r.method == "GET" -> MockResponse(body = "{\"page\":\"lesson\",\"csrf\":\"$session\"}")
+                // The first sign-in has run out.
+                session == "s=1" || r.headers["X-CSRF-TOKEN"] != session -> MockResponse(code = 419)
+                r.url.encodedPath.endsWith("note") -> MockResponse(code = 422, body = "{\"message\":\"m\",\"errors\":{\"note\":[\"Too long.\"]}}")
+                else -> MockResponse(body = "{\"ok\":\"Saved.\",\"notice\":null,\"to\":\"learn\"}").also { sent += r.method + " " + r.body?.utf8() }
+            }
+        }
+        val lms = vm(signedIn = true).academic!!
+        lms.leaf(TODAY)
+        var to: String? = null
+        lms.send("learn/subjects/lesson/1/done", JsonObject(mapOf("done" to JsonPrimitive(1)))) { to = it.to }
+        // Pressed twice, it goes once.
+        lms.send("learn/subjects/lesson/1/done", JsonObject(mapOf("done" to JsonPrimitive(1))))
+        assertEquals("Saved.", withTimeout(5000) { lms.said.first { it != null } })
+        withTimeout(5000) { lms.busy.first { it.isEmpty() } }
+        assertEquals("learn", to)
+        assertEquals(listOf("POST {\"done\":1}"), sent)
+        assertEquals(2, tickets.size)
+        var wrong: String? = null
+        lms.send("learn/subjects/lesson/1/note", method = "PUT", failed = { wrong = it })
+        withTimeout(5000) { lms.busy.first { it.isEmpty() } }
+        assertEquals("Too long.", wrong)
+    }
+
+    @Test fun `a file comes whole or not at all, and only from the LMS`() = runBlocking {
+        lms(mutableListOf()) { r -> if (r.url.encodedPath.endsWith("1/file")) MockResponse(body = "%PDF") else MockResponse(code = 404) }
+        val lms = vm(signedIn = true).academic!!
+        val place = java.io.File(java.nio.file.Files.createTempDirectory("lms").toFile(), "a/b.pdf")
+        lms.bring(server.url("/web/learn/materials/1/file").toString(), place)
+        assertEquals("%PDF", place.readText())
+        val other = java.io.File(place.parentFile, "c.pdf")
+        assertEquals("not_found", (runCatching { lms.bring(server.url("/web/learn/materials/2/file").toString(), other) }.exceptionOrNull() as ApiException).code)
+        assertEquals("not_found", (runCatching { lms.bring("https://elsewhere.test/x.pdf", other) }.exceptionOrNull() as ApiException).code)
+        assertEquals(listOf("b.pdf"), place.parentFile!!.list()!!.toList())
+    }
+
+    @Test fun `the next lesson takes the place of this one`() = runBlocking {
+        answers { open() }
+        val lms = vm(signedIn = true).academic!!
+        lms.go("learn/subjects/1")
+        lms.go("learn/subjects/lesson/1")
+        lms.follow("learn/subjects/lesson/2")
+        assertEquals(listOf("learn", "learn/subjects/1", "learn/subjects/lesson/2"), lms.open.value)
+    }
+
+    @Test fun `a note saved after its page came is the one shown`() = runBlocking {
+        answers { open() }
+        val lms = vm(signedIn = true).academic!!
+        val old = bd.edu.ittc.my.learn.Leaf(at = 1)
+        assertEquals("old", lms.textOf("n", "old", old))
+        lms.wrote("n", "new")
+        assertEquals("new", lms.textOf("n", "old", old))
+        assertEquals("newer", lms.textOf("n", "newer", old.copy(at = Long.MAX_VALUE)))
+    }
+
+    @Test fun `words of a lesson are paragraphs and lists`() {
+        assertEquals(listOf(false to listOf("One", "two"), true to listOf("a", "b"), false to listOf("- a", "b")), proseOf("One\r\ntwo\n\n- a\n• b\n\n\n- a\nb\n"))
+        assertEquals("1:01", clock(61_000))
+        assertTrue("embed/abc?" in filmPage("a\"b<c"))
     }
 
     @Test fun `a long list grows, and names lead to pages`() {

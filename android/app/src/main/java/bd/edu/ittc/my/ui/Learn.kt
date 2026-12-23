@@ -427,7 +427,7 @@ internal fun NotOpen(why: String, hasFiles: Boolean, onFiles: () -> Unit, onAgai
     Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.Center) {
         Centered {
             Pillars(busy = false)
-            Text(say(if (offline) "No internet" else "The LMS did not open"), fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, textAlign = TextAlign.Center, color = c.onBackground)
+            Text(say(if (offline) "No internet" else "This page did not open"), fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, textAlign = TextAlign.Center, color = c.onBackground)
             Text(if (offline) say("Check the connection and try again.") else why, fontSize = 15.sp, textAlign = TextAlign.Center, color = c.onSurfaceVariant)
             MainButton(say("Try again"), onAgain)
             if (hasFiles) {
@@ -448,7 +448,7 @@ internal fun NotOpen(why: String, hasFiles: Boolean, onFiles: () -> Unit, onAgai
 
 /** The files brought from the LMS: they open without a network. */
 @Composable
-private fun FilesOnPhone(files: List<File>, onOpen: (File) -> Unit, onClose: () -> Unit) {
+internal fun FilesOnPhone(files: List<File>, onOpen: (File) -> Unit, onClose: () -> Unit) {
     val c = MaterialTheme.colorScheme
     var list by remember { mutableStateOf(files) }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
@@ -484,7 +484,7 @@ internal fun sizeOf(bytes: Long): String =
 
 /** A lesson's video over the whole screen, turned on its side. */
 @Composable
-private fun FullScreen(view: View, onClose: () -> Unit) {
+internal fun FullScreen(view: View, onClose: () -> Unit) {
     val activity = LocalActivity.current
     DisposableEffect(view) {
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE

@@ -114,6 +114,91 @@ data class Today(
     data class Next(val go: List<JsonPrimitive> = emptyList(), val title: String = "", val sub: String = "", val subject: Course = Course())
 }
 
+/** A file of the LMS. [kind]: picture, audio, pdf or other. [keep]: it may be downloaded. */
+@Serializable
+data class Attached(val url: String = "", val name: String = "", val kind: String = "other", val size: String = "", val keep: Boolean = false)
+
+@Serializable
+data class Week(val title: String = "", val before: String = "", val after: String = "", val days: List<Day> = emptyList()) {
+    @Serializable
+    data class Day(val title: String = "", val sub: String = "", val today: Boolean = false, val classes: List<Lecture> = emptyList())
+}
+
+@Serializable
+data class Courses(val batch: String? = null, val subjects: List<Course> = emptyList())
+
+/** A lesson in a chapter. [opens]: the day it opens, when it is not open yet. */
+@Serializable
+data class Step(val id: Long = 0, val title: String = "", val sub: String = "", val kind: String = "", val done: Boolean = false, val here: Boolean = false, val opens: String? = null)
+
+/** [tab]: lessons, materials, work or questions, and only that one's list is here. */
+@Serializable
+data class Subject(val subject: Course = Course(), val tab: String = "lessons", val chapters: List<Chapter> = emptyList(), val rows: List<Line> = emptyList(), val questions: List<Asked> = emptyList()) {
+    @Serializable
+    data class Chapter(val title: String = "", val here: Boolean = false, val done: Int = 0, val lessons: List<Step> = emptyList())
+}
+
+/** A question of a trainee. [same]: this one has it too, as [others] have. */
+@Serializable
+data class Asked(
+    val id: Long = 0,
+    val body: String = "",
+    val sub: String = "",
+    val colour: Int = 0,
+    val pinned: Boolean = false,
+    val mine: Boolean = false,
+    val same: Boolean = false,
+    val others: Int = 0,
+    val count: Int = 0,
+    val answers: List<Reply> = emptyList(),
+) {
+    @Serializable
+    data class Reply(val body: String? = null, val sub: String = "", val best: Boolean = false, val voice: String? = null)
+}
+
+@Serializable
+data class Lesson(
+    val id: Long = 0,
+    val title: String = "",
+    val sub: String = "",
+    val subject: Course = Course(),
+    /** YouTube's id of it. */
+    val video: String? = null,
+    val file: Attached? = null,
+    val body: String? = null,
+    val done: Boolean = false,
+    val note: String? = null,
+    val next: Go? = null,
+    val chapter: List<Step> = emptyList(),
+    val materials: List<Line> = emptyList(),
+    val questions: List<Asked> = emptyList(),
+) {
+    @Serializable
+    data class Go(val go: List<JsonPrimitive> = emptyList(), val title: String = "")
+}
+
+/** [kinds]: [["pdf", "PDF"], ...]. */
+@Serializable
+data class Materials(val rows: List<Line> = emptyList(), val kinds: List<List<String>> = emptyList())
+
+@Serializable
+data class Material(
+    val id: Long = 0,
+    val kind: String = "",
+    val badge: String = "",
+    val title: String = "",
+    val sub: String = "",
+    val colour: Int? = null,
+    val starred: Boolean = false,
+    val body: String? = null,
+    val link: String? = null,
+    /** To read here. */
+    val file: Attached? = null,
+    val download: Attached? = null,
+    /** Why it cannot be read here. */
+    val wait: String? = null,
+)
+
 /** One page as it came, not taken apart yet: [frame] is read, the rest when it is shown. */
 class Sheet(val text: String) {
     private val tree = LearnJson.parseToJsonElement(text) as JsonObject
