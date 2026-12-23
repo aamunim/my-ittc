@@ -1,6 +1,5 @@
 @php
     use App\Support\Local;
-    use App\Support\Media;
     $admission = (int) $site->get('fee_admission');
     $semester = (int) $site->get('fee_semester');
     $sections = array_filter($site->sections(), fn ($s) => $s['show']);
@@ -11,12 +10,7 @@
         [Local::money($admission + 2 * $semester), __('Fee for the whole course')],
         $reviewCount ? [__(':n rating', ['n' => $rating]), trans_choice('From :count trainee review|From :count trainee reviews', $reviewCount, ['count' => Local::digits($reviewCount)])] : [null, null],
     ])->map(fn ($own, $i) => filled($n = $site->get('stat_'.($i + 1))) ? [$n, $site->get('stat_'.($i + 1).'_text')] : $own)->filter(fn ($s) => filled($s[0]));
-    $hero = $site->image('hero_image');
     $news = $news->isEmpty() ? $notices->take(2) : $news;
-    // Until staff make slides, the newest pictures of the gallery turn.
-    $slides = $slides->isNotEmpty()
-        ? $slides->map(fn ($s) => ['image' => $s->image ? Media::url($s->image) : null, 'url' => $s->href(), 'small' => $s->t('category') ?: __('College'), 'title' => $s->t('title')])
-        : $photos->take(3)->map(fn ($p) => ['image' => Media::url($p->path), 'url' => route('album', $p->album_id), 'small' => __('Campus'), 'title' => $p->t('caption') ?: $p->album->t('title')]);
     $empty = array_filter(['gallery' => $photos->isEmpty(), 'reviews' => $reviews->isEmpty(), 'faq' => $faqs->isEmpty()]);
     $sections = array_diff_key($sections, $empty);
     // Fees and classroom help share a row when they are next to each other.
@@ -41,41 +35,7 @@
         @endif
     </div></div>
 @endif
-<div class="stage" data-slides>
-    <div class="shots-behind" aria-hidden="true">
-        @if ($hero)<img class="on" src="{{ $hero }}" alt="" fetchpriority="high">@endif
-        @foreach ($slides as $slide)
-            @if ($slide['image'])<img data-for="{{ $loop->iteration }}" src="{{ $slide['image'] }}" alt="" loading="lazy">@endif
-        @endforeach
-        <svg viewBox="0 0 520 700"><path d="M20 700V260a240 240 0 0 1 480 0v440"/><path d="M80 700V270a180 180 0 0 1 360 0v430"/><path d="M140 700V280a120 120 0 0 1 240 0v420"/></svg>
-    </div>
-    <div class="wrap intro">
-        <h1>{{ $site->get('hero_title') }}</h1>
-        <p>{{ $site->get('hero_text') }}</p>
-        <p class="acts">
-            <x-to name="hero_button" class="btn gold" :href="route('page', 'admission')"/>
-            <x-to name="hero_button_2" class="btn clear" :href="route('page', 'e-prospectus')" :arrow="false"/>
-        </p>
-    </div>
-    <div class="deck"><div class="wrap" role="group" aria-label="{{ __('News of the college') }}">
-        <a class="card" href="{{ route('page', 'admission') }}">
-            <small>{{ __('Admission') }}</small>
-            <strong>{{ collect([$site->get('admission_title'), $site->get('admission_batch')])->filter()->join(', ') }}</strong>
-        </a>
-        @foreach ($slides as $slide)
-            <{!! $slide['url'] ? 'a href="'.e($slide['url']).'"' : 'div' !!} class="card" hidden>
-                <small>{{ $slide['small'] }}</small>
-                <strong>{{ $slide['title'] }}</strong>
-            </{{ $slide['url'] ? 'a' : 'div' }}>
-        @endforeach
-        @if ($slides->isNotEmpty())
-            <span class="ticks" aria-hidden="true" hidden>@foreach (range(0, $slides->count()) as $i)<i @class(['on' => $i === 0])></i>@endforeach</span>
-            <button class="turn" type="button" data-turn="-1" aria-label="{{ __('Previous picture') }}" hidden><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-            <button class="turn" type="button" data-turn="1" aria-label="{{ __('Next picture') }}" hidden><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-        @endif
-        <button type="button" data-pause data-play="{{ __('Play') }}" aria-label="{{ __('Pause') }}" hidden><svg class="i" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg><svg class="i" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></button>
-    </div></div>
-</div>
+@include('parts.slider')
 @if (isset($sections['stats']) && $stats->isNotEmpty())
     <dl class="wrap stats" aria-label="{{ $sections['stats']['title'] }}">
         @foreach ($stats as [$number, $text])<div><dt>{{ $text }}</dt><dd>{{ $number }}</dd></div>@endforeach

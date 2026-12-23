@@ -182,6 +182,31 @@ class StaffTest extends TestCase
         $this->delete("/staff/content/page/$page->id")->assertForbidden();
     }
 
+    public function test_a_slide_is_seen_on_the_home_page_before_it_is_saved(): void
+    {
+        $this->signedIn();
+        $this->get('/staff/content/slide/new')->assertOk()->assertSee('name="side" value="left" checked', false)->assertSee('name="button_2_look" value="clear" checked', false);
+        $data = ['title_en' => 'Lab school', 'heading_en' => 'A school of our own', 'show_heading' => 1, 'show_title' => 0, 'show_buttons' => 1, 'button_1_en' => 'Visit', 'button_1_url' => '/faq', 'side' => 'middle', 'dark' => 55,
+            'published_on' => today()->toDateString(), 'is_published' => 1];
+        $this->post('/staff/content/slide/preview', $data)->assertOk()->assertSee('<h1>A school of our own</h1>', false)->assertSee('at-middle', false)->assertSee('Visit');
+        $this->assertSame(0, Item::count());
+
+        foreach ([['button_1_url' => ''], ['button_1_url' => 'javascript:x'], ['side' => 'up'], ['dark' => 101], ['button_1_look' => 'x']] as $wrong) {
+            $this->post('/staff/content/slide', $wrong + $data)->assertSessionHasErrors(array_key_first($wrong));
+        }
+        $this->post('/staff/content/slide', $data)->assertSessionHasNoErrors();
+        $slide = Item::sole();
+        $this->assertSame(['middle', 55, true, false, false], [$slide->side, $slide->dark, $slide->show_heading, $slide->show_title, $slide->show_note]);
+
+        // One already saved is seen once, first, as the form has it.
+        $page = $this->put("/staff/content/slide/preview?id=$slide->id", ['heading_en' => 'New words'] + $data)->assertOk()->assertSee('New words')->assertDontSee('A school of our own')->getContent();
+        $this->assertSame(1, preg_match_all('/class="frame /', $page));
+        $this->assertSame(1, substr_count($this->get('/staff/home/slider')->getContent(), 'aria-current="page"'));
+        foreach (['slider_design' => 'other', 'slider_seconds' => 1] as $key => $value) {
+            $this->put('/staff/home/slider', [$key => $value])->assertSessionHasErrors($key);
+        }
+    }
+
     public function test_links_must_be_safe(): void
     {
         $this->signedIn();

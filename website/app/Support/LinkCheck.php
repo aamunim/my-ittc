@@ -129,7 +129,10 @@ class LinkCheck
                 [$where, $url] = [$spec['one'].': '.$r->t($spec['title']), route('staff.records.edit', [$kind, $r->id])];
                 $see($r->link, $where, $url);
                 $see($r->url, $where, $url);
-                foreach (array_filter([$r->image, $r->photo, $r->file]) as $path) {
+                foreach ([1, 2, 3] as $n) {
+                    $see($r->{"button_{$n}_url"}, $where, $url);
+                }
+                foreach (array_filter([$r->image, $r->image_small, $r->photo, $r->file]) as $path) {
                     $see("$home/storage/$path", $where, $url);
                 }
                 preg_match_all('~(?:href|src)="([^"]+)"~', $r->body.' '.$r->body_en, $found);
@@ -143,7 +146,7 @@ class LinkCheck
             $groups["section-$section"] = $fields;
         }
         foreach ($groups as $subject => $fields) {
-            [$where, $url] = [$subject === 'settings' ? __('Site settings') : __('Home page: :the', ['the' => $this->site->sections()[substr($subject, 8)]['title'] ?? __('The large part at the top')]), $subject === 'settings' ? route('staff.settings') : route('staff.section', substr($subject, 8))];
+            [$where, $url] = [$subject === 'settings' ? __('Site settings') : __('Home page: :the', ['the' => $this->site->part(substr($subject, 8))]), $subject === 'settings' ? route('staff.settings') : route('staff.section', substr($subject, 8))];
             foreach ($fields as $key => [$label, $type]) {
                 $value = $this->site->own($key);
                 if (in_array($type, ['url', 'place'])) {

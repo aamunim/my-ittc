@@ -21,7 +21,8 @@ class Item extends Model
 
     protected function casts(): array
     {
-        return ['published_on' => 'date', 'ends_on' => 'date', 'is_urgent' => 'boolean', 'is_pinned' => 'boolean', 'is_published' => 'boolean'];
+        return ['published_on' => 'date', 'ends_on' => 'date', 'is_urgent' => 'boolean', 'is_pinned' => 'boolean', 'is_published' => 'boolean',
+            'show_heading' => 'boolean', 'show_note' => 'boolean', 'show_buttons' => 'boolean', 'show_title' => 'boolean'];
     }
 
     /** What visitors see: published, dated today or before, and not past its last day. */
@@ -40,6 +41,25 @@ class Item extends Model
     public function scopeInOrder(Builder $query): void
     {
         $query->orderByRaw('position is null')->orderBy('position')->orderByDesc('published_on')->orderByDesc('id');
+    }
+
+    /** The slides: numbered ones first, then as before. */
+    public function scopeInTurn(Builder $query): void
+    {
+        $query->orderByRaw('position is null')->orderBy('position')->orderByDesc('is_pinned')->orderByDesc('published_on')->orderByDesc('id');
+    }
+
+    /** A slide as parts/slider shows it: only what is switched on, in the page's language. */
+    public function frame(): array
+    {
+        $buttons = collect($this->show_buttons ? [1, 2, 3] : [])->map(fn ($n) => [$this->t("button_$n"), Site::place($this->{"button_{$n}_url"}), $this->{"button_{$n}_look"} ?: ($n === 1 ? 'gold' : 'clear')]);
+
+        return [
+            'image' => $this->image, 'phone' => $this->image_small, 'side' => $this->side ?: 'left', 'dark' => $this->dark ?? 90,
+            'heading' => $this->show_heading ? $this->t('heading') : null, 'note' => $this->show_note ? $this->t('note') : null,
+            'buttons' => $buttons->filter(fn ($b) => filled($b[0]) && filled($b[1]))->values()->all(),
+            'small' => $this->t('category'), 'foot' => $this->show_title ? $this->t('title') : null, 'url' => $this->href(), 'name' => $this->t('title'),
+        ];
     }
 
     /** Questions and answers read from the first one added. */

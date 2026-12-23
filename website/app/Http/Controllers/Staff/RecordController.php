@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\SiteController;
 use App\Http\Middleware\PageLanguage;
 use App\Models\Activity;
 use App\Models\Draft;
@@ -31,7 +32,7 @@ use RuntimeException;
 class RecordController extends Controller
 {
     // Written in Bangla and in English: "title" and "title_en". One may be left empty.
-    private const PAIRS = ['title', 'name', 'label', 'category', 'author', 'note', 'body'];
+    private const PAIRS = ['title', 'name', 'label', 'category', 'author', 'note', 'body', 'heading', 'button_1', 'button_2', 'button_3'];
 
     // field => [label, type, rules]
     private const FIELDS = [
@@ -76,6 +77,7 @@ class RecordController extends Controller
         match (true) {
             $kind === 'page' => $records->orderBy('id'),
             $kind === 'news' => $records->inOrder(),
+            $kind === 'slide' => $records->inTurn(),
             in_array('published_on', $spec['fields']) => $records->orderByDesc('published_on')->orderByDesc('id'),
             default => $records->orderByDesc('id'),
         };
@@ -94,7 +96,7 @@ class RecordController extends Controller
 
     public function create(string $kind): View
     {
-        return $this->form($kind, new (Panel::spec($kind)['model']));
+        return $this->form($kind, (new (Panel::spec($kind)['model']))->fill(Panel::spec($kind)['new'] ?? []));
     }
 
     public function edit(string $kind, int $id): View
@@ -127,10 +129,10 @@ class RecordController extends Controller
         return redirect($request->session()->get("list.$kind") ?? route('staff.records.index', $kind))->with('ok', __('Saved.'));
     }
 
-    /** The record's own page with what is in the form, before it is saved. */
+    /** The record's own page, or a slide on the home page, with what is in the form, before it is saved. */
     public function preview(Request $request, string $kind): View
     {
-        abort_unless(in_array('body', Panel::spec($kind)['fields']), 404);
+        abort_unless($kind === 'slide' || in_array('body', Panel::spec($kind)['fields']), 404);
         $record = $request->query('id') ? Panel::query($kind)->findOrFail((int) $request->query('id')) : new (Panel::spec($kind)['model']);
         $fields = $this->fields($kind, $record);
         // A mistake in one field does not keep the others from being seen.
@@ -145,6 +147,12 @@ class RecordController extends Controller
             }
         }
         PageLanguage::set($request->query('lang') === 'bn');
+        if ($kind === 'slide') {
+            $record->type = $kind;
+            app(Site::class)->design = 'ga';
+
+            return SiteController::homeView($record)->with('preview', 'ga');
+        }
 
         return view(...$kind === 'page' ? ['page', ['page' => $record]] : ['item', ['item' => $record, 'list' => config("site.lists.$kind")]])
             ->with('preview', app(Site::class)->design);
@@ -261,7 +269,7 @@ class RecordController extends Controller
             $rules['url'] = ['required', ...array_slice(Panel::PLACE, 1)];
         }
 
-        return ValidatorFacade::make($request->all(), $rules, array_fill_keys(['url.regex', 'link.regex'], __('Begin with https://, or with / for a page of this site.'))
+        return ValidatorFacade::make($request->all(), $rules, array_fill_keys(['url.regex', 'link.regex', 'button_1_url.regex', 'button_2_url.regex', 'button_3_url.regex'], __('Begin with https://, or with / for a page of this site.'))
             + ['slug.unique' => __('There is already a page at this address. If it is not in the list, look in the trash: bring it back or delete it for good there.')], array_map(fn ($f) => $f[0], $fields));
     }
 
@@ -318,7 +326,7 @@ class RecordController extends Controller
     /** The fields earlier versions hold: name => label. Files are not kept, and an address or a switch is no text. */
     private function texts(string $kind, Model $record): array
     {
-        $fields = array_filter($this->fields($kind, $record), fn ($f, $name) => ! in_array($f[1], ['image', 'pdf', 'check', 'menu']) && $name !== 'slug', ARRAY_FILTER_USE_BOTH);
+        $fields = array_filter($this->fields($kind, $record), fn ($f, $name) => ! in_array($f[1], ['image', 'pdf', 'check', 'menu', 'choice', 'range']) && $name !== 'slug', ARRAY_FILTER_USE_BOTH);
 
         return collect($fields)->map(fn ($f, $name) => $f[0].(str_ends_with($name, '_en') ? ' '.__('(English)') : ''))->all();
     }

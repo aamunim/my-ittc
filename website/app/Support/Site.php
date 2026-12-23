@@ -136,6 +136,12 @@ class Site
         return array_map(fn ($s) => $s + ['title' => Local::pick($s['en'], $s['bn'])], $sections);
     }
 
+    /** What a part of the home page is called in the panel: a section, or one of the two that are always at the top. */
+    public function part(string $key): string
+    {
+        return $this->sections()[$key]['title'] ?? ($key === 'slider' ? __('How the slides look and move') : __('The large part at the top'));
+    }
+
     /** The home page's four links for the classroom: number => [text, url, note]. */
     public function resources(): Collection
     {

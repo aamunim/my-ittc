@@ -45,13 +45,44 @@ class Panel
         return match ($kind) {
             'album' => ['model' => Album::class, 'column' => null, 'title' => 'title', 'label' => __('Photo gallery'), 'one' => __('Album'), 'fields' => ['title', 'held_on', 'is_published']],
             'page' => ['model' => Page::class, 'column' => null, 'title' => 'title', 'label' => __('Page texts'), 'one' => __('Page'), 'fields' => ['title', 'slug', 'menu', 'body', 'is_published']],
-            'slide' => ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => __('Home page slides'), 'one' => __('Slide'), 'fields' => ['title', 'category', 'image', 'link', 'is_pinned', 'published_on', 'is_published'],
-                'own' => ['category' => [__('Small text above (such as Admission)'), 'text', 'nullable|string|max:40'], 'image' => [__('Large picture (wide, at least 1600 pixels)'), 'image', 'nullable|file|max:20480'], 'link' => [__('Where it leads (https://… or /notices of this site)'), 'text', self::PLACE]]],
+            'slide' => self::slide(),
             'news' => ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => __('News'), 'one' => __('News item'), 'fields' => ['title', 'link', 'position', 'published_on', 'ends_on', 'is_published'],
                 'own' => ['title' => [__('News (one line)'), 'text', 'required|string|max:200'], 'link' => [__('Where it leads (https://… or /notices of this site; optional)'), 'text', self::PLACE], 'ends_on' => [__('Show until (empty means always)'), 'date', 'nullable|date_format:Y-m-d|after_or_equal:published_on']]],
             'link' => ['model' => Link::class, 'column' => null, 'title' => 'label', 'label' => __('Quick links'), 'one' => __('Menu'), 'fields' => ['label', 'url', 'ends_on', 'is_urgent', 'is_published']],
             default => abort(404),
         };
+    }
+
+    /** A slide of the large picture. "heads" stand over the field they are named by; "new" is what a new one begins with. */
+    private static function slide(): array
+    {
+        $place = __('Where it leads (https://… or /notices of this site)');
+        $looks = ['gold' => [__('Gold')], 'clear' => [__('Outline only')], 'blue' => [__('Blue')], 'red' => [__('Red')], 'white' => [__('White')]];
+        $own = [
+            'title' => [__('Name of the slide'), 'text', 'required|string|max:200'],
+            'show_title' => [__('Show this name at the bottom of the picture, small'), 'check', 'boolean'],
+            'category' => [__('Small text beside it (such as Admission)'), 'text', 'nullable|string|max:40'],
+            'link' => [__('Where the name leads (https://… or /notices of this site; optional)'), 'text', self::PLACE],
+            'image' => [__('Large picture (wide, at least 1600 pixels)'), 'image', 'nullable|file|max:20480'],
+            'image_small' => [__('Another picture for phones (upright; optional)'), 'image', 'nullable|file|max:20480'],
+            'dark' => [__('How dark the picture is behind the text on a computer (from none to full)'), 'range', 'nullable|integer|min:0|max:100'],
+            'side' => [__('Where the text stands'), 'choice', 'nullable|in:left,middle,right', 'of' => ['left' => [__('On the left')], 'middle' => [__('In the middle')], 'right' => [__('On the right')]]],
+            'show_heading' => [__('Show the title'), 'check', 'boolean'],
+            'heading' => [__('Large title'), 'text', 'nullable|string|max:200'],
+            'show_note' => [__('Show the text'), 'check', 'boolean'],
+            'note' => [__('Text below the title'), 'area', 'nullable|string|max:1000'],
+            'show_buttons' => [__('Show the buttons'), 'check', 'boolean'],
+        ];
+        foreach ([1, 2, 3] as $n) {
+            $own["button_$n"] = [__('Button :n', ['n' => Local::digits($n)]), 'text', 'nullable|string|max:200'];
+            $own["button_{$n}_url"] = [$place, 'text', ["required_with:button_$n,button_{$n}_en", ...self::PLACE]];
+            $own["button_{$n}_look"] = [__('Colour'), 'choice', 'nullable|in:'.implode(',', array_keys($looks)), 'of' => $looks];
+        }
+
+        return ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => __('Home page slides'), 'one' => __('Slide'), 'own' => $own,
+            'fields' => [...array_keys($own), 'position', 'published_on', 'ends_on', 'is_published'],
+            'heads' => ['title' => __('Name'), 'image' => __('Picture'), 'show_heading' => __('Title and text on the picture'), 'show_buttons' => __('Buttons'), 'position' => __('Order and dates')],
+            'new' => ['side' => 'left', 'dark' => 90, 'show_title' => true, 'show_heading' => true, 'show_note' => true, 'show_buttons' => true, 'button_1_look' => 'gold', 'button_2_look' => 'clear', 'button_3_look' => 'clear']];
     }
 
     /** The fields of config/site.php and the like, with their names in the panel's language. */
@@ -84,7 +115,7 @@ class Panel
 
     private static function texts(array $spec): array
     {
-        return array_values(array_intersect([$spec['title'], 'body', 'note'], $spec['fields']));
+        return array_values(array_intersect([$spec['title'], 'body', 'note', 'heading', 'button_1', 'button_2', 'button_3'], $spec['fields']));
     }
 
     /** Those with the words in one of the columns. */
@@ -115,7 +146,7 @@ class Panel
             ['home', __('Dashboard'), route('staff.dashboard')],
             ['mail', __('Messages'), route('staff.messages')],
             null,
-            ['layout', __('Home page and design'), [[__('Arrange home page'), route('staff.home')], $list('slide'), $list('news'), [__('Design'), route('staff.design')]]],
+            ['layout', __('Home page and design'), [[__('Arrange home page'), route('staff.home')], $list('slide'), [__('Slider design'), route('staff.section', 'slider')], $list('news'), [__('Design'), route('staff.design')]]],
             ['text', ...$list('notice')],
             ['book', __('Texts and files'), array_map($list, ['page', ...array_diff(array_keys(config('site.lists')), ['notice'])])],
             ['star', __('Reviews'), route('staff.records.index', 'review')],
@@ -184,6 +215,10 @@ class Panel
     public static function here(string $url): bool
     {
         $now = url()->current();
+
+        if ($url === route('staff.home') && str_starts_with($now, route('staff.section', 'slider'))) {
+            return false; // It has its own place in the menu.
+        }
 
         return $now === $url || (! in_array($url, [route('staff.dashboard'), route('staff.lms.home')]) && str_starts_with($now, "$url/"))
             || ($url === route('staff.records.index', 'review') && $now === route('staff.reviews.import'));

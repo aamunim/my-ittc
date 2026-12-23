@@ -1,5 +1,6 @@
 @extends('staff.layout')
 @section('title', $spec['one'])
+@php $sees = isset($fields['body']) || $kind === 'slide'; @endphp
 @if (isset($fields['body']))
     @push('head')
         <link rel="stylesheet" href="{{ asset('vendor/trix/trix.css') }}">
@@ -17,6 +18,7 @@
         @if ($record->exists) @method('PUT') @endif
         @include('staff.languages')
         @foreach ($fields as $name => [$label, $type])
+            @isset($spec['heads'][$name])<h2 class="chapter">{{ $spec['heads'][$name] }}</h2>@endisset
             @continue(isset($fields[Str::chopEnd($name, '_en')]) && str_ends_with($name, '_en'))
             @if (isset($fields["{$name}_en"]))
                 <div @class(['pair', 'tall' => $type === 'rich'])>
@@ -33,9 +35,9 @@
             }])
         @endforeach
         <div class="save"><button class="btn">{{ __('Save') }}</button> <a href="{{ route('staff.records.index', $kind) }}">{{ __('Go back') }}</a>
-            @if (isset($fields['body']))@include('staff.preview-buttons', ['to' => route('staff.records.preview', array_filter([$kind, 'id' => $record->id]))])@endif
+            @if ($sees)@include('staff.preview-buttons', ['to' => route('staff.records.preview', array_filter([$kind, 'id' => $record->id]))])@endif
             <span class="saved" data-saved></span></div>
-        @if (isset($fields['body']) && array_intersect(['image', 'file'], array_keys($fields)))<p class="hint">{{ __('New pictures or PDFs from this phone or computer are seen only after saving. Those chosen from the library also show in the preview.') }}</p>@endif
+        @if ($sees && array_intersect(['image', 'file'], array_keys($fields)))<p class="hint">{{ __('New pictures or PDFs from this phone or computer are seen only after saving. Those chosen from the library also show in the preview.') }}</p>@endif
     </form>
 
     @include('staff.versions', ['to' => fn ($v) => route('staff.records.restore', [$kind, $record->id, $v])])
