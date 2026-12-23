@@ -156,9 +156,9 @@ class Panel
             $page('quiz', __('Quizzes and question bank'), 'quizzes', ['quiz', 'quiz.new', 'quiz.show', 'bank', 'bank.new', 'bank.question']),
             $page('mark', __('Marks and results'), 'grades', ['grades.publish', 'grades.split']),
             $page('chat', __('Questions and answers'), 'questions', ['question']),
-            $page('done', __('Attendance'), 'attendance', [], __('Classroom')),
-            $page('pulse', __('Practice Teaching'), 'schools', ['school']),
-            $page('calendar', __('Routine'), 'routine', ['class']),
+            $page('done', __('Attendance'), 'attendance', ['call'], __('Classroom')),
+            $page('pulse', __('Practice Teaching'), 'schools', ['school', 'schools.give']),
+            $page('calendar', __('Routine'), 'routine', ['class', 'holiday']),
             $page('tune', __('LMS settings'), 'settings'),
         ];
     }
@@ -171,7 +171,7 @@ class Panel
             ['folder', __('Material'), route('staff.lms.material'), true],
             ['pen', __('Assignment'), route('staff.lms.task'), true],
             ['quiz', __('Quiz'), route('staff.lms.quiz.new'), true],
-            ['calendar', __('Class'), route('staff.lms.class')],
+            ['calendar', __('Class'), route('staff.lms.class'), true],
             ['school', __('Teacher'), route('staff.lms.teacher.new'), true],
         ];
     }

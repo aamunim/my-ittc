@@ -109,12 +109,15 @@ Route::middleware('web')->prefix('staff')->group(function () {
             Route::get('trainees/{student}', [LearnPeopleController::class, 'student'])->name('student');
             Route::put('trainees/{student}', [LearnPeopleController::class, 'exempt'])->name('students.exempt');
             Route::get('attendance', [StaffAttendanceController::class, 'index'])->name('attendance');
+            Route::get('attendance/{call}', [StaffAttendanceController::class, 'call'])->whereNumber('call')->name('call');
             Route::get('risk', [StaffAttendanceController::class, 'risk'])->name('risk');
             Route::get('today/{class}', [StaffAttendanceController::class, 'today'])->whereNumber('class')->name('today');
             Route::get('search', LearnSearchController::class)->name('search');
             Route::controller(StaffTeachingController::class)->group(function () {
                 Route::get('schools', 'index')->name('schools');
                 Route::put('schools', 'goal')->name('schools.goal');
+                Route::get('schools/give', 'without')->name('schools.give');
+                Route::post('schools/give', 'give');
                 Route::get('school/{school?}', 'edit')->name('school');
                 Route::post('school/{school?}', 'save');
                 Route::delete('school/{school}', 'delete')->name('school.delete');
@@ -161,11 +164,13 @@ Route::middleware('web')->prefix('staff')->group(function () {
             });
             Route::controller(RoutineController::class)->group(function () {
                 Route::get('routine', 'index')->name('routine');
-                Route::post('routine/holiday', 'holiday')->name('holiday');
+                Route::get('routine/holiday', 'holidayForm')->name('holiday');
+                Route::post('routine/holiday', 'holiday');
                 Route::get('routine/class/{class?}', 'edit')->name('class');
                 Route::post('routine/class/{class?}', 'save');
                 Route::delete('routine/class/{class}', 'delete')->name('class.delete');
                 Route::post('routine/class/{class}/off', 'off')->name('class.off');
+                Route::put('routine/class/{class}/move', 'move')->name('class.move');
             });
             Route::controller(LearnContentController::class)->group(function () {
                 Route::get('subjects', 'subjects')->name('subjects');
