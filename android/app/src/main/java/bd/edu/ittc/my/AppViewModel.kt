@@ -21,7 +21,9 @@ import bd.edu.ittc.my.brand.BrandStore
 import bd.edu.ittc.my.api.Payment
 import bd.edu.ittc.my.api.Receipt
 import bd.edu.ittc.my.api.Student
+import bd.edu.ittc.my.learn.Academic
 import bd.edu.ittc.my.learn.Door
+import bd.edu.ittc.my.learn.TODAY
 import bd.edu.ittc.my.learn.LearnClient
 import bd.edu.ittc.my.learn.LearnStore
 import bd.edu.ittc.my.learn.MemoryLearnStore
@@ -202,10 +204,6 @@ class AppViewModel(
     /** Pages to open in the browser (a Custom Tab): the payment page, a receipt's check page. */
     val links: Flow<String> = _links.receiveAsFlow()
 
-    init {
-        start()
-    }
-
     // The LMS: pages of the college's website (ui/Learn.kt).
 
     private val _learnOpen = MutableStateFlow(false)
@@ -215,15 +213,27 @@ class AppViewModel(
 
     val learnSite: String get() = learn?.site.orEmpty()
 
-    /** The page of the LMS last seen: it opens there again. */
+    /** The LMS's pages of this student. */
+    val academic: Academic? = learn?.let { Academic(viewModelScope, it, learnStore, ::homeId, { homeId()?.let { id -> askDoor(id) } }, { _screen.value = signInScreen() }, now) }
+
+    private fun homeId(): String? = when (val s = _screen.value) {
+        is Screen.Home -> s
+        is Screen.Pay -> s.home
+        is Screen.PayResult -> s.home
+        is Screen.ReceiptList -> s.home
+        is Screen.NewPassword -> s.back
+        else -> null
+    }?.student?.id
+
+    /** The page a teacher last saw: it opens there again. */
     var learnAt: String? = null
 
-    /** The address that opens the LMS with this student's sign-in, or why it does not open. */
-    suspend fun learnDoor(): Pair<String?, String?> {
-        val id = (_screen.value as? Screen.Home)?.student?.id ?: return null to null
+    /** The address that opens the website's own [page] of the LMS with this student's sign-in, or why it does not open. */
+    suspend fun learnDoor(page: String): Pair<String?, String?> {
+        val id = homeId() ?: return null to null
         return try {
             val door = askDoor(id) ?: return null to null
-            if (door.start == null) null to say("The LMS is not open to you now.") else startAt(door.start, inTongue(learnAt, Tongue.bangla)) to null
+            if (door.start == null) null to say("The LMS is not open to you now.") else startAt(door.start, inTongue(page, Tongue.bangla)) to null
         } catch (_: SignedOut) {
             _screen.value = signInScreen()
             null to null
@@ -235,7 +245,6 @@ class AppViewModel(
     private suspend fun askDoor(id: String): Door? {
         val door = auth.call { (learn ?: return@call null).enter(it, id) } ?: return null
         _screen.update { if (it is Screen.Home && it.student.id == id) it.copy(learn = door.open) else it }
-        learnAskedAt = now()
         learnStore.watch(door.open)
         keep()
         if (door.open) turnToNews()
@@ -244,17 +253,16 @@ class AppViewModel(
 
     private var learnAskedAt = 0L
 
-    /** Whether the LMS is in the menu. Asking also gives the LMS the app's fresh sign-in. */
-    private fun askLearn(id: String) {
-        viewModelScope.launch {
-            try {
-                askDoor(id)
-            } catch (_: SignedOut) {
-                // The fees call shows the sign-in screen.
-            } catch (_: ApiException) {
-                // As it was.
-            }
-        }
+    /** Whether the LMS is open, and what waits there: it is on the dashboard too. */
+    private fun askLearn() {
+        learnAskedAt = now()
+        academic?.load(TODAY)
+    }
+
+    /** The dashboard, pulled down. */
+    fun refreshHome() {
+        loadFees()
+        askLearn()
     }
 
     /** A page of the LMS a notification was pressed for, until it can be opened. */
@@ -274,18 +282,28 @@ class AppViewModel(
     private fun turnToNews() {
         val page = newsPage ?: return
         val s = _screen.value
-        if (s is Screen.Home && s.learn) showPage(Page.Learn) else if (s != Screen.Teacher) return
+        if (s is Screen.Home && s.learn) {
+            academic?.begin(page.removePrefix("bn/"))
+            _screen.update { if (it is Screen.Home) it.copy(page = Page.Learn, notice = null) else it }
+        } else if (s == Screen.Teacher) {
+            learnAt = page
+            _learnTurn.value++
+        } else {
+            return
+        }
         newsPage = null
-        learnAt = page
-        _learnTurn.value++
     }
 
-    /** The app's fees page, from a link in the LMS. */
+    /** From the dashboard: a page of the LMS, or its first one. */
+    fun openLearn(path: String?) {
+        academic?.begin(path)
+        _screen.update { if (it is Screen.Home) it.copy(page = Page.Learn, notice = null) else it }
+    }
+
+    /** The app's fees page, from the LMS. */
     fun showFees() {
         if (_screen.value is Screen.Home) showPage(Page.Fees)
     }
-
-    fun leaveLearn() = showPage(Page.Dashboard)
 
     fun openTeacher() {
         countdown?.cancel()
@@ -318,6 +336,7 @@ class AppViewModel(
             // The kept copy now; one request brings the rest (sync).
             showStudents(kept.students, load = false)
             sync()
+            if (_screen.value is Screen.Home) askLearn()
             return
         }
         _screen.value = Screen.Starting
@@ -416,7 +435,6 @@ class AppViewModel(
             }
         }
         keep()
-        askLearn(same.id)
         val profile = answer.profile ?: return
         val photo = photoFor(same.id, profile.photo)
         _screen.update { if (it is Screen.Home && it.student.id == same.id) it.copy(photo = photo) else it }
@@ -512,6 +530,7 @@ class AppViewModel(
     private fun signInScreen(): Screen {
         // Signed out, however it happened: nothing of the student stays on the phone.
         syncing?.cancel()
+        academic?.forget()
         if (offline.load() != null) learnStore.clear()
         offline.save(null)
         learnAt = null
@@ -736,7 +755,7 @@ class AppViewModel(
 
     fun open(student: Student, load: Boolean = true) {
         val home = homeOf(student)
-        learnAt = null
+        academic?.forget()
         _screen.value = home
         turnToNews()
         if (load) {
@@ -786,7 +805,7 @@ class AppViewModel(
 
     /** The profile, card and photo, quietly: so the ID card opens at once, also without a network. */
     private fun prefetch(id: String) {
-        askLearn(id)
+        askLearn()
         loadHelplines(id)
         viewModelScope.launch {
             try {
@@ -820,7 +839,11 @@ class AppViewModel(
     }
 
     fun showPage(page: Page) {
+        // Pressed again in the menu: the LMS's first page.
+        if (page == Page.Learn && (_screen.value as? Screen.Home)?.page == page) return academic?.begin() ?: Unit
         _screen.update { if (it is Screen.Home) it.copy(page = page, notice = null, pageError = null) else it }
+        if (page == Page.Dashboard) askLearn()
+        if (page == Page.Learn && (_screen.value as? Screen.Home)?.learn == true) academic?.again()
         if (page == Page.Profile || page == Page.IdCard || page == Page.Statement) loadPage()
     }
 
@@ -946,8 +969,7 @@ class AppViewModel(
 
     /** Back in the app while the payment page was open (the student closed the tab). */
     fun onResumed() {
-        // The LMS's sign-in lasts as long as the app's token: an hour.
-        (_screen.value as? Screen.Home)?.let { if (learnAskedAt > 0 && now() - learnAskedAt > 30 * 60_000) askLearn(it.student.id) }
+        if (_screen.value is Screen.Home && learnAskedAt > 0 && now() - learnAskedAt > 30 * 60_000) askLearn()
         val s = _screen.value as? Screen.PayResult ?: return
         if (s.phase == Phase.Waiting && System.currentTimeMillis() - payOpenedAt > 1500) checkPayment()
     }
@@ -1097,11 +1119,16 @@ class AppViewModel(
         syncing?.cancel()
         students = emptyList()
         offline.save(null)
+        academic?.forget()
         learnStore.clear()
-        learnAt = null
         viewModelScope.launch {
             auth.signOut()
             _screen.value = signInScreen()
         }
+    }
+
+    // Last, when everything above it is there.
+    init {
+        start()
     }
 }

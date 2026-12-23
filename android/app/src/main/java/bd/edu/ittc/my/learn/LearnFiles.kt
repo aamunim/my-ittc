@@ -8,6 +8,7 @@ import android.webkit.MimeTypeMap
 import android.webkit.WebStorage
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
+import bd.edu.ittc.my.session.Sealer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -24,6 +25,11 @@ interface LearnStore {
     /** It is open to this one: ask for its news from now on. Or not any more. */
     fun watch(open: Boolean)
 
+    /** A page as it last came, and when (epoch milliseconds). */
+    fun page(path: String): Pair<Sheet, Long>? = null
+
+    fun keep(path: String, sheet: Sheet) = Unit
+
     /** On signing out: nothing of the LMS stays on the phone. */
     fun clear()
 }
@@ -32,11 +38,17 @@ interface LearnStore {
 class MemoryLearnStore(override var teacher: Boolean = false) : LearnStore {
     var cleared = 0
     var watching = false
+    val pages = java.util.concurrent.ConcurrentHashMap<String, Pair<Sheet, Long>>()
     override fun watch(open: Boolean) {
         watching = open
     }
+    override fun page(path: String) = pages[path]
+    override fun keep(path: String, sheet: Sheet) {
+        pages[path] = sheet to 1L
+    }
     override fun clear() {
         teacher = false
+        pages.clear()
         cleared++
     }
 }
@@ -56,6 +68,27 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
         set(value) = prefs.edit { putBoolean("teacher", value) }
 
     override fun watch(open: Boolean) = if (open) news().start() else news().stop()
+
+    private val leaves = File(context.filesDir, "learn-pages")
+
+    private fun leaf(path: String) = File(leaves, path.map { if (it.isLetterOrDigit()) it else '-' }.joinToString("").take(80) + "." + Integer.toHexString(path.hashCode()))
+
+    override fun page(path: String): Pair<Sheet, Long>? = runCatching {
+        val file = leaf(path)
+        Sheet(Sealer.open(file.readBytes()).decodeToString()) to file.lastModified()
+    }.getOrNull()
+
+    /** Sealed with the phone's own key, as the fees are. The oldest go when there are many. */
+    override fun keep(path: String, sheet: Sheet) {
+        runCatching {
+            leaves.mkdirs()
+            val file = leaf(path)
+            val part = File(file.path + PART)
+            part.writeBytes(Sealer.seal(sheet.text.encodeToByteArray()))
+            if (!part.renameTo(file)) part.delete()
+            leaves.listFiles()?.takeIf { it.size > KEPT }?.sortedBy { it.lastModified() }?.take(KEPT / 4)?.forEach { it.delete() }
+        }
+    }
 
     /** The newest first. */
     fun all(): List<File> = dir.listFiles { f -> f.isFile && !f.name.endsWith(PART) }.orEmpty().sortedByDescending { it.lastModified() }
@@ -107,6 +140,7 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
         news().stop()
         dir.deleteRecursively()
         shots.deleteRecursively()
+        leaves.deleteRecursively()
         CookieManager.getInstance().run {
             removeAllCookies(null)
             flush()
@@ -116,5 +150,6 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
 
     private companion object {
         const val PART = ".part"
+        const val KEPT = 200
     }
 }

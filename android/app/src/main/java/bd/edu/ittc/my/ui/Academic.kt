@@ -1,0 +1,364 @@
+package bd.edu.ittc.my.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import bd.edu.ittc.my.AppViewModel
+import bd.edu.ittc.my.Page
+import bd.edu.ittc.my.Screen
+import bd.edu.ittc.my.learn.Academic
+import bd.edu.ittc.my.learn.FeeNote
+import bd.edu.ittc.my.learn.Frame
+import bd.edu.ittc.my.learn.Leaf
+import bd.edu.ittc.my.learn.Line
+import bd.edu.ittc.my.learn.Sheet
+import bd.edu.ittc.my.learn.TODAY
+import bd.edu.ittc.my.learn.isDrawn
+import bd.edu.ittc.my.util.Tongue
+import bd.edu.ittc.my.util.dateTime
+import bd.edu.ittc.my.util.say
+import java.time.Instant
+import kotlinx.coroutines.delay
+import kotlinx.serialization.KSerializer
+
+// The LMS, drawn by the app: the pages one over the other, and what they are all made of.
+
+/** Rounder than the rest of the app, as the LMS is on the web. */
+internal val Soft = RoundedCornerShape(16.dp)
+
+/** Each subject has its own colour everywhere (learn.css, c0 to c4). */
+private val SubjectColours = listOf(Color(0xFF7A3F8F), Blue, Color(0xFF0B7D79), Color(0xFFA3490B), Color(0xFF3F4FA8))
+
+internal fun subjectColour(n: Int?): Color = SubjectColours[(n ?: 1).mod(SubjectColours.size)]
+
+/** The same colour for words and signs on the page: lighter in the dark. */
+@Composable
+internal fun subjectInk(n: Int?): Color = subjectColour(n).let { if (isSystemInDarkTheme()) lerp(it, Color.White, 0.5f) else it }
+
+/** Behind the LMS's white cards. */
+internal val pale: Color
+    @Composable get() = if (isSystemInDarkTheme()) MaterialTheme.colorScheme.background else Color(0xFFF3F7FB)
+
+@Composable
+internal fun toneInk(tone: String): Color = when (tone) {
+    "g" -> if (isSystemInDarkTheme()) Color(0xFF7FD6A8) else Good
+    "y" -> if (isSystemInDarkTheme()) Yellow else Color(0xFF8A5300)
+    "r" -> MaterialTheme.colorScheme.error
+    "b" -> MaterialTheme.colorScheme.primary
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+@Composable
+fun AcademicPage(s: Screen.Home, vm: AppViewModel) {
+    val lms = vm.academic
+    BackHandler { if (lms?.back() != true) vm.showPage(Page.Dashboard) }
+    if (!s.learn || lms == null) return NotYet { vm.showPage(Page.Dashboard) }
+    AskToTell()
+    // The language changed: the pages again, in it.
+    val bangla = Tongue.bangla
+    LaunchedEffect(bangla) { lms.again() }
+    val open by lms.open.collectAsStateWithLifecycle()
+    val leaves by lms.leaves.collectAsStateWithLifecycle()
+    val said by lms.said.collectAsStateWithLifecycle()
+    // Where a page was scrolled to is found again on coming back to it.
+    val places = rememberSaveableStateHolder()
+    Box(Modifier.fillMaxSize().background(pale)) {
+        AnimatedContent(
+            open,
+            transitionSpec = {
+                val way = if (targetState.size >= initialState.size) 1 else -1
+                (slideInHorizontally(tween(220)) { way * it / 6 } + fadeIn(tween(220))) togetherWith (slideOutHorizontally(tween(180)) { -way * it / 6 } + fadeOut(tween(120)))
+            },
+            contentKey = { it.last() },
+            label = "pages",
+        ) { list ->
+            val path = list.last()
+            places.SaveableStateProvider(path) {
+                if (isDrawn(path)) Drawn(path, leaves[path] ?: Leaf(loading = true), s, vm, lms) else LearnPage(vm, path)
+            }
+        }
+        said?.let { words ->
+            LaunchedEffect(words) { delay(5000); lms.saidIt() }
+            Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(Edge)) {
+                Row(
+                    Modifier.fillMaxWidth().clip(Soft).background(MaterialTheme.colorScheme.inverseSurface).clickable { lms.saidIt() }.padding(16.dp, 13.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                ) { Text(words, color = MaterialTheme.colorScheme.inverseOnSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp) }
+            }
+        }
+    }
+}
+
+/** The page at [path], by its kind. */
+@Composable
+private fun Drawn(path: String, leaf: Leaf, s: Screen.Home, vm: AppViewModel, lms: Academic) {
+    val sheet = leaf.sheet
+    if (sheet == null) {
+        if (leaf.loading || leaf.error == null) Opening() else NotOpen(leaf.error, hasFiles = false, onFiles = {}, onAgain = { lms.load(path) }, onLeave = null)
+        return
+    }
+    if (sheet.frame.shut) return Closed(path, sheet.frame, leaf, vm, lms)
+    when (path.substringBefore('?')) {
+        TODAY -> TodayPage(path, leaf, s, vm, lms)
+    }
+}
+
+/** [sheet] as [kind], or null when the website's answer is not what this app knows. */
+@Composable
+internal fun <T> read(sheet: Sheet?, kind: KSerializer<T>): T? = remember(sheet, kind) { runCatching { sheet?.read(kind) }.getOrNull() }
+
+/** The scrolling body of a page: pulled down it is asked again. [top] is over the first part, edge to edge. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PageBody(path: String, leaf: Leaf, lms: Academic, top: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    PullToRefreshBox(isRefreshing = leaf.loading && !leaf.kept, onRefresh = { lms.load(path) }, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            top()
+            Column(Modifier.fillMaxWidth().padding(horizontal = Edge)) {
+                Kept(leaf)
+                content()
+                Spacer(Modifier.navigationBarsPadding().height(MenuSpace))
+            }
+        }
+    }
+}
+
+/** Above an old copy: from when it is, or why no newer one came. */
+@Composable
+internal fun Kept(leaf: Leaf) {
+    val since = if (leaf.kept) dateTime(Instant.ofEpochMilli(leaf.at).toString()) else null
+    when {
+        leaf.error != null -> Box(Modifier.padding(top = 14.dp)) { ErrorText(if (since == null) leaf.error else leaf.error + " " + say("This is from {0}.", since)) }
+        since != null && leaf.loading -> Text(say("Updating… saved {0}", since), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+
+/** The dark top of a page, round below, with the way back. */
+@Composable
+internal fun Hero(title: String, sub: String? = null, colour: Color = Ink, onBack: (() -> Unit)?, action: @Composable RowScope.() -> Unit = {}, below: @Composable ColumnScope.() -> Unit = {}) {
+    LightStatusIcons()
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)).background(colour).statusBarsPadding().padding(start = Edge, end = Edge, top = 10.dp, bottom = 22.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) RoundIcon(AppIcons.Back, say("Back"), onBack)
+            Spacer(Modifier.weight(1f))
+            action()
+        }
+        Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 31.sp, letterSpacing = (-0.4).sp, modifier = Modifier.padding(top = 14.dp).semantics { heading() })
+        if (!sub.isNullOrEmpty()) Text(sub, color = Color.White.copy(alpha = 0.82f), fontSize = 14.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp))
+        below()
+    }
+}
+
+/** A round button on the dark top. */
+@Composable
+internal fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = Color.White) }
+}
+
+@Composable
+internal fun Heading(text: String, more: String? = null, onMore: () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(top = 18.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, modifier = Modifier.weight(1f).semantics { heading() })
+        if (more != null) LinkButton(more, onMore, Modifier.offset(x = 12.dp))
+    }
+}
+
+/** A white card. */
+@Composable
+internal fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Int = 16, content: @Composable ColumnScope.() -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Column(
+        modifier.fillMaxWidth().clip(Soft).background(c.surface).border(1.dp, c.outlineVariant, Soft)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).padding(padding.dp),
+        content = content,
+    )
+}
+
+/** Lines of a list on one card, a thin line between them. */
+@Composable
+internal fun Lines(lines: List<Line>, icon: ImageVector?, onOpen: (String) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Card(padding = 0) {
+        lines.forEachIndexed { i, line ->
+            if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 68.dp).height(1.dp).background(c.outlineVariant))
+            LineRow(line, icon, onOpen)
+        }
+    }
+}
+
+@Composable
+internal fun LineRow(line: Line, icon: ImageVector?, onOpen: (String) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val path = line.path
+    val ink = subjectInk(line.colour)
+    Row(
+        Modifier.fillMaxWidth().then(if (path != null) Modifier.clickable(role = Role.Button) { onOpen(path) } else Modifier).heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 11.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(ink.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+            if (icon != null) Icon(icon, contentDescription = null, Modifier.size(20.dp), tint = ink) else Text(line.badge.orEmpty(), color = ink, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, maxLines = 1)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(line.title, color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (line.sub.isNotEmpty()) Text(line.sub, color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp)
+        }
+        line.tag?.let { Tag(it, line.tone) }
+    }
+}
+
+/** A word or two about how something stands. */
+@Composable
+internal fun Tag(text: String, tone: String) {
+    val ink = toneInk(tone)
+    Text(text, color = ink, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(ink.copy(alpha = 0.12f)).padding(horizontal = 9.dp, vertical = 5.dp))
+}
+
+/** Nothing in this list. */
+@Composable
+internal fun Nothing(text: String, icon: ImageVector = AppIcons.Check) {
+    val c = MaterialTheme.colorScheme
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = c.primary)
+            Text(text, color = c.onSurfaceVariant, fontSize = 14.5.sp, lineHeight = 20.sp)
+        }
+    }
+}
+
+/** The chapters of a subject as the logo's pillars, filled as far as they are finished. */
+@Composable
+internal fun Bars(parts: List<Int>, modifier: Modifier = Modifier, on: Color = Color.White) {
+    val heights = listOf(0.55f, 0.75f, 0.95f, 0.68f, 0.86f)
+    Row(modifier.height(76.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
+        parts.take(5).forEachIndexed { i, part ->
+            Box(Modifier.width(11.dp).fillMaxHeight(heights[i % 5]).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(on.copy(alpha = 0.26f)), contentAlignment = Alignment.BottomCenter) {
+                Box(Modifier.fillMaxWidth().fillMaxHeight(part.coerceIn(0, 100) / 100f).background(on))
+            }
+        }
+    }
+}
+
+/** How much of something, as a line. */
+@Composable
+internal fun Meter(part: Int, colour: Color, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant)) {
+        Box(Modifier.fillMaxWidth(part.coerceIn(0, 100) / 100f).fillMaxHeight().clip(CircleShape).background(colour))
+    }
+}
+
+/** An overdue fee, and the way to pay it. */
+@Composable
+internal fun FeeCard(fee: FeeNote, onFees: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        Modifier.padding(top = 16.dp).fillMaxWidth().clip(Soft).background(c.error.copy(alpha = 0.10f)).clickable(role = Role.Button, onClick = onFees).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(AppIcons.Card, contentDescription = null, Modifier.size(24.dp), tint = c.error)
+        Column(Modifier.weight(1f)) {
+            Text(fee.title, color = c.onBackground, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(fee.text, color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp)
+        }
+        Text(say("Fees"), color = c.error, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    }
+}
+
+/** Closed until the fee is paid: the whole LMS, or this page of it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Closed(path: String, frame: Frame, leaf: Leaf, vm: AppViewModel, lms: Academic) {
+    val c = MaterialTheme.colorScheme
+    val uri = LocalUriHandler.current
+    PullToRefreshBox(isRefreshing = leaf.loading && !leaf.kept, onRefresh = { lms.load(path) }, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = Edge), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(90.dp))
+            Box(Modifier.size(84.dp).clip(CircleShape).background(c.error.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) { Icon(AppIcons.Lock, contentDescription = null, Modifier.size(36.dp), tint = c.error) }
+            Text(frame.title.orEmpty(), color = c.onBackground, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp, lineHeight = 28.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 20.dp).semantics { heading() })
+            Text(frame.text.orEmpty(), color = c.onSurfaceVariant, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 24.dp))
+            MainButton(say("Go to Fees"), vm::showFees)
+            frame.phone?.let { p -> LinkButton(say("Call the office: {0}", p.text), { runCatching { uri.openUri("tel:${p.dial}") } }, Modifier.padding(top = 8.dp)) }
+            Kept(leaf)
+            Spacer(Modifier.navigationBarsPadding().height(MenuSpace))
+        }
+    }
+}
+
+/** The college has not opened the LMS to this student. */
+@Composable
+private fun NotYet(onHome: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxSize().background(pale).padding(bottom = MenuSpace), contentAlignment = Alignment.Center) {
+        Centered {
+            Pillars(busy = false)
+            Text(say("Opening soon"), color = c.onBackground, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, textAlign = TextAlign.Center)
+            Text(say("Your lessons, classes and quizzes will be here. The college will tell you when it opens."), color = c.onSurfaceVariant, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
+            LinkButton(say("Home"), onHome)
+        }
+    }
+}
