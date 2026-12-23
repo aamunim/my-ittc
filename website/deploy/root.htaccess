@@ -1,0 +1,39 @@
+# Put here by ittc-web/update.sh when APP_URL in ittc-web/.env is https://@HOST@. What was here before is
+# in ittc-web/old-site.htaccess, and comes back when APP_URL is given its folder again.
+# The website is in ittc-web/. Everything else in this folder is the old website's: nobody can open it,
+# but for its pictures and documents, as long as they are here.
+<IfModule LiteSpeed>
+    CacheLookup off
+</IfModule>
+
+RewriteEngine On
+RewriteBase /
+
+# Only this address: another one whose folder is in here has rules of its own.
+RewriteCond %{HTTP_HOST} !^(www\.)?@HOST_RE@(:\d+)?$ [NC]
+RewriteRule ^ - [L]
+
+# The certificate's renewal, and the host's own.
+RewriteRule ^(\.well-known|cgi-bin)(/|$) - [L]
+
+# One address: https, no www. A form that is being sent is left alone.
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteCond %{HTTP_HOST} ^www\. [NC]
+RewriteRule ^ https://@HOST@%{REQUEST_URI} [R=301,L,NE]
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteRule ^ https://@HOST@%{REQUEST_URI} [R=301,L,NE]
+
+# The website itself: the installed apps still use this address.
+RewriteRule ^@FOLDER@(/|$) - [L]
+
+# The old website's pictures and documents: /storage/2023/… and /wp-content/uploads/… were the same.
+RewriteCond %{DOCUMENT_ROOT}/wp-content/uploads/$2 -f
+RewriteRule ^(storage|wp-content/uploads)/((?:19|20)\d\d/.+\.(?:pdf|jpe?g|png|gif|webp|docx?|xlsx?|pptx?|mp4))$ wp-content/uploads/$2 [L,NC]
+
+# /about/ is /about
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteRule ^(.+)/$ /$1 [R=301,L]
+
+RewriteRule ^(.*)$ @FOLDER@/$1 [L]

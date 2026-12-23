@@ -26,6 +26,7 @@ return [
     'panel_url' => rtrim((string) env('ITTC_PANEL_URL', 'https://admin.ittc.edu.bd'), '/'), // MY ITTC's own panel
 
     // Google may list the site only once it is at the domain's root, not beside the old one.
+    // The addresses it had before then lead here (App\Http\Middleware\OldAddress).
     'indexable' => env('APP_ENV') === 'production' && ! parse_url((string) env('APP_URL'), PHP_URL_PATH),
 
     'designs' => [

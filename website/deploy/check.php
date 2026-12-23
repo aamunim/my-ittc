@@ -99,10 +99,10 @@ if ($sample) {
 if (! $empty && ! $sample) {
     say('ok', '.env-এর সব ঘর পূরণ আছে');
 }
-if (preg_match('~^https://[a-z0-9.-]+/[a-z0-9-]+$~i', $get('APP_URL'))) {
+if (preg_match('~^https://[a-z0-9.-]+(/[a-z0-9-]+)?$~i', $get('APP_URL'))) {
     echo 'url '.$get('APP_URL')."\n";
 } elseif ($get('APP_URL') !== '') {
-    say('fail', '.env-এর APP_URL ঠিক নেই: https:// দিয়ে শুরু, শেষে ফোল্ডারের নাম, তারপর / নয়');
+    say('fail', '.env-এর APP_URL ঠিক নেই: https://ittc.edu.bd বা https://ittc.edu.bd/ittc-web-এর মতো দিন, শেষে / নয়');
 }
 if ($get('APP_ENV') !== 'production') {
     say('fail', '.env-এ APP_ENV=production দিন');
