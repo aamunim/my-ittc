@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\Bin;
 use App\Support\Trash;
 use App\Support\Visits;
 use Illuminate\Console\Command;
@@ -16,7 +17,7 @@ class EmptyTrash extends Command
     public function handle(): int
     {
         Visits::forget();
-        $this->info('Deleted for good: '.Trash::wipeOld());
+        $this->info('Deleted for good: '.(Trash::wipeOld() + Bin::wipeOld()));
 
         return self::SUCCESS;
     }

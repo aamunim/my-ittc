@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Learn\Binned;
 use App\Models\Learn\Login;
 use App\Models\Learn\Student;
 use App\Models\Learn\Teacher;
+use App\Support\Bin;
 use App\Support\Learn;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -28,6 +30,12 @@ abstract class LearnTestCase extends TestCase
         Storage::fake('public');
         Storage::fake('local');
         $this->setting('state', 'on');
+    }
+
+    /** What is deleted can be brought back for a while. As if that time was over. */
+    protected function emptyBin(): void
+    {
+        Binned::all()->each(Bin::wipe(...));
     }
 
     protected function setting(string $key, ?string $value): void

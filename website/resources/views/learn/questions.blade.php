@@ -8,5 +8,6 @@
         <select name="subject" aria-label="{{ __('Subject') }}"><option value="">{{ __('All subjects') }}</option>@foreach ($subjects as $s)<option value="{{ $s->id }}" @selected((int) request('subject') === $s->id)>{{ $s->t('name') }}</option>@endforeach</select>
         <button class="btn line">{{ __('Search') }}</button>
     </form>
+    @if ($faqs)<p class="gap"><a class="lk" href="{{ route('learn.faqs') }}">{{ __('Common questions') }} ({{ App\Support\Local::digits($faqs) }})</a></p>@endif
     @if ($questions->isEmpty())<p class="none"><x-icon name="chat"/>{{ $words !== '' ? __('Nothing found.') : __('No questions yet.') }}</p>@else<ul>@foreach ($questions as $q)@include('learn.parts.question')@endforeach</ul>{{ $questions->links('parts.pages') }}@endif
 @endsection

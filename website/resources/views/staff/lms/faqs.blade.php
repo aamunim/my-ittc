@@ -1,0 +1,12 @@
+@extends('staff.layout')
+@section('title', __('LMS: common questions'))
+@php use App\Support\{Learn, Local}; $chips = ['' => [__('All'), $all->count()], 'none' => [__('About everything'), $all->whereNull('subject_id')->count()]]; foreach ($all->whereNotNull('subject_id')->groupBy('subject_id') as $id => $some) { $chips[$id] = [$some[0]->subject->t('name'), $some->count()]; } $chips = array_filter($chips, fn ($c) => $c[1]); @endphp
+@section('content')
+    <div class="title"><div><h1>{{ __('Common questions') }}</h1><p>{{ __('What many trainees ask, answered once. They see it before they ask.') }}</p></div><a class="btn" href="{{ route('staff.lms.faq') }}" data-pane><x-icon name="plus"/>{{ __('New common question') }}</a></div>
+    @if ($all->isEmpty())<p class="box">{{ __('No common questions yet. Write one, or make one from a trainee\'s question in Questions and answers.') }}</p>@else
+        @if (count($chips) > 2)<nav class="chips" aria-label="{{ __('Subject') }}">@foreach ($chips as $key => [$label, $n])<a href="{{ route('staff.lms.faqs', $key === '' ? [] : ['subject' => $key]) }}" @if ((string) $of === (string) $key) aria-current="true" @endif>{{ $label }} <small>{{ Local::digits($n) }}</small></a>@endforeach</nav>@endif
+        @foreach ($faqs->groupBy('subject_id') as $some)<section class="box lms faqs"><h2>{{ $some[0]->subject?->t('name') ?? __('About everything') }}</h2>
+            @foreach ($some as $f)<div class="faqone"><details><summary><b>{{ $f->t('title') }}</b>@unless ($f->is_published) <em class="tag">{{ __('Hidden') }}</em>@endunless</summary><div class="prose">{{ Learn::text($f->t('body')) }}</div></details>
+                <span class="row">@if ($some->count() > 1)<form method="post" action="{{ route('staff.lms.faq.move', $f) }}">@csrf<button class="ib" name="to" value="up" @disabled($loop->first) aria-label="{{ __('Move up') }}" title="{{ __('Move up') }}"><x-icon name="up"/></button></form><form method="post" action="{{ route('staff.lms.faq.move', $f) }}">@csrf<button class="ib turn" name="to" value="down" @disabled($loop->last) aria-label="{{ __('Move down') }}" title="{{ __('Move down') }}"><x-icon name="up"/></button></form>@endif<a class="ib" href="{{ route('staff.lms.faq', $f) }}" data-pane aria-label="{{ __('Change') }}" title="{{ __('Change') }}"><x-icon name="pen"/></a></span></div>@endforeach</section>@endforeach
+    @endif
+@endsection

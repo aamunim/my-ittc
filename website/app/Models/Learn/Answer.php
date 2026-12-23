@@ -2,8 +2,10 @@
 
 namespace App\Models\Learn;
 
+use App\Support\Bin;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class Answer extends Model
 {
@@ -13,7 +15,7 @@ class Answer extends Model
 
     protected function casts(): array
     {
-        return ['is_best' => 'boolean'];
+        return ['is_best' => 'boolean', 'is_office' => 'boolean'];
     }
 
     public function question(): BelongsTo
@@ -38,13 +40,15 @@ class Answer extends Model
 
     public function by(): string
     {
+        if ($this->is_office) {
+            return __('The office');
+        }
+
         return $this->student ? $this->student->name : __(':name, teacher', ['name' => $this->teacher?->t('name') ?? __('Teacher')]);
     }
 
-    public function erase(): void
+    public function toBin(): void
     {
-        $voice = $this->voice;
-        $this->delete();
-        $voice?->delete();
+        Bin::drop($this, 'answer', Str::limit($this->body ?: __('A voice'), 200), $this->question->subject->t('name'));
     }
 }

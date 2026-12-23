@@ -72,6 +72,7 @@ class LearnStudyTest extends LearnTestCase
         // Each has its own file: deleting the old one leaves the new.
         $old = $lesson->file;
         $this->staff()->delete("/staff/lms/lessons/$lesson->id");
+        $this->emptyBin();
         Storage::disk('local')->assertMissing($old->path);
         Storage::disk('local')->assertExists($first->file->path);
 

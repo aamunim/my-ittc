@@ -5,7 +5,7 @@
     $here = fn (array $with = []) => route('staff.lms.questions', array_filter($with + ['show' => $show, 'subject' => $of, 'q' => $words]));
 @endphp
 @section('content')
-    <div class="title"><div><h1>{{ __('Questions and answers') }}</h1><p>{{ __('Teachers answer from their own pages. Here you see them all.') }}</p></div></div>
+    <div class="title"><div><h1>{{ __('Questions and answers') }}</h1><p>{{ __('Teachers answer from their own pages. The office can answer here.') }}</p></div></div>
     <div class="tools">
         <nav class="chips" aria-label="{{ __('Which questions') }}">@foreach (['wait' => __('Waiting'), 'done' => __('Answered'), 'all' => __('All')] as $key => $label)<a href="{{ $here(['show' => $key]) }}" @if ($show === $key) aria-current="true" @endif>{{ $label }} <small>{{ Local::digits($counts[$key]) }}</small></a>@endforeach</nav>
         <form class="find" role="search"><input type="hidden" name="show" value="{{ $show }}"><select name="subject" aria-label="{{ __('Subject') }}" data-go><option value="">{{ __('All subjects') }}</option>@foreach ($subjects as $s)<option value="{{ $s->id }}" @selected($of === $s->id)>{{ $s->t('name') }}</option>@endforeach</select><input type="search" name="q" value="{{ $words }}" placeholder="{{ __('Search the questions') }}" aria-label="{{ __('Search') }}"><button class="btn line">{{ __('Search') }}</button></form>

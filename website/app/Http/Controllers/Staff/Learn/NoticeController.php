@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Activity;
 use App\Models\Learn\File;
 use App\Models\Learn\Post;
+use App\Support\Bin;
 use App\Support\Local;
 use App\Support\Panel;
 use App\Support\Reminders;
@@ -127,9 +128,7 @@ class NoticeController extends Controller
             return back()->with('notice', __('It has been sent. Take it back first.'));
         }
         $show = $post->state();
-        $file = $post->file;
-        $post->delete();
-        $file?->delete();
+        Bin::drop($post, 'post', $post->title);
         Activity::log('deleted', __('LMS notice: :title', ['title' => $post->title]));
 
         return self::to($show, __('The notice is deleted.'));

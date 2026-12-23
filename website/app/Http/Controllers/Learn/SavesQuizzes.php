@@ -8,12 +8,14 @@ use App\Models\Learn\Chapter;
 use App\Models\Learn\Notice;
 use App\Models\Learn\Quiz;
 use App\Models\Learn\Subject;
+use App\Support\Bin;
 use App\Support\Local;
 use App\Support\Panel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -176,11 +178,18 @@ trait SavesQuizzes
             return false;
         }
 
-        return (bool) $question->delete();
+        Bin::drop($question, 'bank', Str::limit($question->body, 200), $question->subject->t('name'));
+
+        return true;
     }
 
     protected function dropQuiz(Quiz $quiz): bool
     {
-        return ! $quiz->attempts()->exists() && $quiz->delete();
+        if ($quiz->attempts()->exists()) {
+            return false;
+        }
+        Bin::drop($quiz, 'quiz', $quiz->t('title'), $quiz->subject->t('name'));
+
+        return true;
     }
 }

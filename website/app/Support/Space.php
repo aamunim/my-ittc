@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Learn\Binned;
 use App\Models\Learn\File;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Material;
@@ -44,6 +45,9 @@ class Space
             $sum->n && $all[$key] = (object) ['name' => $name, 'size' => (int) $sum->size, 'count' => (int) $sum->n];
         }
 
+        $binned = File::whereKey(self::binned())->toBase()->get(['size']);
+        $binned->isNotEmpty() && $all['bin'] = (object) ['name' => __('In the trash'), 'size' => (int) $binned->sum('size'), 'count' => $binned->count()];
+
         return $all->sortByDesc('size');
     }
 
@@ -69,7 +73,15 @@ class Space
             }
         }
 
-        return $files->each(fn (File $f) => $f->setAttribute('place', $at[$f->id][1] ?? __('Not used now'))->setAttribute('page', $pages[$f->id] ?? null));
+        $binned = array_flip(self::binned());
+
+        return $files->each(fn (File $f) => $f->setAttribute('place', $at[$f->id][1] ?? (isset($binned[$f->id]) ? __('In the trash') : __('Not used now')))->setAttribute('page', $pages[$f->id] ?? null));
+    }
+
+    /** Files of what was deleted, kept as long as it can be brought back. */
+    private static function binned(): array
+    {
+        return Binned::pluck('files')->flatten()->all();
     }
 
     /** Materials with a file that no trainee has opened, the largest first. */

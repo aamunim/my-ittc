@@ -42,9 +42,19 @@ class QuestionController extends Controller
         return Panel::beside('staff.lms.talk', ['question' => $question->load(self::WITH)->loadCount('others')], __('Question'), [__('Questions and answers'), route('staff.lms.questions')]);
     }
 
+    /** The office answers. The trainees see that it came from the office, not from whom. */
+    public function answer(Request $request, Question $question): RedirectResponse
+    {
+        $question->answers()->create(['is_office' => true] + $request->validate(['body' => 'required|string|max:5000'], ['body.required' => __('Please write the answer.')]));
+        $question->tell();
+        Activity::log('added', __('LMS answer: :body', ['body' => Str::limit($question->body, 80)]));
+
+        return back()->with('ok', __('The answer is sent.'));
+    }
+
     public function delete(Question $question): RedirectResponse
     {
-        $question->erase();
+        $question->toBin();
         Activity::log('deleted', __('LMS question: :body', ['body' => Str::limit($question->body, 80)]));
 
         // From its own page there is nothing to go back to.
@@ -55,7 +65,7 @@ class QuestionController extends Controller
 
     public function deleteAnswer(Answer $answer): RedirectResponse
     {
-        $answer->erase();
+        $answer->toBin();
         Activity::log('deleted', __('LMS answer: :body', ['body' => Str::limit((string) $answer->body, 80)]));
 
         return back()->with('ok', __('The answer is deleted.'));

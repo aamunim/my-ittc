@@ -108,6 +108,7 @@ class LearnContentTest extends LearnTestCase
         $this->staff()->delete($url)->assertSessionHas('notice');
         $this->staff()->delete("/staff/lms/lessons/$second->id")->assertSessionHas('ok');
         $this->staff()->delete("/staff/lms/lessons/$first->id");
+        $this->emptyBin();
         $this->assertSame([0, 0], [File::count(), $subject->chapters()->count()]);
         $this->staff()->delete($url)->assertSessionHas('ok');
         $this->staff()->get('/staff/lms/subjects')->assertOk()->assertDontSee('বাংলা ব্যাকরণ');
@@ -211,6 +212,7 @@ class LearnContentTest extends LearnTestCase
         $this->staff()->post('/staff/lms/materials/bulk', $ids + ['do' => 'move', 'to' => $other->id]);
         $this->assertSame([$other->id, null], [$one->refresh()->subject_id, $one->lesson_id]);
         $this->staff()->post('/staff/lms/materials/bulk', $ids + ['do' => 'delete'])->assertSessionHas('ok');
+        $this->emptyBin();
         $this->assertSame([0, 0, []], [Material::count(), File::count(), Storage::disk('local')->allFiles('learn')]);
     }
 
@@ -244,6 +246,7 @@ class LearnContentTest extends LearnTestCase
         $this->staff()->post("/staff/lms/materials/$form->id/flip", ['flag' => 'is_published']);
         $this->get("/learn/materials/$form->id")->assertNotFound();
         $this->staff()->delete("/staff/lms/materials/$form->id");
+        $this->emptyBin();
         $this->assertCount(3, Storage::disk('local')->allFiles('learn'));
     }
 
