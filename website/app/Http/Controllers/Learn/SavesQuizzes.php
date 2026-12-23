@@ -46,11 +46,16 @@ trait SavesQuizzes
             }
         });
         if ($quiz->is_published && ! $wasSeen) {
-            $quiz->load('subject.batches');
-            Notice::tell('student', $quiz->students()->pluck('id'), 'quiz', ['name' => $quiz->names(), 'go' => ['quiz', $quiz->id]], "quiz-$quiz->id");
+            $this->tellQuiz($quiz);
         }
 
         return $quiz;
+    }
+
+    protected function tellQuiz(Quiz $quiz): void
+    {
+        $quiz->load('subject.batches');
+        Notice::tell('student', $quiz->students()->pluck('id'), 'quiz', ['name' => $quiz->names(), 'go' => ['quiz', $quiz->id]], "quiz-$quiz->id");
     }
 
     /** What the quiz's form shows. */
@@ -93,8 +98,10 @@ trait SavesQuizzes
         $subjects = (clone $subjects)->with('chapters')->get();
         $of = $subjects->find($request->integer('subject')) ?? ($subjects->count() === 1 ? $subjects->first() : null);
 
-        return ['subjects' => $subjects, 'of' => $of, 'words' => $words, 'questions' => BankQuestion::whereIn('subject_id', $of ? [$of->id] : $subjects->modelKeys())->with('subject', 'chapter')->withCount('quizzes')
-            ->when($words !== '', fn ($q) => Panel::like($q, ['body'], $words))->latest('id')->paginate(30)->withQueryString()];
+        $chapter = $of?->chapters->find($request->integer('chapter'));
+
+        return ['subjects' => $subjects, 'of' => $of, 'chapter' => $chapter?->id, 'words' => $words, 'questions' => BankQuestion::whereIn('subject_id', $of ? [$of->id] : $subjects->modelKeys())->with('subject', 'chapter')->withCount('quizzes')
+            ->when($chapter, fn ($q) => $q->where('chapter_id', $chapter->id))->when($words !== '', fn ($q) => Panel::like($q, ['body'], $words))->latest('id')->paginate(30)->withQueryString()];
     }
 
     protected function saveBank(Request $request, BankQuestion $question, Subject $subject): void

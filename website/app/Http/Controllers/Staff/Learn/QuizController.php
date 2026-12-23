@@ -5,13 +5,17 @@ namespace App\Http\Controllers\Staff\Learn;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Learn\SavesQuizzes;
 use App\Models\Activity;
+use App\Models\Learn\Attempt;
 use App\Models\Learn\BankQuestion;
 use App\Models\Learn\Batch;
 use App\Models\Learn\Quiz;
 use App\Models\Learn\Subject;
 use App\Support\Local;
+use App\Support\Panel;
+use App\Support\Work;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /** All quizzes and the whole question bank. */
@@ -21,17 +25,54 @@ class QuizController extends Controller
 
     public function index(Request $request): View
     {
-        return view('staff.lms.quizzes', [
-            'quizzes' => Quiz::with('subject', 'batch')->withCount('questions', 'attempts')->when($request->integer('subject'), fn ($q, $id) => $q->where('subject_id', $id))->latest('opens_at')->latest('id')->paginate(30)->withQueryString(),
-            'subjects' => Subject::orderBy('position')->withCount('bank')->get(),
-        ]);
+        Attempt::settle();
+        $of = $request->integer('subject') ?: null;
+        $quizzes = Quiz::with('subject.batches', 'batch')->withCount('questions', 'attempts')
+            ->addSelect(['average' => Attempt::selectRaw('avg(100.0 * score / out_of)')->whereColumn('quiz_id', 'learn_quizzes.id')->whereNotNull('done_at')->where('out_of', '>', 0)])
+            ->when($of, fn ($q) => $q->where('subject_id', $of))->latest('opens_at')->latest('id')->paginate(24)->withQueryString();
+
+        return view('staff.lms.quizzes', ['quizzes' => $quizzes->setCollection(Work::given($quizzes->getCollection())), 'of' => $of, 'subjects' => Subject::orderBy('position')->get(), 'bank' => BankQuestion::count()]);
     }
 
-    public function edit(Request $request, ?Quiz $quiz = null): View
+    /** The subject comes first: for a new quiz, and for new questions. */
+    public function choose(Request $request): View
     {
-        $results = $quiz ? $this->quizResults($quiz->load('subject.batches')->loadCount('questions')) : [];
+        $bank = $request->routeIs('staff.lms.bank.new');
 
-        return view('staff.lms.quiz', $this->quizForm($quiz ?? $this->newQuiz(), $quiz->subject ?? Subject::findOrFail($request->integer('subject'))) + $results + ['batches' => Batch::orderBy('course')->orderByDesc('name')->get()]);
+        return Panel::beside('staff.lms.pane-choose', ['subjects' => Subject::orderBy('position')->withCount('bank')->get(), 'bank' => $bank],
+            $bank ? __('Add questions') : __('New quiz'), [__('Quizzes and question bank'), route($bank ? 'staff.lms.bank' : 'staff.lms.quizzes')]);
+    }
+
+    public function show(Quiz $quiz): View
+    {
+        $results = $this->quizResults($quiz->load('subject.batches', 'batch')->loadCount('questions'));
+        $done = $results['attempts']->filter(fn ($a) => $a->done_at && $a->out_of);
+
+        return Panel::beside('staff.lms.pane-quiz', $results + ['done' => $done->count(), 'bands' => collect(range(0, 4))->map(fn ($i) => $done->filter(fn ($a) => min(4, intdiv(5 * $a->score, $a->out_of)) === $i)->count())],
+            $quiz->t('title'), [__('Quizzes and question bank'), route('staff.lms.quizzes')]);
+    }
+
+    /** Lets the trainees see it, or not. */
+    public function flip(Request $request, Quiz $quiz): RedirectResponse
+    {
+        $was = $quiz->is_published;
+        $quiz->update(['is_published' => $request->boolean('on')]);
+        if ($quiz->is_published && ! $was) {
+            $this->tellQuiz($quiz);
+        }
+        Activity::log('changed', __('LMS quiz: :title', ['title' => $quiz->t('title')]));
+
+        return back()->with('ok', __('Saved.'));
+    }
+
+    public function edit(Request $request, ?Quiz $quiz = null): View|RedirectResponse
+    {
+        $subject = $quiz->subject ?? Subject::find($request->integer('subject'));
+        if (! $subject) {
+            return redirect()->route('staff.lms.quiz.new');
+        }
+
+        return view('staff.lms.quiz', $this->quizForm($quiz ?? $this->newQuiz(), $subject) + ['right' => Work::right([$subject->id]), 'batches' => Batch::orderBy('course')->orderByDesc('name')->get()]);
     }
 
     public function save(Request $request, ?Quiz $quiz = null): RedirectResponse
@@ -40,7 +81,7 @@ class QuizController extends Controller
         $quiz = $this->saveQuiz($request, $quiz ?? new Quiz, $quiz->subject ?? Subject::findOrFail($request->integer('subject')));
         Activity::log($new ? 'added' : 'changed', __('LMS quiz: :title', ['title' => $quiz->t('title')]));
 
-        return redirect()->route('staff.lms.quiz', $quiz)->with('ok', __('Saved.'));
+        return redirect()->route('staff.lms.quizzes')->with('ok', __('Saved.'));
     }
 
     public function delete(Quiz $quiz): RedirectResponse
@@ -55,14 +96,36 @@ class QuizController extends Controller
 
     public function bank(Request $request): View
     {
-        return view('staff.lms.bank', $this->bankList($request, Subject::orderBy('position')));
+        $list = $this->bankList($request, Subject::orderBy('position'));
+
+        return view('staff.lms.bank', $list + ['right' => Work::right($list['questions']->pluck('subject_id')->unique()->all()), 'quizzes' => Quiz::count()]);
     }
 
     public function question(Subject $subject, ?BankQuestion $question = null): View
     {
         abort_if($question && $question->subject_id !== $subject->id, 404);
 
-        return view('staff.lms.question', ['subject' => $subject->load('chapters'), 'question' => $question ?? new BankQuestion(['options' => []])]);
+        return Panel::beside('staff.lms.pane-question', ['subject' => $subject->load('chapters'), 'question' => $question?->loadCount('quizzes') ?? new BankQuestion(['options' => []]), 'right' => $question ? Work::right([$subject->id])->get($question->id) : null],
+            $question ? __('Change the question') : __('Add questions'), [__('Question bank'), route('staff.lms.bank', ['subject' => $subject->id])]);
+    }
+
+    /** What is done with the ticked questions. */
+    public function bulk(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['ids' => 'required|array', 'ids.*' => 'integer', 'do' => ['required', Rule::in(['practice', 'none', 'delete'])]]);
+        $all = BankQuestion::findMany($data['ids']);
+        $n = fn ($some) => ['n' => Local::digits($some->count())];
+        if ($data['do'] === 'delete') {
+            $gone = $all->filter(fn ($q) => $this->dropBank($q));
+            Activity::log('deleted', __('LMS question bank: :count', ['count' => trans_choice(':n question|:n questions', $gone->count(), $n($gone))]));
+
+            return back()->with($gone->isEmpty() ? 'notice' : 'ok', collect([$gone->isEmpty() ? null : trans_choice(':n question deleted.|:n questions deleted.', $gone->count(), $n($gone)),
+                $gone->count() < $all->count() ? __('Those in a quiz that has not ended stay.') : null])->filter()->join(' '));
+        }
+        BankQuestion::whereKey($all->modelKeys())->update(['in_practice' => $data['do'] === 'practice']);
+        Activity::log('changed', __('LMS question bank: :count', ['count' => trans_choice(':n question|:n questions', $all->count(), $n($all))]));
+
+        return back()->with('ok', trans_choice(':n question changed.|:n questions changed.', $all->count(), $n($all)));
     }
 
     public function saveQuestion(Request $request, Subject $subject, ?BankQuestion $question = null): RedirectResponse

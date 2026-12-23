@@ -129,12 +129,17 @@ Route::middleware('web')->prefix('staff')->group(function () {
             });
             Route::controller(StaffQuizController::class)->group(function () {
                 Route::get('quizzes', 'index')->name('quizzes');
+                Route::get('quizzes/new', 'choose')->name('quiz.new');
+                Route::get('quizzes/{quiz}', 'show')->whereNumber('quiz')->name('quiz.show');
+                Route::post('quizzes/{quiz}/flip', 'flip')->name('quiz.flip');
                 Route::get('quiz/{quiz?}', 'edit')->whereNumber('quiz')->name('quiz');
                 Route::post('quiz/{quiz?}', 'save')->whereNumber('quiz');
                 Route::delete('quiz/{quiz}', 'delete')->name('quiz.delete');
                 Route::get('bank', 'bank')->name('bank');
-                Route::get('bank/{subject}/{question?}', 'question')->name('bank.question');
-                Route::post('bank/{subject}/{question?}', 'saveQuestion');
+                Route::get('bank/new', 'choose')->name('bank.new');
+                Route::post('bank/bulk', 'bulk')->name('bank.bulk');
+                Route::get('bank/{subject}/{question?}', 'question')->whereNumber('subject')->name('bank.question');
+                Route::post('bank/{subject}/{question?}', 'saveQuestion')->whereNumber('subject');
                 Route::delete('bank/{subject}/{question}', 'deleteQuestion')->name('bank.delete');
             });
             Route::controller(StaffQuestionController::class)->group(function () {
@@ -146,6 +151,8 @@ Route::middleware('web')->prefix('staff')->group(function () {
                 Route::get('tasks', 'index')->name('tasks');
                 Route::get('tasks/form/{task?}', 'edit')->name('task');
                 Route::post('tasks/form/{task?}', 'save');
+                Route::get('tasks/{task}', 'show')->whereNumber('task')->name('task.show');
+                Route::post('tasks/{task}/flip', 'flip')->name('task.flip');
                 Route::delete('tasks/{task}', 'delete')->name('task.delete');
                 Route::get('papers/{paper}/{file}', 'page')->whereNumber('file')->name('paper.page');
             });

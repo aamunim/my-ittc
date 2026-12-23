@@ -152,8 +152,8 @@ class Panel
             $page('folder', __('Course materials'), 'materials', ['material']),
             $page('people', __('Trainees'), 'students', ['risk'], __('People')),
             $page('school', __('Teachers'), 'teachers'),
-            $page('pen', __('Assignments'), 'tasks', ['task'], __('Work')),
-            $page('quiz', __('Quizzes and question bank'), 'quizzes', ['quiz', 'bank', 'bank.question']),
+            $page('pen', __('Assignments'), 'tasks', ['task', 'task.show'], __('Work')),
+            $page('quiz', __('Quizzes and question bank'), 'quizzes', ['quiz', 'quiz.new', 'quiz.show', 'bank', 'bank.new', 'bank.question']),
             $page('mark', __('Marks and results'), 'grades'),
             $page('chat', __('Questions and answers'), 'questions'),
             $page('done', __('Attendance'), 'attendance', [], __('Classroom')),
@@ -163,14 +163,14 @@ class Panel
         ];
     }
 
-    /** What can be begun in the LMS: [icon, name, address]. */
+    /** What can be begun in the LMS: [icon, name, address, does it open beside the page]. */
     public static function lmsNew(): array
     {
         return [
             ['book', __('Lesson'), route('staff.lms.subjects')],
             ['folder', __('Material'), route('staff.lms.material'), true],
-            ['pen', __('Assignment'), route('staff.lms.task')],
-            ['quiz', __('Quiz'), route('staff.lms.quizzes')],
+            ['pen', __('Assignment'), route('staff.lms.task'), true],
+            ['quiz', __('Quiz'), route('staff.lms.quiz.new'), true],
             ['calendar', __('Class'), route('staff.lms.class')],
             ['school', __('Teacher'), route('staff.lms.teacher.new'), true],
         ];

@@ -109,7 +109,7 @@ class LearnPanelTest extends LearnTestCase
         $this->teacher();
         $task = $this->due(1, ['title' => 'Learners at work']);
         $search = fn (string $q) => $this->staff()->get('/staff/lms/search?q='.rawurlencode($q), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertDontSee('<html', false);
-        $search('learn')->assertSee("/subjects/{$this->subject->id}/lesson/$lesson->id")->assertSee("/tasks/form/$task->id")->assertSee('Search the whole panel');
+        $search('learn')->assertSee("/subjects/{$this->subject->id}/lesson/$lesson->id")->assertSee("/tasks/$task->id")->assertSee('Search the whole panel');
         $search('0002')->assertSee('Second Trainee')->assertDontSee('Test Trainee');
         $search('sample')->assertSee('Sample Teacher');
         $search('psych')->assertSee('Psychology');

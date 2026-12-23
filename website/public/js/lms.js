@@ -19,6 +19,7 @@
   const t = (...a) => window.ittcText(...a);
   const say = (...a) => window.ittcSay(...a);
   let typed = false; // in the panel beside the page
+  let stale = false; // the page behind it, once something was added there
   const token = document.querySelector('meta[name=csrf-token]').content;
 
   /** Sends without leaving the page: how is "go", for the address that comes next, or "save". */
@@ -122,10 +123,23 @@
       const text = button.innerHTML;
       const files = [...form.querySelectorAll('input[type=file]')].some((i) => i.files.length);
       button.disabled = true;
-      const answer = await send(form.action, new FormData(form), 'go', files && ((n) => (button.textContent = n < 100 ? t('Uploading {n}%', { n }) : t('Saving…'))));
+      const answer = await send(form.action, new FormData(form), form.dataset.send === 'next' ? 'save' : 'go', files && ((n) => (button.textContent = n < 100 ? t('Uploading {n}%', { n }) : t('Saving…'))));
       if (answer.ok) {
         typed = false;
+        if (form.dataset.send === 'next') {
+          // The form is there for the next one; the page behind it is brought up to date when the panel is shut.
+          stale = true;
+          button.disabled = false;
+          button.innerHTML = text;
+          form.querySelector('.bad')?.remove();
+          const kept = [...form.querySelectorAll('select, [type=checkbox]')].map((f) => [f, f.value, f.checked]);
+          form.reset();
+          kept.forEach(([f, value, on]) => (f.type === 'checkbox' ? (f.checked = on) : (f.value = value)));
+          form.querySelector('textarea, input:not([type=hidden])').focus();
+          return say(form.dataset.nextSaid);
+        }
         await settle();
+        document.dispatchEvent(new Event('ittc:sent'));
         const to = new URL(answer.data.to, location.href).href;
         if ((form.dataset.send === 'stay' && form.closest('#pane')) || to === location.href) location.reload();
         else location.href = to;
@@ -260,6 +274,113 @@
     });
   });
 
+  // A long form in steps: each is looked at before the next one opens. Without this script all of them are there.
+  const steps = document.querySelector('[data-steps]');
+  if (steps) {
+    const parts = [...steps.querySelectorAll('[data-step]')];
+    const marks = [...steps.querySelectorAll('[data-to]')];
+    const [back, next, last] = ['back', 'next', 'last'].map((n) => steps.querySelector(`[data-${n}]`));
+    const [bank, into] = ['bank', 'into'].map((n) => steps.querySelector(`[data-${n}]`));
+    const sift = [...steps.querySelectorAll('[data-sift]')];
+    const field = (name) => steps.elements[name];
+    const number = (n) => t('{n}', { n });
+    let at = 0;
+    const rules = () => {
+      field('title_en').setCustomValidity(field('title').value.trim() || field('title_en').value.trim() ? '' : t('Please write the title.'));
+      field('closes_at').setCustomValidity(field('closes_at').value > field('opens_at').value ? '' : t('It must close after it opens.'));
+      sift[0]?.setCustomValidity(into.children.length ? '' : t('Please choose its questions.'));
+      steps.querySelectorAll('[data-count]').forEach((c) => (c.textContent = number(into?.children.length ?? 0)));
+    };
+    const sum = () => steps.querySelectorAll('[data-of]').forEach((line) => {
+      const of = line.dataset.of.split(' ').map(field).find((f) => f.value) ?? field(line.dataset.of.split(' ')[0]);
+      const time = of.type === 'datetime-local' && new Date(of.value).toLocaleString(root.lang === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+      line.textContent = time || of.selectedOptions?.[0].textContent || (of.type === 'number' && of.value ? number(of.value) : of.value) || line.dataset.none;
+    });
+    const show = (n) => {
+      at = n;
+      parts.forEach((p, i) => (p.hidden = i !== n));
+      marks.forEach((m, i) => {
+        m.classList.toggle('did', i < n);
+        i === n ? m.setAttribute('aria-current', 'step') : m.removeAttribute('aria-current');
+      });
+      back.hidden = !n;
+      next.hidden = n === parts.length - 1;
+      last.hidden = !next.hidden;
+      sum();
+    };
+    const go = (n) => {
+      rules();
+      for (let i = 0; i < n; i++) {
+        const bad = [...parts[i].querySelectorAll('input, select')].find((f) => !f.checkValidity());
+        if (bad) {
+          show(i);
+          return bad.reportValidity();
+        }
+      }
+      show(n);
+      steps.scrollIntoView({ block: 'nearest' });
+    };
+    marks.forEach((m, i) => m.addEventListener('click', () => go(i)));
+    back.addEventListener('click', () => show(at - 1));
+    next.addEventListener('click', () => go(at + 1));
+    steps.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || !e.target.matches('input')) return;
+      e.preventDefault();
+      if (!e.target.matches('[data-sift]') && !next.hidden) go(at + 1);
+    });
+    const look = () => {
+      const [words, chapter] = [sift[0].value.trim().toLowerCase(), sift[1]?.value];
+      [...bank.children].forEach((li) => (li.hidden = !li.textContent.toLowerCase().includes(words) || (chapter && li.dataset.chapter !== chapter)));
+    };
+    const move = (box) => {
+      const li = box.closest('li');
+      const near = li.nextElementSibling ?? li.previousElementSibling;
+      box.checked ? into.append(li) : bank.prepend(li);
+      if (box.checked) li.hidden = false;
+      else look();
+      near?.querySelector('input').focus({ preventScroll: true });
+    };
+    steps.addEventListener('change', (e) => {
+      if (e.target.name === 'questions[]') move(e.target);
+      rules();
+    });
+    steps.addEventListener('input', (e) => (e.target.matches('[data-sift]') ? look() : rules()));
+    steps.querySelector('[data-every]')?.addEventListener('click', () => {
+      [...bank.children].filter((li) => !li.hidden).forEach((li) => {
+        li.querySelector('input').checked = true;
+        into.append(li);
+      });
+      steps.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    if (bank) {
+      let held = null;
+      [bank, into].forEach((list) => {
+        [...list.children].forEach((li) => (li.draggable = true));
+        const zone = list.closest('section');
+        zone.addEventListener('dragover', (e) => {
+          if (!held || held.parentElement === list) return;
+          e.preventDefault();
+          zone.classList.add('over');
+        });
+        zone.addEventListener('dragleave', (e) => zone.contains(e.relatedTarget) || zone.classList.remove('over'));
+        zone.addEventListener('drop', (e) => {
+          zone.classList.remove('over');
+          if (!held || held.parentElement === list) return;
+          e.preventDefault();
+          held.querySelector('input').click();
+        });
+      });
+      steps.addEventListener('dragstart', (e) => (held = e.target.closest?.('[data-bank] li, [data-into] li')));
+      steps.addEventListener('dragend', () => (held = null));
+    }
+    steps.classList.add('on');
+    // The words come with staff.js, after this file.
+    addEventListener('DOMContentLoaded', () => {
+      rules();
+      show(0);
+    });
+  }
+
   // A link with data-pane shows its page beside this one; when that does not work, it is a link like any other.
   const pane = document.getElementById('pane');
   if (!pane) return;
@@ -275,6 +396,7 @@
     from?.setAttribute('aria-expanded', 'false');
     if (from?.isConnected) from.focus({ preventScroll: true });
     from = null;
+    if (stale) location.reload();
   };
   const open = async (link) => {
     const mine = ++turn;

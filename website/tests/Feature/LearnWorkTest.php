@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Learn\Batch;
 use App\Models\Learn\File;
+use App\Models\Learn\Notice;
 use App\Models\Learn\Paper;
 use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
@@ -130,7 +131,8 @@ class LearnWorkTest extends LearnTestCase
         $this->as($this->me)->post("/learn/work/$task->id", $this->pages('1.pdf'));
         $paper = Paper::sole();
         $this->staff()->get('/staff/lms/tasks')->assertOk()->assertSee('কেস স্টাডি');
-        $this->staff()->get("/staff/lms/tasks/form/$task->id")->assertOk()->assertSee('Test Trainee');
+        $this->staff()->get("/staff/lms/tasks/$task->id")->assertOk()->assertSee('Test Trainee');
+        $this->staff()->get("/staff/lms/tasks/form/$task->id")->assertOk();
         $this->staff()->get("/staff/lms/papers/$paper->id/{$paper->files[0]->id}")->assertOk();
         $this->staff()->get('/staff/lms/tasks/form')->assertOk();
         $form = ['title' => 'বদলানো', 'subject_id' => $this->subject->id, 'due_on' => today()->toDateString(), 'rubric' => [['সব', 20]]];
@@ -145,6 +147,23 @@ class LearnWorkTest extends LearnTestCase
         $this->staff()->put('/staff/lms/settings', ['state' => 'on', 'act' => 'remind', 'days' => 15, 'min' => 1000, 'late' => 'no', 'cap' => 12])->assertSessionHasNoErrors();
         $this->app->forgetScopedInstances();
         $this->assertSame(['no', 12], [Learn::late(), Learn::cap()]);
+    }
+
+    public function test_the_board_shows_where_each_assignment_stands(): void
+    {
+        $task = $this->task(['is_published' => false, 'due_on' => today()->addDay()]);
+        $stage = fn () => Task::withCount(Task::counts())->find($task->id)->stage();
+        $this->assertSame('draft', $stage());
+        $this->staff()->post("/staff/lms/tasks/$task->id/flip", ['on' => 1], ['X-Beside' => 'save'])->assertOk();
+        $this->assertSame(['open', 1], [$stage(), Notice::where('kind', 'task')->count()]);
+        $this->as($this->me)->post("/learn/work/$task->id", $this->pages('1.pdf'));
+        $this->travel(3)->days();
+        $this->assertSame('mark', $stage());
+        $this->staff()->get('/staff/lms/tasks')->assertOk()->assertSee('১টির মধ্যে ০টি দেখা হয়েছে');
+        $this->staff()->get('/staff/lms/tasks?view=list')->assertOk()->assertSee('১-এর মধ্যে ১');
+        Paper::sole()->update(['state' => 'done', 'score' => 15, 'marks' => [15]]);
+        $this->assertSame('done', $stage());
+        $this->staff()->get('/staff/lms/tasks')->assertSee('গড় ১৫');
     }
 
     public function test_a_teacher_marks_sends_back_and_publishes(): void

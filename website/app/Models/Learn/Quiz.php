@@ -104,6 +104,17 @@ class Quiz extends Model
         };
     }
 
+    /** Where it stands for staff: [word, colour]. */
+    public function stage(): array
+    {
+        return match (true) {
+            ! $this->is_published => [__('Hidden'), ''],
+            $this->isOpen() => [__('Open now'), 'g'],
+            $this->opens_at->isFuture() => [__('Soon'), 'b'],
+            default => [__('Over'), ''],
+        };
+    }
+
     /** "10 questions, 15 minutes, open until 24 December, 8:00 PM" */
     public function about(): string
     {
