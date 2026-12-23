@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\PageLanguage;
+use App\Models\Activity;
+use App\Models\Album;
 use App\Models\Item;
 use App\Models\Message;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -120,5 +122,50 @@ class OfficeTest extends TestCase
         $this->assertSame('Sample Staff', $message->refresh()->answered_by);
         $this->assertNotNull($message->seen_at);
         $this->get('/staff/app')->assertJson(['todo' => []]);
+    }
+
+    public function test_slides_are_added_and_put_in_order(): void
+    {
+        $first = $this->fields('/staff/app/slide/new');
+        $this->assertSame(['number', '90', true], [$first['dark']['kind'], $first['dark']['value'], $first['dark']['more']]);
+        $sent = array_map(fn ($f) => $f['value'] ?? '', $first);
+        foreach (['One', 'Two', 'Three'] as $t) {
+            $this->post('/staff/app/slide/new', ['heading_en' => $t, 'image' => UploadedFile::fake()->image('a.jpg', 960, 400)] + $sent)->assertOk()->assertJson(['to' => 'staff/app/slide']);
+        }
+        [$one, $two, $three] = Item::where('type', 'slide')->orderBy('id')->get()->all();
+        $this->assertSame(['One', true, 'left'], [$one->title_en, $one->show_heading, $one->side]);
+        $this->get('/staff/app/slide')->assertJson(['large' => true, 'order' => 'staff/app/slide/order', 'rows' => [['title' => 'Three', 'tag' => 'On']]]);
+        $this->postJson('/staff/app/slide/order', ['ids' => [$two->id, $three->id, $one->id]])->assertOk();
+        $this->assertSame(['Two', 'Three', 'One'], Item::where('type', 'slide')->inTurn()->pluck('title_en')->all());
+        $this->postJson('/staff/app/slide/order', ['ids' => ['x']])->assertUnprocessable();
+    }
+
+    public function test_reviews(): void
+    {
+        $fields = $this->fields('/staff/app/review/new');
+        $this->assertSame(['stars', '5'], [$fields['rating']['kind'], $fields['rating']['value']]);
+        $this->post('/staff/app/review/new', ['name_en' => 'Sample One', 'session' => '2026', 'rating' => '4', 'note_en' => 'Good teachers.', 'is_pinned' => '1', 'is_published' => '1', 'photo' => UploadedFile::fake()->image('p.jpg', 200, 200)])->assertOk();
+        $this->get('/staff/app/review')->assertJson(['rows' => [['title' => 'Sample One', 'sub' => '2026, ★★★★', 'tag' => 'At the top']]]);
+    }
+
+    public function test_an_album_gets_its_photos_one_by_one(): void
+    {
+        $to = $this->staff()->post('/staff/app/album/new', ['title_en' => 'Sports day', 'held_on' => '2026-12-16', 'is_published' => '1'])->assertOk()->json('to');
+        $album = Album::sole();
+        $this->assertSame("staff/app/album/$album->id", $to);
+        $this->get("/$to")->assertJson(['page' => 'office.album', 'sub' => '0 photos', 'rows' => []]);
+        foreach ([1, 2] as $_) {
+            $this->post("/$to/photos", ['photo' => UploadedFile::fake()->image('a.jpg', 40, 30)])->assertOk();
+        }
+        $this->post("/$to/photos", ['photo' => UploadedFile::fake()->create('a.exe', 5)])->assertUnprocessable();
+        $rows = $this->get("/$to")->assertJson(['sub' => '2 photos'])->json('rows');
+        $this->delete('/'.$rows[0]['drop'])->assertOk()->assertJson(['to' => $to]);
+        $this->assertSame(1, $album->photos()->count());
+        $this->assertSame(1, Activity::where('action', 'added a photo')->count());
+        $this->assertSame('Sports day', $this->fields("/$to/edit")['title_en']['value']);
+        $this->post("/$to", ['title_en' => 'Sports', 'is_published' => ''])->assertOk()->assertJson(['to' => $to]);
+        $this->get('/staff/app/album')->assertJson(['rows' => [['title' => 'Sports', 'sub' => '1 photo, 16 December 2026', 'tag' => 'Off']]]);
+        $this->delete("/$to")->assertOk()->assertJson(['to' => 'staff/app/album']);
+        $this->get("/$to")->assertNotFound();
     }
 }

@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
+use App\Models\Album;
 use App\Models\Item;
 use App\Models\Message;
+use App\Models\Photo;
 use App\Support\Html;
+use App\Support\Library;
 use App\Support\Local;
 use App\Support\Media;
 use App\Support\Panel;
@@ -15,6 +18,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 /**
  * The panel in the MY ITTC app, for work done with a phone in hand. The app draws what is said here
@@ -28,10 +33,13 @@ class OfficeController extends Controller
     private const KINDS = [
         'notice' => ['title_en', 'title', 'body_en', 'body', 'category', 'published_on', 'image', 'file', 'in_news', 'is_urgent'],
         'news' => ['title_en', 'title', 'link', 'published_on', 'ends_on', 'is_published'],
+        'slide' => ['image', 'image_small', 'heading_en', 'heading', 'note_en', 'note', 'button_1_en', 'button_1', 'button_1_url', 'show_whole', 'is_published'],
+        'review' => ['photo', 'name_en', 'name', 'session', 'rating', 'note_en', 'note', 'link', 'is_pinned', 'is_published'],
+        'album' => ['title_en', 'title', 'held_on', 'is_published'],
     ];
 
     // field type => what the app calls it
-    private const DRAWN = ['text' => 'text', 'url' => 'text', 'category' => 'text', 'area' => 'area', 'rich' => 'area', 'number' => 'number', 'date' => 'date', 'check' => 'check', 'choice' => 'choice', 'topic' => 'choice', 'image' => 'picture', 'pdf' => 'file', 'files' => 'files'];
+    private const DRAWN = ['text' => 'text', 'url' => 'text', 'category' => 'text', 'area' => 'area', 'rich' => 'area', 'number' => 'number', 'range' => 'number', 'date' => 'date', 'check' => 'check', 'choice' => 'choice', 'topic' => 'choice', 'image' => 'picture', 'pdf' => 'file', 'files' => 'files'];
 
     /** Before the sign-in: the key of its forms. */
     public function door(): JsonResponse
@@ -48,7 +56,7 @@ class OfficeController extends Controller
             'name' => session('staff.name'), 'todo' => $todo,
             'groups' => [
                 ['title' => __('Website'), 'tiles' => [
-                    ...array_map(fn ($kind) => ['icon' => Panel::icon($kind) === 'text' ? 'bell' : Panel::icon($kind), 'name' => $this->label($kind), 'to' => "staff/app/$kind"], array_keys(self::KINDS)),
+                    ...array_map(fn ($kind) => ['icon' => self::icon($kind), 'name' => $this->label($kind), 'to' => "staff/app/$kind"], array_keys(self::KINDS)),
                     ['icon' => 'mail', 'name' => __('Messages'), 'to' => 'staff/app/messages'],
                 ]],
             ],
@@ -59,24 +67,49 @@ class OfficeController extends Controller
     public function records(string $kind): JsonResponse
     {
         $spec = $this->spec($kind);
-        $all = Panel::query($kind)->when($kind === 'news', fn ($q) => $q->inOrder(), fn ($q) => $q->orderByDesc('published_on')->orderByDesc('id'))->paginate(30);
+        $query = Panel::query($kind);
+        $all = match ($kind) {
+            'news' => $query->inOrder(), 'slide' => $query->inTurn(), 'review' => $query->newest(),
+            'album' => $query->with('cover')->withCount('photos')->orderByDesc('held_on')->orderByDesc('id'),
+            default => $query->orderByDesc('published_on')->orderByDesc('id'),
+        };
+        // All slides at once: they are put in order here.
+        $all = $all->paginate($kind === 'slide' ? 100 : 30);
 
         return $this->say('board', [
-            'title' => $this->label($kind), 'sub' => $kind === 'news' ? __('The red line on the home page') : __(':n in all', ['n' => Local::digits($all->total())]),
+            'title' => $this->label($kind), 'sub' => match (true) {
+                $kind === 'news' => __('The red line on the home page'),
+                $kind === 'slide' && $all->count() > 1 => __('Hold one and move it to change the order'),
+                default => __(':n in all', ['n' => Local::digits($all->total())]),
+            },
+            'large' => in_array($kind, ['slide', 'album']), 'order' => $kind === 'slide' && $all->count() > 1 ? 'staff/app/slide/order' : null,
             'add' => ['title' => __('Add :one', ['one' => mb_strtolower($spec['one'])]), 'to' => "staff/app/$kind/new"],
-            'rows' => $all->map(fn (Item $r) => $this->row($kind, $r))->all(),
+            'rows' => $all->map(fn (Model $r) => $this->row($kind, $r))->all(),
             'next' => $all->hasMorePages() ? $all->currentPage() + 1 : null,
         ]);
     }
 
-    private function row(string $kind, Item $record): array
+    private function row(string $kind, Model $record): array
     {
-        [$tag, $tone] = match ($record->state()) {
+        [$tag, $tone] = match ($record instanceof Item ? $record->state() : ($record->is_published ? 'live' : 'off')) {
             'off' => [__('Off'), ''], 'waiting' => [__('Waits'), 'y'], 'ended' => [__('Past'), ''], default => [__('On'), 'g'],
         };
 
-        return ['id' => $record->id, 'icon' => $kind === 'notice' ? 'bell' : 'calendar', 'title' => (string) $record->t('title'), 'sub' => collect([Local::date($record->published_on), $record->t('category')])->filter()->join(', '),
-            'tag' => $tag, 'tone' => $tone, 'to' => "staff/app/$kind/$record->id"];
+        if ($kind === 'review' && $record->is_published && $record->is_pinned) {
+            [$tag, $tone] = [__('At the top'), 'b'];
+        }
+        $sub = match ($kind) {
+            'review' => [$record->session, $record->rating ? str_repeat('★', $record->rating) : null],
+            'album' => [trans_choice(':n photo|:n photos', $record->photos_count, ['n' => Local::digits($record->photos_count)]), Local::date($record->held_on)],
+            'slide' => [$record->t('heading'), $record->published_on > today() ? Local::date($record->published_on) : null],
+            default => [Local::date($record->published_on), $record->t('category')],
+        };
+        $picture = match ($kind) {
+            'review' => $record->photo, 'album' => $record->cover?->path, 'slide' => $record->image ?? $record->image_small, default => null,
+        };
+
+        return ['id' => $record->id, 'icon' => self::icon($kind), 'title' => (string) $record->t(Panel::spec($kind)['title']), 'sub' => collect($sub)->filter()->join(', '),
+            'tag' => $tag, 'tone' => $tone, 'to' => "staff/app/$kind/$record->id", 'picture' => $picture ? Media::url($picture) : null];
     }
 
     public function create(RecordController $records, string $kind): JsonResponse
@@ -91,6 +124,54 @@ class OfficeController extends Controller
         $this->spec($kind);
 
         return $this->form($records, $kind, Panel::query($kind)->findOrFail($id));
+    }
+
+    /** The slides as they were put on the phone. */
+    public function order(Request $request): RedirectResponse
+    {
+        $ids = array_map(intval(...), array_values($request->validate(['ids' => 'required|array|max:100', 'ids.*' => 'integer|distinct'])['ids']));
+        // One added meanwhile comes last.
+        foreach (Panel::query('slide')->inTurn()->get()->sortBy(fn ($s) => ($at = array_search($s->id, $ids)) === false ? 1000 : $at)->values() as $i => $slide) {
+            $slide->position === $i + 1 || $slide->update(['position' => $i + 1]);
+        }
+        Activity::often('arranged', __('Home page slides'));
+
+        return redirect('staff/app/slide')->with('ok', __('The new order is saved.'));
+    }
+
+    /** An album and its photos. */
+    public function album(Album $album): JsonResponse
+    {
+        $all = $album->photos()->reorder('id', 'desc')->paginate(12);
+
+        return $this->say('album', [
+            'title' => (string) $album->t('title'), 'sub' => trans_choice(':n photo|:n photos', $all->total(), ['n' => Local::digits($all->total())]).($album->is_published ? '' : ', '.__('Not on the site')),
+            'edit' => "staff/app/album/$album->id/edit", 'send' => "staff/app/album/$album->id/photos",
+            'rows' => $all->map(fn (Photo $p) => ['id' => $p->id, 'url' => Media::url($p->path), 'title' => (string) $p->t('caption'), 'drop' => "staff/app/photo/$p->id"])->all(),
+            'next' => $all->hasMorePages() ? $all->currentPage() + 1 : null,
+        ]);
+    }
+
+    /** One photo; the app sends them one after another. */
+    public function addPhoto(Request $request, Album $album): RedirectResponse
+    {
+        $file = $request->validate(['photo' => 'required|file|max:20480'], [], ['photo' => __('Photo')])['photo'];
+        try {
+            $album->photos()->create(['path' => Library::add($file)]);
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['photo' => $e->getMessage()]);
+        }
+        Activity::often('added a photo', (string) $album->t('title'));
+
+        return redirect("staff/app/album/$album->id")->with('ok', __('The photos are in the album.'));
+    }
+
+    public function dropPhoto(Photo $photo): RedirectResponse
+    {
+        $photo->delete();
+        Activity::often('moved a photo to trash', (string) $photo->album?->t('title'));
+
+        return redirect("staff/app/album/$photo->album_id")->with('ok', __('The photo is in the trash.'));
     }
 
     private function form(RecordController $records, string $kind, Model $record): JsonResponse
@@ -124,6 +205,9 @@ class OfficeController extends Controller
             $label .= ' '.(str_ends_with($name, '_en') ? __('(English)') : __('(Bangla)'));
         }
         $value = $record->$name;
+        if ($name === 'rating') {
+            return ['kind' => 'stars', 'name' => $name, 'label' => __('Stars'), 'value' => (string) ($record->exists ? $value : 5)];
+        }
         $field = ['kind' => $kind, 'name' => $name, 'label' => $label];
         if ($type === 'rich') {
             $words = self::words($value);
@@ -135,6 +219,7 @@ class OfficeController extends Controller
         return $field + match ($type) {
             'date' => ['value' => (string) ($value?->format('Y-m-d') ?? ($name === 'published_on' ? today()->format('Y-m-d') : '')), 'required' => str_starts_with($rules, 'required')],
             'check' => ['value' => $value ? '1' : ''],
+            'range' => ['value' => (string) $value],
             'choice' => ['value' => (string) $value, 'options' => collect($all[$name]['of'])->map(fn ($o, $key) => [(string) $key, $o[0]])->values()->all()],
             'topic' => ['value' => (string) $record->categoryKey(), 'options' => [['', __('Nothing chosen')], ...collect($records->topics($record))->map(fn ($t, $key) => [(string) $key, Local::pick($t[1] ?? null, $t[0] ?? null)])->values()->all()]],
             'image' => ['value' => $value ? Media::url($value) : ''],
@@ -152,15 +237,22 @@ class OfficeController extends Controller
             if ($type === 'rich' && $request->has($name)) {
                 // Only words are changed here, whatever was sent.
                 self::words($record->$name) === null ? $request->request->remove($name) : $request->merge([$name => self::html((string) $request->input($name))]);
+            } elseif ($type === 'check') {
+                $request->merge([$name => $request->boolean($name)]);
             } elseif (in_array($type, ['pdf', 'image', 'files'])) {
                 // What it had and is to go, by the names field() gave.
                 $gone = array_filter(explode(',', (string) $request->input("{$name}_gone")));
                 $request->merge($type === 'files' ? ["{$name}_was" => array_fill_keys($gone, ['drop' => 1])] : ["{$name}_remove" => (bool) $gone]);
             }
         }
-        $id ? $records->update($request, $kind, $id) : $records->store($request, $kind);
+        if ($kind === 'slide' && blank($request->input('title')) && blank($request->input('title_en'))) {
+            // The name is only for the list.
+            $request->merge(['title_en' => mb_substr((string) $request->input('heading_en'), 0, 200), 'title' => mb_substr((string) $request->input('heading'), 0, 200)]);
+        }
+        $to = $id ? $records->update($request, $kind, $id) : $records->store($request, $kind);
 
-        return redirect("staff/app/$kind")->with('ok', $id ? __('Saved.') : ($request->filled('published_on') && $request->date('published_on')->isFuture() ? __('Saved. It goes up on its day.') : __('It is on the website now.')));
+        // A new album is opened: its photos come next.
+        return redirect("staff/app/$kind".($kind === 'album' ? '/'.($id ?? preg_replace('~\D~', '', (string) parse_url($to->getTargetUrl(), PHP_URL_PATH))) : ''))->with('ok', $id ? __('Saved.') : ($request->filled('published_on') && $request->date('published_on')->isFuture() ? __('Saved. It goes up on its day.') : __('It is on the website now.')));
     }
 
     public function delete(RecordController $records, string $kind, int $id): RedirectResponse
@@ -216,9 +308,16 @@ class OfficeController extends Controller
         return Panel::spec($kind);
     }
 
+    private static function icon(string $kind): string
+    {
+        return $kind === 'notice' ? 'bell' : Panel::icon($kind);
+    }
+
     private function label(string $kind): string
     {
-        return $kind === 'news' ? __('Latest news') : Panel::spec($kind)['label'];
+        return match ($kind) {
+            'news' => __('Latest news'), 'slide' => __('Home slider'), 'review' => __('Reviews'), 'album' => __('Gallery'), default => Panel::spec($kind)['label'],
+        };
     }
 
     /** A text of the editor as plain words; null when it is more than that. */

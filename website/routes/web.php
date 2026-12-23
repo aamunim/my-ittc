@@ -78,6 +78,11 @@ Route::middleware(['web', AnswerApp::class.':app'])->prefix('staff')->group(func
             Route::get('messages', 'messages');
             Route::get('messages/{message}', 'message')->whereNumber('message');
             Route::post('messages/{message}', 'answered')->whereNumber('message');
+            Route::post('slide/order', 'order');
+            Route::get('album/{album}', 'album')->whereNumber('album');
+            Route::post('album/{album}/photos', 'addPhoto')->whereNumber('album');
+            Route::delete('photo/{photo}', 'dropPhoto')->whereNumber('photo');
+            Route::get('{kind}/{id}/edit', 'edit')->whereNumber('id');
             Route::get('{kind}', 'records');
             Route::get('{kind}/new', 'create');
             Route::post('{kind}/new', 'save');
