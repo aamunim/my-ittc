@@ -3,6 +3,7 @@ import { Badge, Card, btn, inputClass } from "@/components/ui";
 import { PLAN_STATUSES, collectedPercent, planState, planTimeline, type PlanStatus } from "@/lib/fee-overview";
 import { bnDate, bnNumber, taka } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { plural, say } from "@/lib/say";
 import { setPlanActive } from "./actions";
 
 // The plans as cards: each with its installments drawn as a bar, its total, how many students
@@ -32,41 +33,41 @@ export async function PlansTab({ editable, course, status, q }: { editable: bool
   const list = plans.data ?? [];
 
   return (
-    <section aria-label="ফি প্ল্যান" className="flex flex-col gap-3">
+    <section aria-label={say("Fee plan", "ফি প্ল্যান")} className="flex flex-col gap-3">
       <form className="flex flex-wrap items-center gap-2" action="/fees">
         <input type="hidden" name="tab" value="plans" />
-        <select name="course" defaultValue={course} aria-label="কোর্স" className={`${inputClass} h-10 w-auto!`}>
-          <option value="">সব কোর্স</option>
+        <select name="course" defaultValue={course} aria-label={say("Course", "কোর্স")} className={`${inputClass} h-10 w-auto!`}>
+          <option value="">{say("All courses", "সব কোর্স")}</option>
           {(courses.data ?? []).map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
         </select>
-        <select name="status" defaultValue={status} aria-label="অবস্থা" className={`${inputClass} h-10 w-auto!`}>
+        <select name="status" defaultValue={status} aria-label={say("Status", "অবস্থা")} className={`${inputClass} h-10 w-auto!`}>
           {(Object.keys(PLAN_STATUSES) as PlanStatus[]).map((s) => (
             <option key={s} value={s}>
-              {s === "all" ? "সব প্ল্যান" : `শুধু ${PLAN_STATUSES[s]}`}
+              {s === "all" ? say("All plans", "সব প্ল্যান") : say(`Only ${PLAN_STATUSES[s]}`, `শুধু ${PLAN_STATUSES[s]}`)}
             </option>
           ))}
         </select>
         <input
           name="q"
           defaultValue={q}
-          placeholder="প্ল্যানের নাম খুঁজুন…"
+          placeholder={say("Find a plan…", "প্ল্যানের নাম খুঁজুন…")}
           maxLength={60}
           className={`${inputClass} h-10 w-56! max-w-full`}
         />
         <button type="submit" className={`${btn.secondary} h-10`}>
-          দেখান
+          {say("Show", "দেখান")}
         </button>
       </form>
       <p className="max-w-3xl text-sm text-muted">
-        প্ল্যান দিলে কিস্তিগুলো স্টুডেন্টের কাছে কপি হয়। পরে প্ল্যান বদলালে আগে যাদের দেওয়া হয়েছে তাদের বাকি বদলায় না।
+        {say("Giving a plan copies its instalments to the student. Changing the plan later does not change the dues of those who already have it.", "প্ল্যান দিলে কিস্তিগুলো স্টুডেন্টের কাছে কপি হয়। পরে প্ল্যান বদলালে আগে যাদের দেওয়া হয়েছে তাদের বাকি বদলায় না।")}
       </p>
 
       {list.length === 0 ? (
-        <Card className="p-5 text-sm text-muted">কোনো প্ল্যান পাওয়া যায়নি।</Card>
+        <Card className="p-5 text-sm text-muted">{say("No plan found.", "কোনো প্ল্যান পাওয়া যায়নি।")}</Card>
       ) : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {list.map((p) => {
@@ -97,25 +98,25 @@ export async function PlansTab({ editable, course, status, q }: { editable: bool
                       </Link>
                     </h3>
                     <div className="text-[13px] text-muted">
-                      {p.courses?.name ?? "—"} · {bnNumber(steps.length)} কিস্তি · {fixed ? "নির্দিষ্ট তারিখে" : "ভর্তির দিন থেকে"}
+                      {say(`${p.courses?.name ?? "—"} · ${bnNumber(steps.length)} ${plural(bnNumber(steps.length), "instalment", "instalments")} · ${fixed ? "on fixed dates" : "from the admission day"}`, `${p.courses?.name ?? "—"} · ${bnNumber(steps.length)} কিস্তি · ${fixed ? "নির্দিষ্ট তারিখে" : "ভর্তির দিন থেকে"}`)}
                     </div>
                   </div>
                   {state === "active" ? (
-                    <Badge tone="ok">চালু</Badge>
+                    <Badge tone="ok">{say("Active", "চালু")}</Badge>
                   ) : state === "draft" ? (
-                    <Badge tone="warn">খসড়া</Badge>
+                    <Badge tone="warn">{say("Draft", "খসড়া")}</Badge>
                   ) : (
-                    <Badge>বন্ধ</Badge>
+                    <Badge>{say("Off", "বন্ধ")}</Badge>
                   )}
                 </div>
 
-                <ol aria-label="কিস্তি" className="flex h-7 gap-0.5">
+                <ol aria-label={say("Instalments", "কিস্তি")} className="flex h-7 gap-0.5">
                   {steps.map((x, i) => {
                     const when = x.due_on
                       ? bnDate(x.due_on)
                       : x.due_offset_days
-                        ? `ভর্তির ${bnNumber(x.due_offset_days)} দিন পর`
-                        : "ভর্তির দিন";
+                        ? say(`${bnNumber(x.due_offset_days)} ${plural(bnNumber(x.due_offset_days), "day", "days")} after admission`, `ভর্তির ${bnNumber(x.due_offset_days)} দিন পর`)
+                        : say("On the day of admission", "ভর্তির দিন");
                     return (
                       <li
                         key={x.seq}
@@ -123,7 +124,7 @@ export async function PlansTab({ editable, course, status, q }: { editable: bool
                         style={{ flexGrow: x.share }}
                         className={`flex min-w-0 basis-0 items-center justify-center overflow-hidden rounded text-[11px] ${i === 0 ? "bg-accent text-white" : "bg-accent-soft text-accent-dark ring-1 ring-accent/20 ring-inset"}`}
                       >
-                        <span className="truncate px-1">{steps.length === 1 ? "একবারে" : bnNumber(x.seq)}</span>
+                        <span className="truncate px-1">{steps.length === 1 ? say("At once", "একবারে") : bnNumber(x.seq)}</span>
                       </li>
                     );
                   })}
@@ -131,7 +132,7 @@ export async function PlansTab({ editable, course, status, q }: { editable: bool
 
                 <div className="flex items-baseline justify-between">
                   <b className="text-lg">{taka(total)}</b>
-                  <span className="text-[13px] text-muted">{s ? `${bnNumber(s.students)} জন` : "এখনো কাউকে দেওয়া হয়নি"}</span>
+                  <span className="text-[13px] text-muted">{s ? say(`${bnNumber(s.students)}`, `${bnNumber(s.students)} জন`) : say("Not given to anyone yet", "এখনো কাউকে দেওয়া হয়নি")}</span>
                 </div>
                 {s && pct !== null ? (
                   <div>
@@ -140,31 +141,31 @@ export async function PlansTab({ editable, course, status, q }: { editable: bool
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-valuenow={pct}
-                      aria-label="আদায়"
+                      aria-label={say("Collection", "আদায়")}
                       className="h-2 overflow-hidden rounded-full bg-line"
                     >
                       <div className="h-full rounded-full bg-ok" style={{ width: `${pct}%` }} />
                     </div>
                     <div className="mt-1 text-xs text-muted">
-                      আদায় {bnNumber(pct)}% · বাকি {taka(s.balance)}
-                      {s.overdue_students > 0 ? <span className="text-warn"> · {bnNumber(s.overdue_students)} জনের মেয়াদ পার</span> : null}
+                      {say(`Collected ${bnNumber(pct)}% · due ${taka(s.balance)}`, `আদায় ${bnNumber(pct)}% · বাকি ${taka(s.balance)}`)}
+                      {s.overdue_students > 0 ? <span className="text-warn">{say(` · ${bnNumber(s.overdue_students)} overdue`, ` · ${bnNumber(s.overdue_students)} জনের মেয়াদ পার`)}</span> : null}
                     </div>
                   </div>
                 ) : null}
 
-                {state === "draft" ? <p className="text-xs text-warn">খসড়া: চালু না করা পর্যন্ত কাউকে দেওয়া যাবে না।</p> : null}
+                {state === "draft" ? <p className="text-xs text-warn">{say("Draft: it cannot be given to anyone until it is turned on.", "খসড়া: চালু না করা পর্যন্ত কাউকে দেওয়া যাবে না।")}</p> : null}
                 <div className="mt-auto flex flex-wrap items-center gap-3 pt-1 text-sm">
                   <Link href={`/fees/plans/${p.id}`} className={btn.link}>
-                    {editable ? "খুলুন ও এডিট" : "খুলুন"}
+                    {editable ? say("Open and edit", "খুলুন ও এডিট") : say("Open", "খুলুন")}
                   </Link>
                   {editable ? (
                     <>
                       <Link href={`/fees/plans/new?from=${p.id}`} className={btn.link}>
-                        কপি
+                        {say("Copy", "কপি")}
                       </Link>
                       {p.active && s && s.students > 0 ? (
                         <Link href={`/fees/plans/${p.id}/update`} className={btn.link}>
-                          পুরনোদের হালনাগাদ
+                          {say("Update earlier students", "পুরনোদের হালনাগাদ")}
                         </Link>
                       ) : null}
                       <form action={setPlanActive} className="ml-auto">
@@ -178,7 +179,7 @@ export async function PlansTab({ editable, course, status, q }: { editable: bool
                               : "text-muted hover:text-ink"
                           }
                         >
-                          {p.active ? "বন্ধ করুন" : "চালু করুন"}
+                          {p.active ? say("Turn off", "বন্ধ করুন") : say("Turn on", "চালু করুন")}
                         </button>
                       </form>
                     </>

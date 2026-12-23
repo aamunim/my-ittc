@@ -1,3 +1,5 @@
+import { say } from "@/lib/say";
+
 // Rules the discount form and the approvals page share. The database decides; these only let
 // the panel say beforehand what will happen.
 
@@ -20,9 +22,15 @@ export function countsAsDirectReduction(e: {
 }
 
 export const APPROVAL_TABS = {
-  pending: "অপেক্ষমাণ",
-  mine: "আমার অনুরোধ",
-  done: "ইতিহাস ও রিপোর্ট",
+  get pending() {
+    return say("Waiting", "অপেক্ষমাণ");
+  },
+  get mine() {
+    return say("My requests", "আমার অনুরোধ");
+  },
+  get done() {
+    return say("History and report", "ইতিহাস ও রিপোর্ট");
+  },
 } as const;
 
 export type ApprovalTab = keyof typeof APPROVAL_TABS;
@@ -32,10 +40,18 @@ export function approvalTab(raw: unknown): ApprovalTab {
 }
 
 export const APPROVAL_STATUS: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "neutral" }> = {
-  pending: { label: "অপেক্ষমাণ", tone: "warn" },
-  approved: { label: "অনুমোদিত", tone: "ok" },
-  rejected: { label: "নাকচ", tone: "bad" },
-  withdrawn: { label: "তুলে নেওয়া", tone: "neutral" },
+  pending: { get label() {
+    return say("Waiting", "অপেক্ষমাণ");
+  }, tone: "warn" },
+  approved: { get label() {
+    return say("Approved", "অনুমোদিত");
+  }, tone: "ok" },
+  rejected: { get label() {
+    return say("Refused", "নাকচ");
+  }, tone: "bad" },
+  withdrawn: { get label() {
+    return say("Withdrawn", "তুলে নেওয়া");
+  }, tone: "neutral" },
 };
 
 // A discount request's target, from its payload.

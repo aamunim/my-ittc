@@ -2,11 +2,12 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { useActionState } from "react";
+import { say } from "@/lib/say";
 
 type FormState = { message?: string; values?: Record<string, string> } | undefined;
 
-export const LOST_ANSWER =
-  "সার্ভারের উত্তর আসেনি, কাজটি হয়েছে কি না বোঝা যাচ্ছে না। ফর্ম না বদলে আবার জমা দিন: আগেরটা হয়ে থাকলে দুবার হবে না।";
+export const noAnswer = () =>
+  say("The server did not answer, so we do not know whether it was done. Send the form again without changing it: if it was done, it will not be done twice.", "সার্ভারের উত্তর আসেনি, কাজটি হয়েছে কি না বোঝা যাচ্ছে না। ফর্ম না বদলে আবার জমা দিন: আগেরটা হয়ে থাকলে দুবার হবে না।");
 
 // useActionState for forms that move money. If the answer is lost (network drop, timeout) the
 // form stays as typed, with the same request id, so sending it again unchanged is the same
@@ -22,7 +23,7 @@ export function useSafeAction<S extends FormState>(action: (prev: S, formData: F
       formData.forEach((v, k) => {
         if (typeof v === "string" && !k.startsWith("$")) values[k] = v;
       });
-      return { values, message: LOST_ANSWER } as S;
+      return { values, message: noAnswer() } as S;
     }
   }, undefined as Awaited<S>);
 }

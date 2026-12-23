@@ -1,5 +1,6 @@
 import { bnNumber } from "@/lib/format";
 import { parseAmount, toAsciiDigits } from "@/lib/money";
+import { inBangla, plural, say } from "@/lib/say";
 
 // Settings → Security: daily approval limits, the large-discount alert and office hours.
 export type MoneyLimits = {
@@ -17,6 +18,7 @@ export const OFFICE_TIMES = [...Array.from({ length: 24 }, (_, h) => `${String(h
 export function timeLabel(hhmm: string): string {
   const [h, m] = hhmm.split(":").map((x) => Number.parseInt(x, 10));
   if (!Number.isFinite(h) || !Number.isFinite(m)) return hhmm;
+  if (!inBangla()) return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
   const part = h < 4 ? "রাত" : h < 12 ? "সকাল" : h < 15 ? "দুপুর" : h < 18 ? "বিকাল" : h < 20 ? "সন্ধ্যা" : "রাত";
   const h12 = h % 12 === 0 ? 12 : h % 12;
   const digits = (x: string) => x.replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
@@ -32,23 +34,23 @@ const blank = (v: string) => toAsciiDigits(v).replace(/[৳,\s]/g, "") === "";
 export function parseMoneyLimits(v: Record<string, string>): { limits?: MoneyLimits; errors?: Record<string, string> } {
   const errors: Record<string, string> = {};
   const refundLimit = blank(v.refund ?? "") ? null : parseAmount(v.refund ?? "");
-  if (!blank(v.refund ?? "") && refundLimit === null) errors.refund = "টাকার অঙ্ক ঠিক নেই, বা খালি রাখুন।";
+  if (!blank(v.refund ?? "") && refundLimit === null) errors.refund = say("The amount is not right; you can also leave it empty.", "টাকার অঙ্ক ঠিক নেই, বা খালি রাখুন।");
   let cancelLimit: number | null = null;
   if (!blank(v.cancel ?? "")) {
     const s = toAsciiDigits(v.cancel ?? "").trim();
     cancelLimit = /^\d{1,4}$/.test(s) ? Number(s) : null;
     if (cancelLimit === null || cancelLimit < 1 || cancelLimit > 1000) {
       cancelLimit = null;
-      errors.cancel = "১ থেকে ১০০০-এর মধ্যে একটি সংখ্যা দিন, বা খালি রাখুন।";
+      errors.cancel = say("Enter a number from 1 to 1000, or leave it empty.", "১ থেকে ১০০০-এর মধ্যে একটি সংখ্যা দিন, বা খালি রাখুন।");
     }
   }
   const largeDiscount = blank(v.discount ?? "") ? null : parseAmount(v.discount ?? "");
-  if (!blank(v.discount ?? "") && largeDiscount === null) errors.discount = "টাকার অঙ্ক ঠিক নেই, বা খালি রাখুন।";
+  if (!blank(v.discount ?? "") && largeDiscount === null) errors.discount = say("The amount is not right; you can also leave it empty.", "টাকার অঙ্ক ঠিক নেই, বা খালি রাখুন।");
   const officeStart = v.start ?? "";
   const officeEnd = v.end ?? "";
   const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
   if (!hhmm.test(officeStart) || !hhmm.test(officeEnd) || officeStart >= officeEnd)
-    errors.hours = "অফিস শুরুর সময় শেষের আগে হবে।";
+    errors.hours = say("Office hours must start before they end.", "অফিস শুরুর সময় শেষের আগে হবে।");
   if (Object.keys(errors).length) return { errors };
   return { limits: { refundLimit, cancelLimit, largeDiscount, officeStart, officeEnd } };
 }
@@ -59,11 +61,21 @@ export function parseMoneyLimits(v: Record<string, string>): { limits?: MoneyLim
 export type IntegrityCounts = { receipts: number; reversals: number; cash: number; guards: number; gaps: number };
 
 export const INTEGRITY_CHECKS: { key: keyof IntegrityCounts; label: string; problem: (n: number) => string }[] = [
-  { key: "receipts", label: "প্রতিটি রসিদের টাকা = খাতার এন্ট্রি", problem: (n) => `${bnNumber(n)}টি রসিদ মেলেনি` },
-  { key: "reversals", label: "খাতার উল্টো এন্ট্রি = আসল এন্ট্রি", problem: (n) => `${bnNumber(n)}টি মেলেনি` },
-  { key: "cash", label: "দিনশেষের ক্যাশ গোনা = হিসাব (গত ৭ দিন)", problem: (n) => `${bnNumber(n)}টি পার্থক্য` },
-  { key: "guards", label: "খাতা আর রসিদ বদল ঠেকানোর পাহারা চালু", problem: (n) => `${bnNumber(n)}টি বন্ধ পাওয়া গেছে` },
-  { key: "gaps", label: "রসিদ নম্বরে কোনো ফাঁক নেই", problem: (n) => `${bnNumber(n)} জায়গায় নম্বর বাদ পড়েছে` },
+  { key: "receipts", get label() {
+    return say("The amount of every receipt = its ledger entries", "প্রতিটি রসিদের টাকা = খাতার এন্ট্রি");
+  }, problem: (n) => say(`${bnNumber(n)} ${plural(bnNumber(n), "receipt does", "receipts do")} not match`, `${bnNumber(n)}টি রসিদ মেলেনি`) },
+  { key: "reversals", get label() {
+    return say("Every reversed ledger entry = the original entry", "খাতার উল্টো এন্ট্রি = আসল এন্ট্রি");
+  }, problem: (n) => say(`${bnNumber(n)} ${plural(bnNumber(n), "does", "do")} not match`, `${bnNumber(n)}টি মেলেনি`) },
+  { key: "cash", get label() {
+    return say("Cash counted at the day's end = the accounts (last 7 days)", "দিনশেষের ক্যাশ গোনা = হিসাব (গত ৭ দিন)");
+  }, problem: (n) => say(`${bnNumber(n)} ${plural(bnNumber(n), "difference", "differences")}`, `${bnNumber(n)}টি পার্থক্য`) },
+  { key: "guards", get label() {
+    return say("The guard against changing the ledger and receipts is on", "খাতা আর রসিদ বদল ঠেকানোর পাহারা চালু");
+  }, problem: (n) => say(`${bnNumber(n)} found turned off`, `${bnNumber(n)}টি বন্ধ পাওয়া গেছে`) },
+  { key: "gaps", get label() {
+    return say("No gaps in the receipt numbers", "রসিদ নম্বরে কোনো ফাঁক নেই");
+  }, problem: (n) => say(`Numbers are missing in ${bnNumber(n)} ${plural(bnNumber(n), "place", "places")}`, `${bnNumber(n)} জায়গায় নম্বর বাদ পড়েছে`) },
 ];
 
 export function integrityCounts(raw: unknown): IntegrityCounts {

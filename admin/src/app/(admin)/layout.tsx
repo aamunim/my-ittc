@@ -9,6 +9,7 @@ import { loadDailyCollections } from "@/lib/dashboard-load";
 import { getInstitution } from "@/lib/institution-load";
 import { DOCK_COOKIE, dockFrom, navFor } from "@/lib/nav-items";
 import { ROLE_NAMES, can } from "@/lib/roles";
+import { say } from "@/lib/say";
 
 export default async function AdminLayout({ children }: LayoutProps<"/">) {
   const staff = await requireStaff();
@@ -34,7 +35,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/">) {
         pendingApprovals={pendingApprovals}
         staffName={staff.fullName}
         roleName={ROLE_NAMES[staff.role]}
-        institution={institution.name_bn}
+        institution={say(institution.name_en ?? institution.name_bn, institution.name_bn)}
         till={till}
         dockAtStart={dock}
       >

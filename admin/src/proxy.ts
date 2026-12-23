@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseEnv } from "@/lib/env";
 import { clientIp, ipInList } from "@/lib/security";
+import { say } from "@/lib/say";
 
 // Pages anyone may open without signing in.
 const PUBLIC_PATHS = [
@@ -84,12 +85,12 @@ function gatePage(status: 403 | 503): NextResponse {
   const [title, body] =
     status === 403
       ? [
-          "এখান থেকে প্যানেল খোলা যায় না",
-          "নিরাপত্তার জন্য অ্যাডমিন প্যানেল শুধু প্রতিষ্ঠানের অনুমোদিত ইন্টারনেট সংযোগ থেকে খোলে। দরকার হলে সুপার অ্যাডমিনের সাথে যোগাযোগ করুন।",
+          say("The panel cannot be opened from here", "এখান থেকে প্যানেল খোলা যায় না"),
+          say("For safety the admin panel opens only from the college's approved internet connections. Please ask the super admin if you need it.", "নিরাপত্তার জন্য অ্যাডমিন প্যানেল শুধু প্রতিষ্ঠানের অনুমোদিত ইন্টারনেট সংযোগ থেকে খোলে। দরকার হলে সুপার অ্যাডমিনের সাথে যোগাযোগ করুন।"),
         ]
       : [
-          "এখন যাচাই করা যাচ্ছে না",
-          "কোথা থেকে খোলা হচ্ছে তা এই মুহূর্তে যাচাই করা যায়নি। একটু পরে পাতাটি আবার খুলুন।",
+          say("This cannot be checked right now", "এখন যাচাই করা যাচ্ছে না"),
+          say("We could not check where you are opening the panel from. Please open the page again in a moment.", "কোথা থেকে খোলা হচ্ছে তা এই মুহূর্তে যাচাই করা যায়নি। একটু পরে পাতাটি আবার খুলুন।"),
         ];
   const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body style="font-family:system-ui,sans-serif;background:#f5f7f9;color:#13202b;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px"><main style="max-width:420px;background:#fff;border:1px solid #e2e8ee;border-radius:16px;padding:24px"><h1 style="font-size:20px;margin:0 0 8px">${title}</h1><p style="margin:0;line-height:1.6;color:#4a5a68">${body}</p></main></body></html>`;
   return new NextResponse(html, {

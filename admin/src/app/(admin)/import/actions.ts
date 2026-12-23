@@ -6,6 +6,7 @@ import { feeActionError } from "@/lib/fee-errors";
 import { type ImportPayload, MAX_IMPORT_ROWS } from "@/lib/import";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TEXT_KEYS = ["student_code", "full_name", "phone", "guardian_name", "guardian_phone", "course_id", "batch_id", "admitted_on", "fee_plan_id"] as const;
@@ -43,11 +44,11 @@ export async function commitImport(input: {
 }): Promise<ImportResult> {
   await requireRole(CAN.importStudents);
   const fileName = String(input.fileName ?? "").trim().slice(0, 200);
-  if (!fileName) return { ok: false, message: "ফাইলের নাম পাওয়া যায়নি।" };
-  if (!Array.isArray(input.rows) || input.rows.length === 0) return { ok: false, message: "ইমপোর্ট করার মতো কোনো সারি নেই।" };
-  if (input.rows.length > MAX_IMPORT_ROWS) return { ok: false, message: `একবারে ${MAX_IMPORT_ROWS}টির বেশি সারি নেওয়া যায় না।` };
+  if (!fileName) return { ok: false, message: say("The file has no name.", "ফাইলের নাম পাওয়া যায়নি।") };
+  if (!Array.isArray(input.rows) || input.rows.length === 0) return { ok: false, message: say("There is no row to import.", "ইমপোর্ট করার মতো কোনো সারি নেই।") };
+  if (input.rows.length > MAX_IMPORT_ROWS) return { ok: false, message: say(`At most ${MAX_IMPORT_ROWS} rows can be taken at a time.`, `একবারে ${MAX_IMPORT_ROWS}টির বেশি সারি নেওয়া যায় না।`) };
   const rows = input.rows.map(cleanRow);
-  if (rows.some((r) => r === null)) return { ok: false, message: "কিছু সারির তথ্য ঠিক নেই। পাতাটি আবার খুলে চেষ্টা করুন।" };
+  if (rows.some((r) => r === null)) return { ok: false, message: say("Some rows have wrong details. Open the page again and retry.", "কিছু সারির তথ্য ঠিক নেই। পাতাটি আবার খুলে চেষ্টা করুন।") };
   const skipped = (Array.isArray(input.skipped) ? input.skipped : [])
     .filter((s) => Number.isInteger(s?.row_no) && s.row_no >= 1)
     .slice(0, MAX_IMPORT_ROWS)
@@ -66,11 +67,11 @@ export async function commitImport(input: {
       return {
         ok: false,
         message: m
-          ? `সারি ${m[1]} ইমপোর্ট করা যায়নি (${m[2].slice(0, 160)})। কিছুই ইমপোর্ট হয়নি; সারিটি ঠিক করে আবার চেষ্টা করুন।`
-          : "একটি সারি ইমপোর্ট করা যায়নি। কিছুই ইমপোর্ট হয়নি।",
+          ? say(`Row ${m[1]} could not be imported (${m[2].slice(0, 160)}). Nothing was imported; correct the row and try again.`, `সারি ${m[1]} ইমপোর্ট করা যায়নি (${m[2].slice(0, 160)})। কিছুই ইমপোর্ট হয়নি; সারিটি ঠিক করে আবার চেষ্টা করুন।`)
+          : say("A row could not be imported. Nothing was imported.", "একটি সারি ইমপোর্ট করা যায়নি। কিছুই ইমপোর্ট হয়নি।"),
       };
     }
-    if (error.message === "import_too_large") return { ok: false, message: "ফাইলে অনেক বেশি সারি।" };
+    if (error.message === "import_too_large") return { ok: false, message: say("The file has too many rows.", "ফাইলে অনেক বেশি সারি।") };
     return { ok: false, message: feeActionError(error) };
   }
   const d = (data ?? {}) as Record<string, number>;

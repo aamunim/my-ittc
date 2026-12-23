@@ -22,8 +22,11 @@ import {
 import { exactLike } from "@/lib/scan";
 import { studentSearchFilter } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
+import { plural, say } from "@/lib/say";
 
-export const metadata: Metadata = { title: "রসিদ" };
+export function generateMetadata(): Metadata {
+  return { title: say("Receipts", "রসিদ") };
+}
 
 const PAGE_SIZE = 50;
 
@@ -107,16 +110,16 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title="রসিদ"
-        subtitle="রসিদ নম্বর, স্টুডেন্টের ID, নাম বা ফোন দিয়ে খুঁজুন। পুরো নম্বর লিখলে রসিদটি সরাসরি খুলবে।"
+        title={say("Receipts", "রসিদ")}
+        subtitle={say("Search by receipt number, student ID, name or phone. A whole number opens the receipt at once.", "রসিদ নম্বর, স্টুডেন্টের ID, নাম বা ফোন দিয়ে খুঁজুন। পুরো নম্বর লিখলে রসিদটি সরাসরি খুলবে।")}
         actions={
           <>
             <Link href="/receipts/register" className={btn.secondary}>
-              রসিদ রেজিস্টার
+              {say("Receipt register", "রসিদ রেজিস্টার")}
             </Link>
             <Link href="/scan" className={btn.secondary}>
               <Icon name="scan" className="size-4.5" />
-              QR স্ক্যান
+              {say("Scan a QR", "QR স্ক্যান")}
             </Link>
           </>
         }
@@ -127,27 +130,27 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
         <SlashToSearch inputId="receipt-q" />
         <div className="flex flex-wrap gap-2">
           <label className="relative min-w-60 flex-1">
-            <span className="sr-only">খুঁজুন</span>
+            <span className="sr-only">{say("Search", "খুঁজুন")}</span>
             <Icon name="search" className="pointer-events-none absolute top-3 left-3 size-5 text-muted" />
-            <input id="receipt-q" name="q" defaultValue={p.q} placeholder="যেমন 50001, ITTC-2026-000123, নাম বা ফোন" className={`${inputClass} pl-10`} />
+            <input id="receipt-q" name="q" defaultValue={p.q} placeholder={say("For example 50001, ITTC-2026-000123, a name or phone", "যেমন 50001, ITTC-2026-000123, নাম বা ফোন")} className={`${inputClass} pl-10`} />
           </label>
           <button type="submit" className={btn.primary}>
-            খুঁজুন
+            {say("Search", "খুঁজুন")}
           </button>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <label className="flex flex-col gap-1 text-[13px] text-muted">
-            যে তারিখ থেকে
+            {say("From the date", "যে তারিখ থেকে")}
             <input type="date" name="from" defaultValue={p.from} className={inputClass} />
           </label>
           <label className="flex flex-col gap-1 text-[13px] text-muted">
-            যে তারিখ পর্যন্ত
+            {say("To the date", "যে তারিখ পর্যন্ত")}
             <input type="date" name="to" defaultValue={p.to} className={inputClass} />
           </label>
           <label className="flex flex-col gap-1 text-[13px] text-muted">
-            ধরন
+            {say("Type", "ধরন")}
             <select name="kind" defaultValue={p.kind} className={inputClass}>
-              <option value="">সব</option>
+              <option value="">{say("All", "সব")}</option>
               {Object.entries(RECEIPT_KINDS).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
@@ -156,9 +159,9 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
             </select>
           </label>
           <label className="flex flex-col gap-1 text-[13px] text-muted">
-            পদ্ধতি
+            {say("Method", "পদ্ধতি")}
             <select name="method" defaultValue={p.method} className={inputClass}>
-              <option value="">সব</option>
+              <option value="">{say("All", "সব")}</option>
               {Object.entries(METHOD_NAMES).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
@@ -167,10 +170,10 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
             </select>
           </label>
           <label className="flex flex-col gap-1 text-[13px] text-muted">
-            কে নিয়েছেন
+            {say("Who took it", "কে নিয়েছেন")}
             <select name="staff" defaultValue={p.staff} className={inputClass}>
-              <option value="">সবাই</option>
-              <option value="online">অনলাইন (নিজে থেকে)</option>
+              <option value="">{say("Everyone", "সবাই")}</option>
+              <option value="online">{say("Online (by itself)", "অনলাইন (নিজে থেকে)")}</option>
               {(people.data ?? []).map((s) => (
                 <option key={s.user_id} value={s.user_id}>
                   {s.full_name}
@@ -179,9 +182,9 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
             </select>
           </label>
           <label className="flex flex-col gap-1 text-[13px] text-muted">
-            অবস্থা
+            {say("Status", "অবস্থা")}
             <select name="state" defaultValue={p.state} className={inputClass}>
-              <option value="">সব</option>
+              <option value="">{say("All", "সব")}</option>
               {Object.entries(RECEIPT_STATES).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
@@ -193,37 +196,36 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
         {hasReceiptFilters(p) ? (
           <div className="text-sm">
             <Link href="/receipts" className={btn.link}>
-              সব ফিল্টার মুছুন
+              {say("Clear all filters", "সব ফিল্টার মুছুন")}
             </Link>
           </div>
         ) : null}
       </form>
 
       {rows.length === 0 ? (
-        <EmptyState art="search" title={hasReceiptFilters(p) ? "এই খোঁজে কোনো রসিদ নেই" : "এখনো কোনো রসিদ নেই"}>
-          {p.q ? "নম্বরটা আবার দেখুন, অথবা তারিখের ফিল্টার সরিয়ে খুঁজুন।" : "কাউন্টারে টাকা নিলে রসিদ এখানে দেখা যাবে।"}
+        <EmptyState art="search" title={hasReceiptFilters(p) ? say("No receipt fits this search", "এই খোঁজে কোনো রসিদ নেই") : say("No receipts yet", "এখনো কোনো রসিদ নেই")}>
+          {p.q ? say("Check the number again, or search without the dates.", "নম্বরটা আবার দেখুন, অথবা তারিখের ফিল্টার সরিয়ে খুঁজুন।") : say("Receipts show here when money is taken at the counter.", "কাউন্টারে টাকা নিলে রসিদ এখানে দেখা যাবে।")}
         </EmptyState>
       ) : (
         <>
           <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-muted">
             <span>
-              মোট {bnNumber(total)}টি রসিদ
-              {pages > 1 ? ` · পাতা ${bnNumber(p.page)} / ${bnNumber(pages)}` : ""}
+              {say(`${bnNumber(total)} ${plural(bnNumber(total), "receipt", "receipts")} in all${pages > 1 ? ` · page ${bnNumber(p.page)} / ${bnNumber(pages)}` : ""}`, `মোট ${bnNumber(total)}টি রসিদ${pages > 1 ? ` · পাতা ${bnNumber(p.page)} / ${bnNumber(pages)}` : ""}`)}
             </span>
             <span>
-              এই পাতায় নিট (বাতিল বাদে): <b className="text-ink">{taka(shown)}</b>
+              {say("Net on this page (without cancelled): ", "এই পাতায় নিট (বাতিল বাদে): ")}<b className="text-ink">{taka(shown)}</b>
             </span>
           </div>
           <Table>
             <thead>
               <tr>
-                <th>রসিদ নং</th>
-                <th>তারিখ ও সময়</th>
-                <th>স্টুডেন্ট</th>
-                <th>পদ্ধতি</th>
-                <th className="text-right!">টাকা</th>
-                <th>কে নিয়েছেন</th>
-                <th>অবস্থা</th>
+                <th>{say("Receipt no.", "রসিদ নং")}</th>
+                <th>{say("Date and time", "তারিখ ও সময়")}</th>
+                <th>{say("Student", "স্টুডেন্ট")}</th>
+                <th>{say("Method", "পদ্ধতি")}</th>
+                <th className="text-right!">{say("Amount", "টাকা")}</th>
+                <th>{say("Who took it", "কে নিয়েছেন")}</th>
+                <th>{say("Status", "অবস্থা")}</th>
               </tr>
             </thead>
             <tbody>
@@ -233,7 +235,7 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
                     <Link href={`/receipts/${r.id}`} className={`${btn.link} font-mono font-semibold`}>
                       {r.receipt_no}
                     </Link>
-                    {r.external_receipt_no ? <div className="text-xs text-muted">পুরনো নং {r.external_receipt_no}</div> : null}
+                    {r.external_receipt_no ? <div className="text-xs text-muted">{say(`Old no. ${r.external_receipt_no}`, `পুরনো নং ${r.external_receipt_no}`)}</div> : null}
                   </td>
                   <td className="whitespace-nowrap">{bnDateTime(r.received_at)}</td>
                   <td>
@@ -249,16 +251,16 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
                     {r.kind === "refund" ? "−" : ""}
                     {taka(r.amount)}
                   </td>
-                  <td>{r.received_by ? (names.get(r.received_by) ?? "অজানা") : "অনলাইন"}</td>
+                  <td>{r.received_by ? (names.get(r.received_by) ?? say("Unknown", "অজানা")) : say("Online", "অনলাইন")}</td>
                   <td>
                     <div className="flex flex-wrap gap-1">
-                      {r.kind === "refund" ? <Badge tone="warn">ফেরত</Badge> : null}
+                      {r.kind === "refund" ? <Badge tone="warn">{say("Refund", "ফেরত")}</Badge> : null}
                       {r.cancelled_at ? (
-                        <Badge tone="bad">বাতিল</Badge>
+                        <Badge tone="bad">{say("Cancelled", "বাতিল")}</Badge>
                       ) : r.kind === "payment" && r.received_by && !r.receipt_paper_checks ? (
-                        <Badge>অফিস কপি বাকি</Badge>
+                        <Badge>{say("Office copy to match", "অফিস কপি বাকি")}</Badge>
                       ) : (
-                        <Badge tone="ok">চালু</Badge>
+                        <Badge tone="ok">{say("Valid", "চালু")}</Badge>
                       )}
                     </div>
                   </td>
@@ -267,10 +269,10 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
             </tbody>
           </Table>
           {pages > 1 ? (
-            <nav aria-label="পাতা" className="flex items-center justify-center gap-2 print:hidden">
+            <nav aria-label={say("Page", "পাতা")} className="flex items-center justify-center gap-2 print:hidden">
               {p.page > 1 ? (
                 <Link href={receiptListHref(p, { page: p.page - 1 })} className={btn.secondary}>
-                  আগের পাতা
+                  {say("Previous page", "আগের পাতা")}
                 </Link>
               ) : null}
               <span className="px-2 text-sm text-muted">
@@ -278,7 +280,7 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
               </span>
               {p.page < pages ? (
                 <Link href={receiptListHref(p, { page: p.page + 1 })} className={btn.secondary}>
-                  পরের পাতা
+                  {say("Next page", "পরের পাতা")}
                 </Link>
               ) : null}
             </nav>

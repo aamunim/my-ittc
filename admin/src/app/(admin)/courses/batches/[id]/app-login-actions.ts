@@ -8,6 +8,7 @@ import { requireRole } from "@/lib/auth";
 import { CAN } from "@/lib/roles";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // One press does at most this many (a few at a time), so the answer with the slips comes back
@@ -21,12 +22,12 @@ export type BatchPasswordsState = { slips?: Slip[]; failed?: number; left?: numb
 // once, for the slips; they are kept nowhere. A student given one meanwhile is left alone.
 export async function createBatchPasswords(batchId: string): Promise<BatchPasswordsState> {
   await requireRole(CAN.editStudents);
-  if (!UUID.test(batchId)) return { message: "ব্যাচ পাওয়া যায়নি।" };
+  if (!UUID.test(batchId)) return { message: say("The batch was not found.", "ব্যাচ পাওয়া যায়নি।") };
   const admin = createAdminClient();
-  if (!admin) return { message: "সার্ভারের key (SUPABASE_SERVICE_ROLE_KEY) বসানো নেই, তাই পাসওয়ার্ড দেওয়া যাচ্ছে না।" };
+  if (!admin) return { message: say("The server key (SUPABASE_SERVICE_ROLE_KEY) is not set, so passwords cannot be given.", "সার্ভারের key (SUPABASE_SERVICE_ROLE_KEY) বসানো নেই, তাই পাসওয়ার্ড দেওয়া যাচ্ছে না।") };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("staff_batch_app_logins", { p_batch_id: batchId });
-  if (error) return { message: "ছাত্রদের তালিকা পড়া যায়নি। আবার চেষ্টা করুন।" };
+  if (error) return { message: say("The list of students could not be read. Please try again.", "ছাত্রদের তালিকা পড়া যায়নি। আবার চেষ্টা করুন।") };
   const todo = (data ?? []).filter((r) => !r.has_login);
   const now = todo.slice(0, AT_ONCE);
   const slips: Slip[] = [];

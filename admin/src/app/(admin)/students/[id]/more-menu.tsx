@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { say } from "@/lib/say";
 
 export type MoreLink = { href: string; label: string };
 
@@ -41,7 +42,7 @@ export function MoreMenu({ links }: { links: MoreLink[] }) {
         onClick={() => setOpen((o) => !o)}
         className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 text-[14.5px] text-white hover:bg-white/20"
       >
-        আরও <span aria-hidden>▾</span>
+        {say("More ", "আরও ")}<span aria-hidden>▾</span>
       </button>
       {open ? (
         <div

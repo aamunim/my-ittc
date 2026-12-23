@@ -1,9 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { bnDate, taka } from "@/lib/format";
+import { bnDate, taka, bnShortDay } from "@/lib/format";
 import { shortTaka } from "@/lib/dashboard";
 import { niceMax } from "@/lib/report-view";
+import { say } from "@/lib/say";
 
 const W = 720;
 const H = 230;
@@ -52,7 +53,7 @@ export function TrendChart({ cur, prev }: { cur: Point[]; prev: Point[] }) {
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full touch-pan-y select-none"
           role="img"
-          aria-label="দিনভিত্তিক জমা: এই সময় আর আগের সময়"
+          aria-label={say("Payments day by day: this time and the time before", "দিনভিত্তিক জমা: এই সময় আর আগের সময়")}
           onPointerMove={(e) => pick(e.clientX)}
           onPointerDown={(e) => pick(e.clientX)}
           onPointerLeave={() => setAt(null)}
@@ -117,7 +118,6 @@ export function TrendChart({ cur, prev }: { cur: Point[]; prev: Point[] }) {
   );
 }
 
-const SHORT = new Intl.DateTimeFormat("bn-BD", { day: "numeric", month: "short", timeZone: "Asia/Dhaka" });
 function dayLabel(d: string): string {
-  return SHORT.format(new Date(`${d}T12:00:00+06:00`));
+  return bnShortDay(d);
 }

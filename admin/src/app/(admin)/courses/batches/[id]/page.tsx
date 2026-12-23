@@ -10,9 +10,12 @@ import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { loadBatch } from "../load-batch";
 import { loginState } from "@/lib/app-login";
+import { plural, say } from "@/lib/say";
 import { BatchAppLogins } from "./app-logins";
 
-export const metadata: Metadata = { title: "ব্যাচ" };
+export function generateMetadata(): Metadata {
+  return { title: say("Batch", "ব্যাচ") };
+}
 // Making a batch's app passwords (a server action on this page) can take a while.
 export const maxDuration = 60;
 
@@ -115,7 +118,7 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
         subtitle={
           <>
             <Link href="/courses" className={btn.link}>
-              কোর্স ও ব্যাচ
+              {say("Courses and batches", "কোর্স ও ব্যাচ")}
             </Link>{" "}
             › {b.courses?.name ?? ""}
           </>
@@ -123,15 +126,15 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
         actions={
           <div className="flex flex-wrap gap-2">
             <Link href={`/students?batch=${b.id}`} className={btn.secondary}>
-              স্টুডেন্ট তালিকায় খুলুন
+              {say("Open in the student list", "স্টুডেন্ট তালিকায় খুলুন")}
             </Link>
             {fees ? (
               <>
                 <Link href={`/courses/batches/${b.id}/plan`} className={btn.secondary}>
-                  প্ল্যান দিন
+                  {say("Give a plan", "প্ল্যান দিন")}
                 </Link>
                 <Link href={`/courses/batches/${b.id}/charge`} className={btn.secondary}>
-                  চার্জ
+                  {say("Charge", "চার্জ")}
                 </Link>
               </>
             ) : null}
@@ -140,20 +143,20 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile label="স্টুডেন্ট" value={bnNumber(t.students)} sub={`সক্রিয় ${bnNumber(t.active)} জন`} />
-        <Tile label="এ মাসে আদায়" value={taka(t.collected_month)} tone="ok" />
-        <Tile label="বাকি" value={taka(t.due)} sub={`${bnNumber(owing)} জনের কাছে`} />
+        <Tile label={say("Students", "স্টুডেন্ট")} value={bnNumber(t.students)} sub={say(`${bnNumber(t.active)} active`, `সক্রিয় ${bnNumber(t.active)} জন`)} />
+        <Tile label={say("Collected this month", "এ মাসে আদায়")} value={taka(t.collected_month)} tone="ok" />
+        <Tile label={say("Due", "বাকি")} value={taka(t.due)} sub={say(`from ${bnNumber(owing)} ${plural(bnNumber(owing), "student", "students")}`, `${bnNumber(owing)} জনের কাছে`)} />
         <Tile
-          label="মেয়াদোত্তীর্ণ"
+          label={say("Overdue", "মেয়াদোত্তীর্ণ")}
           value={taka(t.overdue)}
-          sub={t.overdue > 0 ? "কিস্তির তারিখ পার হয়েছে" : "কারো দেরি নেই"}
+          sub={t.overdue > 0 ? say("past the instalment date", "কিস্তির তারিখ পার হয়েছে") : say("Nobody is late", "কারো দেরি নেই")}
           tone={t.overdue > 0 ? "bad" : undefined}
         />
       </div>
 
       <Card className="flex flex-col gap-2 p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold">ফি আদায়</h2>
+          <h2 className="font-semibold">{say("Fees collected", "ফি আদায়")}</h2>
           <span className="text-sm text-muted tabular-nums">
             {taka(t.paid)} / {taka(t.fee)} · {bnNumber(Math.round(pct))}%
           </span>
@@ -163,7 +166,7 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
 
       {list.length > 0 ? (
         <Card className="flex flex-col gap-2 p-5">
-          <h2 className="font-semibold">ফি প্ল্যান</h2>
+          <h2 className="font-semibold">{say("Fee plan", "ফি প্ল্যান")}</h2>
           <div className="flex flex-wrap gap-2 text-sm">
             {planChips.map((c) => (
               <span key={c.name} className="rounded-full border border-line bg-page px-3 py-1">
@@ -172,30 +175,30 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
             ))}
             {ownCount > 0 ? (
               <span className="rounded-full bg-accent-soft px-3 py-1 text-accent">
-                নিজস্ব প্ল্যান <b className="tabular-nums">{bnNumber(ownCount)}</b>
+                {say("Own plan ", "নিজস্ব প্ল্যান ")}<b className="tabular-nums">{bnNumber(ownCount)}</b>
               </span>
             ) : null}
             {noneCount > 0 ? (
               <Link href={`/students?batch=${b.id}&plan=none`} className="rounded-full bg-warn-soft px-3 py-1 text-warn hover:underline">
-                প্ল্যান নেই <b className="tabular-nums">{bnNumber(noneCount)}</b> →
+                {say("No plan ", "প্ল্যান নেই ")}<b className="tabular-nums">{bnNumber(noneCount)}</b> →
               </Link>
             ) : (
-              <span className="rounded-full bg-ok-soft px-3 py-1 text-ok">✓ সবার প্ল্যান আছে</span>
+              <span className="rounded-full bg-ok-soft px-3 py-1 text-ok">{say("✓ Everyone has a plan", "✓ সবার প্ল্যান আছে")}</span>
             )}
           </div>
         </Card>
       ) : null}
 
       <section className="flex flex-col gap-2">
-        <h2 className="font-semibold">স্টুডেন্ট ({bnNumber(rows.length)})</h2>
+        <h2 className="font-semibold">{say(`Students (${bnNumber(rows.length)})`, `স্টুডেন্ট (${bnNumber(rows.length)})`)}</h2>
         {rows.length === 0 ? (
           <EmptyState
             art="people"
-            title="এই ব্যাচে এখনো কেউ নেই"
+            title={say("Nobody is in this batch yet", "এই ব্যাচে এখনো কেউ নেই")}
             action={
               can(staff.role, "editStudents") ? (
                 <Link href="/students/new" className={btn.primary}>
-                  নতুন স্টুডেন্ট ভর্তি করুন
+                  {say("Admit a new student", "নতুন স্টুডেন্ট ভর্তি করুন")}
                 </Link>
               ) : null
             }
@@ -204,12 +207,12 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
           <Table>
             <thead>
               <tr>
-                <th>স্টুডেন্ট</th>
-                <th className="hidden sm:table-cell">অবস্থা</th>
-                <th className="hidden lg:table-cell">প্ল্যান</th>
-                <th className="hidden text-right! md:table-cell">ফি</th>
-                <th className="min-w-24">আদায়</th>
-                <th className="text-right!">বাকি</th>
+                <th>{say("Student", "স্টুডেন্ট")}</th>
+                <th className="hidden sm:table-cell">{say("Status", "অবস্থা")}</th>
+                <th className="hidden lg:table-cell">{say("Plan", "প্ল্যান")}</th>
+                <th className="hidden text-right! md:table-cell">{say("Fee", "ফি")}</th>
+                <th className="min-w-24">{say("Collection", "আদায়")}</th>
+                <th className="text-right!">{say("Due", "বাকি")}</th>
               </tr>
             </thead>
             <tbody>
@@ -230,10 +233,10 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
                     {(plansOf.get(r.id) ?? []).length === 0 ? (
                       fees ? (
                         <Link href={`/students/${r.id}/plan`} className="text-xs text-warn hover:underline">
-                          প্ল্যান নেই · দিন
+                          {say("No plan · give one", "প্ল্যান নেই · দিন")}
                         </Link>
                       ) : (
-                        <span className="text-xs text-warn">প্ল্যান নেই</span>
+                        <span className="text-xs text-warn">{say("No plan", "প্ল্যান নেই")}</span>
                       )
                     ) : (
                       <div className="flex flex-wrap gap-1">
@@ -242,7 +245,7 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
                             key={x.id}
                             className={`rounded-full px-2 py-0.5 text-xs ${x.own ? "bg-accent-soft text-accent" : "bg-page text-ink"}`}
                           >
-                            {x.own ? "নিজস্ব" : x.name}
+                            {x.own ? say("Own", "নিজস্ব") : x.name}
                           </span>
                         ))}
                       </div>
@@ -255,7 +258,7 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
                   </td>
                   <td className="text-right whitespace-nowrap tabular-nums">
                     {r.m.due > 0 ? taka(r.m.due) : <span className="text-ok">—</span>}
-                    {r.m.overdue > 0 ? <div className="text-xs text-bad">দেরি {taka(r.m.overdue)}</div> : null}
+                    {r.m.overdue > 0 ? <div className="text-xs text-bad">{say(`Late ${taka(r.m.overdue)}`, `দেরি ${taka(r.m.overdue)}`)}</div> : null}
                   </td>
                 </tr>
               ))}
@@ -266,7 +269,7 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
 
       {(logins.data ?? []).length > 0 ? (
         <section id="app-login" className="flex scroll-mt-4 flex-col gap-2">
-          <h2 className="font-semibold">অ্যাপের পাসওয়ার্ড</h2>
+          <h2 className="font-semibold">{say("App passwords", "অ্যাপের পাসওয়ার্ড")}</h2>
           <Card className="p-4">
             <BatchAppLogins
               batchId={b.id}
@@ -284,9 +287,9 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
       ) : null}
 
       <section className="flex flex-col gap-2">
-        <h2 className="font-semibold">সাম্প্রতিক রসিদ</h2>
+        <h2 className="font-semibold">{say("Latest receipts", "সাম্প্রতিক রসিদ")}</h2>
         {(recent.data ?? []).length === 0 ? (
-          <Card className="p-4 text-sm text-muted">এই ব্যাচে এখনো কোনো রসিদ নেই।</Card>
+          <Card className="p-4 text-sm text-muted">{say("This batch has no receipts yet.", "এই ব্যাচে এখনো কোনো রসিদ নেই।")}</Card>
         ) : (
           <Card className="divide-y divide-line">
             {(recent.data ?? []).map((r) => (
@@ -302,7 +305,7 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
                   </span>
                 </span>
                 <span className="flex items-center gap-2 tabular-nums">
-                  {r.cancelled_at ? <Badge tone="bad">বাতিল</Badge> : null}
+                  {r.cancelled_at ? <Badge tone="bad">{say("Cancelled", "বাতিল")}</Badge> : null}
                   <span className={r.kind === "refund" ? "text-bad" : r.cancelled_at ? "text-muted line-through" : "text-ok"}>
                     {r.kind === "refund" ? "−" : "+"}
                     {taka(r.amount)}

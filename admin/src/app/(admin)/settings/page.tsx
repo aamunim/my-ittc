@@ -29,8 +29,11 @@ import { InstitutionForm } from "./institution-form";
 import { markSmtp } from "./email-actions";
 import { SmsSettingsForm } from "./sms-form";
 import { SubmitButton } from "@/components/submit-button";
+import { say } from "@/lib/say";
 
-export const metadata: Metadata = { title: "সেটিং" };
+export function generateMetadata(): Metadata {
+  return { title: say("Settings", "সেটিং") };
+}
 
 const ICONS: Record<SettingSection, string> = {
   institution: "M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6",
@@ -45,7 +48,7 @@ const ICONS: Record<SettingSection, string> = {
 function StatusBadge({ ready }: { ready: boolean }) {
   return (
     <Badge tone={ready ? "ok" : "warn"}>
-      {ready ? "✓ ঠিক আছে" : "সেট করা হয়নি"}
+      {ready ? say("✓ All right", "✓ ঠিক আছে") : say("Not set", "সেট করা হয়নি")}
     </Badge>
   );
 }
@@ -203,14 +206,14 @@ export default async function SettingsPage({
   return (
     // Every settings change needs a fresh authenticator code (the database checks it too).
     <div data-step-up className="contents">
-      <PageHeader title="সেটিং" subtitle="শুধু সুপার অ্যাডমিন এই পাতা দেখেন।" />
+      <PageHeader title={say("Settings", "সেটিং")} subtitle={say("Only the super admin can see this page.", "শুধু সুপার অ্যাডমিন এই পাতা দেখেন।")} />
 
       {done < list.length ? (
         <Card className="flex flex-col gap-3 p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="font-semibold">শুরু করার তালিকা</h2>
+            <h2 className="font-semibold">{say("List for getting started", "শুরু করার তালিকা")}</h2>
             <span className="text-sm text-muted">
-              {bnNumber(done)} / {bnNumber(list.length)} হয়েছে
+              {say(`${bnNumber(done)} / ${bnNumber(list.length)} done`, `${bnNumber(done)} / ${bnNumber(list.length)} হয়েছে`)}
             </span>
           </div>
           <span
@@ -239,7 +242,7 @@ export default async function SettingsPage({
                       {i.label}
                     </span>
                     {i.done ? null : (
-                      <span className="text-accent">সেট করুন →</span>
+                      <span className="text-accent">{say("Set it →", "সেট করুন →")}</span>
                     )}
                   </Link>
                 </li>
@@ -248,13 +251,13 @@ export default async function SettingsPage({
         </Card>
       ) : (
         <Card className="flex items-center gap-2 p-4 text-sm">
-          <Check done /> সব প্রস্তুত — শুরু করার তালিকার সব কাজ হয়ে গেছে।
+          <Check done />{say(" All ready — everything on the starting list is done.", " সব প্রস্তুত — শুরু করার তালিকার সব কাজ হয়ে গেছে।")}
         </Card>
       )}
 
       <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
         <nav
-          aria-label="সেটিংয়ের বিভাগ"
+          aria-label={say("Sections of the settings", "সেটিংয়ের বিভাগ")}
           className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:sticky lg:top-4 lg:mx-0 lg:flex-col lg:self-start lg:overflow-visible lg:px-0"
         >
           {(Object.keys(SETTING_SECTIONS) as SettingSection[]).map((k) => {
@@ -281,7 +284,7 @@ export default async function SettingsPage({
                 <span className="flex-1">{SETTING_SECTIONS[k]}</span>
                 <span
                   className={`size-2 rounded-full ${ready[k] ? "bg-ok" : "bg-[#e3843a]"}`}
-                  aria-label={ready[k] ? "ঠিক আছে" : "সেট করা হয়নি"}
+                  aria-label={ready[k] ? say("Ready", "ঠিক আছে") : say("Not set", "সেট করা হয়নি")}
                 />
               </Link>
             );
@@ -299,8 +302,7 @@ export default async function SettingsPage({
           {section === "institution" ? (
             <>
               <p className="text-sm text-muted">
-                এই নাম, ঠিকানা আর লোগো প্রতিটি রসিদের মাথায় আর রসিদ যাচাইয়ের
-                পাতায় দেখাবে, পুরোনো রসিদেও।
+                {say("This name, address and logo show at the top of every receipt and on the receipt check page, on old receipts too.", "এই নাম, ঠিকানা আর লোগো প্রতিটি রসিদের মাথায় আর রসিদ যাচাইয়ের পাতায় দেখাবে, পুরোনো রসিদেও।")}
               </p>
               <Card className="p-5">
                 <InstitutionForm initial={institution} />
@@ -313,11 +315,11 @@ export default async function SettingsPage({
               <Card className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
                 <span>
                   {input.hasDefaultTemplate
-                    ? "রসিদের মূল নকশা বসানো আছে।"
-                    : "রসিদের কোনো মূল (ডিফল্ট) নকশা নেই — রসিদ সাধারণ নকশায় ছাপা হবে।"}
+                    ? say("The main receipt design is set.", "রসিদের মূল নকশা বসানো আছে।")
+                    : say("There is no main (default) receipt design — receipts print in the plain design.", "রসিদের কোনো মূল (ডিফল্ট) নকশা নেই — রসিদ সাধারণ নকশায় ছাপা হবে।")}
                 </span>
                 <Link href="/receipt-designer" className={btn.secondary}>
-                  রিসিট ডিজাইনার খুলুন
+                  {say("Open the receipt designer", "রিসিট ডিজাইনার খুলুন")}
                 </Link>
               </Card>
               <Card className="p-5">
@@ -333,20 +335,20 @@ export default async function SettingsPage({
               <Card className="flex flex-col gap-4 p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h2 className="text-[16.5px] font-bold">রসিদ নম্বর</h2>
+                    <h2 className="text-[16.5px] font-bold">{say("Receipt numbers", "রসিদ নম্বর")}</h2>
                     <p className="text-[13.5px] text-muted">
-                      নম্বর শুধু সামনে যায়: কোনো নম্বর বাদ পড়ে না, দুবারও আসে না। নতুন শুরুর নম্বর দিতে নতুন সিরিজ চালু করুন।
+                      {say("Numbers only go forward: none is missed and none comes twice. To begin from another number, start a new series.", "নম্বর শুধু সামনে যায়: কোনো নম্বর বাদ পড়ে না, দুবারও আসে না। নতুন শুরুর নম্বর দিতে নতুন সিরিজ চালু করুন।")}
                     </p>
                   </div>
                   <Link href="/receipts/register" className={btn.secondary}>
-                    রসিদ রেজিস্টার
+                    {say("Receipt register", "রসিদ রেজিস্টার")}
                   </Link>
                 </div>
                 {openSeries ? (
                   <div className="rounded-xl border border-ok-line bg-ok-soft p-3 text-sm">
-                    <Badge tone="ok">চালু</Badge>{" "}
-                    <b>{seriesLabel(openSeries.prefix, openSeries.yearly_reset)}</b> · শুরু{" "}
-                    <span className="font-mono">{bnNumber(openSeries.start_no)}</span> · পরের নম্বর{" "}
+                    <Badge tone="ok">{say("Active", "চালু")}</Badge>{" "}
+                    <b>{seriesLabel(openSeries.prefix, openSeries.yearly_reset)}</b>{say(" · started ", " · শুরু ")}
+                    <span className="font-mono">{bnNumber(openSeries.start_no)}</span>{say(" · next number ", " · পরের নম্বর ")}
                     <b className="font-mono">{nextReceiptNo(openSeries, thisYear)}</b>
                     {openSeries.note ? <span className="block text-[13px] text-muted">{openSeries.note}</span> : null}
                   </div>
@@ -354,7 +356,7 @@ export default async function SettingsPage({
                 <SeriesForm year={thisYear} next={openSeries ? nextReceiptNo(openSeries, thisYear) : "—"} />
                 {closedSeries.length > 0 ? (
                   <div>
-                    <h3 className="mb-1.5 text-[14.5px] font-bold">আগের সিরিজ (বন্ধ)</h3>
+                    <h3 className="mb-1.5 text-[14.5px] font-bold">{say("Earlier series (closed)", "আগের সিরিজ (বন্ধ)")}</h3>
                     <ul className="flex flex-col divide-y divide-line rounded-xl border border-line text-[13.5px]">
                       {closedSeries.map((x) => (
                         <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 p-2.5">
@@ -363,12 +365,11 @@ export default async function SettingsPage({
                             <span className="block text-[12.5px] text-muted">
                               {x.years.length
                                 ? x.years.map((y) => `${y.first_text} – ${y.last_text}`).join(" · ")
-                                : "কোনো রসিদ হয়নি"}
+                                : say("No receipts", "কোনো রসিদ হয়নি")}
                             </span>
                           </span>
                           <span className="text-[12.5px] text-muted">
-                            বন্ধ {bnDateTime(x.closed_at!)}
-                            {x.closed_by && staffName.get(x.closed_by) ? ` · ${staffName.get(x.closed_by)}` : ""}
+                            {say(`Closed ${bnDateTime(x.closed_at!)}${x.closed_by && staffName.get(x.closed_by) ? ` · ${staffName.get(x.closed_by)}` : ""}`, `বন্ধ ${bnDateTime(x.closed_at!)}${x.closed_by && staffName.get(x.closed_by) ? ` · ${staffName.get(x.closed_by)}` : ""}`)}
                           </span>
                         </li>
                       ))}
@@ -382,9 +383,7 @@ export default async function SettingsPage({
           {section === "gateway" ? (
             <>
               <p className="text-sm text-muted">
-                SSLCommerz বা Moneybag: যেটা দিয়ে টাকা নেবেন সেটা বাছুন, আর
-                তাদের পোর্টাল থেকে পাওয়া তথ্য এখানে দিন। প্রথমে sandbox-এ
-                পরীক্ষা করে নিন।
+                {say("SSLCommerz or Moneybag: choose the one you will use and enter the details from its portal. Test in the sandbox first.", "SSLCommerz বা Moneybag: যেটা দিয়ে টাকা নেবেন সেটা বাছুন, আর তাদের পোর্টাল থেকে পাওয়া তথ্য এখানে দিন। প্রথমে sandbox-এ পরীক্ষা করে নিন।")}
               </p>
               <Card className="p-5">
                 <GatewayForm
@@ -402,16 +401,14 @@ export default async function SettingsPage({
           {section === "app" ? (
             <>
               <p className="text-sm text-muted">
-                ছাত্ররা MY ITTC অ্যাপে কীভাবে লগইন করবে। শুরুতে শুধু SMS কোড চালু থাকে: ছাত্র নিজের মোবাইল নম্বর দেয়, SMS-এ কোড আসে।
-                রোল নম্বর আর পাসওয়ার্ড চালু করার আগে ছাত্রদের পাসওয়ার্ড দিয়ে রাখুন: ছাত্রের পাতা → কার্ড → অ্যাপ লগইন, বা পুরো ব্যাচের জন্য
-                কোর্স → ব্যাচের পাতা → অ্যাপের পাসওয়ার্ড।
+                {say("How students sign in to the MY ITTC app. At first only SMS codes are on: the student gives a mobile number and gets a code by SMS. Before turning on roll numbers and passwords, give the students their passwords: student's page → Card → App sign-in, or for a whole batch, Courses → the batch's page → App passwords.", "ছাত্ররা MY ITTC অ্যাপে কীভাবে লগইন করবে। শুরুতে শুধু SMS কোড চালু থাকে: ছাত্র নিজের মোবাইল নম্বর দেয়, SMS-এ কোড আসে। রোল নম্বর আর পাসওয়ার্ড চালু করার আগে ছাত্রদের পাসওয়ার্ড দিয়ে রাখুন: ছাত্রের পাতা → কার্ড → অ্যাপ লগইন, বা পুরো ব্যাচের জন্য কোর্স → ব্যাচের পাতা → অ্যাপের পাসওয়ার্ড।")}
               </p>
               <Card className="flex flex-wrap gap-x-6 gap-y-1 p-4 text-sm">
                 <span>
-                  পাসওয়ার্ড দেওয়া আছে: <b>{bnNumber(appCounts.with_password ?? 0)}</b> জন
+                  {say("With a password: ", "পাসওয়ার্ড দেওয়া আছে: ")}<b>{bnNumber(appCounts.with_password ?? 0)}</b>{say(" students", " জন")}
                 </span>
                 <span>
-                  নিজের পাসওয়ার্ড বানিয়েছে: <b>{bnNumber(appCounts.changed ?? 0)}</b> জন
+                  {say("Made their own password: ", "নিজের পাসওয়ার্ড বানিয়েছে: ")}<b>{bnNumber(appCounts.changed ?? 0)}</b>{say(" students", " জন")}
                 </span>
               </Card>
               <Card className="p-5">
@@ -424,10 +421,7 @@ export default async function SettingsPage({
           {section === "sms" ? (
             <>
               <p className="text-sm text-muted">
-                বকেয়ার কথা অভিভাবককে SMS-এ জানাতে যেকোনো বাংলাদেশি SMS
-                প্রোভাইডারের API কাজ করবে। প্রোভাইডারের সাথে চুক্তি করে তাদের
-                প্যানেল থেকে API key আর (থাকলে) Sender ID নিন। পাঠানো হয়
-                “বকেয়া SMS” পাতা থেকে।
+                {say("To tell guardians about dues by SMS, the API of any Bangladeshi SMS provider will do. Make an agreement with one and take the API key and (if any) Sender ID from its panel. Messages are sent from the “Due reminders” page.", "বকেয়ার কথা অভিভাবককে SMS-এ জানাতে যেকোনো বাংলাদেশি SMS প্রোভাইডারের API কাজ করবে। প্রোভাইডারের সাথে চুক্তি করে তাদের প্যানেল থেকে API key আর (থাকলে) Sender ID নিন। পাঠানো হয় “বকেয়া SMS” পাতা থেকে।")}
               </p>
               <Card className="p-5">
                 <SmsSettingsForm
@@ -453,57 +447,39 @@ export default async function SettingsPage({
           {section === "email" ? (
             <>
               <p className="text-sm text-muted">
-                স্টাফকে আমন্ত্রণ আর পাসওয়ার্ড রিসেটের ইমেইল এখন Supabase-এর
-                নিজের সার্ভিস থেকে যায়, যা ঘণ্টায় মাত্র ২–৩টা ইমেইল পাঠায় আর
-                অনেক সময় স্প্যামে পড়ে। প্রতিষ্ঠানের নিজের ইমেইল সার্ভার (SMTP)
-                বসালে এই সীমা থাকে না। এটা Supabase-এর ড্যাশবোর্ডে বসাতে হয়;
-                প্যানেল থেকে করা যায় না।
+                {say("Invitations and password reset emails to staff now go through Supabase's own service, which sends only 2–3 emails an hour and often lands in spam. With the college's own email server (SMTP) there is no such limit. It is set in the Supabase dashboard; it cannot be done from this panel.", "স্টাফকে আমন্ত্রণ আর পাসওয়ার্ড রিসেটের ইমেইল এখন Supabase-এর নিজের সার্ভিস থেকে যায়, যা ঘণ্টায় মাত্র ২–৩টা ইমেইল পাঠায় আর অনেক সময় স্প্যামে পড়ে। প্রতিষ্ঠানের নিজের ইমেইল সার্ভার (SMTP) বসালে এই সীমা থাকে না। এটা Supabase-এর ড্যাশবোর্ডে বসাতে হয়; প্যানেল থেকে করা যায় না।")}
               </p>
               <Card className="flex flex-col gap-4 p-5 text-[15px]">
                 <ol className="flex list-decimal flex-col gap-3 pl-5">
                   <li>
-                    <b>একটা ইমেইল সার্ভিস বেছে নিন</b> এবং সেখান থেকে SMTP-র
-                    তথ্য নিন: host, port, username, password। যেমন:
+                    <b>{say("Choose an email service", "একটা ইমেইল সার্ভিস বেছে নিন")}</b>{say(" and take the SMTP details from it: host, port, username, password. For example:", " এবং সেখান থেকে SMTP-র তথ্য নিন: host, port, username, password। যেমন:")}
                     <ul className="mt-1 list-disc pl-5 text-sm text-muted">
                       <li>
-                        Brevo (আগের Sendinblue): বিনামূল্যে দিনে ৩০০ ইমেইল। host
-                        smtp-relay.brevo.com, port 587।
+                        {say("Brevo (once Sendinblue): 300 emails a day for free. host smtp-relay.brevo.com, port 587.", "Brevo (আগের Sendinblue): বিনামূল্যে দিনে ৩০০ ইমেইল। host smtp-relay.brevo.com, port 587।")}
                       </li>
                       <li>
-                        Google Workspace বা Gmail: host smtp.gmail.com, port
-                        465; পাসওয়ার্ডের জায়গায় “App password” লাগে।
+                        {say("Google Workspace or Gmail: host smtp.gmail.com, port 465; use an “App password” as the password.", "Google Workspace বা Gmail: host smtp.gmail.com, port 465; পাসওয়ার্ডের জায়গায় “App password” লাগে।")}
                       </li>
                       <li>
-                        Zoho Mail, Resend বা আপনার হোস্টিংয়ের ইমেইলও চলবে।
+                        {say("Zoho Mail, Resend or your hosting's email will also do.", "Zoho Mail, Resend বা আপনার হোস্টিংয়ের ইমেইলও চলবে।")}
                       </li>
                     </ul>
                   </li>
                   <li>
-                    <b>প্রতিষ্ঠানের ডোমেইনে ইমেইল যাচাই করুন</b> (সার্ভিসটি
-                    যেভাবে বলে: SPF আর DKIM রেকর্ড)। এতে ইমেইল স্প্যামে যায় না।
+                    <b>{say("Verify email on the college's domain", "প্রতিষ্ঠানের ডোমেইনে ইমেইল যাচাই করুন")}</b>{say(" (as the service tells you: SPF and DKIM records). This keeps emails out of spam.", " (সার্ভিসটি যেভাবে বলে: SPF আর DKIM রেকর্ড)। এতে ইমেইল স্প্যামে যায় না।")}
                   </li>
                   <li>
-                    <b>Supabase ড্যাশবোর্ডে বসান:</b> প্রজেক্ট “myittc
-                    production” → Authentication → Emails → SMTP Settings →
-                    Enable custom SMTP। পাঠানোর ইমেইল (যেমন
-                    no-reply@আপনার-ডোমেইন), পাঠানোর নাম (যেমন MY ITTC), host,
-                    port, username আর password দিয়ে সেভ করুন। (মেনুর নাম
-                    সামান্য আলাদা হতে পারে।)
+                    <b>{say("Set it in the Supabase dashboard:", "Supabase ড্যাশবোর্ডে বসান:")}</b>{say(" Project “myittc production” → Authentication → Emails → SMTP Settings → Enable custom SMTP. Fill in the sender email (such as no-reply@your-domain), the sender name (such as MY ITTC), host, port, username and password, and save. (The menu names may differ a little.)", " প্রজেক্ট “myittc production” → Authentication → Emails → SMTP Settings → Enable custom SMTP। পাঠানোর ইমেইল (যেমন no-reply@আপনার-ডোমেইন), পাঠানোর নাম (যেমন MY ITTC), host, port, username আর password দিয়ে সেভ করুন। (মেনুর নাম সামান্য আলাদা হতে পারে।)")}
                   </li>
                   <li>
-                    <b>সীমা বাড়ান:</b> Authentication → Rate Limits-এ “emails
-                    sent per hour” প্রয়োজনমতো বাড়ান (যেমন ৩০)।
+                    <b>{say("Raise the limit:", "সীমা বাড়ান:")}</b>{say(" In Authentication → Rate Limits, raise “emails sent per hour” as needed (such as 30).", " Authentication → Rate Limits-এ “emails sent per hour” প্রয়োজনমতো বাড়ান (যেমন ৩০)।")}
                   </li>
                   <li>
-                    <b>পরীক্ষা করুন:</b> অন্য একটা ব্রাউজারে প্যানেলের লগইন
-                    পাতায় “পাসওয়ার্ড ভুলে গেছেন?” থেকে নিজের ইমেইলে লিংক চান।
-                    ইমেইল এলে (স্প্যাম ফোল্ডারও দেখুন) কাজ হয়ে গেছে। লিংকটা
-                    ব্যবহার না করলেও চলবে।
+                    <b>{say("Test it:", "পরীক্ষা করুন:")}</b>{say(" In another browser, open the panel's sign-in page and ask for a link to your own email under “Forgot your password?”. If the email comes (look in spam too), it works. You do not have to use the link.", " অন্য একটা ব্রাউজারে প্যানেলের লগইন পাতায় “পাসওয়ার্ড ভুলে গেছেন?” থেকে নিজের ইমেইলে লিংক চান। ইমেইল এলে (স্প্যাম ফোল্ডারও দেখুন) কাজ হয়ে গেছে। লিংকটা ব্যবহার না করলেও চলবে।")}
                   </li>
                 </ol>
                 <p className="text-sm text-muted">
-                  ইমেইলের নকশা (Email Templates) যেমন আছে তেমনই থাকবে; শুধু
-                  পাঠানোর পথ বদলাবে।
+                  {say("The design of the emails (Email Templates) stays as it is; only the way they are sent changes.", "ইমেইলের নকশা (Email Templates) যেমন আছে তেমনই থাকবে; শুধু পাঠানোর পথ বদলাবে।")}
                 </p>
                 <form
                   action={markSmtp}
@@ -512,19 +488,18 @@ export default async function SettingsPage({
                   {m.smtp_confirmed_at ? (
                     <>
                       <span className="text-sm">
-                        <Badge tone="ok">✓ হয়ে গেছে</Badge>{" "}
-                        {bnDateTime(m.smtp_confirmed_at)}-এ চিহ্ন দেওয়া হয়েছে।
+                        <Badge tone="ok">{say("✓ Done", "✓ হয়ে গেছে")}</Badge>{say(` Marked on ${bnDateTime(m.smtp_confirmed_at)}.`, ` ${bnDateTime(m.smtp_confirmed_at)}-এ চিহ্ন দেওয়া হয়েছে।`)}
                       </span>
                       <input type="hidden" name="done" value="0" />
                       <SubmitButton className={btn.secondary}>
-                        চিহ্ন তুলে নিন
+                        {say("Take off the mark", "চিহ্ন তুলে নিন")}
                       </SubmitButton>
                     </>
                   ) : (
                     <>
                       <input type="hidden" name="done" value="1" />
                       <SubmitButton className={btn.primary}>
-                        ওপরের সব করেছি, পরীক্ষার ইমেইলও এসেছে
+                        {say("I have done all of the above, and the test email came", "ওপরের সব করেছি, পরীক্ষার ইমেইলও এসেছে")}
                       </SubmitButton>
                     </>
                   )}
@@ -537,9 +512,9 @@ export default async function SettingsPage({
             <>
               <Card className="flex flex-col gap-3 p-5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="font-semibold">লগইন আর সেশন</h3>
+                  <h3 className="font-semibold">{say("Sign-in and sessions", "লগইন আর সেশন")}</h3>
                   <Link href="/security" className={`${btn.link} text-sm`}>
-                    লগইনের ইতিহাস ও কে কোথায় ঢুকে আছেন →
+                    {say("History of sign-ins and who is signed in where →", "লগইনের ইতিহাস ও কে কোথায় ঢুকে আছেন →")}
                   </Link>
                 </div>
                 <SessionSettingsForm
@@ -552,7 +527,7 @@ export default async function SettingsPage({
                 />
               </Card>
               <Card className="flex flex-col gap-3 p-5">
-                <h3 className="font-semibold">টাকার সীমা আর অফিস সময়</h3>
+                <h3 className="font-semibold">{say("Money limits and office hours", "টাকার সীমা আর অফিস সময়")}</h3>
                 <MoneyLimitsForm
                   s={{
                     refundLimit: security.daily_refund_approve_limit,
@@ -565,7 +540,7 @@ export default async function SettingsPage({
               </Card>
               <Card className="flex flex-col gap-3 p-5">
                 <h3 className="font-semibold">
-                  কোথা থেকে প্যানেল খোলা যাবে (IP তালিকা)
+                  {say("Where the panel can be opened from (IP list)", "কোথা থেকে প্যানেল খোলা যাবে (IP তালিকা)")}
                 </h3>
                 <IpListForm
                   list={allowed}
@@ -581,48 +556,50 @@ export default async function SettingsPage({
               <Card className="divide-y divide-line">
                 <div className="flex flex-wrap items-start justify-between gap-3 p-4">
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium">সার্ভারের গোপন key</div>
+                    <div className="font-medium">{say("The server's secret key", "সার্ভারের গোপন key")}</div>
                     <p className="text-sm text-muted">
                       {staff.hasKey
-                        ? "বসানো আছে। স্টাফকে আমন্ত্রণ, পাসওয়ার্ড আর 2FA রিসেট কাজ করবে।"
-                        : "বসানো নেই। Vercel → my-ittc → Settings → Environment Variables-এ SUPABASE_SERVICE_ROLE_KEY নামে বসান (শুধু Production), তারপর আবার deploy করুন।"}
+                        ? say("Set. Inviting staff and resetting passwords and 2FA will work.", "বসানো আছে। স্টাফকে আমন্ত্রণ, পাসওয়ার্ড আর 2FA রিসেট কাজ করবে।")
+                        : say("Not set. Set it as SUPABASE_SERVICE_ROLE_KEY in Vercel → my-ittc → Settings → Environment Variables (Production only), then deploy again.", "বসানো নেই। Vercel → my-ittc → Settings → Environment Variables-এ SUPABASE_SERVICE_ROLE_KEY নামে বসান (শুধু Production), তারপর আবার deploy করুন।")}
                     </p>
                   </div>
                   <StatusBadge ready={staff.hasKey} />
                 </div>
                 <div className="flex flex-wrap items-start justify-between gap-3 p-4">
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium">স্টাফের 2FA</div>
+                    <div className="font-medium">{say("2FA of staff", "স্টাফের 2FA")}</div>
                     <p className="text-sm text-muted">
-                      {input.staff2fa
+                      {say(`${input.staff2fa
+                        ? `${bnNumber(input.staff2fa.withMfa)} of ${bnNumber(input.staff2fa.active)} active staff have 2FA on.`
+                        : "It cannot be seen without the key."} Nobody can work with money without 2FA.`, `${input.staff2fa
                         ? `${bnNumber(input.staff2fa.active)} জন সক্রিয় স্টাফের মধ্যে ${bnNumber(input.staff2fa.withMfa)} জনের 2FA চালু।`
-                        : "key ছাড়া দেখা যায় না।"}{" "}
-                      2FA ছাড়া কেউ টাকার কাজ করতে পারেন না।
+                        : "key ছাড়া দেখা যায় না।"} 2FA ছাড়া কেউ টাকার কাজ করতে পারেন না।`)}
                     </p>
                     {staff.hasKey && active.some((s) => !s.mfa) ? (
                       <p className="mt-1 text-sm">
-                        বাকি:{" "}
-                        {active
+                        {say(`Still to do: ${active
                           .filter((s) => !s.mfa)
                           .map((s) => s.fullName)
-                          .join(", ")}
+                          .join(", ")}`, `বাকি: ${active
+                          .filter((s) => !s.mfa)
+                          .map((s) => s.fullName)
+                          .join(", ")}`)}
                       </p>
                     ) : null}
                   </div>
                   <Link href="/staff" className={btn.secondary}>
-                    স্টাফ পাতা
+                    {say("Staff page", "স্টাফ পাতা")}
                   </Link>
                 </div>
                 <div className="flex flex-wrap items-start justify-between gap-3 p-4">
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium">অডিট লগ</div>
+                    <div className="font-medium">{say("Audit log", "অডিট লগ")}</div>
                     <p className="text-sm text-muted">
-                      কে কখন কী বদলেছেন, সব লেখা থাকে। কেউ মুছতে বা বদলাতে পারেন
-                      না।
+                      {say("Who changed what and when is all written down. Nobody can delete or change it.", "কে কখন কী বদলেছেন, সব লেখা থাকে। কেউ মুছতে বা বদলাতে পারেন না।")}
                     </p>
                   </div>
                   <Link href="/audit" className={btn.secondary}>
-                    অডিট লগ
+                    {say("Audit log", "অডিট লগ")}
                   </Link>
                 </div>
               </Card>

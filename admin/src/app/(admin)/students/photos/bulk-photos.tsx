@@ -6,6 +6,7 @@ import { Card, Notice, Table, btn } from "@/components/ui";
 import { bnNumber } from "@/lib/format";
 import { codeFromFileName, cropBox } from "@/lib/photo";
 import { cropToJpeg, loadImage, releaseImage } from "@/lib/photo-canvas";
+import { plural, say } from "@/lib/say";
 
 const MAX_FILES = 500;
 
@@ -27,7 +28,7 @@ export function BulkPhotos() {
   async function picked(e: React.ChangeEvent<HTMLInputElement>) {
     const files = [...(e.target.files ?? [])].filter((f) => f.type.startsWith("image/"));
     e.target.value = "";
-    setMessage(files.length > MAX_FILES ? `একবারে ${bnNumber(MAX_FILES)}টা পর্যন্ত। প্রথম ${bnNumber(MAX_FILES)}টা নেওয়া হলো।` : null);
+    setMessage(files.length > MAX_FILES ? say(`Up to ${bnNumber(MAX_FILES)} at a time. The first ${bnNumber(MAX_FILES)} were taken.`, `একবারে ${bnNumber(MAX_FILES)}টা পর্যন্ত। প্রথম ${bnNumber(MAX_FILES)}টা নেওয়া হলো।`) : null);
     const chosen = files.slice(0, MAX_FILES);
     if (chosen.length === 0) {
       setRows([]);
@@ -49,7 +50,7 @@ export function BulkPhotos() {
         }),
       );
     } catch {
-      setMessage("তালিকা মেলানো গেল না। আবার চেষ্টা করুন।");
+      setMessage(say("The list could not be matched. Please try again.", "তালিকা মেলানো গেল না। আবার চেষ্টা করুন।"));
     } finally {
       setChecking(false);
     }
@@ -78,7 +79,7 @@ export function BulkPhotos() {
         const res = await uploadStudentPhoto(fd);
         update(i, res.ok ? { result: "done" } : { result: "failed", error: res.message });
       } catch {
-        update(i, { result: "failed", error: "ছবিটা খোলা গেল না।" });
+        update(i, { result: "failed", error: say("The photo could not be opened.", "ছবিটা খোলা গেল না।") });
       }
     }
     setRunning(false);
@@ -91,11 +92,11 @@ export function BulkPhotos() {
     <>
       <Card className="grid gap-3 p-5">
         <label className="grid cursor-pointer justify-items-center gap-1 rounded-lg border-2 border-dashed border-field p-6 text-center hover:bg-page">
-          <span className="text-[15px]">ছবিগুলো বাছুন (একসাথে অনেকগুলো)</span>
-          <span className="text-[13px] text-muted">JPG বা PNG। প্রতিটা ছবির মাঝখান থেকে পাসপোর্ট মাপে কেটে নেওয়া হবে।</span>
+          <span className="text-[15px]">{say("Choose the photos (many at once)", "ছবিগুলো বাছুন (একসাথে অনেকগুলো)")}</span>
+          <span className="text-[13px] text-muted">{say("JPG or PNG. Each one is cut to passport shape from its middle.", "JPG বা PNG। প্রতিটা ছবির মাঝখান থেকে পাসপোর্ট মাপে কেটে নেওয়া হবে।")}</span>
           <input type="file" accept="image/*" multiple className="sr-only" onChange={picked} disabled={running} />
         </label>
-        {checking ? <p className="text-muted">মেলানো হচ্ছে…</p> : null}
+        {checking ? <p className="text-muted">{say("Matching…", "মেলানো হচ্ছে…")}</p> : null}
         {message ? <Notice tone="warn">{message}</Notice> : null}
       </Card>
 
@@ -103,20 +104,20 @@ export function BulkPhotos() {
         <>
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className={btn.primary} onClick={uploadAll} disabled={running || ready.length === 0}>
-              {running ? "আপলোড হচ্ছে…" : `${bnNumber(ready.length)}টা ছবি আপলোড করুন`}
+              {running ? say("Uploading…", "আপলোড হচ্ছে…") : say(`Upload ${bnNumber(ready.length)} ${plural(bnNumber(ready.length), "photo", "photos")}`, `${bnNumber(ready.length)}টা ছবি আপলোড করুন`)}
             </button>
             {done || failed ? (
               <span className="text-[14px] text-muted">
-                হয়েছে {bnNumber(done)}টা{failed ? ` · হয়নি ${bnNumber(failed)}টা` : ""}
+                {say(`${bnNumber(done)} done${failed ? ` · ${bnNumber(failed)} failed` : ""}`, `হয়েছে ${bnNumber(done)}টা${failed ? ` · হয়নি ${bnNumber(failed)}টা` : ""}`)}
               </span>
             ) : null}
           </div>
           <Table>
             <thead>
               <tr>
-                <th scope="col">ফাইল</th>
-                <th scope="col">স্টুডেন্ট</th>
-                <th scope="col">অবস্থা</th>
+                <th scope="col">{say("File", "ফাইল")}</th>
+                <th scope="col">{say("Student", "স্টুডেন্ট")}</th>
+                <th scope="col">{say("Status", "অবস্থা")}</th>
               </tr>
             </thead>
             <tbody>
@@ -138,11 +139,11 @@ export function BulkPhotos() {
 }
 
 function RowStatus({ row }: { row: Row }) {
-  if (row.result === "done") return <span className="text-ok">আপলোড হয়েছে</span>;
-  if (row.result === "working") return <span className="text-muted">চলছে…</span>;
-  if (row.result === "failed") return <span className="text-bad">{row.error ?? "হয়নি"}</span>;
-  if (!row.student) return <span className="text-bad">এই Student ID-র কেউ নেই, বাদ যাবে</span>;
-  if (row.duplicate) return <span className="text-bad">একই ID আগে আছে, বাদ যাবে</span>;
-  if (row.student.hasPhoto) return <span className="text-warn">আগের ছবি বদলাবে</span>;
-  return <span className="text-ok">নতুন</span>;
+  if (row.result === "done") return <span className="text-ok">{say("Uploaded", "আপলোড হয়েছে")}</span>;
+  if (row.result === "working") return <span className="text-muted">{say("Working…", "চলছে…")}</span>;
+  if (row.result === "failed") return <span className="text-bad">{row.error ?? say("Failed", "হয়নি")}</span>;
+  if (!row.student) return <span className="text-bad">{say("Nobody has this student ID; it will be left out", "এই Student ID-র কেউ নেই, বাদ যাবে")}</span>;
+  if (row.duplicate) return <span className="text-bad">{say("The same ID came before; it will be left out", "একই ID আগে আছে, বাদ যাবে")}</span>;
+  if (row.student.hasPhoto) return <span className="text-warn">{say("Will replace the present photo", "আগের ছবি বদলাবে")}</span>;
+  return <span className="text-ok">{say("New", "নতুন")}</span>;
 }

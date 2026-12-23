@@ -49,23 +49,46 @@ import {
 } from "./profile-parts";
 import { StudentPhoto } from "./student-photo";
 import { SuccessNotice } from "@/components/toast";
+import { plural, say, headLabel } from "@/lib/say";
 
-export const metadata: Metadata = { title: "স্টুডেন্ট" };
+export function generateMetadata(): Metadata {
+  return { title: say("Student", "স্টুডেন্ট") };
+}
 
 const ONLINE_STATUS = {
-  started: { label: "চলছে বা অসম্পূর্ণ", tone: "neutral" },
-  paid: { label: "জমা হয়েছে", tone: "ok" },
-  failed: { label: "ব্যর্থ", tone: "bad" },
-  cancelled: { label: "বাতিল করেছে", tone: "warn" },
+  started: { get label() {
+    return say("Going on or unfinished", "চলছে বা অসম্পূর্ণ");
+  }, tone: "neutral" },
+  paid: { get label() {
+    return say("Paid", "জমা হয়েছে");
+  }, tone: "ok" },
+  failed: { get label() {
+    return say("Failed", "ব্যর্থ");
+  }, tone: "bad" },
+  cancelled: { get label() {
+    return say("Cancelled by the payer", "বাতিল করেছে");
+  }, tone: "warn" },
 } as const;
 
 const DONE: Record<string, string> = {
-  plan: "প্ল্যান দেওয়া হয়েছে।",
-  own: "নিজস্ব প্ল্যান দেওয়া হয়েছে।",
-  own_pending: "নিজস্ব প্ল্যানটি মূল প্ল্যানের চেয়ে অনেক কম, তাই অনুমোদনে গেছে। অনুমোদন হলে কিস্তি বসবে।",
-  charge: "চার্জ যোগ হয়েছে।",
-  discount: "ডিসকাউন্ট দেওয়া হয়েছে।",
-  discount_pending: "ডিসকাউন্টের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে বাকি কমবে।",
+  get plan() {
+    return say("The plan has been given.", "প্ল্যান দেওয়া হয়েছে।");
+  },
+  get own() {
+    return say("The own plan has been given.", "নিজস্ব প্ল্যান দেওয়া হয়েছে।");
+  },
+  get own_pending() {
+    return say("The own plan is much less than the usual plan, so it has gone for approval. The instalments are set once it is approved.", "নিজস্ব প্ল্যানটি মূল প্ল্যানের চেয়ে অনেক কম, তাই অনুমোদনে গেছে। অনুমোদন হলে কিস্তি বসবে।");
+  },
+  get charge() {
+    return say("The charge has been added.", "চার্জ যোগ হয়েছে।");
+  },
+  get discount() {
+    return say("The discount has been given.", "ডিসকাউন্ট দেওয়া হয়েছে।");
+  },
+  get discount_pending() {
+    return say("The request for a discount has gone for approval. The dues go down once someone else approves.", "ডিসকাউন্টের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে বাকি কমবে।");
+  },
 };
 
 // How many ledger entries the page reads. A student has far fewer; the running balance still
@@ -116,7 +139,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
         .eq("student_id", id)
         .order("seq", { ascending: false })
         .limit(ENTRY_LIMIT),
-      supabase.from("fee_heads").select("id, name_bn"),
+      supabase.from("fee_heads").select("id, name_bn, name_en"),
       supabase
         .from("online_payments")
         .select("id, tran_id, gateway, created_at, amount, status, card_type, note, risk_level, receipt_id, receipts(receipt_no)")
@@ -161,7 +184,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const checked = new Set((checks.data ?? []).map((c) => c.receipt_id));
 
   const who = new Map((staffRows.data ?? []).map((x) => [x.user_id, x.full_name]));
-  const headName = new Map((heads.data ?? []).map((h) => [h.id, h.name_bn]));
+  const headName = new Map((heads.data ?? []).map((h) => [h.id, headLabel(h)]));
   const instRows = installments.data ?? [];
   const installmentLabel = new Map(instRows.map((i) => [i.installment_id, i.label]));
   const entryRows = entries.data ?? [];
@@ -247,26 +270,26 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   // The "আরও" menu: jobs used now and then.
   const more: MoreLink[] = [];
   if (can(staff.role, "editFees") && live) {
-    more.push({ href: `/students/${s.id}/plan`, label: "প্ল্যান দিন" }, { href: `/students/${s.id}/plan/own`, label: "নিজস্ব প্ল্যান" }, { href: `/students/${s.id}/charge`, label: "চার্জ যোগ" });
+    more.push({ href: `/students/${s.id}/plan`, label: say("Give a plan", "প্ল্যান দিন") }, { href: `/students/${s.id}/plan/own`, label: say("Own plan", "নিজস্ব প্ল্যান") }, { href: `/students/${s.id}/charge`, label: say("Add a charge", "চার্জ যোগ") });
   }
-  more.push({ href: `/students/${s.id}/statement`, label: "হিসাব বিবরণী প্রিন্ট" });
-  if (can(staff.role, "approve") && live) more.push({ href: `/sms?student=${s.id}`, label: "বকেয়ার SMS পাঠান" });
-  if (canPay) more.push({ href: `${tabHref(s.id, "receipts")}#online`, label: "পেমেন্ট লিংক" });
-  if (can(staff.role, "idCards") && live) more.push({ href: `/id-cards?student=${s.id}`, label: "আইডি কার্ড প্রিন্ট" });
-  if (can(staff.role, "editStudents")) more.push({ href: `/students/${s.id}/edit`, label: "তথ্য বদলান" });
-  if (can(staff.role, "editStudents") && live) more.push({ href: `${tabHref(s.id, "card")}#app-login`, label: "অ্যাপের পাসওয়ার্ড" });
-  if (can(staff.role, "viewAudit")) more.push({ href: `/audit?student=${s.id}`, label: "পরিবর্তনের পুরো লগ" });
+  more.push({ href: `/students/${s.id}/statement`, label: say("Print the statement", "হিসাব বিবরণী প্রিন্ট") });
+  if (can(staff.role, "approve") && live) more.push({ href: `/sms?student=${s.id}`, label: say("Send an SMS about dues", "বকেয়ার SMS পাঠান") });
+  if (canPay) more.push({ href: `${tabHref(s.id, "receipts")}#online`, label: say("Payment link", "পেমেন্ট লিংক") });
+  if (can(staff.role, "idCards") && live) more.push({ href: `/id-cards?student=${s.id}`, label: say("Print the ID card", "আইডি কার্ড প্রিন্ট") });
+  if (can(staff.role, "editStudents")) more.push({ href: `/students/${s.id}/edit`, label: say("Change details", "তথ্য বদলান") });
+  if (can(staff.role, "editStudents") && live) more.push({ href: `${tabHref(s.id, "card")}#app-login`, label: say("App passwords", "অ্যাপের পাসওয়ার্ড") });
+  if (can(staff.role, "viewAudit")) more.push({ href: `/audit?student=${s.id}`, label: say("Full log of changes", "পরিবর্তনের পুরো লগ") });
 
   const chips = [
     [s.courses?.name, s.batches?.name].filter(Boolean).join(" · "),
-    s.admitted_on ? `ভর্তি ${bnDate(s.admitted_on)}` : "",
-    s.blood_group ? `রক্ত ${s.blood_group}` : "",
-    liveCard ? `কার্ড নং ${bnNumber(liveCard.serial)} · বৈধ` : "",
-    s.phone ? `ফোন ${s.phone}` : "",
+    s.admitted_on ? say(`Admitted ${bnDate(s.admitted_on)}`, `ভর্তি ${bnDate(s.admitted_on)}`) : "",
+    s.blood_group ? say(`Blood ${s.blood_group}`, `রক্ত ${s.blood_group}`) : "",
+    liveCard ? say(`Card no. ${bnNumber(liveCard.serial)} · valid`, `কার্ড নং ${bnNumber(liveCard.serial)} · বৈধ`) : "",
+    s.phone ? say(`Phone ${s.phone}`, `ফোন ${s.phone}`) : "",
     s.guardian_phone
-      ? `অভিভাবক ${s.guardian_name ? `${s.guardian_name} · ` : ""}${s.guardian_phone}`
+      ? say(`Guardian ${s.guardian_name ? `${s.guardian_name} · ` : ""}${s.guardian_phone}`, `অভিভাবক ${s.guardian_name ? `${s.guardian_name} · ` : ""}${s.guardian_phone}`)
       : s.guardian_name
-        ? `অভিভাবক ${s.guardian_name}`
+        ? say(`Guardian ${s.guardian_name}`, `অভিভাবক ${s.guardian_name}`)
         : "",
   ].filter(Boolean);
 
@@ -277,9 +300,9 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
 
   return (
     <>
-      <nav aria-label="অবস্থান" className="text-[13px] text-muted">
+      <nav aria-label={say("You are here", "অবস্থান")} className="text-[13px] text-muted">
         <Link href="/students" className="hover:text-ink">
-          স্টুডেন্ট
+          {say("Students", "স্টুডেন্ট")}
         </Link>{" "}
         › {s.full_name}
       </nav>
@@ -298,12 +321,12 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
           <>
             {canPay ? (
               <Link href={`/counter?id=${s.id}`} className={heroBtn.primary}>
-                ৳ টাকা নিন
+                {say("৳ Take payment", "৳ টাকা নিন")}
               </Link>
             ) : null}
             {can(staff.role, "approve") && live ? (
               <Link href={`/students/${s.id}/discount`} className={heroBtn.secondary}>
-                ডিসকাউন্ট দিন
+                {say("Give a discount", "ডিসকাউন্ট দিন")}
               </Link>
             ) : null}
             <MoreMenu links={more} />
@@ -313,15 +336,15 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
 
       {overdue.length > 0 ? (
         <OverdueAlert
-          title={`${overdue[0].label}-এর মেয়াদ ${bnNumber(Math.max(0, daysBetween(overdue[0].due_on ?? today, today)))} দিন আগে পেরিয়েছে${
+          title={say(`${overdue[0].label} was due ${bnNumber(Math.max(0, daysBetween(overdue[0].due_on ?? today, today)))} ${plural(bnNumber(Math.max(0, daysBetween(overdue[0].due_on ?? today, today))), "day", "days")} ago${overdue.length > 1 ? ` (${bnNumber(overdue.length - 1)} more)` : ""}`, `${overdue[0].label}-এর মেয়াদ ${bnNumber(Math.max(0, daysBetween(overdue[0].due_on ?? today, today)))} দিন আগে পেরিয়েছে${
             overdue.length > 1 ? ` (আরও ${bnNumber(overdue.length - 1)}টি)` : ""
-          }`}
+          }`)}
           detail={[
-            `মেয়াদ পেরোনো বাকি ${taka(overdue.reduce((t, i) => t + Number(i.balance), 0))}`,
+            say(`Overdue ${taka(overdue.reduce((t, i) => t + Number(i.balance), 0))}`, `মেয়াদ পেরোনো বাকি ${taka(overdue.reduce((t, i) => t + Number(i.balance), 0))}`),
             overdue[0].installment_id && lateFee.has(overdue[0].installment_id)
-              ? `বিলম্ব ফি ${taka(lateFee.get(overdue[0].installment_id))} যোগ হয়েছে`
+              ? say(`A late fee of ${taka(lateFee.get(overdue[0].installment_id))} has been added`, `বিলম্ব ফি ${taka(lateFee.get(overdue[0].installment_id))} যোগ হয়েছে`)
               : "",
-            lastPayment ? `শেষ জমা ${shortDate(lastPayment.received_at)}` : "এখনো কোনো জমা নেই",
+            lastPayment ? say(`Last paid ${shortDate(lastPayment.received_at)}`, `শেষ জমা ${shortDate(lastPayment.received_at)}`) : say("Nothing paid yet", "এখনো কোনো জমা নেই"),
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -331,7 +354,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                 href={`/counter?id=${s.id}`}
                 className="inline-flex h-10 items-center rounded-xl bg-bad px-4 text-[14px] font-bold text-white hover:opacity-90"
               >
-                এখনই নিন
+                {say("Take it now", "এখনই নিন")}
               </Link>
             ) : null
           }
@@ -344,11 +367,11 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
           <div className="grid content-start gap-4">
             <Panel
-              title="কিস্তির পথ"
+              title={say("The path of instalments", "কিস্তির পথ")}
               aside={
                 rail.length > 0 ? (
                   <Link href={tabHref(s.id, "installments")} className={`${btn.link} text-[13px]`}>
-                    সব কিস্তি →
+                    {say("All instalments →", "সব কিস্তি →")}
                   </Link>
                 ) : null
               }
@@ -357,12 +380,12 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                 <InstallmentRail steps={rail} />
               ) : (
                 <p className="text-muted">
-                  এখনো কোনো ফি প্ল্যান বসানো হয়নি।
+                  {say("No fee plan has been given yet.", "এখনো কোনো ফি প্ল্যান বসানো হয়নি।")}
                   {can(staff.role, "editFees") && live ? (
                     <>
                       {" "}
                       <Link href={`/students/${s.id}/plan`} className={btn.link}>
-                        প্ল্যান দিন →
+                        {say("Give a plan →", "প্ল্যান দিন →")}
                       </Link>
                     </>
                   ) : null}
@@ -370,33 +393,33 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
               )}
               <div className="mt-4 grid gap-3 sm:grid-cols-3">
                 <Stat
-                  label="পরের কিস্তি"
+                  label={say("Next instalment", "পরের কিস্তি")}
                   value={next ? taka(next.balance) : "—"}
                   sub={
                     next
-                      ? `${shortDate(next.due_on ?? "")} · ${bnNumber(daysBetween(today, next.due_on ?? today))} দিন বাকি`
-                      : "সামনে কিছু বাকি নেই"
+                      ? say(`${shortDate(next.due_on ?? "")} · ${bnNumber(daysBetween(today, next.due_on ?? today))} ${plural(bnNumber(daysBetween(today, next.due_on ?? today)), "day", "days")} to go`, `${shortDate(next.due_on ?? "")} · ${bnNumber(daysBetween(today, next.due_on ?? today))} দিন বাকি`)
+                      : say("Nothing more is due", "সামনে কিছু বাকি নেই")
                   }
                 />
                 <Stat
-                  label="শেষ জমা"
+                  label={say("Last paid", "শেষ জমা")}
                   value={lastPayment ? taka(lastPayment.amount) : "—"}
-                  sub={lastPayment ? `${shortDate(lastPayment.received_at)} · ${METHOD_NAMES[lastPayment.method]}` : "এখনো জমা নেই"}
+                  sub={lastPayment ? `${shortDate(lastPayment.received_at)} · ${METHOD_NAMES[lastPayment.method]}` : say("Nothing paid yet", "এখনো জমা নেই")}
                 />
                 <Stat
-                  label="মেয়াদ পেরোনো"
-                  value={overdue.length > 0 ? taka(overdue.reduce((t, i) => t + Number(i.balance), 0)) : "নেই"}
-                  sub={overdue.length > 0 ? `${bnNumber(overdue.length)}টি কিস্তি` : "সব সময়মতো"}
+                  label={say("Overdue", "মেয়াদ পেরোনো")}
+                  value={overdue.length > 0 ? taka(overdue.reduce((t, i) => t + Number(i.balance), 0)) : say("None", "নেই")}
+                  sub={overdue.length > 0 ? say(`${bnNumber(overdue.length)} ${plural(bnNumber(overdue.length), "instalment", "instalments")}`, `${bnNumber(overdue.length)}টি কিস্তি`) : say("All on time", "সব সময়মতো")}
                   tone={overdue.length > 0 ? "bad" : "ok"}
                 />
               </div>
             </Panel>
             <Panel
-              title="শেষ রিসিট"
+              title={say("Last receipt", "শেষ রিসিট")}
               aside={
                 receiptItems.length > 3 ? (
                   <Link href={tabHref(s.id, "receipts")} className={`${btn.link} text-[13px]`}>
-                    সব দেখুন ({bnNumber(receiptItems.length)}) →
+                    {say(`See all (${bnNumber(receiptItems.length)}) →`, `সব দেখুন (${bnNumber(receiptItems.length)}) →`)}
                   </Link>
                 ) : null
               }
@@ -404,7 +427,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
               {receiptItems.length > 0 ? (
                 <ReceiptList items={receiptItems.slice(0, 3)} />
               ) : (
-                <p className="text-muted">এখনো কোনো রিসিট নেই।</p>
+                <p className="text-muted">{say("No receipts yet.", "এখনো কোনো রিসিট নেই।")}</p>
               )}
             </Panel>
           </div>
@@ -412,14 +435,14 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
             {pending.length > 0 ? (
               <section className="flex flex-col gap-2.5">
                 <h2 className="text-[16.5px] font-bold">
-                  অপেক্ষমাণ অনুরোধ <Badge tone="warn">{bnNumber(pending.length)}টি</Badge>
+                  {say("Requests waiting ", "অপেক্ষমাণ অনুরোধ ")}<Badge tone="warn">{say(`${bnNumber(pending.length)}`, `${bnNumber(pending.length)}টি`)}</Badge>
                 </h2>
                 {pending.map((item) => (
                   <ApprovalCard key={item.id} item={item} userId={staff.id} canDecide={can(staff.role, "approve")} showStudent={false} />
                 ))}
               </section>
             ) : null}
-            <Panel title="আইডি কার্ড">
+            <Panel title={say("ID card", "আইডি কার্ড")}>
               <div className="flex flex-wrap items-center gap-4">
                 <div className="relative h-23.5 w-37.5 shrink-0 rounded-xl bg-linear-135 from-[#0f4c81] to-[#1d74b8] p-2.5 text-[10px] text-white">
                   <b className="text-[11px]">ITTC</b>
@@ -437,31 +460,31 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                 <div className="min-w-0 text-[13.5px]">
                   {liveCard ? (
                     <>
-                      <b className="text-[15px]">কার্ড নং {bnNumber(liveCard.serial)}</b>
+                      <b className="text-[15px]">{say(`Card no. ${bnNumber(liveCard.serial)}`, `কার্ড নং ${bnNumber(liveCard.serial)}`)}</b>
                       <div className="text-muted">
-                        প্রিন্ট {bnDate(liveCard.issuedAt)} · <span className="text-ok">বৈধ</span>
+                        {say(`Printed ${bnDate(liveCard.issuedAt)} · `, `প্রিন্ট ${bnDate(liveCard.issuedAt)} · `)}<span className="text-ok">{say("Valid", "বৈধ")}</span>
                       </div>
                     </>
                   ) : (
-                    <b className="text-[15px]">QR কার্ড এখনো প্রিন্ট হয়নি</b>
+                    <b className="text-[15px]">{say("No QR card printed yet", "QR কার্ড এখনো প্রিন্ট হয়নি")}</b>
                   )}
                   {cards.filter((c) => c.revokedAt).length > 0 ? (
-                    <div className="text-bad">{bnNumber(cards.filter((c) => c.revokedAt).length)}টি পুরোনো কার্ড বাতিল</div>
+                    <div className="text-bad">{say(`${bnNumber(cards.filter((c) => c.revokedAt).length)} old ${plural(bnNumber(cards.filter((c) => c.revokedAt).length), "card", "cards")} cancelled`, `${bnNumber(cards.filter((c) => c.revokedAt).length)}টি পুরোনো কার্ড বাতিল`)}</div>
                   ) : null}
                   <Link href={tabHref(s.id, "card")} className={`${btn.link} text-[13px]`}>
-                    বিস্তারিত →
+                    {say("Details →", "বিস্তারিত →")}
                   </Link>
                 </div>
               </div>
             </Panel>
-            <Panel title="যোগাযোগ">
+            <Panel title={say("Contact", "যোগাযোগ")}>
               <dl className="grid gap-2.5 text-[14.5px]">
                 <div>
-                  <dt className="text-[12.5px] text-muted">মোবাইল</dt>
+                  <dt className="text-[12.5px] text-muted">{say("Mobile", "মোবাইল")}</dt>
                   <dd>{s.phone ?? "—"}</dd>
                 </div>
                 <div>
-                  <dt className="text-[12.5px] text-muted">অভিভাবক</dt>
+                  <dt className="text-[12.5px] text-muted">{say("Guardian", "অভিভাবক")}</dt>
                   <dd>
                     {s.guardian_name ?? "—"}
                     {s.guardian_phone ? ` · ${s.guardian_phone}` : ""}
@@ -479,16 +502,16 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
         ) : (
           <EmptyState
             art="calendar"
-            title="এখনো কোনো ফি প্ল্যান বসানো হয়নি"
+            title={say("No fee plan has been given yet", "এখনো কোনো ফি প্ল্যান বসানো হয়নি")}
             action={
               can(staff.role, "editFees") && live ? (
                 <Link href={`/students/${s.id}/plan`} className={btn.primary}>
-                  ফি প্ল্যান দিন
+                  {say("Give a fee plan", "ফি প্ল্যান দিন")}
                 </Link>
               ) : null
             }
           >
-            প্ল্যান দিলে কিস্তি আর শেষ তারিখ এখানে দেখাবে।
+            {say("With a plan, the instalments and due dates show here.", "প্ল্যান দিলে কিস্তি আর শেষ তারিখ এখানে দেখাবে।")}
           </EmptyState>
         )
       ) : null}
@@ -496,20 +519,20 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
       {tab === "receipts" ? (
         <div className="grid gap-4">
           <Panel
-            title="রিসিট"
+            title={say("Receipts", "রিসিট")}
             aside={
               receiptItems.length > 0 ? (
                 <span className="text-[13px] text-muted">
-                  {bnNumber(goodPayments.length)}টি জমা · মোট {taka(goodPayments.reduce((t, r) => t + Number(r.amount), 0))}
+                  {say(`${bnNumber(goodPayments.length)} ${plural(bnNumber(goodPayments.length), "payment", "payments")} · ${taka(goodPayments.reduce((t, r) => t + Number(r.amount), 0))} in all`, `${bnNumber(goodPayments.length)}টি জমা · মোট ${taka(goodPayments.reduce((t, r) => t + Number(r.amount), 0))}`)}
                 </span>
               ) : null
             }
           >
-            {receiptItems.length > 0 ? <ReceiptList items={receiptItems} /> : <p className="text-muted">এখনো কোনো রিসিট নেই।</p>}
+            {receiptItems.length > 0 ? <ReceiptList items={receiptItems} /> : <p className="text-muted">{say("No receipts yet.", "এখনো কোনো রিসিট নেই।")}</p>}
           </Panel>
           {canPay || (online.data ?? []).length > 0 ? (
             <section id="online" className="flex scroll-mt-4 flex-col gap-2.5">
-              <h2 className="text-[16.5px] font-bold">অনলাইনে টাকা দেওয়া</h2>
+              <h2 className="text-[16.5px] font-bold">{say("Paying online", "অনলাইনে টাকা দেওয়া")}</h2>
               {canPay ? (
                 <Card className="p-4">
                   <PayLink studentId={s.id} enabled={settings.data?.online_payment_enabled ?? false} />
@@ -519,12 +542,12 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                 <Table>
                   <thead>
                     <tr>
-                      <th scope="col">সময়</th>
+                      <th scope="col">{say("Time", "সময়")}</th>
                       <th scope="col" className="text-right!">
-                        টাকা
+                        {say("Amount", "টাকা")}
                       </th>
-                      <th scope="col">অবস্থা</th>
-                      <th scope="col">বিবরণ</th>
+                      <th scope="col">{say("Status", "অবস্থা")}</th>
+                      <th scope="col">{say("Details", "বিবরণ")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -542,7 +565,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                             </Link>
                           ) : null}
                           {o.card_type ? <span className="text-muted"> · {o.card_type}</span> : null}
-                          {o.risk_level === 1 ? <Badge tone="warn">ঝুঁকিপূর্ণ</Badge> : null}
+                          {o.risk_level === 1 ? <Badge tone="warn">{say("Risky", "ঝুঁকিপূর্ণ")}</Badge> : null}
                           {o.note ? <div className="text-[13px] text-muted">{o.note}</div> : null}
                           {o.gateway === "moneybag" ? <span className="text-[12px] text-muted">Moneybag</span> : null}
                           {o.gateway === "moneybag" && o.status !== "paid" && canPay ? <OnlineRecheck tranId={o.tran_id} studentId={s.id} /> : null}
@@ -563,16 +586,16 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
             <Table>
               <thead>
                 <tr>
-                  <th scope="col">তারিখ</th>
-                  <th scope="col">ধরন</th>
-                  <th scope="col">খাত · কিস্তি</th>
+                  <th scope="col">{say("Date", "তারিখ")}</th>
+                  <th scope="col">{say("Type", "ধরন")}</th>
+                  <th scope="col">{say("Head · instalment", "খাত · কিস্তি")}</th>
                   <th scope="col" className="text-right!">
-                    বাকিতে
+                    {say("To the dues", "বাকিতে")}
                   </th>
                   <th scope="col" className="text-right!">
-                    এরপর বাকি
+                    {say("Due after this", "এরপর বাকি")}
                   </th>
-                  <th scope="col">নোট</th>
+                  <th scope="col">{say("Note", "নোট")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -582,11 +605,11 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                     <tr key={e.id}>
                       <td className="whitespace-nowrap">{bnDate(e.entry_date)}</td>
                       <td className="whitespace-nowrap">
-                        {lateEntry.has(e.id) ? "বিলম্ব ফি" : ENTRY_KIND_NAMES[e.kind]}
+                        {lateEntry.has(e.id) ? say("Late fee", "বিলম্ব ফি") : ENTRY_KIND_NAMES[e.kind]}
                         {e.is_reversal ? (
                           <>
                             {" "}
-                            <Badge tone="warn">উল্টো এন্ট্রি</Badge>
+                            <Badge tone="warn">{say("Reversed entry", "উল্টো এন্ট্রি")}</Badge>
                           </>
                         ) : null}
                       </td>
@@ -605,24 +628,23 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
               </tbody>
             </Table>
             <p className="text-[13px] text-muted">
-              চার্জ আর রিফান্ড বাকি বাড়ায় (লাল), পেমেন্ট আর ডিসকাউন্ট কমায় (সবুজ)।
-              {entryRows.length >= ENTRY_LIMIT ? ` শুধু শেষ ${bnNumber(ENTRY_LIMIT)}টি এন্ট্রি দেখানো হয়েছে।` : ""}
+              {say(`Charges and refunds raise the dues (red); payments and discounts lower them (green).${entryRows.length >= ENTRY_LIMIT ? ` Only the last ${bnNumber(ENTRY_LIMIT)} entries are shown.` : ""}`, `চার্জ আর রিফান্ড বাকি বাড়ায় (লাল), পেমেন্ট আর ডিসকাউন্ট কমায় (সবুজ)।${entryRows.length >= ENTRY_LIMIT ? ` শুধু শেষ ${bnNumber(ENTRY_LIMIT)}টি এন্ট্রি দেখানো হয়েছে।` : ""}`)}
             </p>
           </>
         ) : (
-          <Card className="p-4 text-muted">খাতায় এখনো কিছু নেই।</Card>
+          <Card className="p-4 text-muted">{say("Nothing in the ledger yet.", "খাতায় এখনো কিছু নেই।")}</Card>
         )
       ) : null}
 
       {tab === "card" ? (
         <div className="grid gap-4">
           <section className="flex flex-col gap-2.5">
-            <h2 className="text-[16.5px] font-bold">আইডি কার্ড</h2>
+            <h2 className="text-[16.5px] font-bold">{say("ID card", "আইডি কার্ড")}</h2>
             <CardPanel studentId={s.id} cards={cards} action={can(staff.role, "idCards") ? revokeCard.bind(null, s.id) : null} />
           </section>
           {live || appLogin.data ? (
             <section id="app-login" className="flex scroll-mt-4 flex-col gap-2.5">
-              <h2 className="text-[16.5px] font-bold">অ্যাপ লগইন</h2>
+              <h2 className="text-[16.5px] font-bold">{say("App sign-in", "অ্যাপ লগইন")}</h2>
               <Card className="p-4">
                 <AppLoginCard
                   studentId={s.id}
@@ -636,7 +658,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
             </section>
           ) : null}
           <section id="photo" className="flex scroll-mt-4 flex-col gap-2.5">
-            <h2 className="text-[16.5px] font-bold">ছবি</h2>
+            <h2 className="text-[16.5px] font-bold">{say("Photo", "ছবি")}</h2>
             <Card className="p-5">
               <StudentPhoto studentId={s.id} url={photoUrl} canEdit={can(staff.role, "editStudents") && live} />
             </Card>
@@ -646,11 +668,11 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
 
       {tab === "history" ? (
         <Panel
-          title="ইতিহাস"
+          title={say("History", "ইতিহাস")}
           aside={
             can(staff.role, "viewAudit") ? (
               <Link href={`/audit?student=${s.id}`} className={`${btn.link} text-[13px]`}>
-                পরিবর্তনের পুরো লগ →
+                {say("Full log of changes →", "পরিবর্তনের পুরো লগ →")}
               </Link>
             ) : null
           }
@@ -719,24 +741,24 @@ function buildTimeline(x: {
   const name = (id: string | null) => (id ? x.who.get(id) : undefined);
   const by = (id: string | null) => {
     const n = name(id);
-    return n ? `করেছেন ${n}` : undefined;
+    return n ? say(`By ${n}`, `করেছেন ${n}`) : undefined;
   };
-  const ev: TimelineEvent[] = x.admittedOn ? [{ at: x.admittedOn, tone: "accent", title: "ভর্তি হয়েছে" }] : [];
+  const ev: TimelineEvent[] = x.admittedOn ? [{ at: x.admittedOn, tone: "accent", title: say("Admitted", "ভর্তি হয়েছে") }] : [];
 
   for (const r of x.receipts) {
     const refund = r.kind === "refund";
     ev.push({
       at: r.received_at,
       tone: refund ? "warn" : "ok",
-      title: `${refund ? "রিফান্ড" : "টাকা জমা"} ${taka(r.amount)} · ${r.receipt_no}`,
-      detail: [METHOD_NAMES[r.method], name(r.received_by) ? `নিয়েছেন ${name(r.received_by)}` : ""].filter(Boolean).join(" · "),
+      title: `${refund ? say("Refund", "রিফান্ড") : say("Payment", "টাকা জমা")} ${taka(r.amount)} · ${r.receipt_no}`,
+      detail: [METHOD_NAMES[r.method], name(r.received_by) ? say(`Taken by ${name(r.received_by)}`, `নিয়েছেন ${name(r.received_by)}`) : ""].filter(Boolean).join(" · "),
       href: `/receipts/${r.id}`,
     });
     if (r.cancelled_at) {
       ev.push({
         at: r.cancelled_at,
         tone: "bad",
-        title: `রিসিট ${r.receipt_no} বাতিল`,
+        title: say(`Receipt ${r.receipt_no} cancelled`, `রিসিট ${r.receipt_no} বাতিল`),
         detail: by(r.cancelled_by),
         href: `/receipts/${r.id}`,
       });
@@ -749,14 +771,14 @@ function buildTimeline(x: {
     const late = g.items.every((e) => x.lateEntry.has(e.id));
     const where = [...new Set(g.items.map((e) => x.installmentLabel.get(e.installment_id) ?? "—"))];
     const what = [...new Set(g.items.map((e) => x.headName.get(e.fee_head_id) ?? "—"))];
-    const kind = late ? "বিলম্ব ফি" : g.kind === "charge" ? (g.items.length > 2 ? "ফি প্ল্যান বসানো" : "চার্জ যোগ") : "ডিসকাউন্ট";
+    const kind = late ? say("Late fee", "বিলম্ব ফি") : g.kind === "charge" ? (g.items.length > 2 ? say("Fee plan given", "ফি প্ল্যান বসানো") : say("Add a charge", "চার্জ যোগ")) : say("Discount", "ডিসকাউন্ট");
     ev.push({
       at: g.at,
       tone: g.kind === "discount" ? "accent" : late ? "bad" : "warn",
       title: `${kind} ${taka(g.total)}`,
       detail: [
-        where.length > 3 ? `${bnNumber(where.length)}টি কিস্তি` : where.join(", "),
-        what.length > 3 ? `${bnNumber(what.length)}টি খাত` : what.join(", "),
+        where.length > 3 ? say(`${bnNumber(where.length)} ${plural(bnNumber(where.length), "instalment", "instalments")}`, `${bnNumber(where.length)}টি কিস্তি`) : where.join(", "),
+        what.length > 3 ? say(`${bnNumber(what.length)} ${plural(bnNumber(what.length), "head", "heads")}`, `${bnNumber(what.length)}টি খাত`) : what.join(", "),
         by(g.items[0].created_by),
       ]
         .filter(Boolean)
@@ -768,18 +790,18 @@ function buildTimeline(x: {
     ev.push({
       at: g.at,
       tone: "bad",
-      title: `${ENTRY_KIND_NAMES[g.kind as keyof typeof ENTRY_KIND_NAMES]} বাতিল ${taka(g.total)}`,
+      title: say(`${ENTRY_KIND_NAMES[g.kind as keyof typeof ENTRY_KIND_NAMES]} cancelled ${taka(g.total)}`, `${ENTRY_KIND_NAMES[g.kind as keyof typeof ENTRY_KIND_NAMES]} বাতিল ${taka(g.total)}`),
       detail: by(g.items[0].created_by),
     });
   }
 
   for (const c of x.cards) {
-    ev.push({ at: c.issuedAt, tone: "accent", title: `আইডি কার্ড নং ${bnNumber(c.serial)} প্রিন্ট`, detail: c.issuedBy ?? undefined });
+    ev.push({ at: c.issuedAt, tone: "accent", title: say(`ID card no. ${bnNumber(c.serial)} printed`, `আইডি কার্ড নং ${bnNumber(c.serial)} প্রিন্ট`), detail: c.issuedBy ?? undefined });
     if (c.revokedAt) {
       ev.push({
         at: c.revokedAt,
         tone: "bad",
-        title: `কার্ড নং ${bnNumber(c.serial)} বাতিল`,
+        title: say(`Card no. ${bnNumber(c.serial)} cancelled`, `কার্ড নং ${bnNumber(c.serial)} বাতিল`),
         detail: [c.reason ? CARD_REVOKE_REASONS[c.reason] : "", c.revokedBy ?? ""].filter(Boolean).join(" · "),
       });
     }
@@ -790,8 +812,8 @@ function buildTimeline(x: {
     ev.push({
       at: a.requested_at,
       tone: "warn",
-      title: `${label}-এর অনুরোধ`,
-      detail: name(a.requested_by) ? `চেয়েছেন ${name(a.requested_by)}` : undefined,
+      title: say(`Request: ${label}`, `${label}-এর অনুরোধ`),
+      detail: name(a.requested_by) ? say(`Asked by ${name(a.requested_by)}`, `চেয়েছেন ${name(a.requested_by)}`) : undefined,
     });
     if (a.decided_at && a.status !== "pending") {
       const st = APPROVAL_STATUS[a.status];
@@ -800,7 +822,7 @@ function buildTimeline(x: {
         tone: a.status === "approved" ? "ok" : a.status === "rejected" ? "bad" : "accent",
         title:
           a.status === "approved" && a.approved_amount !== null && Number(a.approved_amount) !== Number(a.amount)
-            ? `${APPROVAL_KIND_NAMES[a.kind]} ${taka(a.amount)}: ${taka(a.approved_amount)} অনুমোদিত`
+            ? say(`${APPROVAL_KIND_NAMES[a.kind]} ${taka(a.amount)}: ${taka(a.approved_amount)} approved`, `${APPROVAL_KIND_NAMES[a.kind]} ${taka(a.amount)}: ${taka(a.approved_amount)} অনুমোদিত`)
             : `${label}: ${st?.label ?? a.status}`,
         detail: a.status === "withdrawn" ? undefined : name(a.decided_by),
       });
@@ -812,7 +834,7 @@ function buildTimeline(x: {
     ev.push({
       at: o.created_at,
       tone: o.status === "failed" ? "bad" : "accent",
-      title: `অনলাইন পেমেন্ট ${taka(o.amount)}: ${ONLINE_STATUS[o.status].label}`,
+      title: say(`Online payment ${taka(o.amount)}: ${ONLINE_STATUS[o.status].label}`, `অনলাইন পেমেন্ট ${taka(o.amount)}: ${ONLINE_STATUS[o.status].label}`),
     });
   }
   return ev;

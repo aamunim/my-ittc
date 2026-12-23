@@ -14,19 +14,32 @@ import { BLOOD_GROUPS } from "@/lib/student-form";
 import { type ListParams, SORTS, hasFilters, listHref, readListParams } from "@/lib/student-list";
 import { SORT_ORDER, applyListFilters } from "@/lib/student-list-query";
 import { createClient } from "@/lib/supabase/server";
+import { plural, say, headLabel } from "@/lib/say";
 import { type BulkOptions, BulkBar } from "./bulk-bar";
 import { StudentPeek } from "./student-peek";
 
-export const metadata: Metadata = { title: "স্টুডেন্ট" };
+export function generateMetadata(): Metadata {
+  return { title: say("Students", "স্টুডেন্ট") };
+}
 
 const PAGE_SIZE = 50;
 
 const TABS: { status: ListParams["status"]; label: string }[] = [
-  { status: "", label: "চলমান" },
-  { status: "completed", label: "সম্পন্ন" },
-  { status: "dropped", label: "বাদ পড়েছে" },
-  { status: "archived", label: "আর্কাইভ" },
-  { status: "all", label: "সব" },
+  { status: "", get label() {
+    return say("Active", "চলমান");
+  } },
+  { status: "completed", get label() {
+    return say("Completed", "সম্পন্ন");
+  } },
+  { status: "dropped", get label() {
+    return say("Dropped out", "বাদ পড়েছে");
+  } },
+  { status: "archived", get label() {
+    return say("Archived", "আর্কাইভ");
+  } },
+  { status: "all", get label() {
+    return say("All", "সব");
+  } },
 ];
 
 const STATUS_PILL: Record<keyof typeof STUDENT_STATUS_NAMES, string> = {
@@ -106,12 +119,12 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
   if (rights.edit || rights.fees) {
     const [plans, heads] = await Promise.all([
       supabase.from("fee_plans").select("id, name, course_id").eq("active", true).is("student_id", null).order("name"),
-      supabase.from("fee_heads").select("id, name_bn").eq("active", true).order("sort_order"),
+      supabase.from("fee_heads").select("id, name_bn, name_en").eq("active", true).order("sort_order"),
     ]);
     bulkOptions = {
       batches: allBatches.filter((b) => b.active).map((b) => ({ id: b.id, label: `${courseName.get(b.course_id) ?? ""} · ${b.name}` })),
       plans: (plans.data ?? []).map((x) => ({ id: x.id, label: `${courseName.get(x.course_id) ?? ""} · ${x.name}` })),
-      heads: (heads.data ?? []).map((h) => ({ id: h.id, label: h.name_bn })),
+      heads: (heads.data ?? []).map((h) => ({ id: h.id, label: headLabel(h) })),
     };
   }
   const batches = p.course ? allBatches.filter((b) => b.course_id === p.course) : allBatches;
@@ -124,29 +137,29 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
       <FormAutoSubmit formId="student-filters" />
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[24px] font-bold">স্টুডেন্ট</h1>
+          <h1 className="text-[24px] font-bold">{say("Students", "স্টুডেন্ট")}</h1>
           <p className="text-muted">
-            {bnNumber(total)} জন{hasFilters(p) ? " (ফিল্টার করা)" : ""}
+            {say(`${bnNumber(total)} ${plural(bnNumber(total), "student", "students")}${hasFilters(p) ? " (filtered)" : ""}`, `${bnNumber(total)} জন${hasFilters(p) ? " (ফিল্টার করা)" : ""}`)}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {canEdit ? (
             <>
               <Link href={listHref(p, {}, "/students/export")} prefetch={false} className={`${btn.secondary} h-10 rounded-xl px-4`}>
-                <Icon name="upload" className="size-4 rotate-180" /> এক্সপোর্ট
+                <Icon name="upload" className="size-4 rotate-180" />{say(" Export", " এক্সপোর্ট")}
               </Link>
               <Link href="/students/photos" className={`${btn.secondary} h-10 rounded-xl px-4`}>
-                ছবি আপলোড
+                {say("Upload photos", "ছবি আপলোড")}
               </Link>
               <Link href="/students/new" className={`${btn.primary} h-10 rounded-xl px-4`}>
-                <Icon name="plus" className="size-4" /> নতুন স্টুডেন্ট
+                <Icon name="plus" className="size-4" />{say(" New student", " নতুন স্টুডেন্ট")}
               </Link>
             </>
           ) : null}
         </div>
       </header>
 
-      <nav aria-label="অবস্থা" className="-mb-1 flex gap-1 overflow-x-auto border-b border-line">
+      <nav aria-label={say("Status", "অবস্থা")} className="-mb-1 flex gap-1 overflow-x-auto border-b border-line">
         {TABS.map((t) => {
           const on = p.status === t.status;
           return (
@@ -174,74 +187,74 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
             id="student-q"
             name="q"
             defaultValue={p.q}
-            placeholder="নাম, Student ID বা ফোন"
-            aria-label="খুঁজুন"
+            placeholder={say("Name, student ID or phone", "নাম, Student ID বা ফোন")}
+            aria-label={say("Search", "খুঁজুন")}
             autoComplete="off"
             className="h-full min-w-0 flex-1 bg-transparent"
             style={{ outline: "none" }}
           />
           <kbd className="rounded border border-line px-1.5 font-sans text-[11px] text-muted">/</kbd>
         </label>
-        <select name="course" defaultValue={p.course} aria-label="কোর্স" className={`${chip(Boolean(p.course))} pr-2`}>
-          <option value="">সব কোর্স</option>
+        <select name="course" defaultValue={p.course} aria-label={say("Course", "কোর্স")} className={`${chip(Boolean(p.course))} pr-2`}>
+          <option value="">{say("All courses", "সব কোর্স")}</option>
           {allCourses.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
         </select>
-        <select name="batch" defaultValue={p.batch} aria-label="ব্যাচ" className={`${chip(Boolean(p.batch))} pr-2`}>
-          <option value="">সব ব্যাচ</option>
+        <select name="batch" defaultValue={p.batch} aria-label={say("Batch", "ব্যাচ")} className={`${chip(Boolean(p.batch))} pr-2`}>
+          <option value="">{say("All batches", "সব ব্যাচ")}</option>
           {batches.map((b) => (
             <option key={b.id} value={b.id}>
               {p.course ? b.name : `${courseName.get(b.course_id)} · ${b.name}`}
             </option>
           ))}
         </select>
-        <select name="blood" defaultValue={p.blood} aria-label="রক্তের গ্রুপ" className={`${chip(Boolean(p.blood))} pr-2`}>
-          <option value="">রক্তের গ্রুপ</option>
+        <select name="blood" defaultValue={p.blood} aria-label={say("Blood group", "রক্তের গ্রুপ")} className={`${chip(Boolean(p.blood))} pr-2`}>
+          <option value="">{say("Blood group", "রক্তের গ্রুপ")}</option>
           {BLOOD_GROUPS.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>
           ))}
         </select>
-        <select name="sort" defaultValue={p.sort === "code" ? "" : p.sort} aria-label="সাজানো" className={`${chip(false)} pr-2`}>
+        <select name="sort" defaultValue={p.sort === "code" ? "" : p.sort} aria-label={say("Order", "সাজানো")} className={`${chip(false)} pr-2`}>
           {Object.entries(SORTS).map(([k, l]) => (
             <option key={k} value={k === "code" ? "" : k}>
-              সাজান: {l}
+              {say(`Order: ${l}`, `সাজান: ${l}`)}
             </option>
           ))}
         </select>
         <button type="submit" className="sr-only">
-          খুঁজুন
+          {say("Search", "খুঁজুন")}
         </button>
       </form>
 
       <div className="flex flex-wrap items-center gap-2">
         <Link href={listHref(p, { money: p.money === "overdue" ? "" : "overdue" })} className={chip(p.money === "overdue", true)}>
-          মেয়াদ পার <b>{bnNumber(overdueCount.count ?? 0)}</b>
+          {say("Overdue ", "মেয়াদ পার ")}<b>{bnNumber(overdueCount.count ?? 0)}</b>
         </Link>
         <Link href={listHref(p, { money: p.money === "due" ? "" : "due" })} className={chip(p.money === "due")}>
-          বাকি আছে
+          {say("With dues", "বাকি আছে")}
         </Link>
         <Link href={listHref(p, { noPhoto: !p.noPhoto })} className={chip(p.noPhoto)}>
-          ছবি নেই <b>{bnNumber(noPhotoCount.count ?? 0)}</b>
+          {say("No photo ", "ছবি নেই ")}<b>{bnNumber(noPhotoCount.count ?? 0)}</b>
         </Link>
         <Link href={listHref(p, { noPlan: !p.noPlan })} className={chip(p.noPlan)}>
-          প্ল্যান নেই <b>{bnNumber(noPlanCount.count ?? 0)}</b>
+          {say("No plan ", "প্ল্যান নেই ")}<b>{bnNumber(noPlanCount.count ?? 0)}</b>
         </Link>
         {hasFilters(p) ? (
           <Link href={listHref({ ...p, q: "", course: "", batch: "", money: "", noPhoto: false, noPlan: false, blood: "" }, { page: 1 })} className="px-2 text-[13px] text-accent hover:underline">
-            ফিল্টার মুছুন
+            {say("Clear filters", "ফিল্টার মুছুন")}
           </Link>
         ) : null}
         <span className="ml-auto flex overflow-hidden rounded-[10px] border border-field text-[13px]">
           <Link href={listHref(p, { view: "table" })} aria-current={p.view === "table" ? "true" : undefined} className={`px-3 py-1.5 ${p.view === "table" ? "bg-accent-soft font-semibold text-accent" : "bg-card"}`}>
-            ☰ তালিকা
+            {say("☰ List", "☰ তালিকা")}
           </Link>
           <Link href={listHref(p, { view: "cards" })} aria-current={p.view === "cards" ? "true" : undefined} className={`px-3 py-1.5 ${p.view === "cards" ? "bg-accent-soft font-semibold text-accent" : "bg-card"}`}>
-            ▦ কার্ড
+            {say("▦ Cards", "▦ কার্ড")}
           </Link>
         </span>
       </div>
@@ -252,27 +265,27 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
             hasFilters(p) ? (
               <EmptyState
                 art="search"
-                title="এই ফিল্টারে কাউকে পাওয়া যায়নি"
+                title={say("Nobody fits this filter", "এই ফিল্টারে কাউকে পাওয়া যায়নি")}
                 action={
                   <Link href="/students" className={btn.secondary}>
-                    সব ফিল্টার মুছুন
+                    {say("Clear all filters", "সব ফিল্টার মুছুন")}
                   </Link>
                 }
               >
-                বানান বা আইডি আরেকবার দেখুন, অথবা অন্য ট্যাবে খুঁজুন।
+                {say("Check the spelling or ID again, or search in another tab.", "বানান বা আইডি আরেকবার দেখুন, অথবা অন্য ট্যাবে খুঁজুন।")}
               </EmptyState>
             ) : (
               <EmptyState
                 art="people"
-                title="এখানে এখনো কেউ নেই"
+                title={say("Nobody is here yet", "এখানে এখনো কেউ নেই")}
                 action={
                   can(staff.role, "editStudents") ? (
                     <>
                       <Link href="/students/new" className={btn.primary}>
-                        নতুন স্টুডেন্ট ভর্তি
+                        {say("Admit a new student", "নতুন স্টুডেন্ট ভর্তি")}
                       </Link>
                       <Link href="/import" className={btn.secondary}>
-                        এক্সেল থেকে আনুন
+                        {say("Bring from Excel", "এক্সেল থেকে আনুন")}
                       </Link>
                     </>
                   ) : null
@@ -301,7 +314,7 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
                       <span className="block font-mono text-[12px] text-muted">{s.student_code}</span>
                       <span className="block truncate text-[12.5px] text-muted">{where(s).filter(Boolean).join(" · ") || "—"}</span>
                       <span className={`mt-1.5 inline-block rounded-full px-2.5 text-[12px] ${s.overdue ? "bg-warn-soft text-warn" : Number(s.balance) > 0 ? "bg-accent-soft text-accent" : "bg-ok-soft text-ok"}`}>
-                        {Number(s.balance) > 0 ? `বাকি ${taka(s.balance)}` : "বাকি নেই"}
+                        {Number(s.balance) > 0 ? say(`Due ${taka(s.balance)}`, `বাকি ${taka(s.balance)}`) : say("Nothing due", "বাকি নেই")}
                       </span>
                     </Link>
                   </li>
@@ -309,34 +322,34 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
               })}
             </ul>
           ) : (
-            <div className="overflow-x-auto rounded-[18px] border border-line bg-card">
+            <div className="relative overflow-x-auto rounded-[18px] border border-line bg-card">
               <table className="w-full text-[14px]">
                 <thead className="bg-[#fafcfd] text-left text-[12.5px] text-muted">
                   <tr className="border-b border-line">
                     {canBulk ? (
                       <th scope="col" className="w-10 pl-3.5">
-                        <input id="bulk-all" type="checkbox" aria-label="এই পাতার সবাইকে বাছুন" className="size-4.5 accent-accent" />
+                        <input id="bulk-all" type="checkbox" aria-label={say("Select everyone on this page", "এই পাতার সবাইকে বাছুন")} className="size-4.5 accent-accent" />
                       </th>
                     ) : null}
                     <th scope="col" className="px-3.5 py-2.5 font-normal">
-                      স্টুডেন্ট
+                      {say("Student", "স্টুডেন্ট")}
                     </th>
                     <th scope="col" className="px-3 py-2.5 font-normal">
-                      কোর্স · ব্যাচ
+                      {say("Course · Batch", "কোর্স · ব্যাচ")}
                     </th>
                     <th scope="col" className="px-3 py-2.5 font-normal">
-                      ফোন
+                      {say("Phone", "ফোন")}
                     </th>
                     <th scope="col" className="px-3 py-2.5 font-normal">
-                      বাকি / পরিশোধ
+                      {say("Due / paid", "বাকি / পরিশোধ")}
                     </th>
                     {p.status === "all" ? (
                       <th scope="col" className="px-3 py-2.5 font-normal">
-                        অবস্থা
+                        {say("Status", "অবস্থা")}
                       </th>
                     ) : null}
                     <th scope="col">
-                      <span className="sr-only">কাজ</span>
+                      <span className="sr-only">{say("Action", "কাজ")}</span>
                     </th>
                   </tr>
                 </thead>
@@ -351,7 +364,7 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
                       <tr key={s.id} className={`border-b border-[#eef2f5] last:border-0 has-checked:bg-[#f1f8fc] ${peeked ? "bg-accent-soft" : "hover:bg-[#fafcfd]"}`}>
                         {canBulk ? (
                           <td className="pl-3.5">
-                            <input type="checkbox" data-bulk="" value={s.id} aria-label={`${s.full_name} বাছুন`} className="size-4.5 accent-accent" />
+                            <input type="checkbox" data-bulk="" value={s.id} aria-label={say(`Select ${s.full_name}`, `${s.full_name} বাছুন`)} className="size-4.5 accent-accent" />
                           </td>
                         ) : null}
                         <td className="px-3.5 py-2">
@@ -378,10 +391,10 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
                         <td className="min-w-36 px-3 py-2">
                           <span className="flex items-center gap-1.5 whitespace-nowrap">
                             <b className={Number(s.balance) > 0 ? "" : "font-normal text-muted"}>{taka(s.balance)}</b>
-                            {s.overdue ? <span className="rounded-full bg-warn-soft px-2 text-[11.5px] text-warn">মেয়াদ পার</span> : null}
+                            {s.overdue ? <span className="rounded-full bg-warn-soft px-2 text-[11.5px] text-warn">{say("Overdue", "মেয়াদ পার")}</span> : null}
                           </span>
                           {fee > 0 ? (
-                            <span className="mt-1 block h-1.5 overflow-hidden rounded bg-[#edf1f4]" title={`পরিশোধ ${bnNumber(Math.round(share))}%`}>
+                            <span className="mt-1 block h-1.5 overflow-hidden rounded bg-[#edf1f4]" title={say(`Paid ${bnNumber(Math.round(share))}%`, `পরিশোধ ${bnNumber(Math.round(share))}%`)}>
                               <i className={`block h-full rounded ${share >= 100 ? "bg-[#2e8b57]" : "bg-accent"}`} style={{ width: `${share}%` }} />
                             </span>
                           ) : null}
@@ -394,16 +407,16 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
                         <td className="px-3 py-2">
                           <span className="flex justify-end gap-1">
                             {canTake && s.status !== "archived" && Number(s.balance) > 0 ? (
-                              <Link href={`/counter?id=${s.id}`} title="টাকা নিন" aria-label={`${s.full_name}: টাকা নিন`} className="grid size-8 place-items-center rounded-lg border border-line text-muted hover:border-accent hover:text-accent">
+                              <Link href={`/counter?id=${s.id}`} title={say("Take payment", "টাকা নিন")} aria-label={say(`${s.full_name}: take payment`, `${s.full_name}: টাকা নিন`)} className="grid size-8 place-items-center rounded-lg border border-line text-muted hover:border-accent hover:text-accent">
                                 <Icon name="money" className="size-4" />
                               </Link>
                             ) : null}
                             {canEdit ? (
-                              <Link href={`/students/${s.id}/edit`} title="এডিট" aria-label={`${s.full_name}: এডিট`} className="grid size-8 place-items-center rounded-lg border border-line text-muted hover:border-accent hover:text-accent">
+                              <Link href={`/students/${s.id}/edit`} title={say("Edit", "এডিট")} aria-label={say(`${s.full_name}: edit`, `${s.full_name}: এডিট`)} className="grid size-8 place-items-center rounded-lg border border-line text-muted hover:border-accent hover:text-accent">
                                 <Icon name="pen" className="size-4" />
                               </Link>
                             ) : null}
-                            <Link href={`/students/${s.id}`} title="পুরো পাতা" aria-label={`${s.full_name}: পুরো পাতা`} className="grid size-8 place-items-center rounded-lg border border-line text-muted hover:border-accent hover:text-accent">
+                            <Link href={`/students/${s.id}`} title={say("Full page", "পুরো পাতা")} aria-label={say(`${s.full_name}: full page`, `${s.full_name}: পুরো পাতা`)} className="grid size-8 place-items-center rounded-lg border border-line text-muted hover:border-accent hover:text-accent">
                               <Icon name="expand" className="size-4" />
                             </Link>
                           </span>
@@ -417,18 +430,18 @@ export default async function StudentsPage({ searchParams }: PageProps<"/student
           )}
 
           {pages > 1 ? (
-            <nav aria-label="পাতা" className="mt-3 flex items-center gap-3 text-sm">
+            <nav aria-label={say("Page", "পাতা")} className="mt-3 flex items-center gap-3 text-sm">
               {p.page > 1 ? (
                 <Link href={listHref(p, { page: p.page - 1, peek: "" })} className={`${btn.secondary} h-10 rounded-xl`}>
-                  আগের পাতা
+                  {say("Previous page", "আগের পাতা")}
                 </Link>
               ) : null}
               <span className="text-muted">
-                পাতা {bnNumber(p.page)} / {bnNumber(pages)} · {bnNumber((p.page - 1) * PAGE_SIZE + 1)}–{bnNumber(Math.min(p.page * PAGE_SIZE, total))}
+                {say(`Page ${bnNumber(p.page)} / ${bnNumber(pages)} · ${bnNumber((p.page - 1) * PAGE_SIZE + 1)}–${bnNumber(Math.min(p.page * PAGE_SIZE, total))}`, `পাতা ${bnNumber(p.page)} / ${bnNumber(pages)} · ${bnNumber((p.page - 1) * PAGE_SIZE + 1)}–${bnNumber(Math.min(p.page * PAGE_SIZE, total))}`)}
               </span>
               {p.page < pages ? (
                 <Link href={listHref(p, { page: p.page + 1, peek: "" })} className={`${btn.secondary} h-10 rounded-xl`}>
-                  পরের পাতা
+                  {say("Next page", "পরের পাতা")}
                 </Link>
               ) : null}
             </nav>

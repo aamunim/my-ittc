@@ -2,6 +2,7 @@
 // the figures of tonight's preview. Pure functions, so they can be tested without a database.
 
 import { parseAmount, parseDays, toAsciiDigits } from "./money";
+import { say } from "@/lib/say";
 
 export type LateFeeSettings = {
   late_fee_enabled: boolean;
@@ -23,19 +24,19 @@ function amountOrZero(raw: string): number | null {
 export function checkLateFee(input: LateFeeInput): { ok: true; value: LateFeeSettings } | { ok: false; errors: LateFeeErrors } {
   const errors: LateFeeErrors = {};
   const amount = amountOrZero(input.amount);
-  if (amount === null) errors.amount = "টাকার পরিমাণ ঠিকমতো লিখুন।";
-  else if (input.on && amount <= 0) errors.amount = "বিলম্ব ফি চালু করতে পরিমাণ দিন।";
+  if (amount === null) errors.amount = say("Enter the amount correctly.", "টাকার পরিমাণ ঠিকমতো লিখুন।");
+  else if (input.on && amount <= 0) errors.amount = say("Enter an amount to turn on late fees.", "বিলম্ব ফি চালু করতে পরিমাণ দিন।");
   const days = input.days.trim() === "" ? 0 : parseDays(input.days);
-  if (days === null || days > 365) errors.days = "০ থেকে ৩৬৫ দিন।";
+  if (days === null || days > 365) errors.days = say("0 to 365 days.", "০ থেকে ৩৬৫ দিন।");
 
   let tier2Amount: number | null = null;
   let tier2Days: number | null = null;
   if (input.tier2) {
     tier2Amount = parseAmount(input.tier2Amount);
-    if (tier2Amount === null) errors.tier2Amount = "দ্বিতীয় ধাপের টাকা লিখুন।";
+    if (tier2Amount === null) errors.tier2Amount = say("Enter the amount of the second step.", "দ্বিতীয় ধাপের টাকা লিখুন।");
     tier2Days = parseDays(input.tier2Days);
-    if (tier2Days === null || tier2Days < 1 || tier2Days > 365) errors.tier2Days = "১ থেকে ৩৬৫ দিন।";
-    else if (days !== null && tier2Days <= days) errors.tier2Days = "প্রথম ধাপের দিনের চেয়ে বেশি হতে হবে।";
+    if (tier2Days === null || tier2Days < 1 || tier2Days > 365) errors.tier2Days = say("1 to 365 days.", "১ থেকে ৩৬৫ দিন।");
+    else if (days !== null && tier2Days <= days) errors.tier2Days = say("It must be more than the days of the first step.", "প্রথম ধাপের দিনের চেয়ে বেশি হতে হবে।");
   }
   if (Object.keys(errors).length) return { ok: false, errors };
   return {
@@ -57,7 +58,15 @@ export function lateFeeExample(dueOn: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export const EXEMPT_KINDS = { student: "স্টুডেন্ট", plan: "প্ল্যান", course: "কোর্স", rule: "ছাড়ের নিয়ম" } as const;
+export const EXEMPT_KINDS = { get student() {
+    return say("Student", "স্টুডেন্ট");
+  }, get plan() {
+    return say("Plan", "প্ল্যান");
+  }, get course() {
+    return say("Course", "কোর্স");
+  }, get rule() {
+    return say("Discount rule", "ছাড়ের নিয়ম");
+  } } as const;
 export type ExemptKind = keyof typeof EXEMPT_KINDS;
 
 export function exemptKind(v: string | null | undefined): ExemptKind | null {

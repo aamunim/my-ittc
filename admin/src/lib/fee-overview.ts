@@ -1,13 +1,27 @@
+import { say } from "@/lib/say";
+
 // The fee set-up page: its tabs, and the figures and warnings its overview shows. Pure
 // functions over rows the page has loaded, so they can be tested without a database.
 
 export const FEE_TABS = {
-  overview: "সারসংক্ষেপ",
-  plans: "প্ল্যান",
-  heads: "ফি হেড",
-  rules: "ছাড়ের নিয়ম",
-  late: "বিলম্ব ফি",
-  assign: "প্ল্যান প্রয়োগ",
+  get overview() {
+    return say("Overview", "সারসংক্ষেপ");
+  },
+  get plans() {
+    return say("Plans", "প্ল্যান");
+  },
+  get heads() {
+    return say("Fee heads", "ফি হেড");
+  },
+  get rules() {
+    return say("Discount rules", "ছাড়ের নিয়ম");
+  },
+  get late() {
+    return say("Late fee", "বিলম্ব ফি");
+  },
+  get assign() {
+    return say("Give plans", "প্ল্যান প্রয়োগ");
+  },
 } as const;
 export type FeeTab = keyof typeof FEE_TABS;
 
@@ -21,7 +35,15 @@ export function feeTab(tab: string, done: string): FeeTab {
   return "overview";
 }
 
-export const PLAN_STATUSES = { active: "চালু", draft: "খসড়া", off: "বন্ধ", all: "সব" } as const;
+export const PLAN_STATUSES = { get active() {
+    return say("Active", "চালু");
+  }, get draft() {
+    return say("Draft", "খসড়া");
+  }, get off() {
+    return say("Off", "বন্ধ");
+  }, get all() {
+    return say("All", "সব");
+  } } as const;
 export type PlanStatus = keyof typeof PLAN_STATUSES;
 
 // A plan never switched on is a draft; one switched on once and then off is "off".

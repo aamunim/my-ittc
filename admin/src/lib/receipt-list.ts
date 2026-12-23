@@ -2,14 +2,25 @@
 import type { Database } from "@/lib/database.types";
 import { METHOD_NAMES } from "@/lib/labels";
 import { addDays, parseDate } from "@/lib/money";
+import { say } from "@/lib/say";
 
 type Method = Database["public"]["Enums"]["payment_method"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const RECEIPT_STATES = { live: "চালু", cancelled: "বাতিল", unchecked: "অফিস কপি মেলানো বাকি" } as const;
+export const RECEIPT_STATES = { get live() {
+    return say("Valid", "চালু");
+  }, get cancelled() {
+    return say("Cancelled", "বাতিল");
+  }, get unchecked() {
+    return say("Office copy not matched", "অফিস কপি মেলানো বাকি");
+  } } as const;
 export type ReceiptState = keyof typeof RECEIPT_STATES;
-export const RECEIPT_KINDS = { payment: "জমা", refund: "ফেরত" } as const;
+export const RECEIPT_KINDS = { get payment() {
+    return say("Paid", "জমা");
+  }, get refund() {
+    return say("Refund", "ফেরত");
+  } } as const;
 export type ReceiptKind = keyof typeof RECEIPT_KINDS;
 
 export type ReceiptParams = {

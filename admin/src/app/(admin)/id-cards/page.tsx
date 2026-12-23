@@ -15,9 +15,12 @@ import { photoLinks } from "@/lib/photo";
 import { CAN } from "@/lib/roles";
 import { cardPath } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
+import { plural, say } from "@/lib/say";
 import { PrintButton } from "./print-button";
 
-export const metadata: Metadata = { title: "আইডি কার্ড" };
+export function generateMetadata(): Metadata {
+  return { title: say("ID cards", "আইডি কার্ড") };
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** At most this many cards in one print (about 30 pages). */
@@ -139,76 +142,74 @@ export default async function IdCardsPage({ searchParams }: PageProps<"/id-cards
       <style>{"@media print { @page { size: A4; margin: 10mm; } }"}</style>
       <div className="flex flex-col gap-4 print:hidden">
         <PageHeader
-          title="আইডি কার্ড"
-          subtitle="কোর্স বা ব্যাচ বেছে নিন, তারপর প্রিন্ট করুন। A4 পাতায় কাটার দাগসহ আসবে।"
+          title={say("ID cards", "আইডি কার্ড")}
+          subtitle={say("Choose a course or batch, then print. It comes on A4 pages with cutting lines.", "কোর্স বা ব্যাচ বেছে নিন, তারপর প্রিন্ট করুন। A4 পাতায় কাটার দাগসহ আসবে।")}
           actions={
             <Link href="/id-cards/design" className={btn.secondary}>
-              নকশা বদলান
+              {say("Change the design", "নকশা বদলান")}
             </Link>
           }
         />
         <form className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
           {ids.length ? <input type="hidden" name="ids" value={ids.join(",")} /> : null}
-          <select name="course" defaultValue={course} aria-label="কোর্স" className={inputClass}>
-            <option value="">কোর্স বেছে নিন</option>
+          <select name="course" defaultValue={course} aria-label={say("Course", "কোর্স")} className={inputClass}>
+            <option value="">{say("Choose a course", "কোর্স বেছে নিন")}</option>
             {allCourses.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
           </select>
-          <select name="batch" defaultValue={batch} aria-label="ব্যাচ" className={inputClass}>
-            <option value="">সব ব্যাচ</option>
+          <select name="batch" defaultValue={batch} aria-label={say("Batch", "ব্যাচ")} className={inputClass}>
+            <option value="">{say("All batches", "সব ব্যাচ")}</option>
             {allBatches.map((b) => (
               <option key={b.id} value={b.id}>
                 {courseName.get(b.course_id)} · {b.name}
               </option>
             ))}
           </select>
-          <select name="sides" defaultValue={sides} aria-label="কোন দিক" className={inputClass}>
-            <option value="both">সামনে ও পেছনে</option>
-            <option value="front">শুধু সামনে</option>
+          <select name="sides" defaultValue={sides} aria-label={say("Which side", "কোন দিক")} className={inputClass}>
+            <option value="both">{say("Front and back", "সামনে ও পেছনে")}</option>
+            <option value="front">{say("Front only", "শুধু সামনে")}</option>
           </select>
           <button type="submit" className={btn.secondary}>
-            দেখুন
+            {say("Show", "দেখুন")}
           </button>
         </form>
 
         {course || batch || student || ids.length ? (
           cards.length === 0 ? (
-            <EmptyState art="people" title="এখানে কোনো চালু স্টুডেন্ট নেই">
-              অন্য কোর্স বা ব্যাচ বাছুন।
+            <EmptyState art="people" title={say("There are no active students here", "এখানে কোনো চালু স্টুডেন্ট নেই")}>
+              {say("Choose another course or batch.", "অন্য কোর্স বা ব্যাচ বাছুন।")}
             </EmptyState>
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-3">
-                <PrintButton label={`${bnNumber(cards.length)}টা কার্ড প্রিন্ট করুন`} />
+                <PrintButton label={say(`Print ${bnNumber(cards.length)} ${plural(bnNumber(cards.length), "card", "cards")}`, `${bnNumber(cards.length)}টা কার্ড প্রিন্ট করুন`)} />
                 <span className="text-[14px] text-muted">
-                  {bnNumber(fronts.length)} পাতা{sides === "both" ? ` সামনে + ${bnNumber(backs.length)} পাতা পেছনে` : ""}
+                  {say(`${bnNumber(fronts.length)} ${plural(bnNumber(fronts.length), "page", "pages")}${sides === "both" ? ` of fronts + ${bnNumber(backs.length)} ${plural(bnNumber(backs.length), "page", "pages")} of backs` : ""}`, `${bnNumber(fronts.length)} পাতা${sides === "both" ? ` সামনে + ${bnNumber(backs.length)} পাতা পেছনে` : ""}`)}
                 </span>
               </div>
-              {tooMany ? <Notice tone="warn">একবারে {bnNumber(MAX_CARDS)}টা পর্যন্ত। ব্যাচ ধরে ভাগ করে প্রিন্ট করুন।</Notice> : null}
+              {tooMany ? <Notice tone="warn">{say(`Up to ${bnNumber(MAX_CARDS)} at a time. Print batch by batch.`, `একবারে ${bnNumber(MAX_CARDS)}টা পর্যন্ত। ব্যাচ ধরে ভাগ করে প্রিন্ট করুন।`)}</Notice> : null}
               {noPhoto ? (
                 <Notice tone="warn">
-                  {bnNumber(noPhoto)} জনের ছবি নেই। তাদের কার্ডে ছবির জায়গা ফাঁকা থাকবে।{" "}
+                  {say(`${bnNumber(noPhoto)} ${plural(bnNumber(noPhoto), "student has", "students have")} no photo. The place for the photo stays empty on their cards. `, `${bnNumber(noPhoto)} জনের ছবি নেই। তাদের কার্ডে ছবির জায়গা ফাঁকা থাকবে। `)}
                   <Link href="/students/photos" className={btn.link}>
-                    ছবি আপলোড
+                    {say("Upload photos", "ছবি আপলোড")}
                   </Link>
                 </Notice>
               ) : null}
               {design.show.qr ? (
                 <p className="text-[13px] text-muted">
-                  প্রতিটা কার্ডে নিজস্ব QR আছে। একই কার্ড আবার প্রিন্ট করলে QR একই থাকে; কার্ড হারালে স্টুডেন্টের পাতা থেকে বাতিল করে নতুন কার্ড প্রিন্ট করুন,
-                  তখন পুরনোটা স্ক্যান করলে &ldquo;বাতিল কার্ড&rdquo; দেখাবে।
+                  {say("Each card has its own QR. Printing the same card again keeps its QR. If a card is lost, cancel it on the student's page and print a new one; scanning the old one then shows “Cancelled card”.", "প্রতিটা কার্ডে নিজস্ব QR আছে। একই কার্ড আবার প্রিন্ট করলে QR একই থাকে; কার্ড হারালে স্টুডেন্টের পাতা থেকে বাতিল করে নতুন কার্ড প্রিন্ট করুন, তখন পুরনোটা স্ক্যান করলে “বাতিল কার্ড” দেখাবে।")}
                 </p>
               ) : null}
               {sides === "both" ? (
                 <p className="text-[13px] text-muted">
-                  দুই পাশে প্রিন্ট: প্রিন্টারে &ldquo;দুই পাশে, লম্বা দিকে উল্টানো&rdquo; বেছে নিন। পেছনের পাতায় কার্ডগুলো উল্টো ক্রমে থাকে, যাতে প্রতিটা
-                  পেছন তার সামনের ঠিক পেছনে পড়ে। প্রিন্টারের মাপ &ldquo;১০০%&rdquo; (Actual size) রাখুন।
+                  {say("Printing on both sides: choose “Both sides, flip on long edge” in the printer. The backs are in reverse order so that each falls exactly behind its front. Keep the scale at “100%” (Actual size).", "দুই পাশে প্রিন্ট: প্রিন্টারে “দুই পাশে, লম্বা দিকে উল্টানো” বেছে নিন। পেছনের পাতায় কার্ডগুলো উল্টো ক্রমে থাকে, যাতে প্রতিটা পেছন তার সামনের ঠিক পেছনে পড়ে। প্রিন্টারের মাপ “১০০%” (Actual size) রাখুন।")}
                 </p>
               ) : (
-                <p className="text-[13px] text-muted">প্রিন্টারের মাপ &ldquo;১০০%&rdquo; (Actual size) রাখুন, নইলে কার্ড ছোট-বড় হবে।</p>
+                <p className="text-[13px] text-muted">{say("Keep the printer's scale at “100%” (Actual size), or the cards will come out too large or small.", "প্রিন্টারের মাপ “১০০%” (Actual size) রাখুন, নইলে কার্ড ছোট-বড় হবে।")}</p>
               )}
             </>
           )

@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { CAN } from "@/lib/roles";
-import { STEP_UP_MESSAGE, isStepUpError } from "@/lib/security";
+import { stepUpMessage, isStepUpError } from "@/lib/security";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 export type AppLoginSettingsState = { message?: string; saved?: boolean } | undefined;
 
@@ -19,7 +20,7 @@ export async function saveAppLogin(_prev: AppLoginSettingsState, formData: FormD
   const supabase = await createClient();
   const { data, error } = await supabase.from("app_settings").update(value).eq("id", true).select("id");
   // RLS lets only a super admin change the row; anyone else updates nothing.
-  if (error || !data?.length) return { message: isStepUpError(error?.message) ? STEP_UP_MESSAGE : "সেভ করা যায়নি। আবার চেষ্টা করুন।" };
+  if (error || !data?.length) return { message: isStepUpError(error?.message) ? stepUpMessage() : say("It could not be saved. Please try again.", "সেভ করা যায়নি। আবার চেষ্টা করুন।") };
   revalidatePath("/settings");
   return { saved: true };
 }

@@ -2,6 +2,7 @@
 
 import { btn } from "@/components/ui";
 import { toCsv } from "@/lib/import";
+import { say } from "@/lib/say";
 
 const small = `${btn.secondary} h-9! px-3! text-sm!`;
 
@@ -27,7 +28,7 @@ export function CsvButton({ fileName, rows }: { fileName: string; rows: (string 
 export function PrintReportButton() {
   return (
     <button type="button" onClick={() => window.print()} className={small}>
-      প্রিন্ট
+      {say("Print", "প্রিন্ট")}
     </button>
   );
 }

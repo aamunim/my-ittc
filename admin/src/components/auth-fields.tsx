@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { inputClass } from "@/components/ui";
+import { say } from "@/lib/say";
 
 const fieldClass = `${inputClass} h-12 pl-11`;
 
@@ -21,7 +22,7 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
-export function EmailInput({ label = "ইমেইল" }: { label?: string }) {
+export function EmailInput({ label = say("Email", "ইমেইল") }: { label?: string }) {
   return (
     <label className="flex flex-col gap-1.5 text-sm font-medium">
       {label}
@@ -39,7 +40,7 @@ export function EmailInput({ label = "ইমেইল" }: { label?: string }) {
 // A password box with a show/hide switch and a Caps Lock warning.
 export function PasswordInput({
   name = "password",
-  label = "পাসওয়ার্ড",
+  label = say("Password", "পাসওয়ার্ড"),
   autoComplete = "current-password",
   minLength,
 }: {
@@ -77,13 +78,13 @@ export function PasswordInput({
             aria-pressed={shown}
             className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md px-2 py-1 text-[13px] font-semibold text-[#4f46e5] hover:bg-[#eef0ff] dark:text-[#a5b4fc] dark:hover:bg-white/10"
           >
-            {shown ? "লুকান" : "দেখুন"}
+            {shown ? say("Hide", "লুকান") : say("Show", "দেখুন")}
           </button>
         </span>
       </label>
       {caps ? (
         <p role="status" className="w-max rounded-lg bg-warn-soft px-2.5 py-1 text-xs text-warn">
-          ⇪ Caps Lock চালু আছে
+          {say("⇪ Caps Lock is on", "⇪ Caps Lock চালু আছে")}
         </p>
       ) : null}
     </div>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Card, btn } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 import { HeadsTable } from "./heads-table";
 
 // Heads the system uses by code: they are never switched off or moved from here.
@@ -25,15 +26,14 @@ export async function HeadsTab({ editable }: { editable: boolean }) {
     <Card className="flex flex-col gap-3 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">ফি হেড</h2>
+          <h2 className="text-lg font-semibold">{say("Fee heads", "ফি হেড")}</h2>
           <p className="text-sm text-muted">
-            রসিদে টাকা এই ভাগে ভাগ হয়ে দেখায়, এই ক্রমে। {editable ? "⠿ ধরে টেনে বা ↑ ↓ দিয়ে ক্রম বদলান। " : ""}কোড একবার দিলে আর বদলায়
-            না।
+            {say(`Receipts split the money by these heads, in this order. ${editable ? "Drag by ⠿ or use ↑ ↓ to change the order. " : ""}A code cannot be changed once given.`, `রসিদে টাকা এই ভাগে ভাগ হয়ে দেখায়, এই ক্রমে। ${editable ? "⠿ ধরে টেনে বা ↑ ↓ দিয়ে ক্রম বদলান। " : ""}কোড একবার দিলে আর বদলায় না।`)}
           </p>
         </div>
         {editable ? (
           <Link href="/fees/heads/new" className={btn.primary}>
-            + নতুন ফি হেড
+            {say("+ New fee head", "+ নতুন ফি হেড")}
           </Link>
         ) : null}
       </div>
@@ -52,8 +52,7 @@ export async function HeadsTab({ editable }: { editable: boolean }) {
         }))}
       />
       <p className="text-xs text-muted">
-        স্বাভাবিক টাকা: চার্জ দেওয়ার সময় হেড বাছলে টাকার ঘরে আপনা থেকে বসে। মোট বিল: এই হেডে এ পর্যন্ত যত চার্জ বসেছে (বাতিল বাদে), ছাড়
-        বাদ দেওয়ার আগে।
+        {say("Usual amount: filled in by itself when you choose the head for a charge. Total billed: all charges on this head so far (without the cancelled ones), before discounts.", "স্বাভাবিক টাকা: চার্জ দেওয়ার সময় হেড বাছলে টাকার ঘরে আপনা থেকে বসে। মোট বিল: এই হেডে এ পর্যন্ত যত চার্জ বসেছে (বাতিল বাদে), ছাড় বাদ দেওয়ার আগে।")}
       </p>
     </Card>
   );

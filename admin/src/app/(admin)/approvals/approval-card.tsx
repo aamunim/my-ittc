@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { Badge, Card, btn } from "@/components/ui";
-import { OWN_RECEIPT_NOTE, isOwnReceipt } from "@/lib/approval-inbox";
+import { ownReceiptNote, isOwnReceipt } from "@/lib/approval-inbox";
 import { APPROVAL_STATUS } from "@/lib/approvals";
 import { bnDateTime, taka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES } from "@/lib/labels";
+import { say } from "@/lib/say";
 import { decideApproval, withdrawApproval } from "./actions";
 import { DecideForm, WithdrawButton } from "./approval-buttons";
 import type { ApprovalItem } from "./load";
@@ -69,19 +70,19 @@ export function ApprovalCard({
         ) : item.detail ? (
           <div className="text-[15px] text-muted">{item.detail}</div>
         ) : null}
-        <div className="text-sm">কারণ: {item.reason}</div>
+        <div className="text-sm">{say(`Reason: ${item.reason}`, `কারণ: ${item.reason}`)}</div>
         <div className="text-[13px] text-muted">
-          অনুরোধ: {mine ? "আপনি" : item.requesterName} ·{" "}
-          {bnDateTime(item.requestedAt)}
-          {pending && item.balance !== null
+          {say(`Request: ${mine ? "you" : item.requesterName} · ${bnDateTime(item.requestedAt)}${pending && item.balance !== null
+            ? ` · due now ${taka(item.balance)}`
+            : ""}`, `অনুরোধ: ${mine ? "আপনি" : item.requesterName} · ${bnDateTime(item.requestedAt)}${pending && item.balance !== null
             ? ` · এখন বাকি ${taka(item.balance)}`
-            : ""}
+            : ""}`)}
         </div>
         {!pending && item.decidedAt ? (
           <div className="text-[13px] text-muted">
-            {item.status === "withdrawn" ? "তুলে নিয়েছেন" : "সিদ্ধান্ত"}:{" "}
+            {item.status === "withdrawn" ? say("Withdrew it", "তুলে নিয়েছেন") : say("Decision", "সিদ্ধান্ত")}:{" "}
             {item.deciderName} · {bnDateTime(item.decidedAt)}
-            {item.decisionNote ? ` · নোট: ${item.decisionNote}` : ""}
+            {item.decisionNote ? say(` · Note: ${item.decisionNote}`, ` · নোট: ${item.decisionNote}`) : ""}
           </div>
         ) : null}
       </div>
@@ -94,12 +95,12 @@ export function ApprovalCard({
               />
               {canDecide ? (
                 <span className="text-[13px] text-muted">
-                  নিজের অনুরোধ অন্য কেউ অনুমোদন করবেন।
+                  {say("Someone else will approve your own request.", "নিজের অনুরোধ অন্য কেউ অনুমোদন করবেন।")}
                 </span>
               ) : null}
             </>
           ) : canDecide && isOwnReceipt(item, userId) ? (
-            <span className="rounded-lg bg-bad-soft px-3 py-2 text-[13px] text-bad">{OWN_RECEIPT_NOTE}</span>
+            <span className="rounded-lg bg-bad-soft px-3 py-2 text-[13px] text-bad">{ownReceiptNote()}</span>
           ) : canDecide ? (
             <div data-step-up className="contents">
               <DecideForm
@@ -108,7 +109,7 @@ export function ApprovalCard({
             </div>
           ) : (
             <span className="text-[13px] text-muted">
-              অনুমোদন দেবেন হিসাব বা সুপার অ্যাডমিন।
+              {say("Accounts or the super admin will approve.", "অনুমোদন দেবেন হিসাব বা সুপার অ্যাডমিন।")}
             </span>
           )}
         </div>

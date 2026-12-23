@@ -1,6 +1,7 @@
 // The bank deposit page: reading its form and its date range.
 import { bnNumber } from "@/lib/format";
 import { addDays, parseAmount, parseDate } from "@/lib/money";
+import { say } from "@/lib/say";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -15,19 +16,19 @@ export function readDepositForm(
 ): { ok: true; input: DepositInput } | { ok: false; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
   const accountId = (v.account ?? "").trim();
-  if (!UUID.test(accountId)) errors.account = "কোন অ্যাকাউন্টে জমা হলো, বেছে নিন।";
+  if (!UUID.test(accountId)) errors.account = say("Choose the account it was deposited in.", "কোন অ্যাকাউন্টে জমা হলো, বেছে নিন।");
   const date = parseDate(v.date ?? "");
-  if (!date) errors.date = "তারিখ দিন।";
-  else if (date > today) errors.date = "আগামী দিনের তারিখ হবে না।";
-  else if (date < addDays(today, -DEPOSIT_MAX_DAYS_BACK)) errors.date = `${bnNumber(DEPOSIT_MAX_DAYS_BACK)} দিনের বেশি আগের জমা লেখা যায় না।`;
+  if (!date) errors.date = say("Enter the date.", "তারিখ দিন।");
+  else if (date > today) errors.date = say("The date cannot be in the future.", "আগামী দিনের তারিখ হবে না।");
+  else if (date < addDays(today, -DEPOSIT_MAX_DAYS_BACK)) errors.date = say(`A deposit from more than ${bnNumber(DEPOSIT_MAX_DAYS_BACK)} days ago cannot be entered.`, `${bnNumber(DEPOSIT_MAX_DAYS_BACK)} দিনের বেশি আগের জমা লেখা যায় না।`);
   const amount = parseAmount(v.amount ?? "");
-  if (amount === null) errors.amount = "টাকার অঙ্ক লিখুন।";
+  if (amount === null) errors.amount = say("Enter the amount.", "টাকার অঙ্ক লিখুন।");
   const slipNo = (v.slip_no ?? "").trim();
-  if (slipNo.length > 60) errors.slip_no = "স্লিপ নম্বর ৬০ অক্ষরের বেশি নয়।";
+  if (slipNo.length > 60) errors.slip_no = say("The slip number can be at most 60 characters.", "স্লিপ নম্বর ৬০ অক্ষরের বেশি নয়।");
   const note = (v.note ?? "").trim();
-  if (note.length > 300) errors.note = "নোট ৩০০ অক্ষরের বেশি নয়।";
+  if (note.length > 300) errors.note = say("The note can be at most 300 characters.", "নোট ৩০০ অক্ষরের বেশি নয়।");
   const requestId = (v.request_id ?? "").trim();
-  if (!UUID.test(requestId)) errors.amount ??= "পাতাটি আবার খুলে চেষ্টা করুন।";
+  if (!UUID.test(requestId)) errors.amount ??= say("Open the page again and retry.", "পাতাটি আবার খুলে চেষ্টা করুন।");
   if (Object.keys(errors).length) return { ok: false, errors };
   return { ok: true, input: { accountId, date: date!, amount: amount!, slipNo, note, requestId } };
 }

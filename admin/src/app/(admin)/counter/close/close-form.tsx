@@ -7,6 +7,7 @@ import { DENOMINATIONS, notesTotal, parseCount, parseLoose, verdict } from "@/li
 import { bnNumber, taka } from "@/lib/format";
 import { type CloseState, closeCash } from "./actions";
 import { SuccessNotice } from "@/components/toast";
+import { plural, say } from "@/lib/say";
 
 type Today = { cashIn: number; cashOut: number; receipts: number };
 
@@ -26,8 +27,8 @@ export function CloseForm({ today, start }: { today: Today; start: Record<string
   return (
     <form action={action} className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
       <section className="rounded-[20px] border border-line bg-card p-5">
-        <h2 className="text-[16px] font-semibold">ড্রয়ারের নোট গুনুন</h2>
-        <p className="mb-3 text-[13px] text-muted">প্রতিটা নোট কয়টা আছে লিখুন। খুচরা বা ছেঁড়া নোট একসাথে টাকায় লিখুন।</p>
+        <h2 className="text-[16px] font-semibold">{say("Count the notes in the drawer", "ড্রয়ারের নোট গুনুন")}</h2>
+        <p className="mb-3 text-[13px] text-muted">{say("Enter how many of each note there are. Enter coins and torn notes together as an amount.", "প্রতিটা নোট কয়টা আছে লিখুন। খুচরা বা ছেঁড়া নোট একসাথে টাকায় লিখুন।")}</p>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
           {DENOMINATIONS.map((d) => {
             const k = `n${d}`;
@@ -44,8 +45,8 @@ export function CloseForm({ today, start }: { today: Today; start: Record<string
                   onChange={(ev) => set(k, ev.target.value)}
                   inputMode="numeric"
                   autoComplete="off"
-                  placeholder="০"
-                  aria-label={`${taka(d)} নোট কয়টা`}
+                  placeholder={say("0", "০")}
+                  aria-label={say(`How many ${taka(d)} notes`, `${taka(d)} নোট কয়টা`)}
                   className="w-full bg-transparent text-lg font-bold"
                   style={{ outline: "none" }}
                 />
@@ -54,46 +55,46 @@ export function CloseForm({ today, start }: { today: Today; start: Record<string
             );
           })}
           <label className={`rounded-2xl border px-3 py-2 ${e.loose ? "border-bad" : "border-line"}`}>
-            <span className="text-[13px] font-semibold">খুচরা (টাকায়)</span>
+            <span className="text-[13px] font-semibold">{say("Coins (amount)", "খুচরা (টাকায়)")}</span>
             <input
               name="loose"
               value={vals.loose ?? ""}
               onChange={(ev) => set("loose", ev.target.value)}
               inputMode="decimal"
               autoComplete="off"
-              placeholder="০"
+              placeholder={say("0", "০")}
               className="w-full bg-transparent text-lg font-bold"
               style={{ outline: "none" }}
             />
             <span className="text-[12px] text-muted">{e.loose ?? " "}</span>
           </label>
           <div className="rounded-2xl bg-nav px-3 py-2 text-white">
-            <span className="text-[13px] text-nav-muted">গোনা মোট</span>
+            <span className="text-[13px] text-nav-muted">{say("Total counted", "গোনা মোট")}</span>
             <b className="block text-xl">{taka(counted)}</b>
           </div>
         </div>
       </section>
 
       <section className="rounded-[20px] border border-line bg-card p-5 lg:sticky lg:top-5">
-        <h2 className="text-[16px] font-semibold">মিলিয়ে দেখুন</h2>
+        <h2 className="text-[16px] font-semibold">{say("Compare", "মিলিয়ে দেখুন")}</h2>
         <dl className="mt-2 text-[14.5px]">
           <label className="flex items-center justify-between gap-3 border-b border-dashed border-line py-2">
-            <span>সকালে ড্রয়ারে ছিল</span>
+            <span>{say("In the drawer in the morning", "সকালে ড্রয়ারে ছিল")}</span>
             <input
               name="opening"
               value={vals.opening ?? ""}
               onChange={(ev) => set("opening", ev.target.value)}
               inputMode="decimal"
               autoComplete="off"
-              placeholder="০"
+              placeholder={say("0", "০")}
               className={`${inputClass.replace("w-full", "")} h-9 w-32 shrink-0 text-right ${e.opening ? "border-bad" : ""}`}
             />
           </label>
           {e.opening ? <p className="text-[13px] text-bad">{e.opening}</p> : null}
-          <Row label={`আজ নগদ নেওয়া (${bnNumber(today.receipts)}টি রসিদ)`} value={`+ ${taka(today.cashIn)}`} />
-          <Row label="নগদ ফেরত দেওয়া" value={`− ${taka(today.cashOut)}`} />
-          <Row label="থাকার কথা" value={taka(expected)} strong />
-          <Row label="গোনা হয়েছে" value={taka(counted)} strong />
+          <Row label={say(`Cash taken today (${bnNumber(today.receipts)} ${plural(bnNumber(today.receipts), "receipt", "receipts")})`, `আজ নগদ নেওয়া (${bnNumber(today.receipts)}টি রসিদ)`)} value={`+ ${taka(today.cashIn)}`} />
+          <Row label={say("Cash refunded", "নগদ ফেরত দেওয়া")} value={`− ${taka(today.cashOut)}`} />
+          <Row label={say("Should be", "থাকার কথা")} value={taka(expected)} strong />
+          <Row label={say("Counted", "গোনা হয়েছে")} value={taka(counted)} strong />
         </dl>
         <div
           aria-live="polite"
@@ -101,21 +102,21 @@ export function CloseForm({ today, start }: { today: Today; start: Record<string
             result.tone === "ok" ? "bg-ok-soft text-ok" : result.tone === "short" ? "bg-bad-soft text-bad" : "bg-warn-soft text-warn"
           }`}
         >
-          <div className="text-[13px]">পার্থক্য</div>
+          <div className="text-[13px]">{say("Difference", "পার্থক্য")}</div>
           <div className="text-2xl font-bold">
-            {result.tone === "ok" ? "মিলে গেছে ✓" : `${taka(result.amount)} ${result.tone === "short" ? "কম" : "বেশি"}`}
+            {result.tone === "ok" ? say("It matches ✓", "মিলে গেছে ✓") : `${taka(result.amount)} ${result.tone === "short" ? say("less", "কম") : say("more", "বেশি")}`}
           </div>
         </div>
         <label className="mt-3 flex flex-col gap-1 text-sm">
-          <span className="text-muted">নোট {result.tone === "ok" ? "(ঐচ্ছিক)" : "(কেন মেলেনি, জানা থাকলে)"}</span>
+          <span className="text-muted">{say(`Note ${result.tone === "ok" ? "(optional)" : "(why it does not match, if you know)"}`, `নোট ${result.tone === "ok" ? "(ঐচ্ছিক)" : "(কেন মেলেনি, জানা থাকলে)"}`)}</span>
           <input name="note" value={vals.note ?? ""} onChange={(ev) => set("note", ev.target.value)} maxLength={300} className={inputClass} />
         </label>
         {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
-        {state?.saved ? <SuccessNotice>জমা হয়েছে। আজ আবার জমা দিলে আগেরটার জায়গায় নতুনটা বসবে।</SuccessNotice> : null}
+        {state?.saved ? <SuccessNotice>{say("Sent. If you send again today, the new one takes its place.", "জমা হয়েছে। আজ আবার জমা দিলে আগেরটার জায়গায় নতুনটা বসবে।")}</SuccessNotice> : null}
         <SubmitButton className="mt-3 flex h-12 w-full items-center justify-center rounded-2xl bg-accent text-[16px] font-bold text-white hover:bg-accent-dark disabled:opacity-60">
-          ক্যাশ মেলানো জমা দিন
+          {say("Send the closing", "ক্যাশ মেলানো জমা দিন")}
         </SubmitButton>
-        <p className="mt-2 text-[12px] text-muted">জমা দিলে হিসাব আর সুপার অ্যাডমিন দেখতে পাবেন। থাকার কথা অঙ্কটা সার্ভার আবার হিসাব করে রাখে।</p>
+        <p className="mt-2 text-[12px] text-muted">{say("Accounts and the super admin will see it. The server works out again what the cash should be.", "জমা দিলে হিসাব আর সুপার অ্যাডমিন দেখতে পাবেন। থাকার কথা অঙ্কটা সার্ভার আবার হিসাব করে রাখে।")}</p>
       </section>
     </form>
   );

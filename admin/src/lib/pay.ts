@@ -1,3 +1,5 @@
+import { say } from "@/lib/say";
+
 // The student's pay page (/pay/<token>): what the link shows and what may be paid.
 
 export type PayInstallment = { id: string; label: string; due_on: string; due: number };
@@ -95,32 +97,54 @@ export function chooseAmount(
   if (choice === "all") return { amount: info.payable, installmentId: null };
   if (choice.startsWith("inst:")) {
     const inst = info.installments.find((i) => `inst:${i.id}` === choice);
-    if (!inst) return { error: "কিস্তিটা আর বাকি নেই। পাতাটা আবার খুলুন।" };
+    if (!inst) return { error: say("This instalment is no longer due. Open the page again.", "কিস্তিটা আর বাকি নেই। পাতাটা আবার খুলুন।") };
     return { amount: Math.min(inst.due, info.payable), installmentId: inst.id };
   }
   if (choice === "other" && info.partial_allowed) {
     const text = other.trim().replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d))).replace(/,/g, "");
-    if (!/^\d+(\.\d{1,2})?$/.test(text)) return { error: "টাকার পরিমাণ ঠিকমতো লিখুন।" };
+    if (!/^\d+(\.\d{1,2})?$/.test(text)) return { error: say("Enter the amount correctly.", "টাকার পরিমাণ ঠিকমতো লিখুন।") };
     const amount = Number(text);
-    if (amount < 10) return { error: "কমপক্ষে ৳১০ দিতে হবে।" };
-    if (amount > info.payable) return { error: "বাকির চেয়ে বেশি দেওয়া যাবে না।" };
+    if (amount < 10) return { error: say("You must pay at least ৳10.", "কমপক্ষে ৳১০ দিতে হবে।") };
+    if (amount > info.payable) return { error: say("You cannot pay more than what is due.", "বাকির চেয়ে বেশি দেওয়া যাবে না।") };
     return { amount, installmentId: null };
   }
-  return { error: "কত টাকা দেবেন বেছে নিন।" };
+  return { error: say("Choose how much you will pay.", "কত টাকা দেবেন বেছে নিন।") };
 }
 
 // Errors from the pay-start edge function, in Bangla.
 export const PAY_ERRORS: Record<string, string> = {
-  link_not_found: "এই লিংক আর কাজ করে না। অফিস থেকে নতুন লিংক নিন।",
-  student_archived: "এই লিংক আর কাজ করে না। অফিসে যোগাযোগ করুন।",
-  amount_exceeds_due: "বাকি বদলে গেছে। পাতাটা আবার খুলুন।",
-  installment_not_due: "কিস্তিটা আর বাকি নেই। পাতাটা আবার খুলুন।",
-  partial_not_allowed: "পুরো বাকি বা একটা পুরো কিস্তি দিতে হবে।",
-  invalid_amount: "টাকার পরিমাণ ঠিক নেই।",
-  amount_too_small: "অনলাইনে একবারে কমপক্ষে ৳১০ দিতে হয়।",
-  amount_too_large: "অনলাইনে একবারে ৳৫,০০,০০০-এর বেশি দেওয়া যায় না। কম করে কয়েকবারে দিন, বা অফিসে দিন।",
-  too_many_attempts: "অনেকবার চেষ্টা হয়েছে। এক ঘণ্টা পরে আবার চেষ্টা করুন।",
-  not_configured: "অনলাইন পেমেন্ট এখনো চালু হয়নি। অফিসে টাকা দিন।",
-  gateway_error: "পেমেন্টের পাতা খোলা যায়নি। একটু পরে আবার চেষ্টা করুন।",
+  get link_not_found() {
+    return say("This link no longer works. Get a new one from the office.", "এই লিংক আর কাজ করে না। অফিস থেকে নতুন লিংক নিন।");
+  },
+  get student_archived() {
+    return say("This link no longer works. Please contact the office.", "এই লিংক আর কাজ করে না। অফিসে যোগাযোগ করুন।");
+  },
+  get amount_exceeds_due() {
+    return say("The amount due has changed. Open the page again.", "বাকি বদলে গেছে। পাতাটা আবার খুলুন।");
+  },
+  get installment_not_due() {
+    return say("This instalment is no longer due. Open the page again.", "কিস্তিটা আর বাকি নেই। পাতাটা আবার খুলুন।");
+  },
+  get partial_not_allowed() {
+    return say("You must pay the whole balance or one whole instalment.", "পুরো বাকি বা একটা পুরো কিস্তি দিতে হবে।");
+  },
+  get invalid_amount() {
+    return say("The amount is not right.", "টাকার পরিমাণ ঠিক নেই।");
+  },
+  get amount_too_small() {
+    return say("The least you can pay online is ৳10.", "অনলাইনে একবারে কমপক্ষে ৳১০ দিতে হয়।");
+  },
+  get amount_too_large() {
+    return say("At most ৳5,00,000 can be paid online at a time. Pay in parts, or at the office.", "অনলাইনে একবারে ৳৫,০০,০০০-এর বেশি দেওয়া যায় না। কম করে কয়েকবারে দিন, বা অফিসে দিন।");
+  },
+  get too_many_attempts() {
+    return say("Too many tries. Please try again in an hour.", "অনেকবার চেষ্টা হয়েছে। এক ঘণ্টা পরে আবার চেষ্টা করুন।");
+  },
+  get not_configured() {
+    return say("Online payment is not open yet. Please pay at the office.", "অনলাইন পেমেন্ট এখনো চালু হয়নি। অফিসে টাকা দিন।");
+  },
+  get gateway_error() {
+    return say("The payment page could not be opened. Please try again in a moment.", "পেমেন্টের পাতা খোলা যায়নি। একটু পরে আবার চেষ্টা করুন।");
+  },
 };
-export const PAY_FAILED = "শুরু করা যায়নি। একটু পরে আবার চেষ্টা করুন।";
+export const payFailed = () => say("It could not be started. Please try again in a moment.", "শুরু করা যায়নি। একটু পরে আবার চেষ্টা করুন।");

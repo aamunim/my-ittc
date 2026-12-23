@@ -12,8 +12,11 @@ import { cardPath } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
 import { DesignEditor } from "./design-editor";
 import { SuccessNotice } from "@/components/toast";
+import { say } from "@/lib/say";
 
-export const metadata: Metadata = { title: "আইডি কার্ডের নকশা" };
+export function generateMetadata(): Metadata {
+  return { title: say("ID card design", "আইডি কার্ডের নকশা") };
+}
 
 export default async function IdCardDesignPage({ searchParams }: PageProps<"/id-cards/design">) {
   await requireRole(CAN.idCards);
@@ -34,15 +37,15 @@ export default async function IdCardDesignPage({ searchParams }: PageProps<"/id-
   return (
     <>
       <PageHeader
-        title="আইডি কার্ডের নকশা"
-        subtitle="এখানে যা বদলাবেন, এর পর থেকে প্রিন্ট করা সব কার্ডে তা-ই আসবে"
+        title={say("ID card design", "আইডি কার্ডের নকশা")}
+        subtitle={say("What you change here comes on every card printed from now on", "এখানে যা বদলাবেন, এর পর থেকে প্রিন্ট করা সব কার্ডে তা-ই আসবে")}
         actions={
           <Link href="/id-cards" className={btn.secondary}>
-            কার্ড প্রিন্ট
+            {say("Print cards", "কার্ড প্রিন্ট")}
           </Link>
         }
       />
-      {saved ? <SuccessNotice>নকশা সেভ হয়েছে।</SuccessNotice> : null}
+      {saved ? <SuccessNotice>{say("The design is saved.", "নকশা সেভ হয়েছে।")}</SuccessNotice> : null}
       <DesignEditor sampleQr={sampleQr} initial={toDesign(data?.config)} signature={data?.signature ?? null} institution={institution} />
     </>
   );

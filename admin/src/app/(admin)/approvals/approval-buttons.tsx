@@ -1,11 +1,12 @@
 "use client";
 
 import { useActionState, useRef } from "react";
-import { addNote, NOTE_CHIPS } from "@/lib/approval-inbox";
+import { addNote, noteChips } from "@/lib/approval-inbox";
 import { bnNumber } from "@/lib/format";
 import { SubmitButton } from "@/components/submit-button";
 import { btn, inputClass } from "@/components/ui";
 import { useResponseKey } from "@/lib/use-response-key";
+import { say } from "@/lib/say";
 import type { DecisionState } from "./actions";
 
 const okBtn =
@@ -51,7 +52,7 @@ export function DecideForm({
     <form key={key} action={formAction} className="flex flex-col gap-2">
       {inbox ? (
         <div className="flex flex-wrap gap-1.5">
-          {NOTE_CHIPS.map((c) => (
+          {noteChips().map((c) => (
             <button
               key={c}
               type="button"
@@ -73,8 +74,8 @@ export function DecideForm({
         name="note"
         defaultValue={state?.values?.note ?? ""}
         maxLength={300}
-        placeholder="নোট (নাকচ করলে বাধ্যতামূলক)"
-        aria-label="সিদ্ধান্তের নোট"
+        placeholder={say("Note (needed when you refuse)", "নোট (নাকচ করলে বাধ্যতামূলক)")}
+        aria-label={say("Note on the decision", "সিদ্ধান্তের নোট")}
         className={`${inputClass} h-10`}
       />
       <div className="flex flex-wrap gap-2">
@@ -86,18 +87,18 @@ export function DecideForm({
           disabled={pending}
           className={okBtn}
         >
-          অনুমোদন
+          {say("Approve", "অনুমোদন")}
           {inbox ? <kbd className="ml-2 hidden rounded border border-white/40 px-1 lg:inline font-mono text-[11px]">A</kbd> : null}
         </button>
         <button id={inbox ? "decide-reject" : undefined} type="submit" name="decision" value="reject" disabled={pending} className={badBtn}>
-          নাকচ
+          {say("Refused", "নাকচ")}
           {inbox ? <kbd className="ml-2 hidden rounded border border-bad/40 px-1 lg:inline font-mono text-[11px]">R</kbd> : null}
         </button>
       </div>
       {partialMax ? (
         <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-ok-line bg-ok-soft/50 px-2.5 py-1.5">
           <label htmlFor="decide-amount" className="text-[13px]">
-            কম দিন: ৳
+            {say("Give less: ৳", "কম দিন: ৳")}
           </label>
           <input
             id="decide-amount"
@@ -105,7 +106,7 @@ export function DecideForm({
             inputMode="decimal"
             autoComplete="off"
             defaultValue={state?.values?.amount ?? ""}
-            placeholder={`${bnNumber(partialMax)}-এর কম`}
+            placeholder={say(`Less than ${bnNumber(partialMax)}`, `${bnNumber(partialMax)}-এর কম`)}
             // Enter here must approve the smaller amount, not the full one.
             onKeyDown={(ev) => {
               if (ev.key === "Enter") {
@@ -116,7 +117,7 @@ export function DecideForm({
             className={`${inputClass} h-9 w-36!`}
           />
           <button ref={partial} type="submit" name="decision" value="partial" disabled={pending} className={`${okBtn} h-9!`}>
-            এই অঙ্কে অনুমোদন
+            {say("Approve this amount", "এই অঙ্কে অনুমোদন")}
           </button>
         </div>
       ) : null}
@@ -131,10 +132,10 @@ export function WithdrawButton({ action }: { action: (prev: DecisionState) => Pr
   return (
     <form
       action={formAction}
-      onSubmit={(ev) => !window.confirm("অনুরোধটি তুলে নেবেন?") && ev.preventDefault()}
+      onSubmit={(ev) => !window.confirm(say("Withdraw the request?", "অনুরোধটি তুলে নেবেন?")) && ev.preventDefault()}
       className="flex flex-col items-end gap-1"
     >
-      <SubmitButton className={`${btn.secondary} h-10! px-4! text-bad!`}>তুলে নিন</SubmitButton>
+      <SubmitButton className={`${btn.secondary} h-10! px-4! text-bad!`}>{say("Withdraw", "তুলে নিন")}</SubmitButton>
       <Result state={state} />
     </form>
   );
@@ -172,7 +173,7 @@ export function MessageForm({
         placeholder={placeholder}
         className={`${inputClass} h-auto py-2`}
       />
-      <SubmitButton className={`${btn.secondary} h-10! self-start px-4!`} pendingText="পাঠানো হচ্ছে…">
+      <SubmitButton className={`${btn.secondary} h-10! self-start px-4!`} pendingText={say("Sending…", "পাঠানো হচ্ছে…")}>
         {submit}
       </SubmitButton>
       <Result state={state} />

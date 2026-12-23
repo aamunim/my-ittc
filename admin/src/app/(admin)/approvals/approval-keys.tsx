@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { say } from "@/lib/say";
 
 // J and K move through the list, A approves after a confirm, R rejects (or puts the cursor in the note first,
 // since a rejection needs one). Keys typed into a field are left alone.
@@ -19,7 +20,7 @@ export function ApprovalKeys({ prevHref, nextHref }: { prevHref: string | null; 
       else if (key === "a") {
         // One stray key must not approve money: ask first.
         const ok = document.getElementById("decide-approve");
-        if (ok && window.confirm("অনুরোধটি অনুমোদন দেবেন?")) ok.click();
+        if (ok && window.confirm(say("Approve this request?", "অনুরোধটি অনুমোদন দেবেন?"))) ok.click();
       } else if (key === "r") {
         const note = document.getElementById("decide-note");
         if (note instanceof HTMLInputElement && note.value.trim()) document.getElementById("decide-reject")?.click();

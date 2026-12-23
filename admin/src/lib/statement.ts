@@ -1,3 +1,5 @@
+import { say } from "@/lib/say";
+
 // A student's account statement: the ledger told as lines a guardian can read, oldest first,
 // each with what it added or took off and the balance after it.
 
@@ -33,11 +35,21 @@ export type StatementLine = {
 };
 
 const TITLES: Record<StatementLine["kind"], [string, string]> = {
-  charge: ["ফি ধার্য", "ধার্য ফি বাতিল"],
-  late_fee: ["বিলম্ব ফি", "বিলম্ব ফি বাতিল"],
-  discount: ["ছাড়", "ছাড় বাতিল"],
-  payment: ["জমা", "জমা বাতিল (রসিদ বাতিল)"],
-  refund: ["টাকা ফেরত", "ফেরত বাতিল"],
+  get charge(): [string, string] {
+    return [say("Fee charged", "ফি ধার্য"), say("Fee charge cancelled", "ধার্য ফি বাতিল")];
+  },
+  get late_fee(): [string, string] {
+    return [say("Late fee", "বিলম্ব ফি"), say("Late fee cancelled", "বিলম্ব ফি বাতিল")];
+  },
+  get discount(): [string, string] {
+    return [say("Discount", "ছাড়"), say("Discount cancelled", "ছাড় বাতিল")];
+  },
+  get payment(): [string, string] {
+    return [say("Paid", "জমা"), say("Payment cancelled (receipt cancelled)", "জমা বাতিল (রসিদ বাতিল)")];
+  },
+  get refund(): [string, string] {
+    return [say("Refund", "টাকা ফেরত"), say("Refund cancelled", "ফেরত বাতিল")];
+  },
 };
 
 function uniq(list: string[]): string[] {
@@ -80,7 +92,7 @@ export function buildStatement(
     let detail: string;
     if (first.receipt_id) {
       const r = names.receipt.get(first.receipt_id);
-      detail = r ? `রসিদ ${r.receipt_no} · ${names.method(r.method)}` : "";
+      detail = r ? say(`Receipt ${r.receipt_no} · ${names.method(r.method)}`, `রসিদ ${r.receipt_no} · ${names.method(r.method)}`) : "";
       if (installments.length) detail += `${detail ? " · " : ""}${installments.join(", ")}`;
     } else {
       detail = [heads.join(", "), installments.join(", ")].filter(Boolean).join(" · ");

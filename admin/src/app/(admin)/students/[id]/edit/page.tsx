@@ -7,8 +7,11 @@ import { requireRole } from "@/lib/auth";
 import { loadCourseOptions } from "@/lib/courses";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
-export const metadata: Metadata = { title: "স্টুডেন্টের তথ্য বদলান" };
+export function generateMetadata(): Metadata {
+  return { title: say("Change the student's details", "স্টুডেন্টের তথ্য বদলান") };
+}
 
 export default async function EditStudentPage({ params }: PageProps<"/students/[id]/edit">) {
   await requireRole(CAN.editStudents);
@@ -26,7 +29,7 @@ export default async function EditStudentPage({ params }: PageProps<"/students/[
 
   return (
     <>
-      <PageHeader title="তথ্য বদলান" subtitle={`${s.full_name} · ${s.student_code}`} />
+      <PageHeader title={say("Change details", "তথ্য বদলান")} subtitle={`${s.full_name} · ${s.student_code}`} />
       <Card className="p-5 sm:p-6">
         <StudentForm
           action={updateStudent.bind(null, s.id)}
@@ -35,7 +38,7 @@ export default async function EditStudentPage({ params }: PageProps<"/students/[
           defaults={s}
           showStatus
           cancelHref={`/students/${s.id}`}
-          submitLabel="সেভ করুন"
+          submitLabel={say("Save", "সেভ করুন")}
         />
       </Card>
     </>

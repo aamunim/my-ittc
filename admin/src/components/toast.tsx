@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Notice } from "@/components/ui";
+import { say } from "@/lib/say";
 
 const EVENT = "app-toast";
 type Toast = { id: number; text: string };
@@ -51,7 +52,7 @@ export function Toaster() {
           <span className="line-clamp-3 flex-1">{t.text}</span>
           <button
             type="button"
-            aria-label="বন্ধ করুন"
+            aria-label={say("Close", "বন্ধ করুন")}
             className="text-muted hover:text-ink"
             onClick={() => setList((l) => l.filter((x) => x.id !== t.id))}
           >

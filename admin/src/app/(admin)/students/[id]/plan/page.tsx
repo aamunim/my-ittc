@@ -9,8 +9,11 @@ import { loadPlanOptions } from "@/lib/fee-plan-load";
 import { todayDhaka } from "@/lib/format";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
-export const metadata: Metadata = { title: "প্ল্যান দিন" };
+export function generateMetadata(): Metadata {
+  return { title: say("Give a plan", "প্ল্যান দিন") };
+}
 
 export default async function StudentPlanPage({ params, searchParams }: PageProps<"/students/[id]/plan">) {
   await requireRole(CAN.editFees);
@@ -29,8 +32,8 @@ export default async function StudentPlanPage({ params, searchParams }: PageProp
 
   const header = (
     <>
-      <PageHeader title="প্ল্যান দিন" subtitle={`${s.student_code} · ${s.full_name}`} />
-      {failed ? <Notice tone="warn">স্টুডেন্ট যোগ হয়েছে, কিন্তু বাছাই করা প্ল্যান দেওয়া যায়নি। এখান থেকে আবার দিন।</Notice> : null}
+      <PageHeader title={say("Give a plan", "প্ল্যান দিন")} subtitle={`${s.student_code} · ${s.full_name}`} />
+      {failed ? <Notice tone="warn">{say("The student has been added, but the chosen plan could not be given. Give it again from here.", "স্টুডেন্ট যোগ হয়েছে, কিন্তু বাছাই করা প্ল্যান দেওয়া যায়নি। এখান থেকে আবার দিন।")}</Notice> : null}
     </>
   );
   const stop = (text: string) => (
@@ -38,12 +41,12 @@ export default async function StudentPlanPage({ params, searchParams }: PageProp
       {header}
       <Notice tone="warn">{text}</Notice>
       <Link href={back} className={btn.secondary}>
-        ← স্টুডেন্টের পাতা
+        {say("← Student's page", "← স্টুডেন্টের পাতা")}
       </Link>
     </>
   );
-  if (s.status === "archived") return stop("আর্কাইভ করা স্টুডেন্টকে প্ল্যান দেওয়া যায় না।");
-  if (!s.course_id) return stop("এই স্টুডেন্টের কোর্স দেওয়া নেই। আগে তথ্য বদলান থেকে কোর্স দিন।");
+  if (s.status === "archived") return stop(say("A plan cannot be given to an archived student.", "আর্কাইভ করা স্টুডেন্টকে প্ল্যান দেওয়া যায় না।"));
+  if (!s.course_id) return stop(say("This student has no course. Set one under Change details first.", "এই স্টুডেন্টের কোর্স দেওয়া নেই। আগে তথ্য বদলান থেকে কোর্স দিন।"));
 
   const [plans, given] = await Promise.all([
     loadPlanOptions(supabase, s.course_id),
@@ -54,17 +57,17 @@ export default async function StudentPlanPage({ params, searchParams }: PageProp
   const open = plans.filter((p) => !has.has(p.id));
   const own = (
     <Link href={`/students/${s.id}/plan/own`} className={btn.link}>
-      নিজস্ব প্ল্যান বানান (শুধু এই স্টুডেন্টের জন্য) →
+      {say("Make an own plan (only for this student) →", "নিজস্ব প্ল্যান বানান (শুধু এই স্টুডেন্টের জন্য) →")}
     </Link>
   );
   if (open.length === 0 && plans.length > 0)
     return (
       <>
-        {stop(`${s.courses?.name ?? "এই কোর্স"}-এর সব চালু প্ল্যান এই স্টুডেন্টকে আগেই দেওয়া হয়েছে।`)}
+        {stop(say(`This student already has all the active plans of ${s.courses?.name ?? "this course"}.`, `${s.courses?.name ?? "এই কোর্স"}-এর সব চালু প্ল্যান এই স্টুডেন্টকে আগেই দেওয়া হয়েছে।`))}
         {own}
       </>
     );
-  if (open.length === 0) return stop(`${s.courses?.name ?? "এই কোর্স"}-এর কোনো চালু প্ল্যান নেই। ফি সেটআপে প্ল্যান বানান।`);
+  if (open.length === 0) return stop(say(`${s.courses?.name ?? "this course"} has no active plan. Make one in Fee setup.`, `${s.courses?.name ?? "এই কোর্স"}-এর কোনো চালু প্ল্যান নেই। ফি সেটআপে প্ল্যান বানান।`));
 
   const today = todayDhaka();
   return (

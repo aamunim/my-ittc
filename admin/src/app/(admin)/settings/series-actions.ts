@@ -5,8 +5,9 @@ import { requireRole } from "@/lib/auth";
 import { bnNumber } from "@/lib/format";
 import { checkSeries, highestFromError } from "@/lib/receipt-series";
 import { CAN } from "@/lib/roles";
-import { STEP_UP_MESSAGE, isStepUpError } from "@/lib/security";
+import { stepUpMessage, isStepUpError } from "@/lib/security";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 export type SeriesState =
   | { message?: string; saved?: string; errors?: Record<string, string>; values?: Record<string, string> }
@@ -33,23 +34,23 @@ export async function startSeries(_prev: SeriesState, formData: FormData): Promi
     p_note: v.note,
   });
   if (error) {
-    if (isStepUpError(error.message)) return { message: STEP_UP_MESSAGE, values };
+    if (isStepUpError(error.message)) return { message: stepUpMessage(), values };
     if (error.message.includes("series_start_too_low")) {
       const high = highestFromError(`${error.message} ${error.details ?? ""}`);
       return {
         errors: {
           start: high
-            ? `এই ধরনের নম্বর ${bnNumber(high)} পর্যন্ত আগেই দেওয়া হয়েছে। ${bnNumber(high + 1)} বা তার বেশি দিন।`
-            : "এই নম্বর আগেই দেওয়া হয়েছে। আরও বড় সংখ্যা দিন।",
+            ? say(`Numbers of this kind have already been used up to ${bnNumber(high)}. Enter ${bnNumber(high + 1)} or more.`, `এই ধরনের নম্বর ${bnNumber(high)} পর্যন্ত আগেই দেওয়া হয়েছে। ${bnNumber(high + 1)} বা তার বেশি দিন।`)
+            : say("This number has already been used. Enter a larger one.", "এই নম্বর আগেই দেওয়া হয়েছে। আরও বড় সংখ্যা দিন।"),
         },
         values,
       };
     }
-    if (error.message.includes("invalid_prefix")) return { errors: { prefix: "শুধু ইংরেজি অক্ষর আর সংখ্যা।" }, values };
-    return { message: "নতুন সিরিজ চালু করা যায়নি। আবার চেষ্টা করুন।", values };
+    if (error.message.includes("invalid_prefix")) return { errors: { prefix: say("Only English letters and digits.", "শুধু ইংরেজি অক্ষর আর সংখ্যা।") }, values };
+    return { message: say("The new series could not be started. Please try again.", "নতুন সিরিজ চালু করা যায়নি। আবার চেষ্টা করুন।"), values };
   }
   revalidatePath("/settings");
   revalidatePath("/receipts/register");
   const first = (data as { first_no?: string } | null)?.first_no ?? "";
-  return { saved: `নতুন সিরিজ চালু হয়েছে। পরের রসিদের নম্বর হবে ${first}।` };
+  return { saved: say(`The new series has started. The next receipt will be ${first}.`, `নতুন সিরিজ চালু হয়েছে। পরের রসিদের নম্বর হবে ${first}।`) };
 }

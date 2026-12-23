@@ -2,10 +2,11 @@
 
 import { useFormStatus } from "react-dom";
 import { btn } from "@/components/ui";
+import { say } from "@/lib/say";
 
 export function SubmitButton({
   children,
-  pendingText = "অপেক্ষা করুন…",
+  pendingText = say("Please wait…", "অপেক্ষা করুন…"),
   className = btn.primary,
   disabled = false,
   name,

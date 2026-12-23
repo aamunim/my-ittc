@@ -7,6 +7,7 @@ import { bnDate, bnDateTime, bnNumber, taka } from "@/lib/format";
 import { METHOD_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { type ScanHistoryItem, scanHistory } from "@/lib/scan-bus";
 import { CARD_REVOKE_REASONS, type ScanReply, type ScanResult, type ScanStudent } from "@/lib/scan-types";
+import { say } from "@/lib/say";
 
 type Tone = "ok" | "warn" | "bad";
 
@@ -29,19 +30,19 @@ export function scanTone(r: ScanResult): Tone {
 export function scanLabel(r: ScanResult): string {
   switch (r.type) {
     case "student":
-      return `${r.student.name}${r.card?.revokedAt ? " (বাতিল কার্ড)" : ""}`;
+      return `${r.student.name}${r.card?.revokedAt ? say(" (cancelled card)", " (বাতিল কার্ড)") : ""}`;
     case "receipt":
-      return `রসিদ ${r.receipt.no}${r.receipt.cancelled ? " (বাতিল)" : ""}`;
+      return say(`Receipt ${r.receipt.no}${r.receipt.cancelled ? " (cancelled)" : ""}`, `রসিদ ${r.receipt.no}${r.receipt.cancelled ? " (বাতিল)" : ""}`);
     case "foreign":
-      return r.what === "card" ? "অন্য প্রতিষ্ঠানের কার্ড" : r.what === "receipt" ? "অন্য প্রতিষ্ঠানের রসিদ" : "অচেনা লিংক";
+      return r.what === "card" ? say("A card of another college", "অন্য প্রতিষ্ঠানের কার্ড") : r.what === "receipt" ? say("A receipt of another college", "অন্য প্রতিষ্ঠানের রসিদ") : say("Unknown link", "অচেনা লিংক");
     case "fake_card":
-      return "অচেনা কার্ড";
+      return say("Unknown card", "অচেনা কার্ড");
     case "fake_receipt":
-      return "অচেনা রসিদ";
+      return say("Unknown receipt", "অচেনা রসিদ");
     case "not_found":
-      return `পাওয়া যায়নি: ${r.text}`;
+      return say(`Not found: ${r.text}`, `পাওয়া যায়নি: ${r.text}`);
     case "error":
-      return "খোঁজা যায়নি";
+      return say("The search did not work", "খোঁজা যায়নি");
   }
 }
 
@@ -99,7 +100,7 @@ function StudentBody({ s, dim }: { s: ScanStudent; dim: boolean }) {
         <div className="min-w-0">
           <div className="text-[20px] leading-tight font-bold">{s.name}</div>
           <div className="font-mono text-[14px] text-muted">{s.code}</div>
-          <div className="mt-1 text-[14px] text-muted">{[s.course, s.batch].filter(Boolean).join(" · ") || "কোর্স নেই"}</div>
+          <div className="mt-1 text-[14px] text-muted">{[s.course, s.batch].filter(Boolean).join(" · ") || say("No course", "কোর্স নেই")}</div>
           <span
             className={`mt-1.5 inline-block rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${
               s.status === "active" ? "bg-ok-soft text-ok" : "bg-warn-soft text-warn"
@@ -110,13 +111,13 @@ function StudentBody({ s, dim }: { s: ScanStudent; dim: boolean }) {
         </div>
       </div>
       <div className="grid grid-cols-3 gap-2">
-        <Stat label="মোট বাকি" value={taka(s.balance)} tone={s.balance > 0 ? "plain" : "ok"} />
-        <Stat label="মেয়াদ পেরোনো" value={taka(s.overdue)} tone={s.overdue > 0 ? "bad" : "plain"} />
-        <Stat label="পরের কিস্তি" value={s.nextDue ? taka(s.nextDue.amount) : "—"} sub={s.nextDue ? bnDate(s.nextDue.dueOn) : undefined} />
+        <Stat label={say("Total due", "মোট বাকি")} value={taka(s.balance)} tone={s.balance > 0 ? "plain" : "ok"} />
+        <Stat label={say("Overdue", "মেয়াদ পেরোনো")} value={taka(s.overdue)} tone={s.overdue > 0 ? "bad" : "plain"} />
+        <Stat label={say("Next instalment", "পরের কিস্তি")} value={s.nextDue ? taka(s.nextDue.amount) : "—"} sub={s.nextDue ? bnDate(s.nextDue.dueOn) : undefined} />
       </div>
       <p className="text-[13px] text-muted">
-        {s.lastPaid ? `শেষ জমা ${taka(s.lastPaid.amount)}, ${bnDateTime(s.lastPaid.at)}` : "এখনো কোনো জমা নেই"}
-        {s.liveCard ? ` · চালু কার্ড নং ${bnNumber(s.liveCard)}` : " · কার্ড এখনো প্রিন্ট হয়নি"}
+        {s.lastPaid ? say(`Last paid ${taka(s.lastPaid.amount)}, ${bnDateTime(s.lastPaid.at)}`, `শেষ জমা ${taka(s.lastPaid.amount)}, ${bnDateTime(s.lastPaid.at)}`) : say("Nothing paid yet", "এখনো কোনো জমা নেই")}
+        {s.liveCard ? say(` · Active card no. ${bnNumber(s.liveCard)}`, ` · চালু কার্ড নং ${bnNumber(s.liveCard)}`) : say(" · Card not printed yet", " · কার্ড এখনো প্রিন্ট হয়নি")}
       </p>
     </div>
   );
@@ -131,26 +132,24 @@ function Body({ reply }: { reply: ScanReply }) {
       const band = card?.revokedAt ? (
         <Band
           tone="bad"
-          title="বাতিল কার্ড!"
+          title={say("Cancelled card!", "বাতিল কার্ড!")}
           sub={
             <>
-              কার্ড নং {bnNumber(card.serial)} বাতিল হয়েছে {bnDate(card.revokedAt)}
-              {card.reason ? ` (${CARD_REVOKE_REASONS[card.reason]}${card.note ? `: ${card.note}` : ""})` : ""}।{" "}
-              {s.liveCard ? `এখনকার কার্ড নং ${bnNumber(s.liveCard)}।` : "নতুন কার্ড এখনো প্রিন্ট হয়নি।"} কার্ডটি রেখে দিন।
+              {say(`Card no. ${bnNumber(card.serial)} was cancelled ${bnDate(card.revokedAt)}${card.reason ? ` (${CARD_REVOKE_REASONS[card.reason]}${card.note ? `: ${card.note}` : ""})` : ""}. ${s.liveCard ? `The present card is no. ${bnNumber(s.liveCard)}.` : "A new card has not been printed yet."} Keep the card.`, `কার্ড নং ${bnNumber(card.serial)} বাতিল হয়েছে ${bnDate(card.revokedAt)}${card.reason ? ` (${CARD_REVOKE_REASONS[card.reason]}${card.note ? `: ${card.note}` : ""})` : ""}। ${s.liveCard ? `এখনকার কার্ড নং ${bnNumber(s.liveCard)}।` : "নতুন কার্ড এখনো প্রিন্ট হয়নি।"} কার্ডটি রেখে দিন।`)}
             </>
           }
         />
       ) : s.status !== "active" ? (
         <Band
           tone="warn"
-          title="স্টুডেন্ট এখন চালু নেই"
-          sub={`অবস্থা: ${STUDENT_STATUS_NAMES[s.status as keyof typeof STUDENT_STATUS_NAMES] ?? s.status}`}
+          title={say("Not an active student", "স্টুডেন্ট এখন চালু নেই")}
+          sub={say(`Status: ${STUDENT_STATUS_NAMES[s.status as keyof typeof STUDENT_STATUS_NAMES] ?? s.status}`, `অবস্থা: ${STUDENT_STATUS_NAMES[s.status as keyof typeof STUDENT_STATUS_NAMES] ?? s.status}`)}
         />
       ) : (
         <Band
           tone="ok"
-          title={r.via === "card" ? "আইডি কার্ড বৈধ" : "স্টুডেন্ট পাওয়া গেছে"}
-          sub={r.via === "card" && card ? `কার্ড নং ${bnNumber(card.serial)} · ইস্যু ${bnDate(card.issuedAt)}` : "Student ID বারকোড থেকে"}
+          title={r.via === "card" ? say("The ID card is valid", "আইডি কার্ড বৈধ") : say("Student found", "স্টুডেন্ট পাওয়া গেছে")}
+          sub={r.via === "card" && card ? say(`Card no. ${bnNumber(card.serial)} · issued ${bnDate(card.issuedAt)}`, `কার্ড নং ${bnNumber(card.serial)} · ইস্যু ${bnDate(card.issuedAt)}`) : say("From the student ID barcode", "Student ID বারকোড থেকে")}
         />
       );
       return (
@@ -167,13 +166,13 @@ function Body({ reply }: { reply: ScanReply }) {
         <>
           <Band
             tone={tone}
-            title={x.cancelled ? "বাতিল রসিদ" : x.refunded > 0 ? "আসল রসিদ · টাকা ফেরত হয়েছে" : "আসল রসিদ ✓"}
+            title={x.cancelled ? say("Cancelled receipt", "বাতিল রসিদ") : x.refunded > 0 ? say("Genuine receipt · money refunded", "আসল রসিদ · টাকা ফেরত হয়েছে") : say("Genuine receipt ✓", "আসল রসিদ ✓")}
             sub={
               x.cancelled
-                ? `কারণ: ${x.cancelReason ?? "—"}`
+                ? say(`Reason: ${x.cancelReason ?? "—"}`, `কারণ: ${x.cancelReason ?? "—"}`)
                 : x.refunded > 0
-                  ? `${taka(x.refunded)} ফেরত দেওয়া হয়েছে`
-                  : "আমাদের হিসাবে আছে, ঠিক আছে"
+                  ? say(`${taka(x.refunded)} refunded`, `${taka(x.refunded)} ফেরত দেওয়া হয়েছে`)
+                  : say("It is in our accounts and correct", "আমাদের হিসাবে আছে, ঠিক আছে")
             }
           />
           <div className="px-5 pt-4">
@@ -182,25 +181,24 @@ function Body({ reply }: { reply: ScanReply }) {
               <span className={`text-[26px] font-bold ${x.cancelled ? "text-muted line-through" : ""}`}>{taka(x.amount)}</span>
             </div>
             <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[14.5px]">
-              <dt className="text-muted">স্টুডেন্ট</dt>
+              <dt className="text-muted">{say("Student", "স্টুডেন্ট")}</dt>
               <dd className="truncate">
                 {x.studentName} <span className="font-mono text-[13px] text-muted">{x.studentCode}</span>
               </dd>
-              <dt className="text-muted">{x.kind === "refund" ? "ফেরত" : "জমা"}</dt>
+              <dt className="text-muted">{x.kind === "refund" ? say("Refund", "ফেরত") : say("Paid", "জমা")}</dt>
               <dd>
                 {METHOD_NAMES[x.method as keyof typeof METHOD_NAMES] ?? x.method} · {bnDateTime(x.at)}
               </dd>
-              <dt className="text-muted">নিয়েছেন</dt>
-              <dd>{x.online ? "অনলাইন" : (x.receivedBy ?? "—")}</dd>
-              <dt className="text-muted">অফিস কপি</dt>
+              <dt className="text-muted">{say("Taken by", "নিয়েছেন")}</dt>
+              <dd>{x.online ? say("Online", "অনলাইন") : (x.receivedBy ?? "—")}</dd>
+              <dt className="text-muted">{say("Office copy", "অফিস কপি")}</dt>
               <dd>
-                {x.paperCheckedAt ? <span className="text-ok">মেলানো হয়েছে · {bnDateTime(x.paperCheckedAt)}</span> : "এখনো মেলানো হয়নি"}
+                {x.paperCheckedAt ? <span className="text-ok">{say(`Matched · ${bnDateTime(x.paperCheckedAt)}`, `মেলানো হয়েছে · ${bnDateTime(x.paperCheckedAt)}`)}</span> : say("Not matched yet", "এখনো মেলানো হয়নি")}
               </dd>
             </dl>
             {x.pendingCancel || x.pendingRefund ? (
               <p className="mt-3 rounded-xl bg-warn-soft px-3 py-2 text-[13.5px] text-warn">
-                অনুমোদনের অপেক্ষায়:{" "}
-                {[x.pendingCancel ? "বাতিলের অনুরোধ" : "", x.pendingRefund ? "ফেরতের অনুরোধ" : ""].filter(Boolean).join(", ")}
+                {say(`Waiting for approval: ${[x.pendingCancel ? "Request to cancel" : "", x.pendingRefund ? "Request for a refund" : ""].filter(Boolean).join(", ")}`, `অনুমোদনের অপেক্ষায়: ${[x.pendingCancel ? "বাতিলের অনুরোধ" : "", x.pendingRefund ? "ফেরতের অনুরোধ" : ""].filter(Boolean).join(", ")}`)}
               </p>
             ) : null}
           </div>
@@ -211,18 +209,18 @@ function Body({ reply }: { reply: ScanReply }) {
       return (
         <Band
           tone="bad"
-          title={r.what === "card" ? "অন্য প্রতিষ্ঠানের কার্ড" : r.what === "receipt" ? "অন্য প্রতিষ্ঠানের রসিদ" : "এটা আমাদের কোড নয়"}
-          sub={`এই কোড ${r.host} ঠিকানার। আমাদের প্যানেলের কোনো কার্ড বা রসিদ নয়।`}
+          title={r.what === "card" ? say("A card of another college", "অন্য প্রতিষ্ঠানের কার্ড") : r.what === "receipt" ? say("A receipt of another college", "অন্য প্রতিষ্ঠানের রসিদ") : say("This is not our code", "এটা আমাদের কোড নয়")}
+          sub={say(`This code is for ${r.host}. It is not a card or receipt of our panel.`, `এই কোড ${r.host} ঠিকানার। আমাদের প্যানেলের কোনো কার্ড বা রসিদ নয়।`)}
         />
       );
     case "fake_card":
-      return <Band tone="bad" title="অচেনা কার্ড, জাল হতে পারে" sub="এই QR আমাদের কোনো কার্ডের সাথে মেলে না। কার্ডটি রেখে অফিসে জানান।" />;
+      return <Band tone="bad" title={say("Unknown card, it may be forged", "অচেনা কার্ড, জাল হতে পারে")} sub={say("This QR does not match any of our cards. Keep the card and tell the office.", "এই QR আমাদের কোনো কার্ডের সাথে মেলে না। কার্ডটি রেখে অফিসে জানান।")} />;
     case "fake_receipt":
-      return <Band tone="bad" title="এই রসিদ আমাদের হিসাবে নেই" sub="রসিদটি জাল হতে পারে। টাকা নেওয়ার প্রমাণ হিসেবে নেবেন না।" />;
+      return <Band tone="bad" title={say("This receipt is not in our accounts", "এই রসিদ আমাদের হিসাবে নেই")} sub={say("The receipt may be forged. Do not take it as proof of payment.", "রসিদটি জাল হতে পারে। টাকা নেওয়ার প্রমাণ হিসেবে নেবেন না।")} />;
     case "not_found":
-      return <Band tone="warn" title="কিছু পাওয়া যায়নি" sub={<span className="font-mono">{r.text}</span>} />;
+      return <Band tone="warn" title={say("Nothing found", "কিছু পাওয়া যায়নি")} sub={<span className="font-mono">{r.text}</span>} />;
     case "error":
-      return <Band tone="bad" title="খোঁজা যায়নি" sub="ইন্টারনেট সংযোগ দেখে আবার স্ক্যান করুন।" />;
+      return <Band tone="bad" title={say("The search did not work", "খোঁজা যায়নি")} sub={say("Check the internet connection and scan again.", "ইন্টারনেট সংযোগ দেখে আবার স্ক্যান করুন।")} />;
   }
 }
 
@@ -240,15 +238,15 @@ function Actions({ reply, close }: { reply: ScanReply; close: () => void }) {
       <>
         {take ? (
           <Link ref={first} href={`/counter?id=${s.id}`} onClick={close} className={primary}>
-            <Icon name="cash" className="size-4.5" /> টাকা নিন <kbd className="rounded bg-white/20 px-1.5 text-[12px] font-normal">↵</kbd>
+            <Icon name="cash" className="size-4.5" />{say(" Take payment ", " টাকা নিন ")}<kbd className="rounded bg-white/20 px-1.5 text-[12px] font-normal">↵</kbd>
           </Link>
         ) : null}
         <Link ref={take ? undefined : first} href={`/students/${s.id}`} onClick={close} className={take ? secondary : primary}>
-          <Icon name="users" className="size-4.5" /> স্টুডেন্টের পাতা
+          <Icon name="users" className="size-4.5" />{say(" Student's page", " স্টুডেন্টের পাতা")}
         </Link>
         {revoked && reply.canCards ? (
           <Link href={`/id-cards?student=${s.id}`} onClick={close} className={secondary}>
-            <Icon name="card" className="size-4.5" /> নতুন কার্ড প্রিন্ট
+            <Icon name="card" className="size-4.5" />{say(" Print a new card", " নতুন কার্ড প্রিন্ট")}
           </Link>
         ) : null}
       </>
@@ -259,21 +257,21 @@ function Actions({ reply, close }: { reply: ScanReply; close: () => void }) {
     return (
       <>
         <Link ref={first} href={`/receipts/${x.id}`} onClick={close} className={primary}>
-          <Icon name="receipt" className="size-4.5" /> রসিদ খুলুন
+          <Icon name="receipt" className="size-4.5" />{say(" Open the receipt", " রসিদ খুলুন")}
         </Link>
         {!x.cancelled ? (
           <Link href={`/receipts/${x.id}?print=1`} onClick={close} className={secondary}>
-            <Icon name="print" className="size-4.5" /> আবার প্রিন্ট
+            <Icon name="print" className="size-4.5" />{say(" Print again", " আবার প্রিন্ট")}
           </Link>
         ) : null}
         {reply.canApprove && !x.cancelled && (!x.pendingCancel || reply.canCancelNow) ? (
           <Link href={`/receipts/${x.id}?ask=cancel`} onClick={close} className={danger}>
-            {reply.canCancelNow ? "রসিদ বাতিল" : "বাতিলের অনুরোধ"}
+            {reply.canCancelNow ? say("Cancel receipt", "রসিদ বাতিল") : say("Request to cancel", "বাতিলের অনুরোধ")}
           </Link>
         ) : null}
         {reply.canApprove && !x.cancelled && x.kind === "payment" && x.refunded < x.amount ? (
           <Link href={`/receipts/${x.id}?ask=refund`} onClick={close} className={secondary}>
-            <Icon name="undo" className="size-4.5" /> ফেরতের অনুরোধ
+            <Icon name="undo" className="size-4.5" />{say(" Request for a refund", " ফেরতের অনুরোধ")}
           </Link>
         ) : null}
       </>
@@ -282,7 +280,7 @@ function Actions({ reply, close }: { reply: ScanReply; close: () => void }) {
   if (r.type === "not_found") {
     return (
       <Link ref={first} href={`/students?q=${encodeURIComponent(r.text)}`} onClick={close} className={primary}>
-        <Icon name="search" className="size-4.5" /> স্টুডেন্টদের মধ্যে খুঁজুন
+        <Icon name="search" className="size-4.5" />{say(" Search among students", " স্টুডেন্টদের মধ্যে খুঁজুন")}
       </Link>
     );
   }
@@ -341,7 +339,7 @@ export function ScanPopup({
         <button
           type="button"
           onClick={onClose}
-          aria-label="বন্ধ করুন"
+          aria-label={say("Close", "বন্ধ করুন")}
           className="absolute top-3.5 right-3.5 z-10 grid size-8 place-items-center rounded-full bg-white/20 text-white hover:bg-white/30"
         >
           <Icon name="x" className="size-4" />
@@ -354,7 +352,7 @@ export function ScanPopup({
               <span className="absolute inset-x-2 top-1/2 h-0.5 animate-pulse rounded bg-accent" />
             </span>
             <div id="scan-title" className="text-[17px] font-semibold">
-              স্ক্যান খোঁজা হচ্ছে…
+              {say("Looking up the scan…", "স্ক্যান খোঁজা হচ্ছে…")}
             </div>
             <div className="max-w-full truncate font-mono text-[12.5px] text-muted">{pending}</div>
           </div>
@@ -364,7 +362,7 @@ export function ScanPopup({
             <div className="flex flex-wrap gap-2 px-5 pt-4 pb-4">
               <Actions reply={reply} close={onClose} />
               <button type="button" onClick={onClose} className={`${secondary} ml-auto`}>
-                বন্ধ <kbd className="rounded border border-line px-1 text-[11px] font-normal text-muted">Esc</kbd>
+                {say("Off ", "বন্ধ ")}<kbd className="rounded border border-line px-1 text-[11px] font-normal text-muted">Esc</kbd>
               </button>
             </div>
           </>

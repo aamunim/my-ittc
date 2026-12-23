@@ -7,8 +7,9 @@ import { Field, Notice, btn, inputClass } from "@/components/ui";
 import { MAX_INSTALLMENTS, rowTotal, type DueMode, type PlanDraft, type PlanErrors, type PlanRow } from "@/lib/fee-plan";
 import { bnDate, bnNumber, taka } from "@/lib/format";
 import { parseAmount, parseDays } from "@/lib/money";
-import { EVERY, MAX_BUILD, ROUNDS, buildRows, planWarnings, previewDates, type Every, type Round } from "@/lib/plan-builder";
+import { EVERY, MAX_BUILD, ROUNDS, buildRows, planWarnings, previewDates, type Every, type Round, instalmentName } from "@/lib/plan-builder";
 import { useResponseKey } from "@/lib/use-response-key";
+import { plural, say } from "@/lib/say";
 import type { PlanState } from "../actions";
 
 export type HeadOption = { id: string; code: string; name: string; active: boolean };
@@ -99,7 +100,7 @@ function EditorFields({
   const addRow = () =>
     setDraft((d) => ({
       ...d,
-      rows: [...d.rows, { label: `কিস্তি ${bnNumber(d.rows.length + 1)}`, due: "", amounts: {} }],
+      rows: [...d.rows, { label: instalmentName(d.rows.length + 1), due: "", amounts: {} }],
     }));
   const removeRow = (i: number) => setDraft((d) => ({ ...d, rows: d.rows.filter((_, j) => j !== i) }));
   const moveRow = (i: number, by: -1 | 1) =>
@@ -129,7 +130,7 @@ function EditorFields({
       const rows = [...d.rows];
       if (i + 1 >= rows.length) {
         if (rows.length >= MAX_INSTALLMENTS) return d;
-        rows.push({ label: `কিস্তি ${bnNumber(rows.length + 1)}`, due: "", amounts: {} });
+        rows.push({ label: instalmentName(rows.length + 1), due: "", amounts: {} });
       }
       rows[i + 1] = { ...rows[i + 1], amounts: { ...rows[i].amounts } };
       return { ...d, rows };
@@ -153,33 +154,32 @@ function EditorFields({
       <input type="hidden" name="draft" value={JSON.stringify(draft)} />
       {studentsWithPlan > 0 ? (
         <Notice tone="warn">
-          এই প্ল্যান {bnNumber(studentsWithPlan)} জন স্টুডেন্টকে দেওয়া আছে। এখানে বদলালে শুধু এরপর যাদের দেওয়া হবে তাদের জন্য খাটবে; যাদের
-          আগেই দেওয়া হয়েছে তাদের কিস্তি বদলাবে না।
+          {say(`${bnNumber(studentsWithPlan)} ${plural(bnNumber(studentsWithPlan), "student has", "students have")} this plan. Changes here apply only to those who get it from now on; the instalments of those who already have it do not change.`, `এই প্ল্যান ${bnNumber(studentsWithPlan)} জন স্টুডেন্টকে দেওয়া আছে। এখানে বদলালে শুধু এরপর যাদের দেওয়া হবে তাদের জন্য খাটবে; যাদের আগেই দেওয়া হয়েছে তাদের কিস্তি বদলাবে না।`)}
         </Notice>
       ) : null}
       {state === "draft" ? (
-        <Notice tone="warn">এটা খসড়া: চালু না করা পর্যন্ত কাউকে দেওয়া যাবে না। তৈরি হলে &ldquo;সেভ ও চালু করুন&rdquo; চাপুন।</Notice>
+        <Notice tone="warn">{say("This is a draft: it cannot be given to anyone until it is turned on. When it is ready, press “Save and turn on”.", "এটা খসড়া: চালু না করা পর্যন্ত কাউকে দেওয়া যাবে না। তৈরি হলে “সেভ ও চালু করুন” চাপুন।")}</Notice>
       ) : null}
       {errors.form ? <Notice tone="bad">{errors.form}</Notice> : null}
 
       <div className="grid gap-4 rounded-2xl border border-line bg-card p-5 md:grid-cols-3">
         {own ? (
           <>
-            <Field label="কারণ" hint="যেমন বৃত্তি, শুধু পরীক্ষা, আগের চুক্তি" error={errors.reason}>
+            <Field label={say("Reason", "কারণ")} hint={say("For example scholarship, exam only, earlier agreement", "যেমন বৃত্তি, শুধু পরীক্ষা, আগের চুক্তি")} error={errors.reason}>
               <input name="reason" defaultValue={ownValues?.reason ?? ""} maxLength={300} required className={inputClass} />
             </Field>
-            <Field label="কিস্তি গোনা শুরু" hint="ভর্তির পর কত দিন, এই তারিখ থেকে গোনা হবে" error={errors.start}>
+            <Field label={say("Count instalments from", "কিস্তি গোনা শুরু")} hint={say("The days after admission are counted from this date", "ভর্তির পর কত দিন, এই তারিখ থেকে গোনা হবে")} error={errors.start}>
               <input type="date" name="start_on" defaultValue={ownValues?.start ?? own.defaultStart} className={inputClass} />
             </Field>
           </>
         ) : (
           <>
-            <Field label="প্ল্যানের নাম" hint="যেমন নিয়মিত, এককালীন" error={errors.name}>
+            <Field label={say("Name of the plan", "প্ল্যানের নাম")} hint={say("For example Regular, One payment", "যেমন নিয়মিত, এককালীন")} error={errors.name}>
               <input value={draft.name} onChange={(e) => set({ name: e.target.value })} maxLength={120} className={inputClass} />
             </Field>
-            <Field label="কোর্স" error={errors.courseId}>
+            <Field label={say("Course", "কোর্স")} error={errors.courseId}>
               <select value={draft.courseId} onChange={(e) => set({ courseId: e.target.value })} className={inputClass}>
-                <option value="">— কোর্স বাছুন —</option>
+                <option value="">{say("— Choose a course —", "— কোর্স বাছুন —")}</option>
                 {courses.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -190,14 +190,14 @@ function EditorFields({
           </>
         )}
         <fieldset className="flex flex-col gap-1.5 text-sm">
-          <legend className="pb-1.5 font-medium">কিস্তির তারিখ ঠিক হবে</legend>
+          <legend className="pb-1.5 font-medium">{say("Instalment dates are set by", "কিস্তির তারিখ ঠিক হবে")}</legend>
           <label className="flex min-h-8 items-center gap-2 text-[15px]">
             <input type="radio" checked={draft.mode === "offset"} onChange={() => setMode("offset")} className="size-4" />
-            ভর্তির দিন থেকে কত দিন পর
+            {say("Days after the admission day", "ভর্তির দিন থেকে কত দিন পর")}
           </label>
           <label className="flex min-h-8 items-center gap-2 text-[15px]">
             <input type="radio" checked={draft.mode === "date"} onChange={() => setMode("date")} className="size-4" />
-            নির্দিষ্ট তারিখে (সবার একই)
+            {say("Fixed dates (the same for all)", "নির্দিষ্ট তারিখে (সবার একই)")}
           </label>
         </fieldset>
       </div>
@@ -215,14 +215,14 @@ function EditorFields({
       <div className="rounded-2xl border border-line bg-card">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
           <div>
-            <h2 className="text-lg font-semibold">কিস্তি</h2>
-            <p className="text-sm text-muted">প্রতি কিস্তিতে কোন ফি-তে কত টাকা। খালি ঘর মানে ওই কিস্তিতে সেই ফি নেই।</p>
+            <h2 className="text-lg font-semibold">{say("Instalments", "কিস্তি")}</h2>
+            <p className="text-sm text-muted">{say("How much for which fee in each instalment. An empty box means that fee is not in that instalment.", "প্রতি কিস্তিতে কোন ফি-তে কত টাকা। খালি ঘর মানে ওই কিস্তিতে সেই ফি নেই।")}</p>
           </div>
           {addable.length > 0 ? (
             <label className="flex items-center gap-2 text-sm text-muted">
-              ফি হেড যোগ করুন
+              {say("Add a fee head", "ফি হেড যোগ করুন")}
               <select value="" onChange={(e) => addHead(e.target.value)} className={`${inputClass} h-10 w-auto`}>
-                <option value="">— বাছুন —</option>
+                <option value="">{say("— Choose —", "— বাছুন —")}</option>
                 {addable.map((h) => (
                   <option key={h.id} value={h.id}>
                     {h.name}
@@ -237,8 +237,8 @@ function EditorFields({
             <thead>
               <tr>
                 <th className="w-8">#</th>
-                <th className="min-w-40">কিস্তির নাম</th>
-                <th className="min-w-28">{draft.mode === "offset" ? "ভর্তির পর (দিন)" : "শেষ তারিখ"}</th>
+                <th className="min-w-40">{say("Name of the instalment", "কিস্তির নাম")}</th>
+                <th className="min-w-28">{draft.mode === "offset" ? say("After admission (days)", "ভর্তির পর (দিন)") : say("Due date", "শেষ তারিখ")}</th>
                 {draft.heads.map((h) => (
                   <th key={h} className="min-w-28">
                     <span className="inline-flex items-center gap-1">
@@ -246,7 +246,7 @@ function EditorFields({
                       <button
                         type="button"
                         onClick={() => removeHead(h)}
-                        aria-label={`${headName.get(h) ?? ""} কলাম সরান`}
+                        aria-label={say(`Remove the column ${headName.get(h) ?? ""}`, `${headName.get(h) ?? ""} কলাম সরান`)}
                         className="rounded px-1 text-muted hover:text-bad"
                       >
                         ×
@@ -254,7 +254,7 @@ function EditorFields({
                     </span>
                   </th>
                 ))}
-                <th className="text-right">কিস্তির মোট</th>
+                <th className="text-right">{say("Instalment total", "কিস্তির মোট")}</th>
                 <th></th>
               </tr>
             </thead>
@@ -268,7 +268,7 @@ function EditorFields({
                         value={r.label}
                         onChange={(e) => setRow(i, { label: e.target.value })}
                         maxLength={80}
-                        aria-label={`কিস্তি ${i + 1}-এর নাম`}
+                        aria-label={say(`Name of instalment ${i + 1}`, `কিস্তি ${i + 1}-এর নাম`)}
                         className={`${inputClass} h-10`}
                       />
                     </td>
@@ -279,7 +279,7 @@ function EditorFields({
                           onChange={(e) => setRow(i, { due: e.target.value })}
                           inputMode="numeric"
                           maxLength={4}
-                          aria-label={`কিস্তি ${i + 1}: ভর্তির কত দিন পর`}
+                          aria-label={say(`Instalment ${i + 1}: days after admission`, `কিস্তি ${i + 1}: ভর্তির কত দিন পর`)}
                           className={`${inputClass} h-10 w-24`}
                         />
                       ) : (
@@ -287,7 +287,7 @@ function EditorFields({
                           type="date"
                           value={r.due}
                           onChange={(e) => setRow(i, { due: e.target.value })}
-                          aria-label={`কিস্তি ${i + 1}-এর শেষ তারিখ`}
+                          aria-label={say(`Due date of instalment ${i + 1}`, `কিস্তি ${i + 1}-এর শেষ তারিখ`)}
                           className={`${inputClass} h-10`}
                         />
                       )}
@@ -301,7 +301,7 @@ function EditorFields({
                           data-cell={`${i}:${h}`}
                           inputMode="decimal"
                           maxLength={14}
-                          aria-label={`কিস্তি ${i + 1}: ${headName.get(h) ?? ""}`}
+                          aria-label={say(`Instalment ${i + 1}: ${headName.get(h) ?? ""}`, `কিস্তি ${i + 1}: ${headName.get(h) ?? ""}`)}
                           className={`${inputClass} h-10 w-28`}
                         />
                       </td>
@@ -312,7 +312,7 @@ function EditorFields({
                         type="button"
                         onClick={() => moveRow(i, -1)}
                         disabled={i === 0}
-                        aria-label={`কিস্তি ${i + 1} উপরে`}
+                        aria-label={say(`Move instalment ${i + 1} up`, `কিস্তি ${i + 1} উপরে`)}
                         className="h-10 px-1.5 text-muted disabled:opacity-30"
                       >
                         ↑
@@ -321,7 +321,7 @@ function EditorFields({
                         type="button"
                         onClick={() => moveRow(i, 1)}
                         disabled={i === draft.rows.length - 1}
-                        aria-label={`কিস্তি ${i + 1} নিচে`}
+                        aria-label={say(`Move instalment ${i + 1} down`, `কিস্তি ${i + 1} নিচে`)}
                         className="h-10 px-1.5 text-muted disabled:opacity-30"
                       >
                         ↓
@@ -330,14 +330,14 @@ function EditorFields({
                         type="button"
                         onClick={() => copyDown(i)}
                         disabled={i + 1 >= MAX_INSTALLMENTS}
-                        title="এই কিস্তির টাকা নিচের কিস্তিতে কপি করুন"
-                        aria-label={`কিস্তি ${i + 1}-এর টাকা নিচে কপি`}
+                        title={say("Copy this instalment's amounts to those below", "এই কিস্তির টাকা নিচের কিস্তিতে কপি করুন")}
+                        aria-label={say(`Copy the amounts of instalment ${i + 1} down`, `কিস্তি ${i + 1}-এর টাকা নিচে কপি`)}
                         className="h-10 px-1.5 text-muted hover:text-accent disabled:opacity-30"
                       >
                         ↧
                       </button>
                       <button type="button" onClick={() => removeRow(i)} className="h-10 px-2 text-bad">
-                        সরান
+                        {say("Remove", "সরান")}
                       </button>
                     </td>
                   </tr>
@@ -345,7 +345,7 @@ function EditorFields({
                     <tr>
                       <td></td>
                       <td colSpan={draft.heads.length + 4} className="text-[13px] text-bad">
-                        কিস্তি {bnNumber(i + 1)}: {rowErrors[i]}
+                        {say(`Instalment ${bnNumber(i + 1)}: ${rowErrors[i]}`, `কিস্তি ${bnNumber(i + 1)}: ${rowErrors[i]}`)}
                       </td>
                     </tr>
                   ) : null}
@@ -353,7 +353,7 @@ function EditorFields({
               ))}
               <tr className="bg-page font-semibold">
                 <td></td>
-                <td colSpan={2}>মোট</td>
+                <td colSpan={2}>{say("Total", "মোট")}</td>
                 {draft.heads.map((h) => (
                   <td key={h}>{taka(headTotal(h))}</td>
                 ))}
@@ -365,23 +365,23 @@ function EditorFields({
         </div>
         <div className="px-5 py-3">
           <button type="button" onClick={addRow} disabled={draft.rows.length >= MAX_INSTALLMENTS} className={btn.secondary}>
-            + কিস্তি যোগ করুন
+            {say("+ Add an instalment", "+ কিস্তি যোগ করুন")}
           </button>
-          <span className="ml-3 text-xs text-muted">টাকার ঘরে Enter চাপলে নিচের ঘরে যায়; ↧ দিয়ে টাকা নিচের কিস্তিতে কপি হয়।</span>
+          <span className="ml-3 text-xs text-muted">{say("Enter goes to the box below; ↧ copies the amounts to the instalments below.", "টাকার ঘরে Enter চাপলে নিচের ঘরে যায়; ↧ দিয়ে টাকা নিচের কিস্তিতে কপি হয়।")}</span>
         </div>
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <section aria-label="স্টুডেন্ট কী দেখবে" className="rounded-2xl border border-line bg-card p-5">
-          <h2 className="font-semibold">স্টুডেন্ট কী দেখবে</h2>
+        <section aria-label={say("What the student will see", "স্টুডেন্ট কী দেখবে")} className="rounded-2xl border border-line bg-card p-5">
+          <h2 className="font-semibold">{say("What the student will see", "স্টুডেন্ট কী দেখবে")}</h2>
           <p className="text-[13px] text-muted">
-            {draft.mode === "offset" ? `আজ (${bnDate(today)}) কেউ ভর্তি হলে বা প্ল্যান পেলে:` : "সবার জন্য একই তারিখ:"}
+            {draft.mode === "offset" ? say(`If someone is admitted or gets the plan today (${bnDate(today)}):`, `আজ (${bnDate(today)}) কেউ ভর্তি হলে বা প্ল্যান পেলে:`) : say("The same dates for all:", "সবার জন্য একই তারিখ:")}
           </p>
           <ol className="mt-2 flex flex-col text-sm">
             {preview.map((p, i) => (
               <li key={i} className="flex gap-3 border-b border-line py-1.5 last:border-0">
                 <span className={`w-36 flex-none ${p.date && p.date < today ? "text-warn" : "text-muted"}`}>
-                  {p.date ? bnDate(p.date) : "তারিখ নেই"}
+                  {p.date ? bnDate(p.date) : say("No date", "তারিখ নেই")}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{p.label}</span>
                 <b className="whitespace-nowrap">{taka(p.total)}</b>
@@ -390,17 +390,17 @@ function EditorFields({
           </ol>
           {preview.length > 0 ? (
             <p className="mt-2 text-sm">
-              মোট <b>{taka(grand)}</b>
+              {say("Total ", "মোট ")}<b>{taka(grand)}</b>
               {draft.mode === "offset" && preview.at(-1)?.date ? (
-                <span className="text-muted"> · শেষ কিস্তি {bnDate(preview.at(-1)?.date)}</span>
+                <span className="text-muted">{say(` · last instalment ${bnDate(preview.at(-1)?.date)}`, ` · শেষ কিস্তি ${bnDate(preview.at(-1)?.date)}`)}</span>
               ) : null}
             </p>
           ) : null}
         </section>
-        <section aria-label="যাচাই" className="rounded-2xl border border-line bg-card p-5">
-          <h2 className="font-semibold">যাচাই</h2>
+        <section aria-label={say("Check", "যাচাই")} className="rounded-2xl border border-line bg-card p-5">
+          <h2 className="font-semibold">{say("Check", "যাচাই")}</h2>
           {warnings.length === 0 ? (
-            <p className="mt-2 rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">✓ তারিখ ক্রমানুসারে আছে, প্রতিটি কিস্তিতে টাকা আছে।</p>
+            <p className="mt-2 rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">{say("✓ The dates are in order and every instalment has an amount.", "✓ তারিখ ক্রমানুসারে আছে, প্রতিটি কিস্তিতে টাকা আছে।")}</p>
           ) : (
             <ul className="mt-2 flex flex-col gap-1.5">
               {warnings.map((w) => (
@@ -410,47 +410,47 @@ function EditorFields({
               ))}
             </ul>
           )}
-          <p className="mt-2 text-xs text-muted">এগুলো সতর্কতা; সেভ করার সময় পুরো যাচাই আবার হবে।</p>
+          <p className="mt-2 text-xs text-muted">{say("These are only warnings; everything is checked again when you save.", "এগুলো সতর্কতা; সেভ করার সময় পুরো যাচাই আবার হবে।")}</p>
         </section>
       </div>
 
       {own ? (
         <Notice tone={grand < own.baseTotal ? "warn" : "info"}>
-          মূল প্ল্যান ({own.baseName}) {taka(own.baseTotal)} · এই স্টুডেন্টের প্ল্যান <b>{taka(grand)}</b>
+          {say(`Usual plan (${own.baseName}) ${taka(own.baseTotal)} · this student's plan `, `মূল প্ল্যান (${own.baseName}) ${taka(own.baseTotal)} · এই স্টুডেন্টের প্ল্যান `)}<b>{taka(grand)}</b>
           {grand < own.baseTotal
-            ? ` · ${taka(Math.round((own.baseTotal - grand) * 100) / 100)} কম। ছাড়ের সীমার বেশি কম হলে প্ল্যানটি অনুমোদনে যাবে, অনুমোদনের পর বসবে।`
+            ? say(` · ${taka(Math.round((own.baseTotal - grand) * 100) / 100)} less. If it is less by more than the discount limit, the plan goes for approval and applies after that.`, ` · ${taka(Math.round((own.baseTotal - grand) * 100) / 100)} কম। ছাড়ের সীমার বেশি কম হলে প্ল্যানটি অনুমোদনে যাবে, অনুমোদনের পর বসবে।`)
             : grand > own.baseTotal
-              ? ` · ${taka(Math.round((grand - own.baseTotal) * 100) / 100)} বেশি।`
-              : " · সমান।"}
+              ? say(` · ${taka(Math.round((grand - own.baseTotal) * 100) / 100)} more.`, ` · ${taka(Math.round((grand - own.baseTotal) * 100) / 100)} বেশি।`)
+              : say(" · the same.", " · সমান।")}
         </Notice>
       ) : null}
 
       <div className="flex flex-wrap gap-2">
         {own ? (
-          <SubmitButton>প্ল্যান দিন</SubmitButton>
+          <SubmitButton>{say("Give a plan", "প্ল্যান দিন")}</SubmitButton>
         ) : state === "new" ? (
           <>
             <SubmitButton name="as" value="activate">
-              সেভ ও চালু করুন
+              {say("Save and turn on", "সেভ ও চালু করুন")}
             </SubmitButton>
             <SubmitButton name="as" value="draft" className={btn.secondary}>
-              খসড়া হিসেবে সেভ
+              {say("Save as a draft", "খসড়া হিসেবে সেভ")}
             </SubmitButton>
           </>
         ) : state === "draft" ? (
           <>
             <SubmitButton name="as" value="activate">
-              সেভ ও চালু করুন
+              {say("Save and turn on", "সেভ ও চালু করুন")}
             </SubmitButton>
             <SubmitButton name="as" value="draft" className={btn.secondary}>
-              সেভ (খসড়া থাকবে)
+              {say("Save (stays a draft)", "সেভ (খসড়া থাকবে)")}
             </SubmitButton>
           </>
         ) : (
-          <SubmitButton>সেভ করুন</SubmitButton>
+          <SubmitButton>{say("Save", "সেভ করুন")}</SubmitButton>
         )}
         <Link href={own?.cancelHref ?? "/fees?tab=plans"} className={btn.secondary}>
-          বাতিল
+          {say("Cancel", "বাতিল")}
         </Link>
       </div>
     </form>
@@ -494,12 +494,12 @@ function QuickBuild({
     const n = parseDays(count);
     const t = parseAmount(total);
     const extra = firstAmount.trim() ? parseAmount(firstAmount) : 0;
-    if (t === null) return setError("মোট টাকা ঠিক করে লিখুন।");
-    if (n === null || n < 1 || n > MAX_BUILD) return setError(`কিস্তি ১ থেকে ${bnNumber(MAX_BUILD)}টি দিন।`);
-    if (extra === null) return setError("প্রথম কিস্তির টাকা ঠিক করে লিখুন, বা খালি রাখুন।");
+    if (t === null) return setError(say("Enter the total amount correctly.", "মোট টাকা ঠিক করে লিখুন।"));
+    if (n === null || n < 1 || n > MAX_BUILD) return setError(say(`Enter from 1 to ${bnNumber(MAX_BUILD)} instalments.`, `কিস্তি ১ থেকে ${bnNumber(MAX_BUILD)}টি দিন।`));
+    if (extra === null) return setError(say("Enter the first instalment's amount correctly, or leave it empty.", "প্রথম কিস্তির টাকা ঠিক করে লিখুন, বা খালি রাখুন।"));
     const rows = buildRows({ mode, count: n, every, start, total: t, totalHead, firstHead, firstAmount: extra, round });
-    if (!rows) return setError(mode === "date" ? "প্রথম কিস্তির তারিখ দিন।" : "ফি হেড বাছুন।");
-    if (hasAmounts && !window.confirm("এখনকার কিস্তিগুলো মুছে নতুন ছক বসবে। চালিয়ে যাবেন?")) return;
+    if (!rows) return setError(mode === "date" ? say("Enter the date of the first instalment.", "প্রথম কিস্তির তারিখ দিন।") : say("Choose a fee head.", "ফি হেড বাছুন।"));
+    if (hasAmounts && !window.confirm(say("The present instalments will be cleared and a new table made. Go on?", "এখনকার কিস্তিগুলো মুছে নতুন ছক বসবে। চালিয়ে যাবেন?"))) return;
     setError("");
     onBuild(rows, [firstHead && extra ? firstHead : "", totalHead]);
   };
@@ -508,16 +508,16 @@ function QuickBuild({
   return (
     <details open={!hasAmounts} className="rounded-2xl border border-dashed border-accent bg-accent-soft p-4 [&[open]>summary]:mb-3">
       <summary className="cursor-pointer font-semibold">
-        ⚡ দ্রুত বানান{" "}
-        <span className="text-sm font-normal text-muted">মোট টাকা আর কিস্তি দিলে ছক নিজে ভরে যাবে, পরে হাতে বদলাতে পারবেন।</span>
+        {say("⚡ Make it quickly ", "⚡ দ্রুত বানান ")}
+        <span className="text-sm font-normal text-muted">{say("Give the total and the number of instalments and the table fills itself; you can change it by hand after that.", "মোট টাকা আর কিস্তি দিলে ছক নিজে ভরে যাবে, পরে হাতে বদলাতে পারবেন।")}</span>
       </summary>
       <div className="flex flex-wrap items-end gap-3 text-[13px] text-muted">
         <label className="flex flex-col gap-1">
-          মোট টাকা
+          {say("Total amount", "মোট টাকা")}
           <input value={total} onChange={(e) => setTotal(e.target.value)} inputMode="decimal" maxLength={14} className={`${field} w-32!`} />
         </label>
         <label className="flex flex-col gap-1">
-          কোন ফি-তে
+          {say("For which fee", "কোন ফি-তে")}
           <select value={totalHead} onChange={(e) => setTotalHead(e.target.value)} className={`${field} w-auto!`}>
             {usable.map((h) => (
               <option key={h.id} value={h.id}>
@@ -527,11 +527,11 @@ function QuickBuild({
           </select>
         </label>
         <label className="flex flex-col gap-1">
-          কিস্তি
+          {say("Instalments", "কিস্তি")}
           <input value={count} onChange={(e) => setCount(e.target.value)} inputMode="numeric" maxLength={2} className={`${field} w-16!`} />
         </label>
         <label className="flex flex-col gap-1">
-          ব্যবধান
+          {say("Gap", "ব্যবধান")}
           <select value={every} onChange={(e) => setEvery(e.target.value as Every)} className={`${field} w-auto!`}>
             {(Object.keys(EVERY) as Every[]).map((k) => (
               <option key={k} value={k}>
@@ -542,20 +542,20 @@ function QuickBuild({
         </label>
         {mode === "date" ? (
           <label className="flex flex-col gap-1">
-            প্রথম কিস্তির তারিখ
+            {say("Date of the first instalment", "প্রথম কিস্তির তারিখ")}
             <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className={`${field} w-auto!`} />
           </label>
         ) : null}
         <label className="flex flex-col gap-1">
-          প্রথম কিস্তিতে আলাদা
+          {say("Extra in the first instalment", "প্রথম কিস্তিতে আলাদা")}
           <span className="flex gap-1">
             <select
               value={firstHead}
               onChange={(e) => setFirstHead(e.target.value)}
-              aria-label="প্রথম কিস্তির ফি"
+              aria-label={say("Fee in the first instalment", "প্রথম কিস্তির ফি")}
               className={`${field} w-auto!`}
             >
-              <option value="">— নেই —</option>
+              <option value="">{say("— None —", "— নেই —")}</option>
               {usable.map((h) => (
                 <option key={h.id} value={h.id}>
                   {h.name}
@@ -568,29 +568,28 @@ function QuickBuild({
               disabled={!firstHead}
               inputMode="decimal"
               maxLength={14}
-              placeholder="টাকা"
-              aria-label="প্রথম কিস্তির আলাদা টাকা"
+              placeholder={say("Amount", "টাকা")}
+              aria-label={say("Extra amount in the first instalment", "প্রথম কিস্তির আলাদা টাকা")}
               className={`${field} w-28!`}
             />
           </span>
         </label>
         <label className="flex flex-col gap-1">
-          রাউন্ড
+          {say("Round to", "রাউন্ড")}
           <select value={round} onChange={(e) => setRound(Number(e.target.value) as Round)} className={`${field} w-auto!`}>
             {ROUNDS.map((r) => (
               <option key={r} value={r}>
-                {r === 1 ? "১ টাকায়" : `${bnNumber(r)} টাকায়`}
+                {r === 1 ? say("৳1", "১ টাকায়") : say(`৳${bnNumber(r)}`, `${bnNumber(r)} টাকায়`)}
               </option>
             ))}
           </select>
         </label>
         <button type="button" onClick={apply} className={`${btn.primary} h-10`}>
-          ছক ভরুন
+          {say("Fill the table", "ছক ভরুন")}
         </button>
       </div>
       <p className="mt-2 text-xs text-muted">
-        ভাগ সমান না হলে বাড়তি টাকা শেষ কিস্তিতে যায়।
-        {mode === "offset" ? " প্রথম কিস্তি ভর্তির দিন; ১ মাস মানে ৩০ দিন।" : ""}
+        {say(`If it does not divide evenly, the rest goes to the last instalment.${mode === "offset" ? " The first instalment is on the admission day; 1 month means 30 days." : ""}`, `ভাগ সমান না হলে বাড়তি টাকা শেষ কিস্তিতে যায়।${mode === "offset" ? " প্রথম কিস্তি ভর্তির দিন; ১ মাস মানে ৩০ দিন।" : ""}`)}
       </p>
       {error ? <p className="mt-1 text-sm text-bad">{error}</p> : null}
     </details>

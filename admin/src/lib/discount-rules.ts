@@ -3,6 +3,7 @@
 
 import { bnNumber, taka } from "./format";
 import { parseAmount, toAsciiDigits } from "./money";
+import { say } from "@/lib/say";
 
 export type RuleKind = "percent" | "fixed";
 
@@ -74,17 +75,17 @@ export function checkRule(v: RuleValues): { ok: true; row: RuleRow } | { ok: fal
   const errors: RuleErrors = {};
   const name = v.name.trim().replace(/\s+/g, " ");
   const note = v.note.trim().replace(/\s+/g, " ");
-  if (!name) errors.name = "নিয়মের একটা নাম দিন, যেমন ভাই-বোন ছাড়।";
-  else if (name.length > 60) errors.name = "৬০ অক্ষরের মধ্যে রাখুন।";
-  if (note.length > 200) errors.note = "২০০ অক্ষরের মধ্যে রাখুন।";
-  if (v.kind !== "percent" && v.kind !== "fixed") errors.kind = "শতাংশ না নির্দিষ্ট টাকা, বাছুন।";
+  if (!name) errors.name = say("Give the rule a name, such as Sibling discount.", "নিয়মের একটা নাম দিন, যেমন ভাই-বোন ছাড়।");
+  else if (name.length > 60) errors.name = say("Keep it within 60 characters.", "৬০ অক্ষরের মধ্যে রাখুন।");
+  if (note.length > 200) errors.note = say("Keep it within 200 characters.", "২০০ অক্ষরের মধ্যে রাখুন।");
+  if (v.kind !== "percent" && v.kind !== "fixed") errors.kind = say("Choose per cent or a fixed amount.", "শতাংশ না নির্দিষ্ট টাকা, বাছুন।");
   const value = parseAmount(v.value);
-  if (value === null || value <= 0) errors.value = "শূন্যের বেশি একটি সংখ্যা লিখুন।";
-  else if (v.kind === "percent" && value > 100) errors.value = "শতাংশ ১০০-এর বেশি হতে পারে না।";
-  if (v.fee_head_id && !UUID.test(v.fee_head_id)) errors.fee_head_id = "ফি হেডটি পাওয়া যায়নি।";
+  if (value === null || value <= 0) errors.value = say("Enter a number above zero.", "শূন্যের বেশি একটি সংখ্যা লিখুন।");
+  else if (v.kind === "percent" && value > 100) errors.value = say("A percentage cannot be more than 100.", "শতাংশ ১০০-এর বেশি হতে পারে না।");
+  if (v.fee_head_id && !UUID.test(v.fee_head_id)) errors.fee_head_id = say("The fee head was not found.", "ফি হেডটি পাওয়া যায়নি।");
   const sort = toAsciiDigits(v.sort_order.trim());
   const order = sort === "" ? 100 : Number(sort);
-  if (!Number.isInteger(order) || order < 0 || order > 10000) errors.sort_order = "০ থেকে ১০০০০-এর মধ্যে একটি সংখ্যা।";
+  if (!Number.isInteger(order) || order < 0 || order > 10000) errors.sort_order = say("A number from 0 to 10000.", "০ থেকে ১০০০০-এর মধ্যে একটি সংখ্যা।");
   if (Object.keys(errors).length) return { ok: false, errors };
   return {
     ok: true,

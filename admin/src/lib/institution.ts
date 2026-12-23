@@ -1,3 +1,5 @@
+import { say } from "@/lib/say";
+
 // The institute's profile as shown on receipts and the public receipt check.
 
 export type Institution = {
@@ -45,7 +47,7 @@ export function toInstitution(raw: unknown): Institution {
 
 // The address line under the name: address · phone · web, whichever are set.
 export function contactLine(i: Institution): string {
-  return [i.address, i.phone ? `ফোন ${i.phone}` : null, i.web].filter(Boolean).join(" · ");
+  return [i.address, i.phone ? say(`Phone ${i.phone}`, `ফোন ${i.phone}`) : null, i.web].filter(Boolean).join(" · ");
 }
 
 export const INSTITUTION_LIMITS = {
@@ -67,12 +69,12 @@ export function checkInstitution(input: InstitutionInput): { ok: true; value: In
   const clean = {} as Record<TextField, string | null>;
   for (const k of Object.keys(INSTITUTION_LIMITS) as TextField[]) {
     const v = input[k].trim().replace(/[ \t]+/g, " ");
-    if (v.length > INSTITUTION_LIMITS[k]) errors[k] = `সর্বোচ্চ ${INSTITUTION_LIMITS[k]} অক্ষর।`;
+    if (v.length > INSTITUTION_LIMITS[k]) errors[k] = say(`At most ${INSTITUTION_LIMITS[k]} characters.`, `সর্বোচ্চ ${INSTITUTION_LIMITS[k]} অক্ষর।`);
     clean[k] = v || null;
   }
-  if (!clean.name_bn) errors.name_bn = "প্রতিষ্ঠানের নাম লিখুন।";
+  if (!clean.name_bn) errors.name_bn = say("Write the college's name.", "প্রতিষ্ঠানের নাম লিখুন।");
   const logo = input.logo.trim();
-  if (logo && !isLogoDataUrl(logo)) errors.logo = "লোগো PNG, JPG বা SVG হতে হবে, ২০০ KB-এর মধ্যে।";
+  if (logo && !isLogoDataUrl(logo)) errors.logo = say("The logo must be a PNG, JPG or SVG within 200 KB.", "লোগো PNG, JPG বা SVG হতে হবে, ২০০ KB-এর মধ্যে।");
   if (Object.keys(errors).length) return { ok: false, errors };
   return {
     ok: true,

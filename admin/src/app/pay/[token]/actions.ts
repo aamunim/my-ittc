@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { supabaseEnv } from "@/lib/env";
-import { PAY_ERRORS, PAY_FAILED, PAY_TOKEN, chooseAmount, isGatewayPage, toPayInfo } from "@/lib/pay";
+import { PAY_ERRORS, payFailed, PAY_TOKEN, chooseAmount, isGatewayPage, toPayInfo } from "@/lib/pay";
 import { createClient } from "@/lib/supabase/server";
 
 export type PayState = { message?: string } | undefined;
@@ -31,9 +31,9 @@ export async function startOnlinePayment(token: string, _prev: PayState, formDat
     });
     const body = (await res.json().catch(() => null)) as { url?: unknown; error?: unknown } | null;
     if (typeof body?.url === "string" && isGatewayPage(body.url)) gateway = body.url;
-    else return { message: (typeof body?.error === "string" && PAY_ERRORS[body.error]) || PAY_FAILED };
+    else return { message: (typeof body?.error === "string" && PAY_ERRORS[body.error]) || payFailed() };
   } catch {
-    return { message: PAY_FAILED };
+    return { message: payFailed() };
   }
   redirect(gateway);
 }

@@ -21,8 +21,11 @@ import { requireRole } from "@/lib/auth";
 import { bnDate, bnNumber, bnTime, todayDhaka } from "@/lib/format";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
-export const metadata: Metadata = { title: "অডিট লগ" };
+export function generateMetadata(): Metadata {
+  return { title: say("Audit log", "অডিট লগ") };
+}
 
 const TONE = { INSERT: "ok", UPDATE: "accent", DELETE: "bad", SECURITY: "warn", APP_LOGIN: "accent" } as const;
 const ICON_TONE = {
@@ -49,8 +52,8 @@ const ICONS: Record<AuditGroup | "other", string> = {
 
 // "আজ", "গতকাল" or the date.
 function dayLabel(day: string, today: string): string {
-  if (day === today) return "আজ";
-  if (nextDay(day) === today) return "গতকাল";
+  if (day === today) return say("Today", "আজ");
+  if (nextDay(day) === today) return say("Yesterday", "গতকাল");
   return bnDate(`${day}T12:00:00+06:00`);
 }
 
@@ -117,13 +120,13 @@ export default async function AuditPage({ searchParams }: PageProps<"/audit">) {
   return (
     <>
       <PageHeader
-        title="অডিট লগ"
-        subtitle="কে কখন কী বদলেছেন। এখানে কিছু মোছা বা বদলানো যায় না। টাকার লেনদেন দেখতে ছাত্রের পাতার হিসাবের খাতা দেখুন।"
+        title={say("Audit log", "অডিট লগ")}
+        subtitle={say("Who changed what, and when. Nothing here can be deleted or changed. For money, see the ledger on the student's page.", "কে কখন কী বদলেছেন। এখানে কিছু মোছা বা বদলানো যায় না। টাকার লেনদেন দেখতে ছাত্রের পাতার হিসাবের খাতা দেখুন।")}
       />
       {f.student ? (
         <Card className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
           <span>
-            শুধু এই ছাত্রের বদল:{" "}
+            {say("Only the changes to this student: ", "শুধু এই ছাত্রের বদল: ")}
             {st ? (
               <Link href={`/students/${st.id}`} className={btn.link}>
                 {st.student_code} ({st.full_name})
@@ -133,14 +136,14 @@ export default async function AuditPage({ searchParams }: PageProps<"/audit">) {
             )}
           </span>
           <Link href={href({ ...f, student: "" }, 1)} className={btn.link}>
-            সবার দেখুন
+            {say("Show everyone's", "সবার দেখুন")}
           </Link>
         </Card>
       ) : null}
       {f.receipt ? (
         <Card className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
           <span>
-            শুধু এই রসিদের বদল:{" "}
+            {say("Only the changes to this receipt: ", "শুধু এই রসিদের বদল: ")}
             {rc ? (
               <Link href={`/receipts/${rc.id}`} className={btn.link}>
                 {rc.receipt_no}
@@ -150,7 +153,7 @@ export default async function AuditPage({ searchParams }: PageProps<"/audit">) {
             )}
           </span>
           <Link href={href({ ...f, receipt: "" }, 1)} className={btn.link}>
-            সবার দেখুন
+            {say("Show everyone's", "সবার দেখুন")}
           </Link>
         </Card>
       ) : null}
@@ -158,18 +161,18 @@ export default async function AuditPage({ searchParams }: PageProps<"/audit">) {
         {f.student ? <input type="hidden" name="student" value={f.student} /> : null}
         {f.receipt ? <input type="hidden" name="receipt" value={f.receipt} /> : null}
         <label className="flex flex-col gap-1 text-muted">
-          কবে থেকে
+          {say("From when", "কবে থেকে")}
           <input type="date" name="from" defaultValue={f.from} className={`${inputClass} h-9`} />
         </label>
         <label className="flex flex-col gap-1 text-muted">
-          কবে পর্যন্ত
+          {say("Until when", "কবে পর্যন্ত")}
           <input type="date" name="to" defaultValue={f.to} className={`${inputClass} h-9`} />
         </label>
         <label className="flex flex-col gap-1 text-muted">
-          কে
+          {say("Who", "কে")}
           <select name="actor" defaultValue={f.actor} className={`${inputClass} h-9`}>
-            <option value="">সবাই</option>
-            <option value="system">সিস্টেম / অনলাইন</option>
+            <option value="">{say("Everyone", "সবাই")}</option>
+            <option value="system">{say("System / online", "সিস্টেম / অনলাইন")}</option>
             {(staff.data ?? []).map((s) => (
               <option key={s.user_id} value={s.user_id}>
                 {s.full_name}
@@ -178,9 +181,9 @@ export default async function AuditPage({ searchParams }: PageProps<"/audit">) {
           </select>
         </label>
         <label className="flex flex-col gap-1 text-muted">
-          কী
+          {say("What", "কী")}
           <select name="group" defaultValue={f.group} className={`${inputClass} h-9`}>
-            <option value="">সব</option>
+            <option value="">{say("All", "সব")}</option>
             {Object.entries(AUDIT_GROUPS).map(([k, g]) => (
               <option key={k} value={k}>
                 {g.label}
@@ -189,9 +192,9 @@ export default async function AuditPage({ searchParams }: PageProps<"/audit">) {
           </select>
         </label>
         <label className="flex flex-col gap-1 text-muted">
-          কাজ
+          {say("Action", "কাজ")}
           <select name="action" defaultValue={f.action} className={`${inputClass} h-9`}>
-            <option value="">সব</option>
+            <option value="">{say("All", "সব")}</option>
             {Object.entries(AUDIT_ACTIONS).map(([k, label]) => (
               <option key={k} value={k}>
                 {label}
@@ -200,17 +203,17 @@ export default async function AuditPage({ searchParams }: PageProps<"/audit">) {
           </select>
         </label>
         <button type="submit" className={`${btn.primary} h-9`}>
-          দেখুন
+          {say("Show", "দেখুন")}
         </button>
       </form>
 
       {shown.length === 0 ? (
         <EmptyState
           art="search"
-          title="এই ফিল্টারে কিছু পাওয়া যায়নি"
+          title={say("Nothing fits this filter", "এই ফিল্টারে কিছু পাওয়া যায়নি")}
           action={
             <Link href="/audit" className={btn.secondary}>
-              সব ফিল্টার মুছুন
+              {say("Clear all filters", "সব ফিল্টার মুছুন")}
             </Link>
           }
         />
@@ -219,14 +222,14 @@ export default async function AuditPage({ searchParams }: PageProps<"/audit">) {
           {groupAuditDays(shown).map((g) => (
             <section key={g.day} className="flex flex-col gap-2">
               <h2 className="sticky top-0 z-10 -mx-1 bg-page/95 px-1 py-1 text-sm font-semibold text-muted backdrop-blur">
-                {dayLabel(g.day, today)} <span className="font-normal">· {bnNumber(g.rows.length)}টি</span>
+                {dayLabel(g.day, today)} <span className="font-normal">{say(`· ${bnNumber(g.rows.length)}`, `· ${bnNumber(g.rows.length)}টি`)}</span>
               </h2>
               <ol className="relative flex flex-col gap-3 before:absolute before:top-2 before:bottom-2 before:left-4.5 before:w-px before:bg-line">
                 {g.rows.map((r) => {
                   const line = describe(r, names);
                   const action = isAuditAction(r.action) ? r.action : null;
                   const tone = action ? TONE[action] : "accent";
-                  const who = r.actor ? (names.staff.get(r.actor) ?? "অন্য কেউ") : null;
+                  const who = r.actor ? (names.staff.get(r.actor) ?? say("Someone else", "অন্য কেউ")) : null;
                   return (
                     <li key={r.id} className="relative flex gap-3">
                       <span
@@ -266,7 +269,7 @@ export default async function AuditPage({ searchParams }: PageProps<"/audit">) {
                                 {who}
                               </span>
                             ) : (
-                              <span>সিস্টেম / অনলাইন</span>
+                              <span>{say("System / online", "সিস্টেম / অনলাইন")}</span>
                             )}
                             <span>· {bnTime(r.at)}</span>
                           </span>
@@ -303,16 +306,16 @@ export default async function AuditPage({ searchParams }: PageProps<"/audit">) {
         </div>
       )}
       <div className="flex justify-between text-sm text-muted">
-        <span>৫০টা করে · নতুন আগে</span>
+        <span>{say("50 at a time · newest first", "৫০টা করে · নতুন আগে")}</span>
         <span className="flex gap-3">
           {f.page > 1 ? (
             <Link href={href(f, f.page - 1)} className={btn.link}>
-              ← নতুনগুলো
+              {say("← Newer", "← নতুনগুলো")}
             </Link>
           ) : null}
           {hasOlder ? (
             <Link href={href(f, f.page + 1)} className={btn.link}>
-              পুরোনোগুলো →
+              {say("Older →", "পুরোনোগুলো →")}
             </Link>
           ) : null}
         </span>

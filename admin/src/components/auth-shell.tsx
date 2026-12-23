@@ -1,15 +1,20 @@
 import type { ReactNode } from "react";
+import { LanguageButton } from "@/components/language-button";
 import { greeting, today } from "@/lib/greeting";
 import { getInstitution } from "@/lib/institution-load";
+import { say } from "@/lib/say";
+
+const QUIET = "rounded-lg border border-line px-2.5 py-1 text-[13px] font-semibold text-muted hover:text-accent";
 
 // The public receipt and ID card checks: a plain card, no sign-in look.
 export function PlainShell({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
       <div className="w-full max-w-md rounded-2xl border border-line bg-card p-6 sm:p-8">
-        <div className="mb-6">
+        <div className="relative mb-6">
+          <LanguageButton className={`absolute top-0 right-0 ${QUIET}`} />
           <div className="text-lg font-bold">
-            MY ITTC <span className="text-xs font-medium text-muted">অ্যাডমিন</span>
+            MY ITTC <span className="text-xs font-medium text-muted">{say("Admin", "অ্যাডমিন")}</span>
           </div>
           <h1 className="mt-2 text-2xl font-bold">{title}</h1>
         </div>
@@ -55,10 +60,10 @@ export async function AuthShell({ title, subtitle, children }: { title: string; 
               <span className="relative z-10 text-2xl font-black tracking-wide text-[#4f46e5] lg:text-3xl">ITTC</span>
             )}
           </div>
-          <h2 className="auth-up text-2xl leading-snug font-bold [animation-delay:.25s] lg:text-[30px]">{institution.name_bn}</h2>
+          <h2 className="auth-up text-2xl leading-snug font-bold [animation-delay:.25s] lg:text-[30px]">{say(institution.name_en ?? institution.name_bn, institution.name_bn)}</h2>
           {institution.name_en ? (
             <p className="auth-up mt-1.5 text-xs tracking-[.18em] uppercase opacity-75 [animation-delay:.4s] lg:text-[15px]">
-              {institution.name_en}
+              {say(institution.name_bn, institution.name_en)}
             </p>
           ) : null}
           <div className="auth-up mt-6 inline-flex items-center gap-2.5 [animation-delay:.6s] lg:mt-8" aria-label="MY ITTC">
@@ -74,10 +79,11 @@ export async function AuthShell({ title, subtitle, children }: { title: string; 
       </section>
       <section className="auth-side relative flex items-start justify-center overflow-hidden px-4 py-8 lg:items-center">
         <div className="auth-card relative w-full max-w-[420px] rounded-3xl p-7 sm:p-9">
+          <LanguageButton className={`float-right ml-3 ${QUIET}`} />
           <h1 className="text-[26px] font-bold">{title}</h1>
           {subtitle ? <p className="mt-1.5 text-muted">{subtitle}</p> : null}
           <div className="mt-6">{children}</div>
-          <p className="mt-6 text-center text-xs text-muted">🔒 2FA সুরক্ষিত · শুধু অনুমোদিত স্টাফ</p>
+          <p className="mt-6 text-center text-xs text-muted">{say("🔒 Protected by 2FA · approved staff only", "🔒 2FA সুরক্ষিত · শুধু অনুমোদিত স্টাফ")}</p>
         </div>
       </section>
     </main>

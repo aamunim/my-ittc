@@ -13,6 +13,7 @@ import { METHOD_NAMES } from "@/lib/labels";
 import { parseAmount } from "@/lib/money";
 import { useResponseKey } from "@/lib/use-response-key";
 import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
+import { plural, say } from "@/lib/say";
 import type { PaymentState } from "./actions";
 
 export type DeskInstallment = { id: string; label: string; dueOn: string; balance: number; overdue: boolean };
@@ -118,10 +119,10 @@ function Desk({
     n === null
       ? ""
       : n === due
-        ? "সব বাকি"
+        ? say("All dues", "সব বাকি")
         : paidThrough > 0
-          ? order.slice(0, paidThrough).map((i) => installments[i].label).join(" + ") + (coverInOrder[paidThrough] === "part" ? " ও আংশিক" : "")
-          : "আংশিক";
+          ? order.slice(0, paidThrough).map((i) => installments[i].label).join(" + ") + (coverInOrder[paidThrough] === "part" ? say(" and a part", " ও আংশিক") : "")
+          : say("Partly paid", "আংশিক");
   const setFirst = (id: string) => {
     setFirstRaw(id);
     setRid(newRequestId());
@@ -153,22 +154,22 @@ function Desk({
   }, [balances, order, router]);
 
   const quick = [
-    overdue > 0 && overdue < due ? { label: "মেয়াদ পার", value: overdue } : null,
-    installments.length > 0 && balances[0] !== overdue && balances[0] < due ? { label: firstIdx >= 0 ? "বাছাই করা কিস্তি" : "পরের কিস্তি", value: balances[0] } : null,
-    { label: "সব বাকি", value: due },
+    overdue > 0 && overdue < due ? { label: say("Overdue", "মেয়াদ পার"), value: overdue } : null,
+    installments.length > 0 && balances[0] !== overdue && balances[0] < due ? { label: firstIdx >= 0 ? say("Chosen instalments", "বাছাই করা কিস্তি") : say("Next instalment", "পরের কিস্তি"), value: balances[0] } : null,
+    { label: say("All dues", "সব বাকি"), value: due },
   ].filter((q) => q !== null);
 
   return (
     <>
-      <section aria-label="কিস্তি" className="rounded-[20px] border border-line bg-card p-4.5 xl:[grid-area:inst]">
+      <section aria-label={say("Instalments", "কিস্তি")} className="rounded-[20px] border border-line bg-card p-4.5 xl:[grid-area:inst]">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 className="text-[15.5px] font-semibold">কিস্তি</h2>
-            <p className="mb-3 text-[13px] text-muted">কিস্তিতে চাপ দিলে টাকার ঘরে সেই পর্যন্ত বাকি বসে যাবে।</p>
+            <h2 className="text-[15.5px] font-semibold">{say("Instalments", "কিস্তি")}</h2>
+            <p className="mb-3 text-[13px] text-muted">{say("Press an instalment to fill in the amount due up to it.", "কিস্তিতে চাপ দিলে টাকার ঘরে সেই পর্যন্ত বাকি বসে যাবে।")}</p>
           </div>
           {installments.length > 1 ? (
             <label className="flex items-center gap-2 text-[13px] text-muted">
-              কোথায় বসবে
+              {say("Where it goes", "কোথায় বসবে")}
               <select
                 name="installment_id"
                 form="counter-pay"
@@ -176,10 +177,10 @@ function Desk({
                 onChange={(ev) => setFirst(ev.target.value)}
                 className={`h-9 rounded-lg border bg-card px-2 text-[13px] text-ink ${first ? "border-accent" : "border-field"}`}
               >
-                <option value="">আগে পুরনো বাকিতে</option>
+                <option value="">{say("Oldest dues first", "আগে পুরনো বাকিতে")}</option>
                 {installments.map((it) => (
                   <option key={it.id} value={it.id}>
-                    আগে {it.label}-এ
+                    {say(`${it.label} first`, `আগে ${it.label}-এ`)}
                   </option>
                 ))}
               </select>
@@ -217,26 +218,26 @@ function Desk({
                   </span>
                   <span className={`block pr-6 text-[12.5px] ${it.overdue ? "text-warn" : "text-muted"}`}>
                     {it.label}
-                    {it.overdue ? " · মেয়াদ পার" : ""}
-                    {i === firstIdx ? " · আগে এখানে" : ""}
+                    {it.overdue ? say(" · overdue", " · মেয়াদ পার") : ""}
+                    {i === firstIdx ? say(" · this one first", " · আগে এখানে") : ""}
                   </span>
                   <b className="block text-[17px]">{taka(it.balance)}</b>
-                  <span className="block text-[12px] text-muted">{c === "part" ? "আংশিক যাবে" : it.dueOn}</span>
+                  <span className="block text-[12px] text-muted">{c === "part" ? say("Partly covered", "আংশিক যাবে") : it.dueOn}</span>
                 </button>
               );
             })}
           </div>
         ) : (
-          <p className="text-sm text-muted">কিস্তি ছাড়া বাকি আছে।</p>
+          <p className="text-sm text-muted">{say("There are dues outside the instalments.", "কিস্তি ছাড়া বাকি আছে।")}</p>
         )}
         {moreInstallments > 0 ? (
           <p className="mt-2 text-[13px] text-muted">
-            আরও {bnNumber(moreInstallments)}টি কিস্তি আছে, স্টুডেন্টের পাতায় দেখুন।
+            {say(`There ${plural(bnNumber(moreInstallments), "is", "are")} ${bnNumber(moreInstallments)} more ${plural(bnNumber(moreInstallments), "instalment", "instalments")}; see the student's page.`, `আরও ${bnNumber(moreInstallments)}টি কিস্তি আছে, স্টুডেন্টের পাতায় দেখুন।`)}
           </p>
         ) : null}
       </section>
 
-      <aside aria-label="টাকা নিন" className="xl:[grid-area:pay]">
+      <aside aria-label={say("Take payment", "টাকা নিন")} className="xl:[grid-area:pay]">
         <form
           id="counter-pay"
           ref={form}
@@ -248,7 +249,7 @@ function Desk({
           <input type="hidden" name="auto_next" value={autoNext ? "1" : ""} />
           <div className="bg-linear-135 from-accent via-[#4338ca] to-[#312e81] px-4.5 pt-4 pb-4.5 text-white">
             <label htmlFor="counter-amount" className="text-[13px] opacity-85">
-              নেওয়া হবে (যত টাকা নেবেন, এখানে লিখুন)
+              {say("To take (enter how much you will take)", "নেওয়া হবে (যত টাকা নেবেন, এখানে লিখুন)")}
             </label>
             <div className="mt-1 flex items-center gap-1 rounded-xl border-2 border-white/40 bg-white/10 px-3 text-[34px] leading-tight font-bold focus-within:border-white focus-within:bg-white/15">
               <span aria-hidden>৳</span>
@@ -259,12 +260,12 @@ function Desk({
                 onChange={(ev) => setAmount(ev.target.value)}
                 inputMode="decimal"
                 autoComplete="off"
-                placeholder="অঙ্ক লিখুন"
+                placeholder={say("Enter an amount", "অঙ্ক লিখুন")}
                 className="w-full min-w-0 bg-transparent py-1 placeholder:text-[22px] placeholder:font-normal placeholder:text-white/55"
                 style={{ outline: "none" }}
               />
             </div>
-            <div className="min-h-5 text-[13px] opacity-85">{tooMuch ? `বাকি ${taka(due)}, এর বেশি নেওয়া যায় না` : coveredLabel}</div>
+            <div className="min-h-5 text-[13px] opacity-85">{tooMuch ? say(`${taka(due)} is due; you cannot take more`, `বাকি ${taka(due)}, এর বেশি নেওয়া যায় না`) : coveredLabel}</div>
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               {quick.map((q) => (
                 <button
@@ -285,7 +286,7 @@ function Desk({
             {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
             {e.amount ? <Notice tone="bad">{e.amount}</Notice> : null}
             <fieldset>
-              <legend className="mb-1.5 text-[13px] text-muted">মাধ্যম</legend>
+              <legend className="mb-1.5 text-[13px] text-muted">{say("Method", "মাধ্যম")}</legend>
               <div className="grid grid-cols-4 gap-1.5">
                 {MAIN_METHODS.map((m) => (
                   <button
@@ -324,7 +325,7 @@ function Desk({
               <div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="rounded-xl border border-line px-3 py-1.5">
-                    <span className="block text-[12.5px] text-muted">স্টুডেন্ট দিলেন</span>
+                    <span className="block text-[12.5px] text-muted">{say("Student gave", "স্টুডেন্ট দিলেন")}</span>
                     <input
                       value={given}
                       onChange={(ev) => setGiven(ev.target.value)}
@@ -336,19 +337,19 @@ function Desk({
                     />
                   </label>
                   <div aria-live="polite" className={`rounded-xl border px-3 py-1.5 ${change !== null ? "border-ok-line bg-ok-soft text-ok" : "border-line text-muted"}`}>
-                    <span className="block text-[12.5px]">ফেরত দিন</span>
+                    <span className="block text-[12.5px]">{say("Give back", "ফেরত দিন")}</span>
                     <b className="text-lg">{change !== null ? taka(change) : "—"}</b>
                   </div>
                 </div>
                 {n === null && givenAmount !== null ? (
                   <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-2 text-[13px] text-warn">
-                    <span className="flex-1">এই ঘর শুধু ভাংতি হিসাবের জন্য। কত টাকা নেবেন, তা উপরের &ldquo;নেওয়া হবে&rdquo; ঘরে লিখুন।</span>
+                    <span className="flex-1">{say("This box is only for working out the change. Enter what you will take in the “To take” box above.", "এই ঘর শুধু ভাংতি হিসাবের জন্য। কত টাকা নেবেন, তা উপরের “নেওয়া হবে” ঘরে লিখুন।")}</span>
                     <button
                       type="button"
                       onClick={() => setAmount(money(Math.min(givenAmount, due)))}
                       className="rounded-md bg-warn px-2.5 py-1 font-semibold text-white"
                     >
-                      {taka(Math.min(givenAmount, due))} নেওয়া হবে-তে বসান
+                      {say(`Put ${taka(Math.min(givenAmount, due))} in To take`, `${taka(Math.min(givenAmount, due))} নেওয়া হবে-তে বসান`)}
                     </button>
                   </div>
                 ) : null}
@@ -361,7 +362,7 @@ function Desk({
                         onClick={() => setGiven(String(x))}
                         className="flex-1 rounded-lg border border-dashed border-field py-0.5 text-[12.5px] hover:border-accent"
                       >
-                        {x === n ? "ঠিক ঠিক" : taka(x)}
+                        {x === n ? say("Exact", "ঠিক ঠিক") : taka(x)}
                       </button>
                     ))}
                   </div>
@@ -369,14 +370,14 @@ function Desk({
               </div>
             ) : (
               <label className="flex flex-col gap-1 text-sm">
-                <span className="font-medium">{method === "other" ? "রেফারেন্স (ঐচ্ছিক)" : "রেফারেন্স / TrxID"}</span>
+                <span className="font-medium">{method === "other" ? say("Reference (optional)", "রেফারেন্স (ঐচ্ছিক)") : say("Reference / TrxID", "রেফারেন্স / TrxID")}</span>
                 <input name="reference" defaultValue={v.reference ?? ""} maxLength={80} autoComplete="off" className={inputClass} />
                 {e.reference ? <span className="text-[13px] text-bad">{e.reference}</span> : null}
               </label>
             )}
 
             <label className="flex flex-col gap-1 text-sm">
-              <span className="text-muted">নোট (ঐচ্ছিক)</span>
+              <span className="text-muted">{say("Note (optional)", "নোট (ঐচ্ছিক)")}</span>
               <input name="note" defaultValue={v.note ?? ""} maxLength={300} className={`${inputClass} h-10`} />
             </label>
 
@@ -384,22 +385,22 @@ function Desk({
               disabled={n === null || tooMuch}
               className="flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-[#f47230] text-[17px] font-bold text-white shadow-[0_8px_18px_#f4723044] hover:bg-[#e2601f] disabled:opacity-50 disabled:shadow-none"
             >
-              {n !== null && !tooMuch ? `${taka(n)} নিন ও রসিদ দিন` : "টাকা নিন"}
+              {n !== null && !tooMuch ? say(`Take ${taka(n)} and give the receipt`, `${taka(n)} নিন ও রসিদ দিন`) : say("Take payment", "টাকা নিন")}
               <kbd className="rounded-md bg-white/20 px-1.5 font-sans text-[11px] font-normal">Ctrl ↵</kbd>
             </SubmitButton>
 
             <label className="flex cursor-pointer items-center gap-2 text-[13px] text-muted">
               <input type="checkbox" checked={autoNext} onChange={(ev) => setAutoNext(ev.target.checked)} className="size-4 accent-accent" />
-              রসিদ নিজে থেকে ছাপবে, তারপর পরের স্টুডেন্ট
+              {say("The receipt prints by itself, then the next student", "রসিদ নিজে থেকে ছাপবে, তারপর পরের স্টুডেন্ট")}
             </label>
-            <p className="text-[12px] text-muted">একই ফর্ম দুবার জমা পড়লেও টাকা একবারই নেওয়া হবে।</p>
+            <p className="text-[12px] text-muted">{say("Even if the form is sent twice, the money is taken only once.", "একই ফর্ম দুবার জমা পড়লেও টাকা একবারই নেওয়া হবে।")}</p>
           </div>
         </form>
 
         <div className="mt-3 flex flex-col gap-2">
           <details className="rounded-2xl border border-line bg-card px-3.5 py-2.5 text-sm">
             <summary className="flex cursor-pointer items-center gap-2">
-              <Icon name="card" className="size-4 text-accent" /> পেমেন্ট লিংক পাঠান
+              <Icon name="card" className="size-4 text-accent" />{say(" Send a payment link", " পেমেন্ট লিংক পাঠান")}
             </summary>
             <div className="mt-2">
               <PayLink studentId={studentId} enabled={onlineEnabled} />
@@ -407,7 +408,7 @@ function Desk({
           </details>
           {canDiscount ? (
             <Link href={`/students/${studentId}/discount`} className="flex items-center gap-2 rounded-2xl border border-line bg-card px-3.5 py-2.5 text-sm hover:border-accent">
-              <Icon name="money" className="size-4 text-accent" /> ডিসকাউন্ট দিন
+              <Icon name="money" className="size-4 text-accent" />{say(" Give a discount", " ডিসকাউন্ট দিন")}
             </Link>
           ) : null}
         </div>

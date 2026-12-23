@@ -1,8 +1,10 @@
 import type { Database } from "@/lib/database.types";
+import { say } from "@/lib/say";
 
 type Enums = Database["public"]["Enums"];
 
-export const METHOD_NAMES: Record<Enums["payment_method"], string> = {
+/** As printed on receipts, which are in Bangla. */
+export const PRINTED_METHOD_NAMES: Record<Enums["payment_method"], string> = {
   cash: "নগদ",
   bank: "ব্যাংক",
   bkash: "বিকাশ",
@@ -13,32 +15,95 @@ export const METHOD_NAMES: Record<Enums["payment_method"], string> = {
   other: "অন্যান্য",
 };
 
+export const METHOD_NAMES: Record<Enums["payment_method"], string> = {
+  get cash() {
+    return say("Cash", "নগদ");
+  },
+  get bank() {
+    return say("Bank", "ব্যাংক");
+  },
+  get bkash() {
+    return say("bKash", "বিকাশ");
+  },
+  get nagad() {
+    return say("Nagad", "নগদ (মোবাইল)");
+  },
+  get rocket() {
+    return say("Rocket", "রকেট");
+  },
+  get card() {
+    return say("Card", "কার্ড");
+  },
+  get online() {
+    return say("Online", "অনলাইন");
+  },
+  get other() {
+    return say("Other", "অন্যান্য");
+  },
+};
+
 export const APPROVAL_KIND_NAMES: Record<Enums["approval_kind"], string> = {
-  discount: "ডিসকাউন্ট",
-  refund: "রিফান্ড",
-  cancel_receipt: "রিসিট বাতিল",
-  reverse_entry: "এন্ট্রি বাতিল",
-  student_plan: "নিজস্ব প্ল্যান",
+  get discount() {
+    return say("Discount", "ডিসকাউন্ট");
+  },
+  get refund() {
+    return say("Refund", "রিফান্ড");
+  },
+  get cancel_receipt() {
+    return say("Cancel receipt", "রিসিট বাতিল");
+  },
+  get reverse_entry() {
+    return say("Cancel entry", "এন্ট্রি বাতিল");
+  },
+  get student_plan() {
+    return say("Own plan", "নিজস্ব প্ল্যান");
+  },
 };
 
 export const STUDENT_STATUS_NAMES: Record<Enums["student_status"], string> = {
-  active: "চলমান",
-  completed: "সম্পন্ন",
-  dropped: "বাদ পড়েছে",
-  archived: "আর্কাইভ",
+  get active() {
+    return say("Active", "চলমান");
+  },
+  get completed() {
+    return say("Completed", "সম্পন্ন");
+  },
+  get dropped() {
+    return say("Dropped out", "বাদ পড়েছে");
+  },
+  get archived() {
+    return say("Archived", "আর্কাইভ");
+  },
 };
 
 export const INSTALLMENT_STATUS: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "neutral" | "accent" }> = {
-  paid: { label: "পরিশোধ", tone: "ok" },
-  overdue: { label: "মেয়াদ পার", tone: "bad" },
-  partly_paid: { label: "আংশিক", tone: "warn" },
-  due: { label: "বাকি", tone: "accent" },
-  cancelled: { label: "বাতিল", tone: "neutral" },
+  paid: { get label() {
+    return say("Paid", "পরিশোধ");
+  }, tone: "ok" },
+  overdue: { get label() {
+    return say("Overdue", "মেয়াদ পার");
+  }, tone: "bad" },
+  partly_paid: { get label() {
+    return say("Partly paid", "আংশিক");
+  }, tone: "warn" },
+  due: { get label() {
+    return say("Due", "বাকি");
+  }, tone: "accent" },
+  cancelled: { get label() {
+    return say("Cancelled", "বাতিল");
+  }, tone: "neutral" },
 };
 
 export const ENTRY_KIND_NAMES: Record<Enums["entry_kind"], string> = {
-  charge: "চার্জ",
-  discount: "ডিসকাউন্ট",
-  payment: "পেমেন্ট",
-  refund: "রিফান্ড",
+  get charge() {
+    return say("Charge", "চার্জ");
+  },
+  get discount() {
+    return say("Discount", "ডিসকাউন্ট");
+  },
+  get payment() {
+    return say("Payment", "পেমেন্ট");
+  },
+  get refund() {
+    return say("Refund", "রিফান্ড");
+  },
 };

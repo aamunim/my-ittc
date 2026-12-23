@@ -4,13 +4,14 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { parseHelpline } from "@/lib/helpline";
 import { CAN } from "@/lib/roles";
-import { STEP_UP_MESSAGE, isStepUpError } from "@/lib/security";
+import { stepUpMessage, isStepUpError } from "@/lib/security";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 export type HelplineState = { message?: string; saved?: boolean } | undefined;
 
 const failed = (error?: string): HelplineState => ({
-  message: isStepUpError(error) ? STEP_UP_MESSAGE : "সেভ করা যায়নি। আবার চেষ্টা করুন।",
+  message: isStepUpError(error) ? stepUpMessage() : say("It could not be saved. Please try again.", "সেভ করা যায়নি। আবার চেষ্টা করুন।"),
 });
 
 // Adds a helpline number, or changes the one named by "id".

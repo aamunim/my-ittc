@@ -8,15 +8,24 @@ import { CAN, ROLE_NAMES, can, type StaffRole } from "@/lib/roles";
 import { addDays } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { staffState } from "@/lib/staff";
+import { plural, say } from "@/lib/say";
 import { loadStaff } from "./load";
 import { InviteForm, StaffRowActions } from "./staff-forms";
 
-export const metadata: Metadata = { title: "স্টাফ" };
+export function generateMetadata(): Metadata {
+  return { title: say("Staff", "স্টাফ") };
+}
 
 const STATE = {
-  active: { label: "সক্রিয়", tone: "ok" },
-  invited: { label: "আমন্ত্রণ পাঠানো", tone: "warn" },
-  off: { label: "বন্ধ", tone: "bad" },
+  active: { get label() {
+    return say("Active", "সক্রিয়");
+  }, tone: "ok" },
+  invited: { get label() {
+    return say("Invited", "আমন্ত্রণ পাঠানো");
+  }, tone: "warn" },
+  off: { get label() {
+    return say("Off", "বন্ধ");
+  }, tone: "bad" },
 } as const;
 
 const ROLES = Object.keys(ROLE_NAMES) as StaffRole[];
@@ -29,18 +38,42 @@ const AVATAR: Record<StaffRole, string> = {
 
 // What each permission means, for the role table.
 const CAN_LABELS: Record<keyof typeof CAN, string> = {
-  takePayment: "টাকা নেওয়া ও রসিদ কাটা",
-  editStudents: "স্টুডেন্ট ভর্তি ও তথ্য বদল",
-  importStudents: "এক্সেল থেকে স্টুডেন্ট ইমপোর্ট",
-  editCourses: "কোর্স ও ব্যাচ",
-  editFees: "ফি প্ল্যান, চার্জ, বিলম্ব ফি",
-  approve: "ছাড়, ফেরত, বাতিলের অনুরোধ ও সিদ্ধান্ত",
-  cancelReceiptNow: "অনুমোদন ছাড়াই রসিদ বাতিল",
-  designReceipts: "রসিদের নকশা",
-  idCards: "আইডি কার্ড",
-  viewAudit: "অডিট লগ দেখা",
-  manageStaff: "স্টাফ যোগ ও ভূমিকা বদল",
-  manageSettings: "সেটিং",
+  get takePayment() {
+    return say("Taking money and giving receipts", "টাকা নেওয়া ও রসিদ কাটা");
+  },
+  get editStudents() {
+    return say("Admitting students and changing details", "স্টুডেন্ট ভর্তি ও তথ্য বদল");
+  },
+  get importStudents() {
+    return say("Importing students from Excel", "এক্সেল থেকে স্টুডেন্ট ইমপোর্ট");
+  },
+  get editCourses() {
+    return say("Courses and batches", "কোর্স ও ব্যাচ");
+  },
+  get editFees() {
+    return say("Fee plans, charges, late fees", "ফি প্ল্যান, চার্জ, বিলম্ব ফি");
+  },
+  get approve() {
+    return say("Asking for and deciding on discounts, refunds and cancellations", "ছাড়, ফেরত, বাতিলের অনুরোধ ও সিদ্ধান্ত");
+  },
+  get cancelReceiptNow() {
+    return say("Cancelling receipts without approval", "অনুমোদন ছাড়াই রসিদ বাতিল");
+  },
+  get designReceipts() {
+    return say("Receipt design", "রসিদের নকশা");
+  },
+  get idCards() {
+    return say("ID cards", "আইডি কার্ড");
+  },
+  get viewAudit() {
+    return say("Seeing the audit log", "অডিট লগ দেখা");
+  },
+  get manageStaff() {
+    return say("Adding staff and changing roles", "স্টাফ যোগ ও ভূমিকা বদল");
+  },
+  get manageSettings() {
+    return say("Settings", "সেটিং");
+  },
 };
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -54,7 +87,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 function Yes() {
   return (
-    <span className="inline-grid size-6 place-items-center rounded-full bg-ok-soft text-ok" aria-label="হ্যাঁ">
+    <span className="inline-grid size-6 place-items-center rounded-full bg-ok-soft text-ok" aria-label={say("Yes", "হ্যাঁ")}>
       ✓
     </span>
   );
@@ -79,17 +112,16 @@ export default async function StaffPage() {
 
   return (
     <>
-      <PageHeader title="স্টাফ" subtitle="প্যানেলে কে ঢুকতে পারবেন, কী করতে পারবেন। শুধু সুপার অ্যাডমিন এই পাতা দেখেন।" />
+      <PageHeader title={say("Staff", "স্টাফ")} subtitle={say("Who can enter the panel and what they can do. Only the super admin can see this page.", "প্যানেলে কে ঢুকতে পারবেন, কী করতে পারবেন। শুধু সুপার অ্যাডমিন এই পাতা দেখেন।")} />
       {!hasKey ? (
         <Notice tone="warn">
-          আমন্ত্রণ পাঠাতে আর 2FA রিসেট করতে সার্ভারের একটা গোপন key লাগবে। Vercel → my-ittc → Settings → Environment Variables-এ{" "}
-          <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code> নামে বসান (শুধু Production), তারপর আবার deploy করুন। key পাবেন
-          Supabase → Project Settings → API Keys-এ। ভূমিকা বদলানো আর বন্ধ করা key ছাড়াও চলে।
+          {say("To send invitations and reset 2FA, the server needs a secret key. In Vercel → my-ittc → Settings → Environment Variables, set it as ", "আমন্ত্রণ পাঠাতে আর 2FA রিসেট করতে সার্ভারের একটা গোপন key লাগবে। Vercel → my-ittc → Settings → Environment Variables-এ ")}
+          <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code>{say(" (Production only), then deploy again. The key is in Supabase → Project Settings → API Keys. Changing roles and turning staff off work without it.", " নামে বসান (শুধু Production), তারপর আবার deploy করুন। key পাবেন Supabase → Project Settings → API Keys-এ। ভূমিকা বদলানো আর বন্ধ করা key ছাড়াও চলে।")}
         </Notice>
       ) : null}
 
       <section className="flex flex-col gap-2.5">
-        <h2 className="text-lg font-semibold">নতুন স্টাফ</h2>
+        <h2 className="text-lg font-semibold">{say("New staff member", "নতুন স্টাফ")}</h2>
         <Card className="p-5">
           <InviteForm disabled={!hasKey} />
         </Card>
@@ -97,7 +129,7 @@ export default async function StaffPage() {
 
       <section className="flex flex-col gap-2.5">
         <h2 className="text-lg font-semibold">
-          সবাই <span className="text-sm font-normal text-muted">· {bnNumber(rows.filter((r) => r.active).length)} জন সক্রিয়</span>
+          {say("Everyone ", "সবাই ")}<span className="text-sm font-normal text-muted">{say(`· ${bnNumber(rows.filter((r) => r.active).length)} active`, `· ${bnNumber(rows.filter((r) => r.active).length)} জন সক্রিয়`)}</span>
         </h2>
         <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
           {rows.map((s) => {
@@ -115,7 +147,7 @@ export default async function StaffPage() {
                     {s.fullName.slice(0, 1)}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-semibold">{self ? `${s.fullName} (আপনি)` : s.fullName}</div>
+                    <div className="truncate font-semibold">{self ? say(`${s.fullName} (you)`, `${s.fullName} (আপনি)`) : s.fullName}</div>
                     {s.email ? <div className="truncate text-[13px] text-muted">{s.email}</div> : null}
                     <div className="mt-1 flex flex-wrap gap-1.5">
                       <Badge tone="accent">{ROLE_NAMES[s.role]}</Badge>
@@ -128,34 +160,34 @@ export default async function StaffPage() {
                     {s.mfa === null ? (
                       <span className="text-muted">—</span>
                     ) : s.mfa ? (
-                      <span className="text-ok">✓ চালু</span>
+                      <span className="text-ok">{say("✓ On", "✓ চালু")}</span>
                     ) : (
-                      <span className="text-bad">✕ চালু নেই</span>
+                      <span className="text-bad">{say("✕ Not on", "✕ চালু নেই")}</span>
                     )}
                   </Fact>
-                  <Fact label="শেষ লগইন">{s.lastSignInAt ? bnDateTime(s.lastSignInAt) : <span className="text-muted">—</span>}</Fact>
-                  <Fact label="আজকের রসিদ">
+                  <Fact label={say("Last sign-in", "শেষ লগইন")}>{s.lastSignInAt ? bnDateTime(s.lastSignInAt) : <span className="text-muted">—</span>}</Fact>
+                  <Fact label={say("Today's receipts", "আজকের রসিদ")}>
                     {today && today.receipts > 0 ? (
                       <>
-                        {bnNumber(today.receipts)}টি · {taka(today.paid)}
+                        {say(`${bnNumber(today.receipts)} · ${taka(today.paid)}`, `${bnNumber(today.receipts)}টি · ${taka(today.paid)}`)}
                       </>
                     ) : (
-                      <span className="text-muted">নেই</span>
+                      <span className="text-muted">{say("None", "নেই")}</span>
                     )}
                   </Fact>
-                  <Fact label="ক্যাশে গরমিল (৩০ দিন)">
+                  <Fact label={say("Cash differences (30 days)", "ক্যাশে গরমিল (৩০ দিন)")}>
                     {diff && diff.days > 0 ? (
                       <span className="text-bad">
-                        {bnNumber(diff.days)} দিন · {taka(diff.amount)}
+                        {say(`${bnNumber(diff.days)} ${plural(bnNumber(diff.days), "day", "days")} · ${taka(diff.amount)}`, `${bnNumber(diff.days)} দিন · ${taka(diff.amount)}`)}
                       </span>
                     ) : (
-                      <span className="text-muted">নেই</span>
+                      <span className="text-muted">{say("None", "নেই")}</span>
                     )}
                   </Fact>
                 </dl>
                 <div className="mt-auto border-t border-line pt-3">
                   {self ? (
-                    <span className="text-[13px] text-muted">নিজের ভূমিকা বা অবস্থা বদলানো যায় না</span>
+                    <span className="text-[13px] text-muted">{say("You cannot change your own role or status", "নিজের ভূমিকা বা অবস্থা বদলানো যায় না")}</span>
                   ) : (
                     <StaffRowActions
                       userId={s.userId}
@@ -172,16 +204,16 @@ export default async function StaffPage() {
           })}
         </div>
         <p className="text-[13px] text-muted">
-          কাউকে একেবারে মোছা হয় না, যাতে তাঁর কাটা রসিদ আর অনুমোদনের হিসাব থাকে। বন্ধ করলেই প্যানেলে ঢোকা বন্ধ হয়।
+          {say("Nobody is ever deleted, so that the receipts and approvals they gave are kept. Turning someone off is enough to keep them out of the panel.", "কাউকে একেবারে মোছা হয় না, যাতে তাঁর কাটা রসিদ আর অনুমোদনের হিসাব থাকে। বন্ধ করলেই প্যানেলে ঢোকা বন্ধ হয়।")}
         </p>
       </section>
 
       <section className="flex flex-col gap-2.5">
-        <h2 className="text-lg font-semibold">কোন ভূমিকা কী করতে পারে</h2>
+        <h2 className="text-lg font-semibold">{say("What each role can do", "কোন ভূমিকা কী করতে পারে")}</h2>
         <Table>
           <thead>
             <tr>
-              <th scope="col">কাজ</th>
+              <th scope="col">{say("Action", "কাজ")}</th>
               {ROLES.map((r) => (
                 <th key={r} scope="col" className="text-center! whitespace-nowrap">
                   {ROLE_NAMES[r]}
@@ -191,7 +223,7 @@ export default async function StaffPage() {
           </thead>
           <tbody>
             <tr>
-              <td>সব দেখা: ড্যাশবোর্ড, স্টুডেন্ট, রসিদ, রিপোর্ট</td>
+              <td>{say("Seeing everything: dashboard, students, receipts, reports", "সব দেখা: ড্যাশবোর্ড, স্টুডেন্ট, রসিদ, রিপোর্ট")}</td>
               {ROLES.map((r) => (
                 <td key={r} className="text-center">
                   <Yes />
@@ -206,7 +238,7 @@ export default async function StaffPage() {
                     {can(r, k) ? (
                       <Yes />
                     ) : (
-                      <span className="text-muted" aria-label="না">
+                      <span className="text-muted" aria-label={say("No", "না")}>
                         —
                       </span>
                     )}
@@ -216,7 +248,7 @@ export default async function StaffPage() {
             ))}
           </tbody>
         </Table>
-        <p className="text-[13px] text-muted">ডাটাবেসও একই নিয়ম মানে, তাই এখানে না থাকা কাজ অন্য পথেও করা যায় না।</p>
+        <p className="text-[13px] text-muted">{say("The database follows the same rules, so what is not here cannot be done in another way.", "ডাটাবেসও একই নিয়ম মানে, তাই এখানে না থাকা কাজ অন্য পথেও করা যায় না।")}</p>
       </section>
     </>
   );

@@ -2,11 +2,18 @@
 // filtered list can be shared, bookmarked and exported as it is.
 import { BLOOD_GROUPS } from "@/lib/student-form";
 import { STUDENT_STATUS_NAMES } from "@/lib/labels";
+import { say } from "@/lib/say";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type Status = keyof typeof STUDENT_STATUS_NAMES;
-export const SORTS = { code: "Student ID", name: "নাম", due: "বেশি বাকি আগে", new: "নতুন ভর্তি আগে" } as const;
+export const SORTS = { code: "Student ID", get name() {
+    return say("Name", "নাম");
+  }, get due() {
+    return say("Largest dues first", "বেশি বাকি আগে");
+  }, get new() {
+    return say("Newest admissions first", "নতুন ভর্তি আগে");
+  } } as const;
 export type Sort = keyof typeof SORTS;
 
 export type ListParams = {

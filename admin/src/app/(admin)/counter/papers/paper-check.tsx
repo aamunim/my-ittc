@@ -8,6 +8,7 @@ import { METHOD_NAMES } from "@/lib/labels";
 import { type PaperRow, type PaperVerdict, classifyHit, findByNumber, paperSummary } from "@/lib/paper-check";
 import { parseScan } from "@/lib/scan";
 import { beep, useScanHandler } from "@/lib/scan-bus";
+import { plural, say } from "@/lib/say";
 import { checkPaper, uncheckPaper } from "./actions";
 
 type Extra = PaperVerdict & { key: string; at: number };
@@ -82,7 +83,7 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
     startBusy(async () => {
       const hit = await checkPaper(input);
       if ("error" in hit) {
-        show({ tone: "bad", title: "মেলানো যায়নি", detail: "সংযোগ দেখে আবার স্ক্যান করুন।", rowId: null, extra: false });
+        show({ tone: "bad", title: say("It could not be matched", "মেলানো যায়নি"), detail: say("Check the connection and scan again.", "সংযোগ দেখে আবার স্ক্যান করুন।"), rowId: null, extra: false });
         return;
       }
       const v = classifyHit(hit, rows, { staffId, day });
@@ -99,10 +100,10 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
     const t = parseScan(scan.text, [window.location.host.toLowerCase()]);
     if (t.kind === "receipt" && !t.foreign) mark({ token: t.token });
     else if (t.kind === "receipt")
-      show({ tone: "bad", title: "অন্য প্রতিষ্ঠানের রসিদ", detail: `এই QR ${t.foreign} ঠিকানার।`, rowId: null, extra: true });
+      show({ tone: "bad", title: say("A receipt of another college", "অন্য প্রতিষ্ঠানের রসিদ"), detail: say(`This QR is for ${t.foreign}.`, `এই QR ${t.foreign} ঠিকানার।`), rowId: null, extra: true });
     else if (t.kind === "card")
-      show({ tone: "warn", title: "এটা আইডি কার্ড", detail: "এখানে শুধু রসিদের QR স্ক্যান করুন।", rowId: null, extra: false });
-    else show({ tone: "warn", title: "রসিদের QR নয়", detail: scan.text.slice(0, 60), rowId: null, extra: false });
+      show({ tone: "warn", title: say("This is an ID card", "এটা আইডি কার্ড"), detail: say("Scan only the QR of receipts here.", "এখানে শুধু রসিদের QR স্ক্যান করুন।"), rowId: null, extra: false });
+    else show({ tone: "warn", title: say("Not the QR of a receipt", "রসিদের QR নয়"), detail: scan.text.slice(0, 60), rowId: null, extra: false });
     return true;
   });
 
@@ -110,12 +111,12 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
     ev.preventDefault();
     const r = findByNumber(rows, typed);
     if (!r) {
-      setTypedError("এই নম্বরের রসিদ তালিকায় নেই।");
+      setTypedError(say("No receipt on the list has this number.", "এই নম্বরের রসিদ তালিকায় নেই।"));
       return;
     }
     setTypedError(null);
     setTyped("");
-    if (r.checkedAt) show({ tone: "warn", title: `${r.no}: আগেই মেলানো`, detail: r.student, rowId: r.id, extra: false });
+    if (r.checkedAt) show({ tone: "warn", title: say(`${r.no}: already matched`, `${r.no}: আগেই মেলানো`), detail: r.student, rowId: r.id, extra: false });
     else mark({ receiptId: r.id });
   }
 
@@ -125,8 +126,8 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
       else
         show({
           tone: "bad",
-          title: "ফেরানো যায়নি",
-          detail: "অন্য কেউ মিলিয়েছেন; হিসাব বা সুপার অ্যাডমিন ফেরাতে পারেন।",
+          title: say("It could not be undone", "ফেরানো যায়নি"),
+          detail: say("Someone else matched it; accounts or the super admin can undo it.", "অন্য কেউ মিলিয়েছেন; হিসাব বা সুপার অ্যাডমিন ফেরাতে পারেন।"),
           rowId: null,
           extra: false,
         });
@@ -142,28 +143,28 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
         <section className="flex flex-wrap items-center gap-5 rounded-[22px] bg-linear-150 from-nav to-[#312e81] p-5 text-white">
           <Ring done={sum.checked} total={sum.total} />
           <div className="min-w-0 flex-1">
-            <div className="text-[13px] text-nav-muted">{isToday ? "আজকের রসিদ" : "সেদিনের রসিদ"}</div>
+            <div className="text-[13px] text-nav-muted">{isToday ? say("Today's receipts", "আজকের রসিদ") : say("That day's receipts", "সেদিনের রসিদ")}</div>
             <div className="text-[22px] leading-tight font-bold">
-              {sum.total === 0 ? "কোনো রসিদ নেই" : allDone ? "সব কাগজ মিলেছে ✓" : `${bnNumber(sum.missing)}টি রসিদের কাগজ বাকি`}
+              {sum.total === 0 ? say("No receipts", "কোনো রসিদ নেই") : allDone ? say("All the papers match ✓", "সব কাগজ মিলেছে ✓") : say(`${bnNumber(sum.missing)} ${plural(bnNumber(sum.missing), "receipt paper", "receipt papers")} to go`, `${bnNumber(sum.missing)}টি রসিদের কাগজ বাকি`)}
             </div>
             <div className="mt-2 grid grid-cols-3 gap-2 text-center sm:max-w-md">
               <div className="rounded-xl bg-white/8 px-2 py-1.5">
-                <div className="text-[11.5px] text-nav-muted">মিলেছে</div>
+                <div className="text-[11.5px] text-nav-muted">{say("Matched", "মিলেছে")}</div>
                 <div className="font-bold">{bnNumber(sum.checked)}</div>
               </div>
               <div className={`rounded-xl px-2 py-1.5 ${sum.missing ? "bg-[#f2a600]/20" : "bg-white/8"}`}>
-                <div className="text-[11.5px] text-nav-muted">বাকি ({taka(sum.missingAmount)})</div>
+                <div className="text-[11.5px] text-nav-muted">{say(`To go (${taka(sum.missingAmount)})`, `বাকি (${taka(sum.missingAmount)})`)}</div>
                 <div className="font-bold">{bnNumber(sum.missing)}</div>
               </div>
               <div className={`rounded-xl px-2 py-1.5 ${extras.length ? "bg-[#d63b30]/30" : "bg-white/8"}`}>
-                <div className="text-[11.5px] text-nav-muted">বাড়তি কাগজ</div>
+                <div className="text-[11.5px] text-nav-muted">{say("Extra papers", "বাড়তি কাগজ")}</div>
                 <div className="font-bold">{bnNumber(extras.length)}</div>
               </div>
             </div>
           </div>
           {allDone && isToday ? (
             <Link href="/counter/close" className="rounded-xl bg-[#3ddc84] px-4 py-2.5 text-[14px] font-bold text-nav hover:brightness-95">
-              ক্যাশ মেলাতে যান →
+              {say("Go to the cash closing →", "ক্যাশ মেলাতে যান →")}
             </Link>
           ) : null}
         </section>
@@ -171,12 +172,12 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
         {/* List */}
         <section className="rounded-[20px] border border-line bg-card">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
-            <div className="flex rounded-full bg-page p-1 text-[13.5px]" role="tablist" aria-label="কোন রসিদ">
+            <div className="flex rounded-full bg-page p-1 text-[13.5px]" role="tablist" aria-label={say("Which receipts", "কোন রসিদ")}>
               {(
                 [
-                  ["missing", `কাগজ বাকি · ${bnNumber(sum.missing)}`],
-                  ["checked", `মিলেছে · ${bnNumber(sum.checked)}`],
-                  ["all", `সব · ${bnNumber(rows.length)}`],
+                  ["missing", say(`Papers to go · ${bnNumber(sum.missing)}`, `কাগজ বাকি · ${bnNumber(sum.missing)}`)],
+                  ["checked", say(`Matched · ${bnNumber(sum.checked)}`, `মিলেছে · ${bnNumber(sum.checked)}`)],
+                  ["all", say(`All · ${bnNumber(rows.length)}`, `সব · ${bnNumber(rows.length)}`)],
                 ] as [Filter, string][]
               ).map(([k, label]) => (
                 <button
@@ -195,8 +196,8 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
               <input
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
-                placeholder="QR না পড়লে রসিদ নং"
-                aria-label="রসিদ নম্বর লিখে মেলান"
+                placeholder={say("Receipt no. if the QR does not scan", "QR না পড়লে রসিদ নং")}
+                aria-label={say("Match by the receipt number", "রসিদ নম্বর লিখে মেলান")}
                 className="h-9 w-44 rounded-lg border border-field bg-card px-3 text-[14px]"
               />
               <button
@@ -204,7 +205,7 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
                 disabled={busy || !typed.trim()}
                 className="h-9 rounded-lg bg-accent px-3 text-[14px] font-semibold text-white disabled:opacity-50"
               >
-                মেলান
+                {say("Match", "মেলান")}
               </button>
             </form>
           </div>
@@ -228,10 +229,10 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
                       <Link href={`/receipts/${r.id}`} className="font-mono text-[14px] hover:text-accent">
                         {r.no}
                       </Link>
-                      {r.kind === "refund" ? <span className="rounded-full bg-warn-soft px-1.5 text-[11.5px] text-warn">ফেরত</span> : null}
-                      {r.cancelled ? <span className="rounded-full bg-bad-soft px-1.5 text-[11.5px] text-bad">বাতিল</span> : null}
+                      {r.kind === "refund" ? <span className="rounded-full bg-warn-soft px-1.5 text-[11.5px] text-warn">{say("Refund", "ফেরত")}</span> : null}
+                      {r.cancelled ? <span className="rounded-full bg-bad-soft px-1.5 text-[11.5px] text-bad">{say("Cancelled", "বাতিল")}</span> : null}
                       {r.how === "manual" ? (
-                        <span className="rounded-full bg-page px-1.5 text-[11.5px] text-muted">হাতে মেলানো</span>
+                        <span className="rounded-full bg-page px-1.5 text-[11.5px] text-muted">{say("Match by hand", "হাতে মেলানো")}</span>
                       ) : null}
                     </div>
                     <div className="truncate text-[13px] text-muted">
@@ -244,10 +245,10 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
                       type="button"
                       onClick={() => undo(r)}
                       disabled={busy}
-                      title="ভুলে মেলানো হলে ফিরিয়ে নিন"
+                      title={say("Undo it if it was matched by mistake", "ভুলে মেলানো হলে ফিরিয়ে নিন")}
                       className="rounded-lg px-2 py-1 text-[12.5px] text-muted hover:bg-page hover:text-bad"
                     >
-                      ফেরান
+                      {say("Undo", "ফেরান")}
                     </button>
                   ) : !r.cancelled ? (
                     <button
@@ -256,7 +257,7 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
                       disabled={busy}
                       className="rounded-lg border border-line px-2 py-1 text-[12.5px] hover:border-accent hover:text-accent"
                     >
-                      হাতে মেলান
+                      {say("Match by hand", "হাতে মেলান")}
                     </button>
                   ) : null}
                 </li>
@@ -264,7 +265,7 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
             </ul>
           ) : (
             <p className="px-4 py-8 text-center text-muted">
-              {filter === "missing" ? (sum.total ? "কোনো রসিদের কাগজ বাকি নেই।" : "এই দিনে কোনো রসিদ নেই।") : "এখানে কিছু নেই।"}
+              {filter === "missing" ? (sum.total ? say("No receipt papers to go.", "কোনো রসিদের কাগজ বাকি নেই।") : say("No receipts on this day.", "এই দিনে কোনো রসিদ নেই।")) : say("Nothing here.", "এখানে কিছু নেই।")}
             </p>
           )}
         </section>
@@ -288,14 +289,14 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
               <Icon name="scan" className="size-8" />
               <span className="absolute inset-x-2 top-1/2 h-0.5 animate-pulse rounded bg-accent" />
             </span>
-            <p className="mt-2.5 font-semibold">{busy ? "মেলানো হচ্ছে…" : "পরের কাগজের QR স্ক্যান করুন"}</p>
-            <p className="text-[12.5px] text-muted">কোথাও ক্লিক করতে হবে না; স্ক্যান করলেই তালিকায় টিক পড়বে।</p>
+            <p className="mt-2.5 font-semibold">{busy ? say("Matching…", "মেলানো হচ্ছে…") : say("Scan the QR of the next paper", "পরের কাগজের QR স্ক্যান করুন")}</p>
+            <p className="text-[12.5px] text-muted">{say("No need to click anywhere; scanning ticks it on the list.", "কোথাও ক্লিক করতে হবে না; স্ক্যান করলেই তালিকায় টিক পড়বে।")}</p>
           </div>
         </div>
 
         <div className="rounded-[20px] border border-line bg-card p-4">
           <h2 className="flex items-center gap-2 text-[14.5px] font-semibold">
-            বাড়তি কাগজ
+            {say("Extra papers", "বাড়তি কাগজ")}
             {extras.length ? <span className="rounded-full bg-bad px-1.5 text-[11.5px] text-white">{bnNumber(extras.length)}</span> : null}
           </h2>
           {extras.length ? (
@@ -309,7 +310,7 @@ export function PaperCheck({ rows: start, staffId, day, isToday }: { rows: Paper
             </ul>
           ) : (
             <p className="mt-1 text-[13px] text-muted">
-              এই তালিকার বাইরের কোনো কাগজ স্ক্যান হলে এখানে কারণসহ দেখাবে (অন্য দিনের, অন্য জনের, বাতিল বা জাল)।
+              {say("If you scan a paper that is not on this list, it shows here with the reason (another day, another person, cancelled or forged).", "এই তালিকার বাইরের কোনো কাগজ স্ক্যান হলে এখানে কারণসহ দেখাবে (অন্য দিনের, অন্য জনের, বাতিল বা জাল)।")}
             </p>
           )}
         </div>

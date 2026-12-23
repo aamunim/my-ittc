@@ -8,6 +8,7 @@ import { Field, Notice, btn, inputClass } from "@/components/ui";
 import { bnNumber, taka } from "@/lib/format";
 import { STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { BLOOD_GROUPS } from "@/lib/student-form";
+import { plural, say } from "@/lib/say";
 
 export type CourseOption = { id: string; name: string };
 export type BatchOption = { id: string; name: string; course_id: string };
@@ -73,9 +74,9 @@ export function StudentForm({
         plans={plans}
       />
       <div className="flex flex-wrap gap-3 sm:col-span-2">
-        <SubmitButton pendingText="সেভ হচ্ছে…">{submitLabel}</SubmitButton>
+        <SubmitButton pendingText={say("Saving…", "সেভ হচ্ছে…")}>{submitLabel}</SubmitButton>
         <Link href={cancelHref} className={btn.secondary}>
-          বাতিল
+          {say("Cancel", "বাতিল")}
         </Link>
       </div>
     </form>
@@ -105,7 +106,7 @@ function StudentFields({
 
   return (
     <>
-      <Field label="Student ID" hint="কার্ড আর বারকোডে যেটা থাকে, যেমন ITTC-24-0153" error={e.student_code}>
+      <Field label="Student ID" hint={say("As on the card and barcode, such as ITTC-24-0153", "কার্ড আর বারকোডে যেটা থাকে, যেমন ITTC-24-0153")} error={e.student_code}>
         {/* New IDs are saved in capitals, so they are shown so; on edit (showStatus) the ID is saved as typed. */}
         <input
           name="student_code"
@@ -115,16 +116,16 @@ function StudentFields({
           className={showStatus ? inputClass : `${inputClass} uppercase`}
         />
       </Field>
-      <Field label="নাম" error={e.full_name}>
+      <Field label={say("Name", "নাম")} error={e.full_name}>
         <input name="full_name" defaultValue={defaults.full_name} required maxLength={120} className={inputClass} />
       </Field>
-      <Field label="মোবাইল" hint="এই নম্বরে স্টুডেন্ট অ্যাপে ঢুকবেন" error={e.phone}>
+      <Field label={say("Mobile", "মোবাইল")} hint={say("The student enters the app with this number", "এই নম্বরে স্টুডেন্ট অ্যাপে ঢুকবেন")} error={e.phone}>
         <input name="phone" type="tel" inputMode="tel" defaultValue={defaults.phone ?? ""} placeholder="01XXXXXXXXX" className={inputClass} />
       </Field>
-      <Field label="অভিভাবকের নাম" error={e.guardian_name}>
+      <Field label={say("Guardian's name", "অভিভাবকের নাম")} error={e.guardian_name}>
         <input name="guardian_name" defaultValue={defaults.guardian_name ?? ""} maxLength={120} className={inputClass} />
       </Field>
-      <Field label="অভিভাবকের মোবাইল" hint="এই নম্বরেও অ্যাপে হিসাব দেখা যাবে" error={e.guardian_phone}>
+      <Field label={say("Guardian's mobile", "অভিভাবকের মোবাইল")} hint={say("This number can also see the account in the app", "এই নম্বরেও অ্যাপে হিসাব দেখা যাবে")} error={e.guardian_phone}>
         <input
           name="guardian_phone"
           type="tel"
@@ -134,12 +135,12 @@ function StudentFields({
           className={inputClass}
         />
       </Field>
-      <Field label="ভর্তির তারিখ" error={e.admitted_on}>
+      <Field label={say("Admission date", "ভর্তির তারিখ")} error={e.admitted_on}>
         <input name="admitted_on" type="date" defaultValue={defaults.admitted_on ?? ""} className={inputClass} />
       </Field>
-      <Field label="রক্তের গ্রুপ" error={e.blood_group}>
+      <Field label={say("Blood group", "রক্তের গ্রুপ")} error={e.blood_group}>
         <select name="blood_group" defaultValue={defaults.blood_group ?? ""} className={inputClass}>
-          <option value="">— জানা নেই —</option>
+          <option value="">{say("— Not known —", "— জানা নেই —")}</option>
           {BLOOD_GROUPS.map((g) => (
             <option key={g} value={g}>
               {g}
@@ -147,9 +148,9 @@ function StudentFields({
           ))}
         </select>
       </Field>
-      <Field label="কোর্স" error={e.course_id}>
+      <Field label={say("Course", "কোর্স")} error={e.course_id}>
         <select name="course_id" defaultValue={defaults.course_id ?? ""} onChange={(ev) => setCourseId(ev.target.value)} className={inputClass}>
-          <option value="">— কোর্স নেই —</option>
+          <option value="">{say("— No course —", "— কোর্স নেই —")}</option>
           {courses.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -157,7 +158,7 @@ function StudentFields({
           ))}
         </select>
       </Field>
-      <Field label="ব্যাচ" error={e.batch_id}>
+      <Field label={say("Batch", "ব্যাচ")} error={e.batch_id}>
         <select
           key={courseId}
           name="batch_id"
@@ -165,7 +166,7 @@ function StudentFields({
           disabled={!courseId}
           className={inputClass}
         >
-          <option value="">— ব্যাচ নেই —</option>
+          <option value="">{say("— No batch —", "— ব্যাচ নেই —")}</option>
           {courseBatches.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}
@@ -175,27 +176,27 @@ function StudentFields({
       </Field>
       {plans ? (
         <Field
-          label="ফি প্ল্যান"
+          label={say("Fee plan", "ফি প্ল্যান")}
           hint={
             courseId
-              ? "এই কোর্সের প্ল্যান। একই ব্যাচে একেকজনকে একেক প্ল্যান দেওয়া যায়।"
-              : "আগে কোর্স বাছুন।"
+              ? say("Plans of this course. Students of the same batch can have different plans.", "এই কোর্সের প্ল্যান। একই ব্যাচে একেকজনকে একেক প্ল্যান দেওয়া যায়।")
+              : say("Choose the course first.", "আগে কোর্স বাছুন।")
           }
           error={e.fee_plan}
         >
           <select key={courseId} name="fee_plan" defaultValue={planDefault} disabled={!courseId} className={inputClass}>
-            <option value="">— পরে দেব —</option>
+            <option value="">{say("— Later —", "— পরে দেব —")}</option>
             {coursePlans.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} · {taka(p.total)} · {bnNumber(p.installments)} কিস্তি
+                {say(`${p.name} · ${taka(p.total)} · ${bnNumber(p.installments)} ${plural(bnNumber(p.installments), "instalment", "instalments")}`, `${p.name} · ${taka(p.total)} · ${bnNumber(p.installments)} কিস্তি`)}
               </option>
             ))}
-            <option value="own">নিজস্ব প্ল্যান… (শুধু এই স্টুডেন্টের জন্য)</option>
+            <option value="own">{say("Own plan… (only for this student)", "নিজস্ব প্ল্যান… (শুধু এই স্টুডেন্টের জন্য)")}</option>
           </select>
         </Field>
       ) : null}
       {showStatus ? (
-        <Field label="অবস্থা" error={e.status}>
+        <Field label={say("Status", "অবস্থা")} error={e.status}>
           <select name="status" defaultValue={defaults.status ?? "active"} className={inputClass}>
             {Object.entries(STUDENT_STATUS_NAMES).map(([value, label]) => (
               <option key={value} value={value}>

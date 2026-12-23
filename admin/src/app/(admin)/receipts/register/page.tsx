@@ -16,8 +16,11 @@ import {
   withGaps,
 } from "@/lib/receipt-series";
 import { createClient } from "@/lib/supabase/server";
+import { plural, say } from "@/lib/say";
 
-export const metadata: Metadata = { title: "রসিদ রেজিস্টার" };
+export function generateMetadata(): Metadata {
+  return { title: say("Receipt register", "রসিদ রেজিস্টার") };
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -66,8 +69,8 @@ export default async function RegisterPage({ searchParams }: PageProps<"/receipt
   if (!book) {
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader title="রসিদ রেজিস্টার" subtitle="নম্বরের ক্রমে সব রসিদ।" />
-        <EmptyState art="search" title="এখনো কোনো রসিদ নেই">কাউন্টারে টাকা নিলে রসিদ এখানে নম্বরের ক্রমে দেখা যাবে।</EmptyState>
+        <PageHeader title={say("Receipt register", "রসিদ রেজিস্টার")} subtitle={say("All receipts in the order of their numbers.", "নম্বরের ক্রমে সব রসিদ।")} />
+        <EmptyState art="search" title={say("No receipts yet", "এখনো কোনো রসিদ নেই")}>{say("Receipts show here in number order when money is taken at the counter.", "কাউন্টারে টাকা নিলে রসিদ এখানে নম্বরের ক্রমে দেখা যাবে।")}</EmptyState>
       </div>
     );
   }
@@ -114,8 +117,8 @@ export default async function RegisterPage({ searchParams }: PageProps<"/receipt
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title="রসিদ রেজিস্টার"
-        subtitle="নম্বরের ক্রমে সব রসিদ। বাতিল রসিদ নিজের জায়গায় কাটা দাগসহ থাকে; কোনো নম্বর বাদ পড়লে লাল দাগে দেখাবে।"
+        title={say("Receipt register", "রসিদ রেজিস্টার")}
+        subtitle={say("All receipts in the order of their numbers. A cancelled one stays in its place, crossed out; a missing number shows in red.", "নম্বরের ক্রমে সব রসিদ। বাতিল রসিদ নিজের জায়গায় কাটা দাগসহ থাকে; কোনো নম্বর বাদ পড়লে লাল দাগে দেখাবে।")}
         actions={
           <div className="flex gap-2 print:hidden">
             <a href={`/receipts/register/export?series=${s.id}&year=${y.year}`} className={btn.secondary}>
@@ -129,7 +132,7 @@ export default async function RegisterPage({ searchParams }: PageProps<"/receipt
       <form id="register-book" action="/receipts/register" className="flex flex-wrap items-end gap-2 print:hidden">
         <FormAutoSubmit formId="register-book" />
         <label className="flex flex-col gap-1 text-[13px] text-muted">
-          সিরিজ ও সাল
+          {say("Series and year", "সিরিজ ও সাল")}
           <select
             name="book"
             defaultValue={`${s.id}:${y.year}`}
@@ -139,42 +142,41 @@ export default async function RegisterPage({ searchParams }: PageProps<"/receipt
               <option key={`${b.s.id}:${b.y.year}`} value={`${b.s.id}:${b.y.year}`}>
                 {seriesLabel(b.s.prefix, b.s.yearly_reset)}
                 {b.s.yearly_reset ? ` · ${b.y.year}` : ""} · {b.y.first_text} – {b.y.last_text}
-                {b.s.closed_at ? " (বন্ধ)" : ""}
+                {b.s.closed_at ? say(" (closed)", " (বন্ধ)") : ""}
               </option>
             ))}
           </select>
         </label>
         <button type="submit" className={btn.secondary}>
-          দেখুন
+          {say("Show", "দেখুন")}
         </button>
       </form>
 
       <div className="grid gap-3 sm:grid-cols-4">
-        <Stat label="দেওয়া নম্বর" value={`${bnNumber(y.issued)}টি`} sub={`${y.first_text} – ${y.last_text}`} />
-        <Stat label="বৈধ রসিদ" value={`${bnNumber(live)}টি`} sub={`নিট ${taka(y.live_amount)}`} />
-        <Stat label="বাতিল" value={`${bnNumber(y.cancelled)}টি`} sub={taka(y.cancelled_amount)} tone={Number(y.cancelled) ? "warn" : undefined} />
+        <Stat label={say("Numbers used", "দেওয়া নম্বর")} value={say(`${bnNumber(y.issued)}`, `${bnNumber(y.issued)}টি`)} sub={`${y.first_text} – ${y.last_text}`} />
+        <Stat label={say("Valid receipts", "বৈধ রসিদ")} value={say(`${bnNumber(live)}`, `${bnNumber(live)}টি`)} sub={say(`Net ${taka(y.live_amount)}`, `নিট ${taka(y.live_amount)}`)} />
+        <Stat label={say("Cancelled", "বাতিল")} value={say(`${bnNumber(y.cancelled)}`, `${bnNumber(y.cancelled)}টি`)} sub={taka(y.cancelled_amount)} tone={Number(y.cancelled) ? "warn" : undefined} />
         <Stat
-          label="ফাঁক যাচাই"
-          value={Number(y.missing) ? `${bnNumber(y.missing)}টি নম্বর নেই` : "✓ কোনো নম্বর বাদ নেই"}
-          sub={Number(y.missing) ? "নিচে লাল দাগে দেখুন" : "সব নম্বরের রসিদ আছে"}
+          label={say("Check for gaps", "ফাঁক যাচাই")}
+          value={Number(y.missing) ? say(`${bnNumber(y.missing)} ${plural(bnNumber(y.missing), "number is", "numbers are")} missing`, `${bnNumber(y.missing)}টি নম্বর নেই`) : say("✓ No number is missing", "✓ কোনো নম্বর বাদ নেই")}
+          sub={Number(y.missing) ? say("See the red marks below", "নিচে লাল দাগে দেখুন") : say("Every number has a receipt", "সব নম্বরের রসিদ আছে")}
           tone={Number(y.missing) ? "bad" : "ok"}
         />
       </div>
       <p className="hidden text-sm print:block">
-        {seriesLabel(s.prefix, s.yearly_reset)}
-        {s.yearly_reset ? ` · ${y.year}` : ""} · নম্বর {fmt(range.from)} – {fmt(range.to)}
+        {say(`${seriesLabel(s.prefix, s.yearly_reset)}${s.yearly_reset ? ` · ${y.year}` : ""} · numbers ${fmt(range.from)} – ${fmt(range.to)}`, `${seriesLabel(s.prefix, s.yearly_reset)}${s.yearly_reset ? ` · ${y.year}` : ""} · নম্বর ${fmt(range.from)} – ${fmt(range.to)}`)}
       </p>
 
       <Table>
         <thead>
           <tr>
-            <th>রসিদ নং</th>
-            <th>তারিখ ও সময়</th>
-            <th>স্টুডেন্ট</th>
-            <th>পদ্ধতি</th>
-            <th className="text-right!">টাকা</th>
-            <th>নিয়েছেন</th>
-            <th>অবস্থা</th>
+            <th>{say("Receipt no.", "রসিদ নং")}</th>
+            <th>{say("Date and time", "তারিখ ও সময়")}</th>
+            <th>{say("Student", "স্টুডেন্ট")}</th>
+            <th>{say("Method", "পদ্ধতি")}</th>
+            <th className="text-right!">{say("Amount", "টাকা")}</th>
+            <th>{say("Taken by", "নিয়েছেন")}</th>
+            <th>{say("Status", "অবস্থা")}</th>
           </tr>
         </thead>
         <tbody>
@@ -182,7 +184,7 @@ export default async function RegisterPage({ searchParams }: PageProps<"/receipt
             it.kind === "gap" ? (
               <tr key={`gap-${it.from}`} className="bg-bad-soft text-bad">
                 <td colSpan={7} className="font-semibold">
-                  ⚠ {it.from === it.to ? fmt(it.from) : `${fmt(it.from)} – ${fmt(it.to)}`}: এই নম্বরের কোনো রসিদ নেই। সুপার অ্যাডমিনকে জানান।
+                  {say(`⚠ ${it.from === it.to ? fmt(it.from) : `${fmt(it.from)} – ${fmt(it.to)}`}: there is no receipt with this number. Tell the super admin.`, `⚠ ${it.from === it.to ? fmt(it.from) : `${fmt(it.from)} – ${fmt(it.to)}`}: এই নম্বরের কোনো রসিদ নেই। সুপার অ্যাডমিনকে জানান।`)}
                 </td>
               </tr>
             ) : (
@@ -206,16 +208,16 @@ export default async function RegisterPage({ searchParams }: PageProps<"/receipt
                   {it.row.kind === "refund" ? "−" : ""}
                   {taka(it.row.amount)}
                 </td>
-                <td>{it.row.received_by ? (names.get(it.row.received_by) ?? "অজানা") : "অনলাইন"}</td>
+                <td>{it.row.received_by ? (names.get(it.row.received_by) ?? say("Unknown", "অজানা")) : say("Online", "অনলাইন")}</td>
                 <td className="text-[13px]">
                   <div className="flex flex-wrap gap-1">
-                    {it.row.kind === "refund" ? <Badge tone="warn">ফেরত</Badge> : null}
-                    {it.row.cancelled_at ? <Badge tone="bad">বাতিল</Badge> : <Badge tone="ok">বৈধ</Badge>}
+                    {it.row.kind === "refund" ? <Badge tone="warn">{say("Refund", "ফেরত")}</Badge> : null}
+                    {it.row.cancelled_at ? <Badge tone="bad">{say("Cancelled", "বাতিল")}</Badge> : <Badge tone="ok">{say("Valid", "বৈধ")}</Badge>}
                   </div>
-                  {it.row.cancel_reason ? <div className="mt-0.5">কারণ: {it.row.cancel_reason}</div> : null}
+                  {it.row.cancel_reason ? <div className="mt-0.5">{say(`Reason: ${it.row.cancel_reason}`, `কারণ: ${it.row.cancel_reason}`)}</div> : null}
                   {fixedBy.get(it.row.id) ? (
                     <div className="mt-0.5">
-                      সংশোধিত:{" "}
+                      {say("Corrected: ", "সংশোধিত: ")}
                       <Link href={`/receipts/${fixedBy.get(it.row.id)!.id}`} className={`${btn.link} font-mono`}>
                         {fixedBy.get(it.row.id)!.receipt_no}
                       </Link>
@@ -223,10 +225,11 @@ export default async function RegisterPage({ searchParams }: PageProps<"/receipt
                   ) : null}
                   {it.row.replaces_id ? (
                     <div className="mt-0.5">
+                      {say("In place of ", "")}
                       <Link href={`/receipts/${it.row.replaces_id}`} className={`${btn.link} font-mono`}>
-                        {replacedNo.get(it.row.replaces_id) ?? "আগের রসিদ"}
+                        {replacedNo.get(it.row.replaces_id) ?? say("The earlier receipt", "আগের রসিদ")}
                       </Link>
-                      -এর বদলে
+                      {say("", "-এর বদলে")}
                     </div>
                   ) : null}
                 </td>
@@ -237,10 +240,10 @@ export default async function RegisterPage({ searchParams }: PageProps<"/receipt
       </Table>
 
       {range.pages > 1 ? (
-        <nav aria-label="পাতা" className="flex items-center justify-center gap-2 print:hidden">
+        <nav aria-label={say("Page", "পাতা")} className="flex items-center justify-center gap-2 print:hidden">
           {range.from > y.first_no ? (
             <Link href={href({ page: page - 1 })} className={btn.secondary}>
-              আগের ১০০
+              {say("Previous 100", "আগের ১০০")}
             </Link>
           ) : null}
           <span className="px-2 text-sm text-muted">
@@ -248,7 +251,7 @@ export default async function RegisterPage({ searchParams }: PageProps<"/receipt
           </span>
           {range.to < y.last_no ? (
             <Link href={href({ page: Math.min(range.pages, page + 1) })} className={btn.secondary}>
-              পরের ১০০
+              {say("Next 100", "পরের ১০০")}
             </Link>
           ) : null}
         </nav>

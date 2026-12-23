@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { lockNow, pingSession } from "@/app/(admin)/session-actions";
 import { bnNumber } from "@/lib/format";
+import { say } from "@/lib/say";
 
 const KEY = "ittc:last-activity";
 const EVENTS = ["pointerdown", "keydown", "wheel", "touchstart", "mousemove", "scroll"] as const;
@@ -84,7 +85,7 @@ export function IdleLock({ idleMinutes }: { idleMinutes: number }) {
       role="status"
       className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-[#13202b] px-4 py-2.5 text-sm text-white shadow-lg print:hidden"
     >
-      কাজ না করলে {bnNumber(secondsLeft)} সেকেন্ডের মধ্যে প্যানেল লক হবে। মাউস নাড়ালে বা কোনো বোতাম চাপলেই চালু থাকবে।
+      {say(`The panel will lock in ${bnNumber(secondsLeft)} seconds if nothing happens. Move the mouse or press any key to stay in.`, `কাজ না করলে ${bnNumber(secondsLeft)} সেকেন্ডের মধ্যে প্যানেল লক হবে। মাউস নাড়ালে বা কোনো বোতাম চাপলেই চালু থাকবে।`)}
     </div>
   );
 }

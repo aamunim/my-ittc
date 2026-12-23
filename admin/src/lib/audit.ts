@@ -1,162 +1,421 @@
 // The audit log page: turns audit_log rows (whole old and new rows as JSON) into short Bangla
 // lines with only the fields that changed.
 import { APPROVAL_STATUS } from "@/lib/approvals";
-import { bnDateTime } from "@/lib/format";
+import { bnDateTime, bnNumber } from "@/lib/format";
 import { APPROVAL_KIND_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { ROLE_NAMES, type StaffRole } from "@/lib/roles";
+import { say } from "@/lib/say";
 
 export const AUDIT_PAGE_SIZE = 50;
 
 // Filter "কী": groups of tables.
 export const AUDIT_GROUPS = {
-  students: { label: "ছাত্র", tables: ["students"] },
-  installments: { label: "কিস্তি", tables: ["student_installments"] },
-  receipts: { label: "রসিদ (বাতিল)", tables: ["receipts"] },
-  approvals: { label: "অনুমোদন", tables: ["approvals", "approval_messages"] },
-  courses: { label: "কোর্স, ব্যাচ, সেশন", tables: ["courses", "batches", "academic_sessions"] },
+  students: { get label() {
+    return say("Student", "ছাত্র");
+  }, tables: ["students"] },
+  installments: { get label() {
+    return say("Instalment", "কিস্তি");
+  }, tables: ["student_installments"] },
+  receipts: { get label() {
+    return say("Receipt (cancelled)", "রসিদ (বাতিল)");
+  }, tables: ["receipts"] },
+  approvals: { get label() {
+    return say("Approvals", "অনুমোদন");
+  }, tables: ["approvals", "approval_messages"] },
+  courses: { get label() {
+    return say("Courses, batches, sessions", "কোর্স, ব্যাচ, সেশন");
+  }, tables: ["courses", "batches", "academic_sessions"] },
   fees: {
-    label: "ফি প্ল্যান, ফি-র খাত, ছাড়ের নিয়ম, বিলম্ব ফি",
+    get label() {
+    return say("Fee plans, fee heads, discount rules, late fees", "ফি প্ল্যান, ফি-র খাত, ছাড়ের নিয়ম, বিলম্ব ফি");
+  },
     tables: ["fee_plans", "fee_plan_installments", "fee_plan_items", "fee_heads", "discount_rules", "late_fee_exemptions", "plan_updates"],
   },
-  staff: { label: "স্টাফ", tables: ["staff"] },
-  settings: { label: "সেটিং", tables: ["app_settings", "campuses", "receipt_templates", "receipt_series", "id_card_design"] },
-  import: { label: "ইমপোর্ট", tables: ["import_batches"] },
-  cash: { label: "ক্যাশ মেলানো", tables: ["cash_closings"] },
+  staff: { get label() {
+    return say("Staff", "স্টাফ");
+  }, tables: ["staff"] },
+  settings: { get label() {
+    return say("Settings", "সেটিং");
+  }, tables: ["app_settings", "campuses", "receipt_templates", "receipt_series", "id_card_design"] },
+  import: { get label() {
+    return say("Import", "ইমপোর্ট");
+  }, tables: ["import_batches"] },
+  cash: { get label() {
+    return say("Cash closing", "ক্যাশ মেলানো");
+  }, tables: ["cash_closings"] },
 } as const;
 export type AuditGroup = keyof typeof AUDIT_GROUPS;
 export const isAuditGroup = (v: unknown): v is AuditGroup => typeof v === "string" && Object.hasOwn(AUDIT_GROUPS, v);
 
-export const AUDIT_ACTIONS = { INSERT: "নতুন", UPDATE: "বদল", DELETE: "মুছে ফেলা", SECURITY: "নিরাপত্তা", APP_LOGIN: "অ্যাপ লগইন" } as const;
+export const AUDIT_ACTIONS = { get INSERT() {
+    return say("New", "নতুন");
+  }, get UPDATE() {
+    return say("Changed", "বদল");
+  }, get DELETE() {
+    return say("Deleted", "মুছে ফেলা");
+  }, get SECURITY() {
+    return say("Security", "নিরাপত্তা");
+  }, get APP_LOGIN() {
+    return say("App sign-in", "অ্যাপ লগইন");
+  } } as const;
 
 // A student's app sign-in, changed on the panel (action APP_LOGIN). Never the password itself.
 export const APP_LOGIN_EVENTS: Record<string, string> = {
-  password_set: "অফিস থেকে পাসওয়ার্ড দেওয়া হয়েছে",
-  disabled: "পাসওয়ার্ড লগইন বন্ধ",
-  enabled: "পাসওয়ার্ড লগইন আবার চালু",
-  unlocked: "তালা খোলা হয়েছে",
+  get password_set() {
+    return say("Password given by the office", "অফিস থেকে পাসওয়ার্ড দেওয়া হয়েছে");
+  },
+  get disabled() {
+    return say("Password sign-in turned off", "পাসওয়ার্ড লগইন বন্ধ");
+  },
+  get enabled() {
+    return say("Password sign-in turned on again", "পাসওয়ার্ড লগইন আবার চালু");
+  },
+  get unlocked() {
+    return say("Unlocked", "তালা খোলা হয়েছে");
+  },
 };
 
 // Account security work from the staff page (log_staff_security), by event.
 export const SECURITY_EVENTS: Record<string, string> = {
-  password_set: "নতুন পাসওয়ার্ড বসানো হয়েছে",
-  password_link: "পাসওয়ার্ড রিসেট লিংক তৈরি হয়েছে",
-  password_email: "পাসওয়ার্ড রিসেট ইমেইল পাঠানো হয়েছে",
-  mfa_reset: "2FA রিসেট হয়েছে",
+  get password_set() {
+    return say("New password set", "নতুন পাসওয়ার্ড বসানো হয়েছে");
+  },
+  get password_link() {
+    return say("Password reset link made", "পাসওয়ার্ড রিসেট লিংক তৈরি হয়েছে");
+  },
+  get password_email() {
+    return say("Password reset email sent", "পাসওয়ার্ড রিসেট ইমেইল পাঠানো হয়েছে");
+  },
+  get mfa_reset() {
+    return say("2FA reset", "2FA রিসেট হয়েছে");
+  },
 };
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
 export const isAuditAction = (v: unknown): v is AuditAction => typeof v === "string" && Object.hasOwn(AUDIT_ACTIONS, v);
 
 const TABLE_NAMES: Record<string, string> = {
-  students: "ছাত্র",
-  student_installments: "কিস্তি",
-  receipts: "রসিদ",
-  approvals: "অনুমোদন",
-  approval_messages: "অনুমোদনের প্রশ্ন-উত্তর",
-  courses: "কোর্স",
-  batches: "ব্যাচ",
-  academic_sessions: "সেশন",
-  fee_plans: "ফি প্ল্যান",
-  fee_plan_installments: "ফি প্ল্যানের কিস্তি",
-  fee_plan_items: "ফি প্ল্যানের খাত",
-  fee_heads: "ফি-র খাত",
-  discount_rules: "ছাড়ের নিয়ম",
-  late_fee_exemptions: "বিলম্ব ফি-র বাদ",
-  plan_updates: "প্ল্যান হালনাগাদ",
-  staff: "স্টাফ",
-  app_settings: "সেটিং",
-  campuses: "ক্যাম্পাস",
-  receipt_templates: "রসিদের নকশা",
-  receipt_series: "রসিদ নম্বরের সিরিজ",
-  id_card_design: "আইডি কার্ডের নকশা",
-  import_batches: "ইমপোর্ট",
-  cash_closings: "ক্যাশ মেলানো",
+  get students() {
+    return say("Student", "ছাত্র");
+  },
+  get student_installments() {
+    return say("Instalment", "কিস্তি");
+  },
+  get receipts() {
+    return say("Receipt", "রসিদ");
+  },
+  get approvals() {
+    return say("Approval", "অনুমোদন");
+  },
+  get approval_messages() {
+    return say("Questions and answers on approvals", "অনুমোদনের প্রশ্ন-উত্তর");
+  },
+  get courses() {
+    return say("Course", "কোর্স");
+  },
+  get batches() {
+    return say("Batch", "ব্যাচ");
+  },
+  get academic_sessions() {
+    return say("Session", "সেশন");
+  },
+  get fee_plans() {
+    return say("Fee plan", "ফি প্ল্যান");
+  },
+  get fee_plan_installments() {
+    return say("Fee plan instalments", "ফি প্ল্যানের কিস্তি");
+  },
+  get fee_plan_items() {
+    return say("Fee plan heads", "ফি প্ল্যানের খাত");
+  },
+  get fee_heads() {
+    return say("Fee head", "ফি-র খাত");
+  },
+  get discount_rules() {
+    return say("Discount rule", "ছাড়ের নিয়ম");
+  },
+  get late_fee_exemptions() {
+    return say("Left out of late fees", "বিলম্ব ফি-র বাদ");
+  },
+  get plan_updates() {
+    return say("Plan updates", "প্ল্যান হালনাগাদ");
+  },
+  get staff() {
+    return say("Staff", "স্টাফ");
+  },
+  get app_settings() {
+    return say("Settings", "সেটিং");
+  },
+  get campuses() {
+    return say("Campus", "ক্যাম্পাস");
+  },
+  get receipt_templates() {
+    return say("Receipt design", "রসিদের নকশা");
+  },
+  get receipt_series() {
+    return say("Receipt number series", "রসিদ নম্বরের সিরিজ");
+  },
+  get id_card_design() {
+    return say("ID card design", "আইডি কার্ডের নকশা");
+  },
+  get import_batches() {
+    return say("Import", "ইমপোর্ট");
+  },
+  get cash_closings() {
+    return say("Cash closing", "ক্যাশ মেলানো");
+  },
 };
 
 const FIELD_NAMES: Record<string, string> = {
-  student_code: "আইডি",
-  full_name: "নাম",
-  phone: "ফোন",
-  guardian_name: "অভিভাবক",
-  guardian_phone: "অভিভাবকের ফোন",
-  course_id: "কোর্স",
-  batch_id: "ব্যাচ",
-  academic_session_id: "সেশন",
-  admitted_on: "ভর্তির তারিখ",
-  status: "অবস্থা",
-  photo_path: "ছবি",
-  blood_group: "রক্তের গ্রুপ",
-  config: "নকশা",
-  seq: "ক্রম",
-  label: "নাম",
-  due_on: "শেষ তারিখ",
-  due_offset_days: "ভর্তির কত দিন পরে",
-  fee_plan_id: "ফি প্ল্যান",
-  fee_head_id: "ফি-র খাত",
-  amount: "টাকা",
-  name: "নাম",
-  name_bn: "নাম (বাংলা)",
-  name_en: "নাম (ইংরেজি)",
-  code: "কোড",
-  active: "চালু",
-  activated_at: "প্রথম চালু",
-  value: "ছাড়ের মান",
-  always_approve: "সবসময় অনুমোদনে",
-  version: "সংস্করণ",
-  mode: "কোন কিস্তি",
-  dates: "তারিখও",
-  students: "স্টুডেন্ট",
-  installments: "কিস্তি",
-  amount_change: "বাকিতে পার্থক্য",
-  sort_order: "ক্রম",
-  starts_on: "শুরু",
-  ends_on: "শেষ",
-  role: "ভূমিকা",
-  cancelled_at: "বাতিলের সময়",
-  cancelled_by: "বাতিল করেছেন",
-  cancel_reason: "বাতিলের কারণ",
-  kind: "ধরন",
-  reason: "কারণ",
-  decided_by: "সিদ্ধান্ত দিয়েছেন",
-  decided_at: "সিদ্ধান্তের সময়",
-  decision_note: "সিদ্ধান্তের নোট",
-  approved_amount: "অনুমোদিত অঙ্ক",
-  question_open: "প্রশ্নের উত্তর বাকি",
-  body: "লেখা",
-  note: "নোট",
-  file_name: "ফাইল",
-  undone_at: "ফেরানোর সময়",
-  partial_payment_enabled: "অনলাইনে আংশিক পেমেন্ট",
-  discount_approval_threshold: "অনুমোদনের সীমা",
-  receipt_prefix: "রসিদ নম্বরের শুরু",
-  default_amount: "সাধারণ অঙ্ক",
-  require_staff_mfa: "স্টাফের 2FA বাধ্যতামূলক",
-  gateway_charge_payer: "গেটওয়ে চার্জ কে দেবে",
-  late_fee_enabled: "বিলম্ব ফি",
-  late_fee_amount: "বিলম্ব ফি-র পরিমাণ",
-  late_fee_grace_days: "বিলম্ব ফি-র ছাড়ের দিন",
-  late_fee_tier2_amount: "বিলম্ব ফি-র দ্বিতীয় ধাপ",
-  late_fee_tier2_days: "দ্বিতীয় ধাপের দিন",
-  institution_name_bn: "প্রতিষ্ঠানের নাম (বাংলা)",
-  institution_name_en: "প্রতিষ্ঠানের নাম (ইংরেজি)",
-  institution_address: "ঠিকানা",
-  institution_phone: "প্রতিষ্ঠানের ফোন",
-  institution_web: "ওয়েবসাইট",
-  institution_logo: "লোগো",
-  receipt_footer: "রসিদের নিচের লেখা",
-  online_payment_enabled: "অনলাইন পেমেন্ট",
+  get student_code() {
+    return say("Student ID", "আইডি");
+  },
+  get full_name() {
+    return say("Name", "নাম");
+  },
+  get phone() {
+    return say("Phone", "ফোন");
+  },
+  get guardian_name() {
+    return say("Guardian", "অভিভাবক");
+  },
+  get guardian_phone() {
+    return say("Guardian's phone", "অভিভাবকের ফোন");
+  },
+  get course_id() {
+    return say("Course", "কোর্স");
+  },
+  get batch_id() {
+    return say("Batch", "ব্যাচ");
+  },
+  get academic_session_id() {
+    return say("Session", "সেশন");
+  },
+  get admitted_on() {
+    return say("Admission date", "ভর্তির তারিখ");
+  },
+  get status() {
+    return say("Status", "অবস্থা");
+  },
+  get photo_path() {
+    return say("Photo", "ছবি");
+  },
+  get blood_group() {
+    return say("Blood group", "রক্তের গ্রুপ");
+  },
+  get config() {
+    return say("Design", "নকশা");
+  },
+  get seq() {
+    return say("Order", "ক্রম");
+  },
+  get label() {
+    return say("Name", "নাম");
+  },
+  get due_on() {
+    return say("Due date", "শেষ তারিখ");
+  },
+  get due_offset_days() {
+    return say("Days after admission", "ভর্তির কত দিন পরে");
+  },
+  get fee_plan_id() {
+    return say("Fee plan", "ফি প্ল্যান");
+  },
+  get fee_head_id() {
+    return say("Fee head", "ফি-র খাত");
+  },
+  get amount() {
+    return say("Amount", "টাকা");
+  },
+  get name() {
+    return say("Name", "নাম");
+  },
+  get name_bn() {
+    return say("Name (Bangla)", "নাম (বাংলা)");
+  },
+  get name_en() {
+    return say("Name (English)", "নাম (ইংরেজি)");
+  },
+  get code() {
+    return say("Code", "কোড");
+  },
+  get active() {
+    return say("Active", "চালু");
+  },
+  get activated_at() {
+    return say("First turned on", "প্রথম চালু");
+  },
+  get value() {
+    return say("Value of the discount", "ছাড়ের মান");
+  },
+  get always_approve() {
+    return say("Always needs approval", "সবসময় অনুমোদনে");
+  },
+  get version() {
+    return say("Version", "সংস্করণ");
+  },
+  get mode() {
+    return say("Which instalments", "কোন কিস্তি");
+  },
+  get dates() {
+    return say("Dates too", "তারিখও");
+  },
+  get students() {
+    return say("Student", "স্টুডেন্ট");
+  },
+  get installments() {
+    return say("Instalment", "কিস্তি");
+  },
+  get amount_change() {
+    return say("Change in dues", "বাকিতে পার্থক্য");
+  },
+  get sort_order() {
+    return say("Order", "ক্রম");
+  },
+  get starts_on() {
+    return say("Start", "শুরু");
+  },
+  get ends_on() {
+    return say("End", "শেষ");
+  },
+  get role() {
+    return say("Role", "ভূমিকা");
+  },
+  get cancelled_at() {
+    return say("Cancelled at", "বাতিলের সময়");
+  },
+  get cancelled_by() {
+    return say("Cancelled by", "বাতিল করেছেন");
+  },
+  get cancel_reason() {
+    return say("Reason for cancelling", "বাতিলের কারণ");
+  },
+  get kind() {
+    return say("Type", "ধরন");
+  },
+  get reason() {
+    return say("Reason", "কারণ");
+  },
+  get decided_by() {
+    return say("Decided by", "সিদ্ধান্ত দিয়েছেন");
+  },
+  get decided_at() {
+    return say("Decided at", "সিদ্ধান্তের সময়");
+  },
+  get decision_note() {
+    return say("Note on the decision", "সিদ্ধান্তের নোট");
+  },
+  get approved_amount() {
+    return say("Amount approved", "অনুমোদিত অঙ্ক");
+  },
+  get question_open() {
+    return say("A question is unanswered", "প্রশ্নের উত্তর বাকি");
+  },
+  get body() {
+    return say("Text", "লেখা");
+  },
+  get note() {
+    return say("Note", "নোট");
+  },
+  get file_name() {
+    return say("File", "ফাইল");
+  },
+  get undone_at() {
+    return say("Undone at", "ফেরানোর সময়");
+  },
+  get partial_payment_enabled() {
+    return say("Part payment online", "অনলাইনে আংশিক পেমেন্ট");
+  },
+  get discount_approval_threshold() {
+    return say("Approval limit", "অনুমোদনের সীমা");
+  },
+  get receipt_prefix() {
+    return say("Start of the receipt number", "রসিদ নম্বরের শুরু");
+  },
+  get default_amount() {
+    return say("Usual amount", "সাধারণ অঙ্ক");
+  },
+  get require_staff_mfa() {
+    return say("2FA required for staff", "স্টাফের 2FA বাধ্যতামূলক");
+  },
+  get gateway_charge_payer() {
+    return say("Who pays the gateway charge", "গেটওয়ে চার্জ কে দেবে");
+  },
+  get late_fee_enabled() {
+    return say("Late fee", "বিলম্ব ফি");
+  },
+  get late_fee_amount() {
+    return say("Amount of the late fee", "বিলম্ব ফি-র পরিমাণ");
+  },
+  get late_fee_grace_days() {
+    return say("Days of grace for the late fee", "বিলম্ব ফি-র ছাড়ের দিন");
+  },
+  get late_fee_tier2_amount() {
+    return say("Second step of the late fee", "বিলম্ব ফি-র দ্বিতীয় ধাপ");
+  },
+  get late_fee_tier2_days() {
+    return say("Days of the second step", "দ্বিতীয় ধাপের দিন");
+  },
+  get institution_name_bn() {
+    return say("The college's name (Bangla)", "প্রতিষ্ঠানের নাম (বাংলা)");
+  },
+  get institution_name_en() {
+    return say("The college's name (English)", "প্রতিষ্ঠানের নাম (ইংরেজি)");
+  },
+  get institution_address() {
+    return say("Address", "ঠিকানা");
+  },
+  get institution_phone() {
+    return say("The college's phone", "প্রতিষ্ঠানের ফোন");
+  },
+  get institution_web() {
+    return say("Website", "ওয়েবসাইট");
+  },
+  get institution_logo() {
+    return say("Logo", "লোগো");
+  },
+  get receipt_footer() {
+    return say("Text at the foot of receipts", "রসিদের নিচের লেখা");
+  },
+  get online_payment_enabled() {
+    return say("Online payment", "অনলাইন পেমেন্ট");
+  },
   sslcommerz_live: "SSLCommerz live",
-  public_site_url: "প্যানেলের ঠিকানা",
-  paper: "কাগজ",
-  is_default: "ডিফল্ট",
-  staff_id: "স্টাফ",
-  day: "দিন",
-  opening: "শুরুতে ড্রয়ারে",
-  cash_in: "নগদ নেওয়া",
-  cash_out: "নগদ ফেরত",
-  expected: "থাকার কথা",
-  counted: "গোনা হয়েছে",
-  difference: "পার্থক্য",
-  closed_at: "মেলানোর সময়",
+  get public_site_url() {
+    return say("The panel's address", "প্যানেলের ঠিকানা");
+  },
+  get paper() {
+    return say("Paper", "কাগজ");
+  },
+  get is_default() {
+    return say("Default", "ডিফল্ট");
+  },
+  get staff_id() {
+    return say("Staff", "স্টাফ");
+  },
+  get day() {
+    return say("Day", "দিন");
+  },
+  get opening() {
+    return say("In the drawer at the start", "শুরুতে ড্রয়ারে");
+  },
+  get cash_in() {
+    return say("Cash taken", "নগদ নেওয়া");
+  },
+  get cash_out() {
+    return say("Cash refunded", "নগদ ফেরত");
+  },
+  get expected() {
+    return say("Should be", "থাকার কথা");
+  },
+  get counted() {
+    return say("Counted", "গোনা হয়েছে");
+  },
+  get difference() {
+    return say("Difference", "পার্থক্য");
+  },
+  get closed_at() {
+    return say("Closed at", "মেলানোর সময়");
+  },
 };
 
 // Bookkeeping fields nobody needs to read.
@@ -189,24 +448,23 @@ export type Change = { field: string; label: string; old: string | null; new: st
 export type AuditLine = { title: string; link: string | null; changes: Change[] };
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
-const bnDigits = (s: string) => s.replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
 
 export function formatValue(field: string, value: unknown, names: Names): string | null {
   if (value === null || value === undefined || value === "") return null;
-  if (typeof value === "boolean") return value ? "হ্যাঁ" : "না";
+  if (typeof value === "boolean") return value ? say("Yes", "হ্যাঁ") : say("No", "না");
   const s = typeof value === "string" ? value : typeof value === "number" ? String(value) : JSON.stringify(value);
   if (MONEY.has(field)) {
     const n = Number(s);
-    if (Number.isFinite(n)) return `৳${bnDigits(n.toLocaleString("en-IN", { maximumFractionDigits: 2 }))}`;
+    if (Number.isFinite(n)) return `৳${bnNumber(n)}`;
   }
   if (/_at$/.test(field) && typeof value === "string" && Number.isFinite(Date.parse(value))) return bnDateTime(value);
   if (field === "status") return STUDENT_STATUS_NAMES[s as keyof typeof STUDENT_STATUS_NAMES] ?? APPROVAL_STATUS[s]?.label ?? s;
   if (field === "role") return ROLE_NAMES[s as StaffRole] ?? s;
   if (field === "kind") return APPROVAL_KIND_NAMES[s as keyof typeof APPROVAL_KIND_NAMES] ?? s;
-  if (field === "course_id") return names.courses.get(s) ?? "অন্য কোর্স";
-  if (field === "batch_id") return names.batches.get(s) ?? "অন্য ব্যাচ";
-  if (STAFF_FIELDS.has(field)) return names.staff.get(s) ?? "অন্য কেউ";
-  if (/_id$/.test(field)) return "বদলেছে";
+  if (field === "course_id") return names.courses.get(s) ?? say("Another course", "অন্য কোর্স");
+  if (field === "batch_id") return names.batches.get(s) ?? say("Another batch", "অন্য ব্যাচ");
+  if (STAFF_FIELDS.has(field)) return names.staff.get(s) ?? say("Someone else", "অন্য কেউ");
+  if (/_id$/.test(field)) return say("Changed", "বদলেছে");
   return s.length > 200 ? `${s.slice(0, 200)}…` : s;
 }
 
@@ -220,7 +478,7 @@ export function changes(oldData: unknown, newData: unknown, names: Names): Chang
     if (JSON.stringify(o[k] ?? null) === JSON.stringify(n[k] ?? null)) continue;
     const label = FIELD_NAMES[k] ?? k;
     if (BULKY.has(k)) {
-      out.push({ field: k, label, old: null, new: n[k] ? "বদলেছে" : "সরানো হয়েছে", bulky: true });
+      out.push({ field: k, label, old: null, new: n[k] ? say("Changed", "বদলেছে") : say("Removed", "সরানো হয়েছে"), bulky: true });
       continue;
     }
     const before = formatValue(k, o[k], names);
@@ -256,7 +514,7 @@ export function describe(row: AuditRow, names: Names): AuditLine {
       link = str("student_id") ? `/students/${str("student_id")}` : null;
       break;
     case "receipts":
-      title = `${what} ${str("receipt_no")}${row.action === "UPDATE" && d.cancelled_at ? " বাতিল হয়েছে" : ""}`;
+      title = `${what} ${str("receipt_no")}${row.action === "UPDATE" && d.cancelled_at ? say(" Cancelled", " বাতিল হয়েছে") : ""}`;
       link = `/receipts/${row.row_id}`;
       break;
     case "approvals": {
@@ -282,8 +540,8 @@ export function describe(row: AuditRow, names: Names): AuditLine {
       title = str("name") || str("name_bn") || str("label") ? `${what}: ${str("name") || str("name_bn") || str("label")}` : what;
   }
   const list = changes(row.action === "INSERT" ? null : row.old_data, row.action === "DELETE" ? null : row.new_data, names);
-  if (row.logo_changed && table === "app_settings") list.push({ field: "institution_logo", label: "লোগো", old: null, new: "বদলেছে", bulky: true });
-  if (row.signature_changed && table === "id_card_design") list.push({ field: "signature", label: "সই", old: null, new: "বদলেছে", bulky: true });
+  if (row.logo_changed && table === "app_settings") list.push({ field: "institution_logo", label: say("Logo", "লোগো"), old: null, new: say("Changed", "বদলেছে"), bulky: true });
+  if (row.signature_changed && table === "id_card_design") list.push({ field: "signature", label: say("Signature", "সই"), old: null, new: say("Changed", "বদলেছে"), bulky: true });
   return { title, link, changes: list };
 }
 

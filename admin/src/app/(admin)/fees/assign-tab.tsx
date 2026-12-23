@@ -1,6 +1,7 @@
 import { Card, btn, inputClass } from "@/components/ui";
 import { bnNumber, taka } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { plural, say } from "@/lib/say";
 import { AssignList, type AssignStudent } from "./assign-list";
 
 const LIMIT = 300;
@@ -15,8 +16,8 @@ export async function AssignTab({ editable, course, batch }: { editable: boolean
   const picker = (batches: { id: string; name: string }[]) => (
     <form className="flex flex-wrap items-center gap-2" action="/fees">
       <input type="hidden" name="tab" value="assign" />
-      <select name="course" defaultValue={course} aria-label="কোর্স" className={`${inputClass} h-10 w-auto!`}>
-        <option value="">— কোর্স বাছুন —</option>
+      <select name="course" defaultValue={course} aria-label={say("Course", "কোর্স")} className={`${inputClass} h-10 w-auto!`}>
+        <option value="">{say("— Choose a course —", "— কোর্স বাছুন —")}</option>
         {(courses.data ?? [])
           .filter((c) => c.active || c.id === course)
           .map((c) => (
@@ -26,18 +27,18 @@ export async function AssignTab({ editable, course, batch }: { editable: boolean
           ))}
       </select>
       {course ? (
-        <select name="batch" defaultValue={batch} aria-label="ব্যাচ" className={`${inputClass} h-10 w-auto!`}>
-          <option value="">সব ব্যাচ</option>
+        <select name="batch" defaultValue={batch} aria-label={say("Batch", "ব্যাচ")} className={`${inputClass} h-10 w-auto!`}>
+          <option value="">{say("All batches", "সব ব্যাচ")}</option>
           {batches.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}
             </option>
           ))}
-          <option value="none">ব্যাচ ছাড়া</option>
+          <option value="none">{say("Without a batch", "ব্যাচ ছাড়া")}</option>
         </select>
       ) : null}
       <button type="submit" className={`${btn.secondary} h-10`}>
-        দেখান
+        {say("Show", "দেখান")}
       </button>
     </form>
   );
@@ -45,9 +46,9 @@ export async function AssignTab({ editable, course, batch }: { editable: boolean
   if (!course) {
     return (
       <Card className="flex flex-col gap-3 p-5">
-        <h2 className="text-lg font-semibold">প্ল্যান প্রয়োগ</h2>
+        <h2 className="text-lg font-semibold">{say("Give plans", "প্ল্যান প্রয়োগ")}</h2>
         <p className="text-sm text-muted">
-          কোর্স বাছলে তার চালু স্টুডেন্টরা কোন প্ল্যানে আছেন দেখাবে; বেছে নিয়ে একসাথে প্ল্যান দেওয়া যাবে।
+          {say("Choose a course to see which plan its active students are on; then select students and give a plan to them together.", "কোর্স বাছলে তার চালু স্টুডেন্টরা কোন প্ল্যানে আছেন দেখাবে; বেছে নিয়ে একসাথে প্ল্যান দেওয়া যাবে।")}
         </p>
         {picker([])}
       </Card>
@@ -102,11 +103,9 @@ export async function AssignTab({ editable, course, batch }: { editable: boolean
     <Card className="flex flex-col gap-3 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">প্ল্যান প্রয়োগ</h2>
+          <h2 className="text-lg font-semibold">{say("Give plans", "প্ল্যান প্রয়োগ")}</h2>
           <p className="text-sm text-muted">
-            চালু স্টুডেন্ট {bnNumber(shown.length)} জন{rows.length > LIMIT ? `+ (প্রথম ${bnNumber(LIMIT)} জন দেখানো হচ্ছে)` : ""}, প্ল্যান
-            ছাড়া <b className={without ? "text-warn" : ""}>{bnNumber(without)} জন</b>। বাকি মোট{" "}
-            {taka(shown.reduce((t, s) => t + s.balance, 0))}।
+            {say(`${bnNumber(shown.length)} active ${plural(bnNumber(shown.length), "student", "students")}${rows.length > LIMIT ? `+ (the first ${bnNumber(LIMIT)} are shown)` : ""}, without a plan `, `চালু স্টুডেন্ট ${bnNumber(shown.length)} জন${rows.length > LIMIT ? `+ (প্রথম ${bnNumber(LIMIT)} জন দেখানো হচ্ছে)` : ""}, প্ল্যান ছাড়া `)}<b className={without ? "text-warn" : ""}>{say(`${bnNumber(without)}`, `${bnNumber(without)} জন`)}</b>{say(`. Total due ${taka(shown.reduce((t, s) => t + s.balance, 0))}.`, `। বাকি মোট ${taka(shown.reduce((t, s) => t + s.balance, 0))}।`)}
           </p>
         </div>
         {picker((batches.data ?? []).filter((b) => b.active || b.id === batch))}

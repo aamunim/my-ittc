@@ -11,11 +11,14 @@ import { photoLinks } from "@/lib/photo";
 import { CAN, can } from "@/lib/roles";
 import { studentSearchFilter } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 import { takePayment } from "./actions";
 import { CounterDesk } from "./counter-desk";
 import { CounterKeys } from "./counter-keys";
 
-export const metadata: Metadata = { title: "কাউন্টার মোড" };
+export function generateMetadata(): Metadata {
+  return { title: say("Counter mode", "কাউন্টার মোড") };
+}
 
 // Installments shown as tiles; the rest are on the student page.
 const SHOWN = 8;
@@ -70,15 +73,15 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
       <CounterKeys />
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-[24px] font-bold">কাউন্টার মোড</h1>
-          <p className="text-muted">স্টুডেন্ট খুঁজুন বা আইডি কার্ড স্ক্যান করুন, টাকা নিন, রসিদ দিন।</p>
+          <h1 className="text-[24px] font-bold">{say("Counter mode", "কাউন্টার মোড")}</h1>
+          <p className="text-muted">{say("Find the student or scan the ID card, take the money, give the receipt.", "স্টুডেন্ট খুঁজুন বা আইডি কার্ড স্ক্যান করুন, টাকা নিন, রসিদ দিন।")}</p>
         </div>
-        <p className="hidden flex-wrap gap-x-3 text-[12.5px] text-muted lg:flex" aria-label="কীবোর্ড শর্টকাট">
-          <Kbd k="/">খুঁজুন</Kbd>
-          <Kbd k="F1–F4">মাধ্যম</Kbd>
-          <Kbd k="১–৯">কিস্তি</Kbd>
-          <Kbd k="Ctrl ↵">টাকা নিন</Kbd>
-          <Kbd k="Esc">পরের জন</Kbd>
+        <p className="hidden flex-wrap gap-x-3 text-[12.5px] text-muted lg:flex" aria-label={say("Keyboard shortcuts", "কীবোর্ড শর্টকাট")}>
+          <Kbd k="/">{say("Search", "খুঁজুন")}</Kbd>
+          <Kbd k="F1–F4">{say("Method", "মাধ্যম")}</Kbd>
+          <Kbd k={say("1–9", "১–৯")}>{say("Instalment", "কিস্তি")}</Kbd>
+          <Kbd k="Ctrl ↵">{say("Take payment", "টাকা নিন")}</Kbd>
+          <Kbd k="Esc">{say("Next person", "পরের জন")}</Kbd>
         </p>
       </header>
 
@@ -92,8 +95,8 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
               name="q"
               defaultValue={id ? "" : q}
               autoFocus={!id}
-              placeholder="নাম, কোড, ফোন বা বারকোড"
-              aria-label="স্টুডেন্ট খুঁজুন"
+              placeholder={say("Name, code, phone or barcode", "নাম, কোড, ফোন বা বারকোড")}
+              aria-label={say("Find a student", "স্টুডেন্ট খুঁজুন")}
               autoComplete="off"
               className="h-12 min-w-0 flex-1 bg-transparent text-[15px]"
               style={{ outline: "none" }}
@@ -102,28 +105,28 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
 
           <div className="order-last grid gap-3.5 sm:grid-cols-2 xl:order-none xl:grid-cols-1">
             <div className="rounded-[20px] bg-linear-160 from-nav to-[#312e81] px-4 py-3.5 text-white">
-              <div className="text-[13px] text-nav-muted">আজ আমার কাউন্টারে</div>
+              <div className="text-[13px] text-nav-muted">{say("At my counter today", "আজ আমার কাউন্টারে")}</div>
               <div className="text-[26px] leading-tight font-bold">{taka(tally.total)}</div>
               <ul className="mt-1.5 text-[12.5px] text-nav-ink">
                 {tally.byMethod.map((m) => (
                   <li key={m.method} className="flex justify-between border-t border-dashed border-white/15 py-1">
-                    <span>{m.method === "cash" ? "নগদ (ড্রয়ারে থাকার কথা)" : METHOD_NAMES[m.method as keyof typeof METHOD_NAMES]}</span>
+                    <span>{m.method === "cash" ? say("Cash (should be in the drawer)", "নগদ (ড্রয়ারে থাকার কথা)") : METHOD_NAMES[m.method as keyof typeof METHOD_NAMES]}</span>
                     <span>{taka(m.amount)}</span>
                   </li>
                 ))}
                 <li className="flex justify-between border-t border-dashed border-white/15 py-1">
-                  <span>রসিদ</span>
-                  <span>{bnNumber(tally.count)}টি</span>
+                  <span>{say("Receipts", "রসিদ")}</span>
+                  <span>{say(`${bnNumber(tally.count)}`, `${bnNumber(tally.count)}টি`)}</span>
                 </li>
               </ul>
               <Link href="/counter/close" className="mt-2 flex items-center justify-center gap-1.5 rounded-xl bg-white/10 py-1.5 text-[13px] font-semibold hover:bg-white/20">
-                <Icon name="cash" className="size-4" /> দিন শেষে ক্যাশ মেলান →
+                <Icon name="cash" className="size-4" />{say(" Close the day's cash →", " দিন শেষে ক্যাশ মেলান →")}
               </Link>
             </div>
 
             {again.length > 0 ? (
               <div className={`${card} px-3 py-3`}>
-                <h2 className="px-1 text-[14.5px] font-semibold">আজ যাদের টাকা নিয়েছি</h2>
+                <h2 className="px-1 text-[14.5px] font-semibold">{say("Whom I took money from today", "আজ যাদের টাকা নিয়েছি")}</h2>
                 <ul className="mt-1">
                   {again.map((r) => (
                     <li key={r.id}>
@@ -150,7 +153,7 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
           <div className="xl:col-span-2 xl:[grid-area:head]">
             {q ? (
               matches.length === 0 ? (
-                <Notice tone="warn">“{q}” দিয়ে কাউকে পাওয়া যায়নি।</Notice>
+                <Notice tone="warn">{say(`Nobody found for “${q}”.`, `“${q}” দিয়ে কাউকে পাওয়া যায়নি।`)}</Notice>
               ) : (
                 <div className={`${card} p-2`}>
                   <ul>
@@ -170,7 +173,7 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
                       </li>
                     ))}
                   </ul>
-                  {matches.length === 20 ? <p className="p-3 text-sm text-muted">প্রথম ২০ জন দেখানো হলো; আরও নির্দিষ্ট করে খুঁজুন।</p> : null}
+                  {matches.length === 20 ? <p className="p-3 text-sm text-muted">{say("The first 20 are shown; search more exactly.", "প্রথম ২০ জন দেখানো হলো; আরও নির্দিষ্ট করে খুঁজুন।")}</p> : null}
                 </div>
               )
             ) : (
@@ -178,8 +181,8 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
                 <span className="grid size-16 place-items-center rounded-2xl bg-accent-soft text-accent">
                   <Icon name="card" className="size-8" />
                 </span>
-                <p className="mt-3 text-lg font-semibold">স্টুডেন্টের আইডি কার্ড স্ক্যান করুন</p>
-                <p className="text-sm text-muted">অথবা উপরের ঘরে নাম, কোড বা ফোন নম্বর লিখে Enter চাপুন।</p>
+                <p className="mt-3 text-lg font-semibold">{say("Scan the student's ID card", "স্টুডেন্টের আইডি কার্ড স্ক্যান করুন")}</p>
+                <p className="text-sm text-muted">{say("Or type a name, code or phone number in the box above and press Enter.", "অথবা উপরের ঘরে নাম, কোড বা ফোন নম্বর লিখে Enter চাপুন।")}</p>
               </div>
             )}
           </div>
@@ -227,7 +230,7 @@ async function StudentDesk({ id, canDiscount }: { id: string; canDiscount: boole
   if (!s)
     return (
       <div className="xl:col-span-2">
-        <Notice tone="warn">স্টুডেন্টকে পাওয়া যায়নি।</Notice>
+        <Notice tone="warn">{say("The student was not found.", "স্টুডেন্টকে পাওয়া যায়নি।")}</Notice>
       </div>
     );
 
@@ -241,7 +244,7 @@ async function StudentDesk({ id, canDiscount }: { id: string; canDiscount: boole
 
   return (
     <>
-      <section aria-label="স্টুডেন্ট" className={`${card} p-4.5 xl:[grid-area:head]`}>
+      <section aria-label={say("Student", "স্টুডেন্ট")} className={`${card} p-4.5 xl:[grid-area:head]`}>
         <div className="flex items-center gap-4">
           {photo ? (
             // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link
@@ -259,42 +262,42 @@ async function StudentDesk({ id, canDiscount }: { id: string; canDiscount: boole
               <span className="font-mono text-[15px] font-normal whitespace-nowrap text-muted">{s.student_code}</span>
             </h2>
             <p className="text-muted">
-              {s.courses?.name ?? "কোর্স নেই"}
+              {s.courses?.name ?? say("No course", "কোর্স নেই")}
               {s.batches?.name ? ` › ${s.batches.name}` : ""}
               {s.phone ? ` · ${s.phone}` : ""}
             </p>
             <div className="mt-1.5 flex flex-wrap gap-1.5 text-[12px]">
-              {archived ? <span className="rounded-full border border-bad/30 bg-bad-soft px-2.5 text-bad">আর্কাইভ</span> : null}
-              {overdue > 0 ? <span className="rounded-full border border-warn-line bg-warn-soft px-2.5 text-warn">⚠ মেয়াদ পার {taka(overdue)}</span> : null}
-              {Number(b?.discounted ?? 0) > 0 ? <span className="rounded-full border border-line bg-page px-2.5">ডিসকাউন্ট {taka(b?.discounted)}</span> : null}
+              {archived ? <span className="rounded-full border border-bad/30 bg-bad-soft px-2.5 text-bad">{say("Archived", "আর্কাইভ")}</span> : null}
+              {overdue > 0 ? <span className="rounded-full border border-warn-line bg-warn-soft px-2.5 text-warn">{say(`⚠ Overdue ${taka(overdue)}`, `⚠ মেয়াদ পার ${taka(overdue)}`)}</span> : null}
+              {Number(b?.discounted ?? 0) > 0 ? <span className="rounded-full border border-line bg-page px-2.5">{say(`Discount ${taka(b?.discounted)}`, `ডিসকাউন্ট ${taka(b?.discounted)}`)}</span> : null}
               {last ? (
-                <span className="rounded-full border border-ok-line bg-ok-soft px-2.5 text-ok">শেষ জমা {bnDate(last.received_at)}</span>
+                <span className="rounded-full border border-ok-line bg-ok-soft px-2.5 text-ok">{say(`Last paid ${bnDate(last.received_at)}`, `শেষ জমা ${bnDate(last.received_at)}`)}</span>
               ) : (
-                <span className="rounded-full border border-line bg-page px-2.5">এখনো কোনো জমা নেই</span>
+                <span className="rounded-full border border-line bg-page px-2.5">{say("Nothing paid yet", "এখনো কোনো জমা নেই")}</span>
               )}
             </div>
           </div>
         </div>
         <div className="mt-3.5 grid grid-cols-3 gap-2.5">
           <div className="rounded-xl bg-page px-3 py-2">
-            <div className="text-[12.5px] text-muted">মোট ফি</div>
+            <div className="text-[12.5px] text-muted">{say("Total fee", "মোট ফি")}</div>
             <div className="text-lg font-bold">{taka(Number(b?.charged ?? 0) - Number(b?.discounted ?? 0))}</div>
           </div>
           <div className="rounded-xl bg-page px-3 py-2">
-            <div className="text-[12.5px] text-muted">জমা</div>
+            <div className="text-[12.5px] text-muted">{say("Paid", "জমা")}</div>
             <div className="text-lg font-bold">{taka(Number(b?.paid ?? 0) - Number(b?.refunded ?? 0))}</div>
           </div>
           <div className={`rounded-xl px-3 py-2 ${total > 0 ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok"}`}>
-            <div className="text-[12.5px]">বাকি</div>
+            <div className="text-[12.5px]">{say("Due", "বাকি")}</div>
             <div className="text-lg font-bold">{taka(total)}</div>
           </div>
         </div>
         {(receipts.data ?? []).length > 0 ? (
           <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[12.5px]">
-            <span className="text-muted">শেষ রসিদ:</span>
+            <span className="text-muted">{say("Last receipt:", "শেষ রসিদ:")}</span>
             {(receipts.data ?? []).map((r) => (
               <Link key={r.id} href={`/receipts/${r.id}`} className={`rounded-lg bg-page px-2 py-0.5 hover:text-accent ${r.cancelled_at ? "line-through opacity-60" : ""}`}>
-                {r.receipt_no} · {taka(r.amount)} · {r.kind === "refund" ? "রিফান্ড" : METHOD_NAMES[r.method]}
+                {r.receipt_no} · {taka(r.amount)} · {r.kind === "refund" ? say("Refund", "রিফান্ড") : METHOD_NAMES[r.method]}
               </Link>
             ))}
           </div>
@@ -303,13 +306,13 @@ async function StudentDesk({ id, canDiscount }: { id: string; canDiscount: boole
 
       {archived ? (
         <div className="xl:[grid-area:inst]">
-          <Notice tone="warn">আর্কাইভ করা স্টুডেন্টের টাকা নেওয়া যায় না।</Notice>
+          <Notice tone="warn">{say("Money cannot be taken from an archived student.", "আর্কাইভ করা স্টুডেন্টের টাকা নেওয়া যায় না।")}</Notice>
         </div>
       ) : total <= 0 ? (
         <div className="xl:[grid-area:inst]">
-          <Notice tone="ok">কোনো বাকি নেই। </Notice>
+          <Notice tone="ok">{say("Nothing is due. ", "কোনো বাকি নেই। ")}</Notice>
           <Link href="/counter" className={`${btn.secondary} mt-3`}>
-            পরের স্টুডেন্ট
+            {say("Next student", "পরের স্টুডেন্ট")}
           </Link>
         </div>
       ) : (
@@ -319,7 +322,7 @@ async function StudentDesk({ id, canDiscount }: { id: string; canDiscount: boole
           due={total}
           installments={due.slice(0, SHOWN).map((i) => ({
             id: i.installment_id!,
-            label: i.label ?? `কিস্তি ${bnNumber(i.seq)}`,
+            label: i.label ?? say(`Instalment ${bnNumber(i.seq)}`, `কিস্তি ${bnNumber(i.seq)}`),
             dueOn: bnDate(i.due_on),
             balance: Number(i.balance),
             overdue: i.status === "overdue",

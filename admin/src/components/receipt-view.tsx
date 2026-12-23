@@ -1,7 +1,7 @@
 import { takaInWords } from "@/lib/bangla-words";
-import { bnDateTime, taka } from "@/lib/format";
+import { printed } from "@/lib/format";
 import { type Institution, contactLine } from "@/lib/institution";
-import { COPY_NAMES, type CopyKind, type ReceiptTemplate, type ShowKey, copiesOf, printOrdinal, showsOn } from "@/lib/receipt-template";
+import { PRINTED_COPY_NAMES, type CopyKind, type ReceiptTemplate, type ShowKey, copiesOf, printOrdinal, showsOn } from "@/lib/receipt-template";
 
 export type ReceiptData = {
   kind: "payment" | "refund";
@@ -98,7 +98,7 @@ function Copy({
         <span>
           রসিদ নং <b className="font-mono">{d.receipt_no}</b>
         </span>
-        <span>{bnDateTime(d.received_at)}</span>
+        <span>{printed.dateTime(d.received_at)}</span>
       </div>
       <div className="mt-2">
         <b>{d.student_name}</b> · <span className="font-mono">{d.student_code}</span>
@@ -122,7 +122,7 @@ function Copy({
             ? d.rows.map((l, i) => (
                 <tr key={i} className={`border-b ${thermal ? "border-dashed border-black" : "border-neutral-200"}`}>
                   <td className="py-1">{l.text}</td>
-                  <td className="py-1 text-right whitespace-nowrap">{taka(l.amount)}</td>
+                  <td className="py-1 text-right whitespace-nowrap">{printed.taka(l.amount)}</td>
                 </tr>
               ))
             : null}
@@ -131,7 +131,7 @@ function Copy({
               মোট ({d.method}
               {d.reference ? ` · ${d.reference}` : ""})
             </td>
-            <td className={`py-1 text-right font-bold whitespace-nowrap ${thermal ? "px-1" : ""}`}>{taka(d.amount)}</td>
+            <td className={`py-1 text-right font-bold whitespace-nowrap ${thermal ? "px-1" : ""}`}>{printed.taka(d.amount)}</td>
           </tr>
         </tbody>
       </table>
@@ -152,7 +152,7 @@ function Copy({
         <div className={sz.small}>
           {on("balance") ? (
             <>
-              এখন মোট বাকি: {taka(d.balance)}
+              এখন মোট বাকি: {printed.taka(d.balance)}
               <br />
             </>
           ) : null}
@@ -193,7 +193,7 @@ export function ReceiptView({ template, data, institution, qr }: { template: Rec
   const copies = copiesOf(t);
   const two = copies.length === 2;
   const draw = (copy: CopyKind) => (
-    <Copy key={copy} t={t} d={data} inst={institution} qr={qr} copy={two ? copy : null} label={two ? COPY_NAMES[copy] : null} />
+    <Copy key={copy} t={t} d={data} inst={institution} qr={qr} copy={two ? copy : null} label={two ? PRINTED_COPY_NAMES[copy] : null} />
   );
   return (
     <article

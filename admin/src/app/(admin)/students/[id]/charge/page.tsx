@@ -7,8 +7,11 @@ import { Card, Notice, PageHeader, btn } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say, headLabel } from "@/lib/say";
 
-export const metadata: Metadata = { title: "চার্জ যোগ" };
+export function generateMetadata(): Metadata {
+  return { title: say("Add a charge", "চার্জ যোগ") };
+}
 
 export default async function StudentChargePage({ params }: PageProps<"/students/[id]/charge">) {
   await requireRole(CAN.editFees);
@@ -23,20 +26,20 @@ export default async function StudentChargePage({ params }: PageProps<"/students
   if (error) throw new Error(error.message);
   if (!s) notFound();
   const back = `/students/${s.id}`;
-  const header = <PageHeader title="চার্জ যোগ" subtitle={`${s.student_code} · ${s.full_name}`} />;
+  const header = <PageHeader title={say("Add a charge", "চার্জ যোগ")} subtitle={`${s.student_code} · ${s.full_name}`} />;
   if (s.status === "archived")
     return (
       <>
         {header}
-        <Notice tone="warn">আর্কাইভ করা স্টুডেন্টের হিসাবে চার্জ যোগ করা যায় না।</Notice>
+        <Notice tone="warn">{say("Charges cannot be added to an archived student.", "আর্কাইভ করা স্টুডেন্টের হিসাবে চার্জ যোগ করা যায় না।")}</Notice>
         <Link href={back} className={btn.secondary}>
-          ← স্টুডেন্টের পাতা
+          {say("← Student's page", "← স্টুডেন্টের পাতা")}
         </Link>
       </>
     );
 
   const [heads, installments] = await Promise.all([
-    supabase.from("fee_heads").select("id, code, name_bn, default_amount").eq("active", true).order("sort_order").order("name_bn"),
+    supabase.from("fee_heads").select("id, code, name_bn, name_en, default_amount").eq("active", true).order("sort_order").order("name_bn"),
     supabase.from("student_installments").select("id, label, due_on, seq").eq("student_id", s.id).order("seq"),
   ]);
   if (heads.error) throw new Error(heads.error.message);
@@ -45,11 +48,11 @@ export default async function StudentChargePage({ params }: PageProps<"/students
   return (
     <>
       {header}
-      <p className="text-sm text-muted">প্ল্যানের বাইরের একবারের ফি, যেমন পরীক্ষার ফি বা আইডি কার্ড।</p>
+      <p className="text-sm text-muted">{say("A one-time fee outside the plan, such as an exam fee or ID card.", "প্ল্যানের বাইরের একবারের ফি, যেমন পরীক্ষার ফি বা আইডি কার্ড।")}</p>
       <Card className="p-5">
         <StudentChargeForm
           action={addStudentCharge.bind(null, s.id)}
-          heads={(heads.data ?? []).filter((h) => h.code !== "OPENING").map((h) => ({ id: h.id, name: h.name_bn, amount: h.default_amount }))}
+          heads={(heads.data ?? []).filter((h) => h.code !== "OPENING").map((h) => ({ id: h.id, name: headLabel(h), amount: h.default_amount }))}
           installments={(installments.data ?? []).map((i) => ({ id: i.id, label: i.label, due_on: i.due_on }))}
           requestId={crypto.randomUUID()}
           cancelHref={back}

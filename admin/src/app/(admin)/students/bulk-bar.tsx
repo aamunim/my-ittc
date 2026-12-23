@@ -9,6 +9,7 @@ import { STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
 import { type BulkState, bulkBatch, bulkCharge, bulkPayLinks, bulkPlan, bulkStatus } from "./bulk-actions";
 import { SuccessNotice } from "@/components/toast";
+import { plural, say } from "@/lib/say";
 
 export type BulkOptions = {
   batches: { id: string; label: string }[];
@@ -19,11 +20,21 @@ export type BulkRights = { edit: boolean; fees: boolean; payLinks: boolean; idCa
 
 type Kind = "batch" | "status" | "charge" | "plan" | "links";
 const TITLES: Record<Kind, string> = {
-  batch: "ব্যাচ বদল",
-  status: "অবস্থা বদল",
-  charge: "চার্জ যোগ",
-  plan: "ফি প্ল্যান বসান",
-  links: "পেমেন্ট লিংক",
+  get batch() {
+    return say("Change batch", "ব্যাচ বদল");
+  },
+  get status() {
+    return say("Change status", "অবস্থা বদল");
+  },
+  get charge() {
+    return say("Add a charge", "চার্জ যোগ");
+  },
+  get plan() {
+    return say("Give a fee plan", "ফি প্ল্যান বসান");
+  },
+  get links() {
+    return say("Payment link", "পেমেন্ট লিংক");
+  },
 };
 const ACTIONS: Record<Kind, (prev: BulkState, fd: FormData) => Promise<BulkState>> = {
   batch: bulkBatch,
@@ -80,45 +91,45 @@ export function BulkBar({ options, rights }: { options: BulkOptions; rights: Bul
 
   return (
     <>
-      <div role="toolbar" aria-label="বাছাই করা স্টুডেন্টদের কাজ" className="sticky bottom-20 z-30 flex flex-wrap items-center gap-1.5 rounded-2xl bg-nav px-3.5 py-2.5 text-white shadow-[0_14px_30px_#1e1b4b44] md:bottom-28">
-        <b className="mr-1.5 text-[14px]">{bnNumber(ids.length)} জন বাছাই</b>
+      <div role="toolbar" aria-label={say("Actions for the selected students", "বাছাই করা স্টুডেন্টদের কাজ")} className="sticky bottom-20 z-30 flex flex-wrap items-center gap-1.5 rounded-2xl bg-nav px-3.5 py-2.5 text-white shadow-[0_14px_30px_#1e1b4b44] md:bottom-28">
+        <b className="mr-1.5 text-[14px]">{say(`${bnNumber(ids.length)} selected`, `${bnNumber(ids.length)} জন বাছাই`)}</b>
         {rights.edit ? (
           <>
             <button type="button" className={item} onClick={() => setOpen("batch")}>
-              ⇄ ব্যাচ বদল
+              {say("⇄ Change batch", "⇄ ব্যাচ বদল")}
             </button>
             <button type="button" className={item} onClick={() => setOpen("status")}>
-              ◐ অবস্থা বদল
+              {say("◐ Change status", "◐ অবস্থা বদল")}
             </button>
           </>
         ) : null}
         {rights.fees ? (
           <>
             <button type="button" className={item} onClick={() => setOpen("charge")}>
-              <Icon name="plus" className="size-3.5" /> চার্জ যোগ
+              <Icon name="plus" className="size-3.5" />{say(" Add a charge", " চার্জ যোগ")}
             </button>
             <button type="button" className={item} onClick={() => setOpen("plan")}>
-              <Icon name="fee" className="size-3.5" /> ফি প্ল্যান বসান
+              <Icon name="fee" className="size-3.5" />{say(" Give a fee plan", " ফি প্ল্যান বসান")}
             </button>
           </>
         ) : null}
         {rights.idCards && ids.length <= 50 ? (
           <a href={`/id-cards?ids=${joined}`} className={item}>
-            <Icon name="card" className="size-3.5" /> আইডি কার্ড
+            <Icon name="card" className="size-3.5" />{say(" ID cards", " আইডি কার্ড")}
           </a>
         ) : null}
         {rights.exportList ? (
           <a href={`/students/export?ids=${joined}`} className={item}>
-            <Icon name="upload" className="size-3.5 rotate-180" /> এক্সপোর্ট
+            <Icon name="upload" className="size-3.5 rotate-180" />{say(" Export", " এক্সপোর্ট")}
           </a>
         ) : null}
         {rights.payLinks ? (
           <button type="button" className={item} onClick={() => setOpen("links")}>
-            🔗 পেমেন্ট লিংক
+            {say("🔗 Payment links", "🔗 পেমেন্ট লিংক")}
           </button>
         ) : null}
         <button type="button" onClick={clear} className="ml-auto px-2 text-[13px] text-nav-muted hover:text-white">
-          ✕ বাদ দিন
+          {say("✕ Clear", "✕ বাদ দিন")}
         </button>
       </div>
       {open ? <BulkDialog key={`${open}:${joined}`} kind={open} ids={ids} options={options} onClose={() => setOpen(null)} onDone={clear} /> : null}
@@ -150,7 +161,7 @@ function BulkDialog({ kind, ids, options, onClose, onDone }: { kind: Kind; ids: 
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-nav/40 p-4 sm:items-center" onMouseDown={finish}>
       <div role="dialog" aria-modal="true" aria-label={TITLES[kind]} className="w-full max-w-md rounded-2xl border border-line bg-card p-5 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
         <h2 className="text-[16px] font-semibold">
-          {bnNumber(ids.length)} জনের {TITLES[kind]}
+          {say(`${TITLES[kind]} of ${bnNumber(ids.length)} ${plural(bnNumber(ids.length), "student", "students")}`, `${bnNumber(ids.length)} জনের ${TITLES[kind]}`)}
         </h2>
 
         {finished ? (
@@ -164,13 +175,13 @@ function BulkDialog({ kind, ids, options, onClose, onDone }: { kind: Kind; ids: 
                   className="self-start rounded-lg border border-field px-3 py-1.5 text-sm hover:bg-page"
                   onClick={() => navigator.clipboard.writeText(linkText).then(() => setCopied(true), () => setCopied(false))}
                 >
-                  {copied ? "কপি হয়েছে" : "সব লিংক কপি করুন"}
+                  {copied ? say("Copied", "কপি হয়েছে") : say("Copy all the links", "সব লিংক কপি করুন")}
                 </button>
               </>
             ) : null}
             {state?.skipped?.length ? (
               <div className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn">
-                <b>বাদ গেছে {bnNumber(state.skipped.length)} জন:</b>
+                <b>{say(`${bnNumber(state.skipped.length)} left out:`, `বাদ গেছে ${bnNumber(state.skipped.length)} জন:`)}</b>
                 <ul className="mt-1 max-h-32 overflow-y-auto">
                   {state.skipped.map((s, i) => (
                     <li key={i}>
@@ -181,7 +192,7 @@ function BulkDialog({ kind, ids, options, onClose, onDone }: { kind: Kind; ids: 
               </div>
             ) : null}
             <button type="button" onClick={finish} className="self-end rounded-xl bg-accent px-5 py-2 font-semibold text-white">
-              ঠিক আছে
+              {say("OK", "ঠিক আছে")}
             </button>
           </div>
         ) : (
@@ -192,42 +203,42 @@ function BulkDialog({ kind, ids, options, onClose, onDone }: { kind: Kind; ids: 
 
             {kind === "batch" ? (
               <>
-                <Select name="batch_id" label="নতুন ব্যাচ" value={v.batch_id} options={options.batches} />
-                <p className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn">ফি বদলাবে না। আগের কিস্তি আর বাকি যেমন আছে তেমন থাকবে। অন্য কোর্সের স্টুডেন্টদের বাদ রাখা হবে।</p>
+                <Select name="batch_id" label={say("New batch", "নতুন ব্যাচ")} value={v.batch_id} options={options.batches} />
+                <p className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn">{say("The fees do not change. Earlier instalments and dues stay as they are. Students of other courses are left out.", "ফি বদলাবে না। আগের কিস্তি আর বাকি যেমন আছে তেমন থাকবে। অন্য কোর্সের স্টুডেন্টদের বাদ রাখা হবে।")}</p>
               </>
             ) : null}
             {kind === "status" ? (
-              <Select name="status" label="নতুন অবস্থা" value={v.status} options={Object.entries(STUDENT_STATUS_NAMES).map(([id, label]) => ({ id, label }))} />
+              <Select name="status" label={say("New status", "নতুন অবস্থা")} value={v.status} options={Object.entries(STUDENT_STATUS_NAMES).map(([id, label]) => ({ id, label }))} />
             ) : null}
             {kind === "charge" ? (
               <>
-                <Select name="fee_head_id" label="ফি হেড" value={v.fee_head_id} options={options.heads} />
+                <Select name="fee_head_id" label={say("Fee head", "ফি হেড")} value={v.fee_head_id} options={options.heads} />
                 <div className="grid grid-cols-2 gap-2">
-                  <Text name="amount" label="প্রতিজনের টাকা" value={v.amount} inputMode="decimal" />
-                  <Text name="due_on" label="শেষ তারিখ" value={v.due_on} type="date" />
+                  <Text name="amount" label={say("Amount for each", "প্রতিজনের টাকা")} value={v.amount} inputMode="decimal" />
+                  <Text name="due_on" label={say("Due date", "শেষ তারিখ")} value={v.due_on} type="date" />
                 </div>
-                <Text name="label" label="কিস্তির নাম" value={v.label} placeholder="যেমন: পরীক্ষার ফি" />
-                <Text name="note" label="নোট (ঐচ্ছিক)" value={v.note} />
-                <p className="text-[12.5px] text-muted">প্রত্যেকের হিসাবে একটা নতুন কিস্তি হিসেবে যোগ হবে। আর্কাইভ করা কারো হিসাবে যোগ হবে না।</p>
+                <Text name="label" label={say("Name of the instalment", "কিস্তির নাম")} value={v.label} placeholder={say("For example: exam fee", "যেমন: পরীক্ষার ফি")} />
+                <Text name="note" label={say("Note (optional)", "নোট (ঐচ্ছিক)")} value={v.note} />
+                <p className="text-[12.5px] text-muted">{say("It is added to each account as a new instalment. Archived students are left out.", "প্রত্যেকের হিসাবে একটা নতুন কিস্তি হিসেবে যোগ হবে। আর্কাইভ করা কারো হিসাবে যোগ হবে না।")}</p>
               </>
             ) : null}
             {kind === "plan" ? (
               <>
-                <Select name="fee_plan_id" label="ফি প্ল্যান" value={v.fee_plan_id} options={options.plans} />
-                <Text name="start_on" label="শুরুর তারিখ (ফাঁকা রাখলে প্রত্যেকের ভর্তির তারিখ)" value={v.start_on} type="date" />
-                <p className="text-[12.5px] text-muted">যাদের আগেই এই প্ল্যান আছে বা যারা অন্য কোর্সের, তাদের বাদ রাখা হবে।</p>
+                <Select name="fee_plan_id" label={say("Fee plan", "ফি প্ল্যান")} value={v.fee_plan_id} options={options.plans} />
+                <Text name="start_on" label={say("Start date (if empty, each one's admission date)", "শুরুর তারিখ (ফাঁকা রাখলে প্রত্যেকের ভর্তির তারিখ)")} value={v.start_on} type="date" />
+                <p className="text-[12.5px] text-muted">{say("Those who already have this plan or are in another course are left out.", "যাদের আগেই এই প্ল্যান আছে বা যারা অন্য কোর্সের, তাদের বাদ রাখা হবে।")}</p>
               </>
             ) : null}
             {kind === "links" ? (
-              <p className="text-[13px] text-muted">প্রত্যেকের পেমেন্ট লিংক একসাথে তৈরি হবে (যার আগেই আছে, তার আগেরটাই দেখাবে)। কপি করে WhatsApp বা SMS-এ পাঠাতে পারবেন।</p>
+              <p className="text-[13px] text-muted">{say("Payment links are made for all of them together (those who have one keep it). Copy them to send by WhatsApp or SMS.", "প্রত্যেকের পেমেন্ট লিংক একসাথে তৈরি হবে (যার আগেই আছে, তার আগেরটাই দেখাবে)। কপি করে WhatsApp বা SMS-এ পাঠাতে পারবেন।")}</p>
             ) : null}
 
             <div className="mt-1 flex justify-end gap-2">
               <button type="button" onClick={onClose} className="rounded-xl border border-field px-4 py-2 hover:bg-page">
-                বাতিল
+                {say("Cancel", "বাতিল")}
               </button>
               <SubmitButton className="rounded-xl bg-accent px-5 py-2 font-semibold text-white hover:bg-accent-dark disabled:opacity-60">
-                {kind === "links" ? "লিংক বানান" : `${bnNumber(ids.length)} জনের জন্য করুন`}
+                {kind === "links" ? say("Make the links", "লিংক বানান") : say(`Do it for ${bnNumber(ids.length)} ${plural(bnNumber(ids.length), "student", "students")}`, `${bnNumber(ids.length)} জনের জন্য করুন`)}
               </SubmitButton>
             </div>
           </form>
@@ -243,7 +254,7 @@ function Select({ name, label, value, options }: { name: string; label: string; 
       <span className="font-medium">{label}</span>
       <select name={name} defaultValue={value ?? ""} required className={inputClass}>
         <option value="" disabled>
-          বাছুন
+          {say("Select", "বাছুন")}
         </option>
         {options.map((o) => (
           <option key={o.id} value={o.id}>

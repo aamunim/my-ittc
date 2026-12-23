@@ -1,4 +1,5 @@
 import { ROLE_NAMES, type StaffRole } from "@/lib/roles";
+import { say } from "@/lib/say";
 
 export function isStaffRole(value: string): value is StaffRole {
   return Object.hasOwn(ROLE_NAMES, value);
@@ -11,10 +12,18 @@ export function normalizeEmail(raw: string): string | null {
 }
 
 export const ROLE_HINTS: Record<StaffRole, string> = {
-  cashier: "টাকা নেন, রসিদ দেন",
-  accounts: "ফি, ডিসকাউন্ট, অনুমোদন",
-  viewer: "সব দেখেন, কিছু বদলাতে পারেন না",
-  super_admin: "সব, স্টাফ সহ",
+  get cashier() {
+    return say("Takes money and gives receipts", "টাকা নেন, রসিদ দেন");
+  },
+  get accounts() {
+    return say("Fees, discounts, approvals", "ফি, ডিসকাউন্ট, অনুমোদন");
+  },
+  get viewer() {
+    return say("Sees everything, changes nothing", "সব দেখেন, কিছু বদলাতে পারেন না");
+  },
+  get super_admin() {
+    return say("Everything, staff included", "সব, স্টাফ সহ");
+  },
 };
 
 export type StaffState = "active" | "invited" | "off";

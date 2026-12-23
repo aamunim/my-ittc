@@ -1,6 +1,6 @@
 "use server";
 
-import { STEP_UP_MESSAGE, isStepUpError } from "@/lib/security";
+import { stepUpMessage, isStepUpError } from "@/lib/security";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
@@ -14,6 +14,7 @@ import { parseAmount, toAsciiDigits } from "@/lib/money";
 import { CAN } from "@/lib/roles";
 import { bulkPlan, type BulkState } from "../students/bulk-actions";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -41,18 +42,18 @@ export async function saveHead(id: string | null, _prev: HeadState, formData: Fo
     default_amount: text(formData, "default_amount"),
   };
   const errors: HeadErrors = {};
-  if (!values.name_bn) errors.name_bn = "বাংলা নাম লিখুন।";
-  else if (values.name_bn.length > 60) errors.name_bn = "৬০ অক্ষরের মধ্যে রাখুন।";
-  if (!values.name_en) errors.name_en = "ইংরেজি নাম লিখুন (রসিদের ইংরেজি অংশে লাগে)।";
-  else if (values.name_en.length > 60) errors.name_en = "৬০ অক্ষরের মধ্যে রাখুন।";
+  if (!values.name_bn) errors.name_bn = say("Write the Bangla name.", "বাংলা নাম লিখুন।");
+  else if (values.name_bn.length > 60) errors.name_bn = say("Keep it within 60 characters.", "৬০ অক্ষরের মধ্যে রাখুন।");
+  if (!values.name_en) errors.name_en = say("Write the English name (used in the English part of the receipt).", "ইংরেজি নাম লিখুন (রসিদের ইংরেজি অংশে লাগে)।");
+  else if (values.name_en.length > 60) errors.name_en = say("Keep it within 60 characters.", "৬০ অক্ষরের মধ্যে রাখুন।");
   if (id === null && !/^[A-Z][A-Z0-9_]{1,31}$/.test(values.code))
-    errors.code = "ইংরেজি বড় হাতের অক্ষর, সংখ্যা আর _ দিয়ে, অক্ষর দিয়ে শুরু (যেমন LAB_FEE)।";
+    errors.code = say("Capital English letters, digits and _, starting with a letter (such as LAB_FEE).", "ইংরেজি বড় হাতের অক্ষর, সংখ্যা আর _ দিয়ে, অক্ষর দিয়ে শুরু (যেমন LAB_FEE)।");
   const order = values.sort_order === "" ? 100 : Number(values.sort_order);
-  if (!Number.isInteger(order) || order < 0 || order > 10000) errors.sort_order = "০ থেকে ১০০০০-এর মধ্যে একটি সংখ্যা।";
+  if (!Number.isInteger(order) || order < 0 || order > 10000) errors.sort_order = say("A number from 0 to 10000.", "০ থেকে ১০০০০-এর মধ্যে একটি সংখ্যা।");
   const defaultAmount = values.default_amount === "" ? null : parseAmount(values.default_amount);
-  if (values.default_amount !== "" && defaultAmount === null) errors.default_amount = "টাকা সংখ্যায় লিখুন, বা খালি রাখুন।";
+  if (values.default_amount !== "" && defaultAmount === null) errors.default_amount = say("Write the amount in digits, or leave it empty.", "টাকা সংখ্যায় লিখুন, বা খালি রাখুন।");
   if (Object.keys(errors).length) return { errors, values };
-  if (id !== null && !UUID.test(id)) return { message: "ফি হেডটি পাওয়া যায়নি।", values };
+  if (id !== null && !UUID.test(id)) return { message: say("The fee head was not found.", "ফি হেডটি পাওয়া যায়নি।"), values };
 
   const supabase = await createClient();
   const row = { name_bn: values.name_bn, name_en: values.name_en, sort_order: order, default_amount: defaultAmount };
@@ -61,10 +62,10 @@ export async function saveHead(id: string | null, _prev: HeadState, formData: Fo
       ? await supabase.from("fee_heads").insert({ ...row, code: values.code })
       : await supabase.from("fee_heads").update(row).eq("id", id).select("id").single();
   if (error) {
-    if (error.code === "23505") return { errors: { code: "এই কোড আগে থেকেই আছে।" }, values };
-    if (error.code === "42501") return { message: "ফি হেড বদলানোর অনুমতি আপনার নেই।", values };
-    if (error.code === "PGRST116") return { message: "ফি হেডটি পাওয়া যায়নি।", values };
-    return { message: "সেভ করা যায়নি। আবার চেষ্টা করুন।", values };
+    if (error.code === "23505") return { errors: { code: say("This code is already used.", "এই কোড আগে থেকেই আছে।") }, values };
+    if (error.code === "42501") return { message: say("You are not allowed to change fee heads.", "ফি হেড বদলানোর অনুমতি আপনার নেই।"), values };
+    if (error.code === "PGRST116") return { message: say("The fee head was not found.", "ফি হেডটি পাওয়া যায়নি।"), values };
+    return { message: say("It could not be saved. Please try again.", "সেভ করা যায়নি। আবার চেষ্টা করুন।"), values };
   }
   revalidatePath("/fees");
   redirect("/fees?done=head");
@@ -81,7 +82,7 @@ export async function setHeadActive(formData: FormData): Promise<void> {
     .update({ active: formData.get("active") === "true" })
     .eq("id", id)
     .neq("code", "OPENING");
-  if (error) throw new Error("ফি হেড বদলানো যায়নি।");
+  if (error) throw new Error(say("The fee head could not be changed.", "ফি হেড বদলানো যায়নি।"));
   revalidatePath("/fees");
 }
 
@@ -94,7 +95,7 @@ export async function reorderHeads(formData: FormData): Promise<void> {
   if (ids.length === 0 || ids.length > 200) return;
   const supabase = await createClient();
   const { error } = await supabase.rpc("reorder_fee_heads", { p_ids: ids });
-  if (error) throw new Error("ক্রম সেভ করা যায়নি।");
+  if (error) throw new Error(say("The order could not be saved.", "ক্রম সেভ করা যায়নি।"));
   revalidatePath("/fees");
   redirect("/fees?tab=heads&done=order");
 }
@@ -132,15 +133,15 @@ export async function assignChosen(prev: BulkState, formData: FormData): Promise
     p_rule_id: ruleId,
     ...(UUID.test(requestId) ? { p_client_request_id: requestId } : {}),
   });
-  if (error) return { ...result, done: `${result.done} কিন্তু ছাড় দেওয়া যায়নি: ${feeActionError(error, "discount")}` };
+  if (error) return { ...result, done: say(`${result.done} But the discount could not be given: ${feeActionError(error, "discount")}`, `${result.done} কিন্তু ছাড় দেওয়া যায়নি: ${feeActionError(error, "discount")}`) };
   const r = (data ?? {}) as { applied?: number; pending?: number; skipped?: unknown[] };
   const parts = [
-    r.applied ? `${bnNumber(r.applied)} জনকে ছাড় দেওয়া হয়েছে` : "",
-    r.pending ? `${bnNumber(r.pending)} জনের ছাড় অনুমোদনের অপেক্ষায়` : "",
-    r.skipped?.length ? `${bnNumber(r.skipped.length)} জনের বাকি না থাকায় ছাড় বসেনি` : "",
+    r.applied ? say(`${bnNumber(r.applied)} got the discount`, `${bnNumber(r.applied)} জনকে ছাড় দেওয়া হয়েছে`) : "",
+    r.pending ? say(`${bnNumber(r.pending)} waiting for approval`, `${bnNumber(r.pending)} জনের ছাড় অনুমোদনের অপেক্ষায়`) : "",
+    r.skipped?.length ? say(`${bnNumber(r.skipped.length)} had nothing due, so got no discount`, `${bnNumber(r.skipped.length)} জনের বাকি না থাকায় ছাড় বসেনি`) : "",
   ].filter(Boolean);
   revalidatePath("/approvals");
-  return { ...result, done: `${result.done} ${parts.join(", ")}।` };
+  return { ...result, done: say(`${result.done} ${parts.join(", ")}.`, `${result.done} ${parts.join(", ")}।`) };
 }
 
 // ---------------------------------------------------------------------------
@@ -163,7 +164,7 @@ export async function saveRule(id: string | null, _prev: RuleState, formData: Fo
   };
   const checked = checkRule(values);
   if (!checked.ok) return { errors: checked.errors, values };
-  if (id !== null && !UUID.test(id)) return { message: "নিয়মটি পাওয়া যায়নি।", values };
+  if (id !== null && !UUID.test(id)) return { message: say("The rule was not found.", "নিয়মটি পাওয়া যায়নি।"), values };
 
   const supabase = await createClient();
   const { error } =
@@ -171,10 +172,10 @@ export async function saveRule(id: string | null, _prev: RuleState, formData: Fo
       ? await supabase.from("discount_rules").insert(checked.row)
       : await supabase.from("discount_rules").update(checked.row).eq("id", id).select("id").single();
   if (error) {
-    if (error.code === "23505") return { errors: { name: "এই নামে আরেকটি নিয়ম আছে।" }, values };
-    if (error.code === "42501") return { message: "ছাড়ের নিয়ম বদলানোর অনুমতি আপনার নেই।", values };
-    if (error.code === "PGRST116") return { message: "নিয়মটি পাওয়া যায়নি।", values };
-    return { message: "সেভ করা যায়নি। আবার চেষ্টা করুন।", values };
+    if (error.code === "23505") return { errors: { name: say("Another rule has this name.", "এই নামে আরেকটি নিয়ম আছে।") }, values };
+    if (error.code === "42501") return { message: say("You are not allowed to change discount rules.", "ছাড়ের নিয়ম বদলানোর অনুমতি আপনার নেই।"), values };
+    if (error.code === "PGRST116") return { message: say("The rule was not found.", "নিয়মটি পাওয়া যায়নি।"), values };
+    return { message: say("It could not be saved. Please try again.", "সেভ করা যায়নি। আবার চেষ্টা করুন।"), values };
   }
   revalidatePath("/fees");
   redirect("/fees?tab=rules&done=rule");
@@ -189,7 +190,7 @@ export async function setRuleActive(formData: FormData): Promise<void> {
     .from("discount_rules")
     .update({ active: formData.get("active") === "true" })
     .eq("id", id);
-  if (error) throw new Error("নিয়মটি বদলানো যায়নি।");
+  if (error) throw new Error(say("The rule could not be changed.", "নিয়মটি বদলানো যায়নি।"));
   revalidatePath("/fees");
 }
 
@@ -214,7 +215,7 @@ export async function saveLateFee(_prev: LateFeeState, formData: FormData): Prom
   const supabase = await createClient();
   const { data, error } = await supabase.from("app_settings").update(checked.value).eq("id", true).select("id");
   // RLS lets only a super admin change the row; anyone else updates nothing.
-  if (error || !data?.length) return { message: isStepUpError(error?.message) ? STEP_UP_MESSAGE : "সেভ করা যায়নি। আবার চেষ্টা করুন।" };
+  if (error || !data?.length) return { message: isStepUpError(error?.message) ? stepUpMessage() : say("It could not be saved. Please try again.", "সেভ করা যায়নি। আবার চেষ্টা করুন।") };
   revalidatePath("/fees");
   return { saved: true };
 }
@@ -228,17 +229,17 @@ export async function addExemption(_prev: ExemptState, formData: FormData): Prom
   const kind = exemptKind(String(formData.get("kind") ?? ""));
   let target = String(formData.get("target") ?? "").trim();
   const reason = text(formData, "reason").slice(0, 200) || null;
-  if (!kind) return { message: "কী বাদ দেবেন, বাছুন।" };
+  if (!kind) return { message: say("Choose what to leave out.", "কী বাদ দেবেন, বাছুন।") };
   const supabase = await createClient();
   if (kind === "student" && !UUID.test(target)) {
     const code = target.toUpperCase();
-    if (!code) return { message: "স্টুডেন্টের আইডি লিখুন।" };
+    if (!code) return { message: say("Enter the student's ID.", "স্টুডেন্টের আইডি লিখুন।") };
     const { data, error } = await supabase.from("students").select("id").eq("student_code", code).maybeSingle();
-    if (error) return { message: "খোঁজা যায়নি। আবার চেষ্টা করুন।" };
-    if (!data) return { message: `${code} আইডির কোনো স্টুডেন্ট পাওয়া যায়নি।` };
+    if (error) return { message: say("The search did not work. Please try again.", "খোঁজা যায়নি। আবার চেষ্টা করুন।") };
+    if (!data) return { message: say(`No student has the ID ${code}.`, `${code} আইডির কোনো স্টুডেন্ট পাওয়া যায়নি।`) };
     target = data.id;
   }
-  if (!UUID.test(target)) return { message: "কাকে বাদ দেবেন, বাছুন।" };
+  if (!UUID.test(target)) return { message: say("Choose who to leave out.", "কাকে বাদ দেবেন, বাছুন।") };
   const row = {
     student_id: kind === "student" ? target : null,
     fee_plan_id: kind === "plan" ? target : null,
@@ -248,10 +249,10 @@ export async function addExemption(_prev: ExemptState, formData: FormData): Prom
   };
   const { error } = await supabase.from("late_fee_exemptions").insert(row);
   if (error) {
-    if (error.code === "23505") return { message: "এটি আগেই বাদের তালিকায় আছে।" };
-    if (error.code === "42501") return { message: "বাদ দেওয়ার অনুমতি আপনার নেই।" };
-    if (error.code === "23503") return { message: "যাকে বাছলেন তাকে পাওয়া যায়নি।" };
-    return { message: "সেভ করা যায়নি। আবার চেষ্টা করুন।" };
+    if (error.code === "23505") return { message: say("This is already on the list.", "এটি আগেই বাদের তালিকায় আছে।") };
+    if (error.code === "42501") return { message: say("You are not allowed to leave anyone out.", "বাদ দেওয়ার অনুমতি আপনার নেই।") };
+    if (error.code === "23503") return { message: say("The one you chose was not found.", "যাকে বাছলেন তাকে পাওয়া যায়নি।") };
+    return { message: say("It could not be saved. Please try again.", "সেভ করা যায়নি। আবার চেষ্টা করুন।") };
   }
   revalidatePath("/fees");
   return { done: true };
@@ -263,7 +264,7 @@ export async function removeExemption(formData: FormData): Promise<void> {
   if (!UUID.test(id)) return;
   const supabase = await createClient();
   const { error } = await supabase.from("late_fee_exemptions").delete().eq("id", id);
-  if (error) throw new Error("বাদের তালিকা থেকে সরানো যায়নি।");
+  if (error) throw new Error(say("It could not be taken off the list.", "বাদের তালিকা থেকে সরানো যায়নি।"));
   revalidatePath("/fees");
 }
 
@@ -273,8 +274,8 @@ export async function exemptStudent(formData: FormData): Promise<void> {
   const id = String(formData.get("student_id") ?? "");
   if (!UUID.test(id)) return;
   const supabase = await createClient();
-  const { error } = await supabase.from("late_fee_exemptions").insert({ student_id: id, reason: "আজ রাতের তালিকা থেকে বাদ" });
-  if (error && error.code !== "23505") throw new Error("বাদ দেওয়া যায়নি।");
+  const { error } = await supabase.from("late_fee_exemptions").insert({ student_id: id, reason: say("Left out from tonight's list", "আজ রাতের তালিকা থেকে বাদ") });
+  if (error && error.code !== "23505") throw new Error(say("It could not be left out.", "বাদ দেওয়া যায়নি।"));
   revalidatePath("/fees");
 }
 
@@ -289,8 +290,8 @@ export type PlanState = { errors?: PlanErrors; draft?: PlanDraft; own?: { reason
 export async function savePlan(id: string | null, _prev: PlanState, formData: FormData): Promise<PlanState> {
   await requireRole(CAN.editFees);
   const draft = readDraft(String(formData.get("draft") ?? ""));
-  if (!draft) return { errors: { form: "ফর্মটি পড়া যায়নি। পাতাটি আবার খুলুন।" } };
-  if (id !== null && !UUID.test(id)) return { errors: { form: "প্ল্যানটি পাওয়া যায়নি।" }, draft };
+  if (!draft) return { errors: { form: say("The form could not be read. Open the page again.", "ফর্মটি পড়া যায়নি। পাতাটি আবার খুলুন।") } };
+  if (id !== null && !UUID.test(id)) return { errors: { form: say("The plan was not found.", "প্ল্যানটি পাওয়া যায়নি।") }, draft };
   const checked = checkPlan(draft);
   if (!checked.ok) return { errors: checked.errors, draft };
 
@@ -310,7 +311,7 @@ export async function savePlan(id: string | null, _prev: PlanState, formData: Fo
       .from("fee_plans")
       .update({ active: true })
       .eq("id", planId ?? id);
-    if (on) return { errors: { form: "প্ল্যান সেভ হয়েছে, কিন্তু চালু করা যায়নি। তালিকা থেকে চালু করুন।" }, draft };
+    if (on) return { errors: { form: say("The plan is saved but could not be turned on. Turn it on from the list.", "প্ল্যান সেভ হয়েছে, কিন্তু চালু করা যায়নি। তালিকা থেকে চালু করুন।") }, draft };
   }
   revalidatePath("/fees");
   // A plan some students already have: offer to bring them up to the new version.
@@ -327,7 +328,7 @@ export type PlanUpdateState = { message?: string; done?: string; values?: Record
 // Bring the ticked students up to the plan's latest version.
 export async function applyPlanUpdate(planId: string, _prev: PlanUpdateState, formData: FormData): Promise<PlanUpdateState> {
   await requireRole(CAN.editFees);
-  if (!UUID.test(planId)) return { message: "প্ল্যানটি পাওয়া যায়নি।" };
+  if (!UUID.test(planId)) return { message: say("The plan was not found.", "প্ল্যানটি পাওয়া যায়নি।") };
   const ids = [
     ...new Set(
       String(formData.get("ids") ?? "")
@@ -335,7 +336,7 @@ export async function applyPlanUpdate(planId: string, _prev: PlanUpdateState, fo
         .filter((x) => UUID.test(x)),
     ),
   ];
-  if (ids.length === 0) return { message: "কাউকে বাছাই করা হয়নি।" };
+  if (ids.length === 0) return { message: say("Nobody is selected.", "কাউকে বাছাই করা হয়নি।") };
   const requestId = String(formData.get("request_id") ?? "");
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("apply_plan_update", {
@@ -360,6 +361,6 @@ export async function setPlanActive(formData: FormData): Promise<void> {
     .from("fee_plans")
     .update({ active: formData.get("active") === "true" })
     .eq("id", id);
-  if (error) throw new Error("প্ল্যান বদলানো যায়নি।");
+  if (error) throw new Error(say("The plan could not be changed.", "প্ল্যান বদলানো যায়নি।"));
   revalidatePath("/fees");
 }
