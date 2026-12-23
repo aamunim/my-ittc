@@ -1,5 +1,8 @@
 package bd.edu.ittc.my.ui
 
+import bd.edu.ittc.my.util.Tongue
+import bd.edu.ittc.my.util.dateTime
+import bd.edu.ittc.my.util.say
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -94,8 +97,6 @@ import bd.edu.ittc.my.util.taka
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.delay
 
 /** Room at the end of a page for the menu floating over it. */
@@ -131,7 +132,7 @@ fun HomeScreen(s: Screen.Home, vm: AppViewModel) {
                         .clip(CircleShape)
                         .background(Red)
                         .clickable(role = Role.Button) { helpline = true }
-                        .semantics { contentDescription = "Helpline" },
+                        .semantics { contentDescription = say("Helpline") },
                     contentAlignment = Alignment.Center,
                 ) { Icon(AppIcons.Phone, contentDescription = null, Modifier.size(24.dp), tint = Color.White) }
             }
@@ -157,14 +158,14 @@ private fun Menu(page: Page, learn: Boolean, modifier: Modifier, onOpen: (Page) 
             .padding(8.dp),
     ) {
         // The name's pill at its widest, beside the other icons easy to touch.
-        val roomForName = maxWidth >= 60.dp + 60.dp * letters + 44.dp * if (learn) 4 else 3
+        val roomForName = maxWidth >= 60.dp + (if (Tongue.bangla) 76.dp else 60.dp) * letters + 44.dp * if (learn) 4 else 3
         Row(Modifier.selectableGroup()) {
             for ((target, mark, label) in listOfNotNull(
-                Triple(Page.Dashboard, AppIcons.Home, "Home"),
-                Triple(Page.Learn, AppIcons.Book, "Learn").takeIf { learn },
-                Triple(Page.Fees, AppIcons.Card, "Fees"),
-                Triple(Page.IdCard, AppIcons.IdCard, "ID card"),
-                Triple(Page.Profile, AppIcons.Person, "Profile"),
+                Triple(Page.Dashboard, AppIcons.Home, say("Home")),
+                Triple(Page.Learn, AppIcons.Book, say("Learn")).takeIf { learn },
+                Triple(Page.Fees, AppIcons.Card, say("Fees")),
+                Triple(Page.IdCard, AppIcons.IdCard, say("ID card")),
+                Triple(Page.Profile, AppIcons.Person, say("Profile")),
             )) {
                 // The statement is opened from the dashboard: it belongs to Home.
                 val on = page == target || (target == Page.Dashboard && page == Page.Statement)
@@ -205,12 +206,13 @@ private fun CollegeHeader(s: Screen.Home, vm: AppViewModel) {
         }
         Box {
             Box(
-                Modifier.clip(CircleShape).clickable(role = Role.Button) { menu = true }.semantics { contentDescription = "Account menu" },
+                Modifier.clip(CircleShape).clickable(role = Role.Button) { menu = true }.semantics { contentDescription = say("Account menu") },
             ) { Avatar(s.student.fullName, s.photo, 48) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Profile") }, onClick = { menu = false; vm.showPage(Page.Profile) })
-                if (s.canChangePassword) DropdownMenuItem(text = { Text("Change password") }, onClick = { menu = false; vm.changePasswordFromMenu() })
-                DropdownMenuItem(text = { Text("Sign out") }, onClick = { menu = false; vm.signOut() })
+                DropdownMenuItem(text = { Text(say("Profile")) }, onClick = { menu = false; vm.showPage(Page.Profile) })
+                if (s.canChangePassword) DropdownMenuItem(text = { Text(say("Change password")) }, onClick = { menu = false; vm.changePasswordFromMenu() })
+                DropdownMenuItem(text = { Text(if (Tongue.bangla) "English" else "বাংলা") }, onClick = { menu = false; Tongue.turn(!Tongue.bangla) })
+                DropdownMenuItem(text = { Text(say("Sign out")) }, onClick = { menu = false; vm.signOut() })
             }
         }
     }
@@ -228,17 +230,16 @@ private fun CollegeFooter(vm: AppViewModel) {
         if (dial != null || web != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // A tablet may have no dialer.
-                if (dial != null) LinkButton("Call office", { runCatching { uri.openUri(dial) } })
-                if (web != null) LinkButton("Website", { vm.openLink(web) })
+                if (dial != null) LinkButton(say("Call office"), { runCatching { uri.openUri(dial) } })
+                if (web != null) LinkButton(say("Website"), { vm.openLink(web) })
             }
         }
         brand.name?.let { Text("© $it", fontSize = 11.sp, color = c.onSurfaceVariant, textAlign = TextAlign.Center) }
-        Text("MY ITTC v${BuildConfig.VERSION_NAME} · Pull down to refresh", fontSize = 11.sp, color = c.onSurfaceVariant.copy(alpha = 0.7f))
+        Text(say("MY ITTC v{0} · Pull down to refresh", BuildConfig.VERSION_NAME), fontSize = 11.sp, color = c.onSurfaceVariant.copy(alpha = 0.7f))
     }
 }
 
-private fun savedAt(millis: Long): String =
-    DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.US).format(Instant.ofEpochMilli(millis).atZone(ZoneId.of("Asia/Dhaka")))
+private fun savedAt(millis: Long): String = dateTime(Instant.ofEpochMilli(millis).toString())
 
 // The dashboard: the institute, what is due now in the largest letters, every installment as a pillar
 // of the institute's logo, the way to pay, and the student's papers.
@@ -262,7 +263,7 @@ private fun Dashboard(s: Screen.Home, vm: AppViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${greeting(hour)}, ${s.student.fullName}", color = c.onSurfaceVariant, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (!s.student.status.isNullOrEmpty() && s.student.status != "active") {
-                    Pill(s.student.status.replace('_', ' ').replaceFirstChar { it.uppercase() }, c.onSurfaceVariant)
+                    Pill(say(s.student.status.replace('_', ' ').replaceFirstChar { it.uppercase() }), c.onSurfaceVariant)
                 }
             }
             if (fees != null) {
@@ -271,9 +272,9 @@ private fun Dashboard(s: Screen.Home, vm: AppViewModel) {
                 Spacer(Modifier.height(16.dp))
                 // Never pay against the kept copy.
                 if (fees.totals.payable > 0 && fees.online.enabled && !s.stale) {
-                    MainButton("Pay ${taka(fees.totals.payable)}", vm::openPay)
+                    MainButton(say("Pay {0}", taka(fees.totals.payable)), vm::openPay)
                 } else {
-                    QuietButton("View installments", { vm.showPage(Page.Fees) })
+                    QuietButton(say("View installments"), { vm.showPage(Page.Fees) })
                 }
             } else if (s.loading) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 60.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -281,7 +282,7 @@ private fun Dashboard(s: Screen.Home, vm: AppViewModel) {
             if (s.error != null || (fees == null && !s.loading)) {
                 Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ErrorText(s.error)
-                    if (fees == null) QuietButton("Try again", vm::loadFees)
+                    if (fees == null) QuietButton(say("Try again"), vm::loadFees)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -304,7 +305,7 @@ private fun DueNow(s: Screen.Home, fees: Fees) {
             style = TextStyle(color = c.onBackground, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em),
             maxLines = 1,
             autoSize = TextAutoSize.StepBased(minFontSize = 30.sp, maxFontSize = 66.sp),
-            modifier = Modifier.semantics { contentDescription = "Due now: ${taka(fees.totals.payable)}" },
+            modifier = Modifier.semantics { contentDescription = say("Due now: {0}", taka(fees.totals.payable)) },
         )
         if (alert != null) {
             // The figure above already says how much is due; only an overdue or a coming one is named.
@@ -314,11 +315,11 @@ private fun DueNow(s: Screen.Home, fees: Fees) {
             Text(alert.sub, color = if (alert.tone == Tone.Warn) c.error else c.onSurfaceVariant, fontWeight = if (alert.tone == Tone.Warn) FontWeight.Bold else FontWeight.Normal, fontSize = 15.sp)
             if (alert.lateFee != null) Text(alert.lateFee, color = c.onSurfaceVariant, fontSize = 13.5.sp)
         } else {
-            Text("Nothing is due now", color = c.onSurfaceVariant, fontSize = 15.sp)
+            Text(say("Nothing is due now"), color = c.onSurfaceVariant, fontSize = 15.sp)
         }
         if (s.stale) {
             Text(
-                if (s.loading) "Updating… saved ${savedAt(s.feesAt)}" else "Saved information from ${savedAt(s.feesAt)}",
+                if (s.loading) say("Updating… saved {0}", savedAt(s.feesAt)) else say("Saved information from {0}", savedAt(s.feesAt)),
                 color = c.onSurfaceVariant,
                 fontSize = 12.5.sp,
                 modifier = Modifier.padding(top = 4.dp),
@@ -339,16 +340,16 @@ private fun PillarChart(list: List<Pillar>, onOpen: () -> Unit) {
     val pale = c.primaryContainer
     val owing = list.indexOfFirst { it.kind != PillarKind.Paid }
     val reach = if (owing < 0) list.lastIndex else owing
-    val summary = "${list.count { it.kind == PillarKind.Paid }} of ${list.size} installments paid"
+    val summary = say("{0} of {1} installments paid", list.count { it.kind == PillarKind.Paid }, list.size)
     val scroll = rememberScrollState()
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClickLabel = "See all installments", onClick = onOpen)
+            .clickable(role = Role.Button, onClickLabel = say("See all installments"), onClick = onOpen)
             .clearAndSetSemantics {
                 contentDescription = summary
                 role = Role.Button
-                onClick("See all installments") { onOpen(); true }
+                onClick(say("See all installments")) { onOpen(); true }
             },
     ) {
         val gap = 10.dp
@@ -448,7 +449,7 @@ private fun Papers(s: Screen.Home, vm: AppViewModel) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(AppIcons.IdCard, contentDescription = null, Modifier.size(20.dp), tint = Color.White)
-                Text("ID card", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(say("ID card"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             }
             Column(Modifier.padding(top = 14.dp)) {
                 Text(s.student.studentCode, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 24.sp)
@@ -457,8 +458,8 @@ private fun Papers(s: Screen.Home, vm: AppViewModel) {
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Paper(AppIcons.Receipt, "Receipts", Modifier.weight(1f), vm::openReceipts)
-            Paper(AppIcons.Document, "Statement", Modifier.weight(1f)) { vm.showPage(Page.Statement) }
+            Paper(AppIcons.Receipt, say("Receipts"), Modifier.weight(1f), vm::openReceipts)
+            Paper(AppIcons.Document, say("Statement"), Modifier.weight(1f)) { vm.showPage(Page.Statement) }
         }
     }
 }
@@ -486,7 +487,7 @@ private fun HelplineSheet(numbers: List<Helpline>, onClose: () -> Unit) {
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Edge).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Helpline", fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, letterSpacing = (-0.6).sp, color = c.onSurface)
+            Text(say("Helpline"), fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, letterSpacing = (-0.6).sp, color = c.onSurface)
             numbers.forEach { n ->
                 // A tablet may have no dialer.
                 Panel(onClick = { runCatching { uri.openUri("tel:${n.phone}") } }, padding = 12) {
@@ -497,7 +498,7 @@ private fun HelplineSheet(numbers: List<Helpline>, onClose: () -> Unit) {
                             Text(n.phone, fontSize = 12.5.sp, color = c.onSurfaceVariant)
                         }
                         Box(Modifier.size(40.dp).clip(CircleShape).background(Red), contentAlignment = Alignment.Center) {
-                            Icon(AppIcons.Phone, contentDescription = "Call", Modifier.size(20.dp), tint = Color.White)
+                            Icon(AppIcons.Phone, contentDescription = say("Call"), Modifier.size(20.dp), tint = Color.White)
                         }
                     }
                 }
@@ -515,7 +516,7 @@ private fun FeesPage(s: Screen.Home, vm: AppViewModel) {
     val c = MaterialTheme.colorScheme
     val fees = s.fees
     Column(Modifier.fillMaxSize()) {
-        PageBar("Fees", onBack = null) { LinkButton("Receipts", vm::openReceipts) }
+        PageBar(say("Fees"), onBack = null) { LinkButton(say("Receipts"), vm::openReceipts) }
         PullToRefreshBox(isRefreshing = s.loading && fees != null, onRefresh = vm::loadFees, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge).navigationBarsPadding()) {
                 when {
@@ -524,15 +525,15 @@ private fun FeesPage(s: Screen.Home, vm: AppViewModel) {
                     }
                     fees == null -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ErrorText(s.error)
-                        QuietButton("Try again", vm::loadFees)
+                        QuietButton(say("Try again"), vm::loadFees)
                     }
                     else -> {
                         val t = fees.totals
-                        Text("${taka(t.paid)} of ${taka(t.charged - t.discounted)} paid", color = c.onSurfaceVariant, fontSize = 15.5.sp)
-                        if (t.balance > 0) Text("${taka(t.balance)} left", color = c.onSurfaceVariant, fontSize = 15.5.sp)
+                        Text(say("{0} of {1} paid", taka(t.paid), taka(t.charged - t.discounted)), color = c.onSurfaceVariant, fontSize = 15.5.sp)
+                        if (t.balance > 0) Text(say("{0} left", taka(t.balance)), color = c.onSurfaceVariant, fontSize = 15.5.sp)
                         if (s.error != null) Box(Modifier.padding(top = 12.dp)) { ErrorText(s.error) }
                         Spacer(Modifier.height(18.dp))
-                        if (fees.installments.isEmpty()) Text("No installments yet.", color = c.onSurfaceVariant, modifier = Modifier.padding(vertical = 20.dp))
+                        if (fees.installments.isEmpty()) Text(say("No installments yet."), color = c.onSurfaceVariant, modifier = Modifier.padding(vertical = 20.dp))
                         val pillars = pillars(fees)
                         val first = pillars.indexOfFirst { it.kind == PillarKind.Now }
                         // Something to pay that no installment shows: the way to pay comes first.
@@ -557,9 +558,9 @@ private fun PayHere(s: Screen.Home, fees: Fees, installmentId: String?, onPay: (
         if (note != null) Text(note, color = c.onSurfaceVariant, fontSize = 13.5.sp)
         if (fees.totals.payable > 0) {
             when {
-                s.stale -> Tip("Paying opens once the latest amount is in. Pull down to refresh.")
-                fees.online.enabled -> MainButton("Pay ${taka(fees.totals.payable)}", onPay)
-                else -> Tip("Online payment is off right now. Please pay at the office.")
+                s.stale -> Tip(say("Paying opens once the latest amount is in. Pull down to refresh."))
+                fees.online.enabled -> MainButton(say("Pay {0}", taka(fees.totals.payable)), onPay)
+                else -> Tip(say("Online payment is off right now. Please pay at the office."))
             }
         }
     }
@@ -571,10 +572,10 @@ private fun InstallmentRow(i: Installment, p: Pillar, below: @Composable () -> U
     val rest = if (p.kind == PillarKind.Now) Red else c.primaryContainer
     val due = if (i.dueOn.isNullOrBlank()) null else shortDate(i.dueOn)
     val line = when (i.status) {
-        "paid" -> "Paid"
-        "overdue" -> if (due != null) "Overdue since $due" else "Overdue"
-        "partly_paid" -> listOfNotNull("Part paid", due?.let { "due $it" }).joinToString(" · ")
-        else -> if (due != null) "Due $due" else "Due"
+        "paid" -> say("Paid")
+        "overdue" -> if (due != null) say("Overdue since {0}", due) else say("Overdue")
+        "partly_paid" -> listOfNotNull(say("Part paid"), due?.let { say("due {0}", it) }).joinToString(" · ")
+        else -> if (due != null) say("Due {0}", due) else say("Due")
     }
     val strong = if (p.kind == PillarKind.Now) c.error else if (p.kind == PillarKind.Paid) c.primary else c.onBackground
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -593,11 +594,11 @@ private fun InstallmentRow(i: Installment, p: Pillar, below: @Composable () -> U
                 Column(Modifier.weight(1f)) {
                     Text(i.label, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 21.sp, color = c.onBackground)
                     Text(line, fontSize = 13.5.sp, color = if (p.kind == PillarKind.Now) c.error else c.onSurfaceVariant)
-                    if (i.discounted > 0) Text("Discount ${taka(i.discounted)}", fontSize = 13.sp, color = c.onSurfaceVariant)
+                    if (i.discounted > 0) Text(say("Discount {0}", taka(i.discounted)), fontSize = 13.sp, color = c.onSurfaceVariant)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(taka(i.charged - i.discounted), fontWeight = FontWeight.Bold, fontSize = 19.sp, color = strong)
-                    if (i.balance > 0 && i.paid > 0) Text("${taka(i.balance)} left", fontSize = 13.sp, color = c.onSurfaceVariant)
+                    if (i.balance > 0 && i.paid > 0) Text(say("{0} left", taka(i.balance)), fontSize = 13.sp, color = c.onSurfaceVariant)
                 }
             }
             below()

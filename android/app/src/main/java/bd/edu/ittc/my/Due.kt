@@ -1,5 +1,8 @@
 package bd.edu.ittc.my
 
+import bd.edu.ittc.my.util.Tongue
+import bd.edu.ittc.my.util.digits
+import bd.edu.ittc.my.util.say
 import bd.edu.ittc.my.api.Fees
 import bd.edu.ittc.my.api.Installment
 import bd.edu.ittc.my.util.shortDate
@@ -20,11 +23,11 @@ private fun date(iso: String?): LocalDate? = iso?.let { runCatching { LocalDate.
 fun countdown(today: LocalDate, dueOn: LocalDate): String {
     val days = ChronoUnit.DAYS.between(today, dueOn)
     return when {
-        days == 0L -> "due today"
-        days == 1L -> "due tomorrow"
-        days > 1 -> "due in $days days"
-        days == -1L -> "1 day overdue"
-        else -> "${-days} days overdue"
+        days == 0L -> say("due today")
+        days == 1L -> say("due tomorrow")
+        days > 1 -> say("due in {0} days", days)
+        days == -1L -> say("1 day overdue")
+        else -> say("{0} days overdue", -days)
     }
 }
 
@@ -35,9 +38,9 @@ fun lateFeeNote(fees: Fees, installmentId: String): String? {
     val from = date(fee.from) ?: return null
     if (fee.amount <= 0) return null
     return if (from.isAfter(today)) {
-        "Pay by ${shortDate(from.minusDays(1).toString())} to avoid a ${taka(fee.amount)} late fee"
+        say("Pay by {0} to avoid a {1} late fee", shortDate(from.minusDays(1).toString()), taka(fee.amount))
     } else {
-        "A ${taka(fee.amount)} late fee will be added"
+        say("A {0} late fee will be added", taka(fee.amount))
     }
 }
 
@@ -58,8 +61,8 @@ fun dueAlert(fees: Fees): DueAlert? {
             DueAlert(
                 Tone.Bad,
                 "!",
-                "${i.label} is overdue",
-                listOfNotNull(taka(i.balance), if (today != null && due != null) countdown(today, due) else "due ${shortDate(i.dueOn)}")
+                say("{0} is overdue", i.label),
+                listOfNotNull(taka(i.balance), if (today != null && due != null) countdown(today, due) else say("due {0}", shortDate(i.dueOn)))
                     .joinToString(" · "),
                 lateFeeNote(fees, i.id),
             )
@@ -67,25 +70,25 @@ fun dueAlert(fees: Fees): DueAlert? {
         overdue.size > 1 -> DueAlert(
             Tone.Bad,
             "!",
-            "${overdue.size} installments are overdue",
-            "${taka(overdue.sumOf { it.balance })} overdue",
+            say("{0} installments are overdue", overdue.size),
+            say("{0} overdue", taka(overdue.sumOf { it.balance })),
             overdue.firstNotNullOfOrNull { lateFeeNote(fees, it.id) },
         )
         fees.totals.payable > 0 -> DueAlert(
             Tone.Warn,
             "৳",
-            "${taka(fees.totals.payable)} is due now",
-            if (next != null && today != null && nextDue != null) "${next.label} · ${countdown(today, nextDue)}" else "Tap to see your installments",
+            say("{0} is due now", taka(fees.totals.payable)),
+            if (next != null && today != null && nextDue != null) "${next.label} · ${countdown(today, nextDue)}" else say("Tap to see your installments"),
             next?.let { lateFeeNote(fees, it.id) },
         )
         next != null && today != null && nextDue != null -> DueAlert(
             Tone.Info,
             "⏳",
-            "Next: ${next.label}",
+            say("Next: {0}", next.label),
             "${taka(next.balance)} · ${countdown(today, nextDue)} (${shortDate(next.dueOn)})",
             lateFeeNote(fees, next.id),
         )
-        fees.totals.balance <= 0 && fees.installments.isNotEmpty() -> DueAlert(Tone.Good, "✓", "All fees are paid", "Thank you!")
+        fees.totals.balance <= 0 && fees.installments.isNotEmpty() -> DueAlert(Tone.Good, "✓", say("All fees are paid"), say("Thank you!"))
         else -> null
     }
 }
@@ -132,8 +135,8 @@ fun marks(labels: List<String>): List<String> {
     return own.mapIndexed { i, n -> if (byPlace) ordinal(i + 1) else n?.let(::ordinal).orEmpty() }
 }
 
-/** 1 -> "1st", 2 -> "2nd", 11 -> "11th". */
-fun ordinal(n: Int): String = n.toString() + when {
+/** 1 -> "1st" (in Bangla only the number), 2 -> "2nd", 11 -> "11th". */
+fun ordinal(n: Int): String = if (Tongue.bangla) digits("$n") else n.toString() + when {
     n % 100 in 11..13 -> "th"
     n % 10 == 1 -> "st"
     n % 10 == 2 -> "nd"

@@ -6,8 +6,8 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 
-// Text for the screen (taka, dates) and reading what the student types. The app is in English;
-// a student may still type Bangla digits, and the office's SMS is in Bangla.
+// Text for the screen (taka, dates) and reading what the student types. In Bangla when the app is;
+// receipts, statements and the ID card stay in English (bangla = false).
 
 private const val BN = "০১২৩৪৫৬৭৮৯"
 
@@ -19,11 +19,13 @@ fun latinDigits(s: String): String = buildString(s.length) {
     }
 }
 
+internal fun banglaDigits(s: String): String = buildString(s.length) { for (c in s) append(if (c in '0'..'9') BN[c - '0'] else c) }
+
 /**
  * Taka the Bangladeshi way: lakh grouping (12,34,567), paisa only when there is some.
- * taka(1234567.5) == "Tk 12,34,567.50"
+ * taka(1234567.5) == "Tk 12,34,567.50", or "১২,৩৪,৫৬৭.৫০ টাকা"
  */
-fun taka(amount: Double): String {
+fun taka(amount: Double, bangla: Boolean = Tongue.bangla): String {
     val v = BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP)
     val negative = v.signum() < 0
     val abs = v.abs()
@@ -34,39 +36,44 @@ fun taka(amount: Double): String {
         head.reversed().chunked(2).joinToString(",").reversed() + "," + whole.takeLast(3)
     }
     val text = if (paisa == 0) grouped else "$grouped.${paisa.toString().padStart(2, '0')}"
-    return (if (negative) "-" else "") + "Tk " + text
+    return (if (negative) "-" else "") + if (bangla) "${banglaDigits(text)} টাকা" else "Tk $text"
 }
 
-private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", say("May"), "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+private val BANGLA_MONTHS = listOf("জানু", "ফেব্রু", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টে", "অক্টো", "নভে", "ডিসে")
+
+private fun day(day: Int, month: Int, year: Int, bangla: Boolean): String =
+    if (bangla) banglaDigits("$day ${BANGLA_MONTHS[month - 1]} $year") else "$day ${MONTHS[month - 1]} $year"
 
 /** "2027-01-10" -> "10 Jan 2027"; anything unreadable is shown as it is. */
-fun shortDate(iso: String?): String {
+fun shortDate(iso: String?, bangla: Boolean = Tongue.bangla): String {
     if (iso.isNullOrBlank()) return ""
     return try {
         val d = LocalDate.parse(iso.take(10))
-        "${d.dayOfMonth} ${MONTHS[d.monthValue - 1]} ${d.year}"
+        day(d.dayOfMonth, d.monthValue, d.year, bangla)
     } catch (_: Exception) {
         iso
     }
 }
 
 /** "2027-02-05T10:24:00+06:00" -> "5 Feb 2027, 10:24 AM" in Bangladesh time. */
-fun dateTime(iso: String?): String {
+fun dateTime(iso: String?, bangla: Boolean = Tongue.bangla): String {
     if (iso.isNullOrBlank()) return ""
     return try {
         val t = OffsetDateTime.parse(iso).atZoneSameInstant(ZoneId.of("Asia/Dhaka"))
         val h = if (t.hour % 12 == 0) 12 else t.hour % 12
-        "${t.dayOfMonth} ${MONTHS[t.monthValue - 1]} ${t.year}, $h:${t.minute.toString().padStart(2, '0')} ${if (t.hour < 12) "AM" else "PM"}"
+        val time = "$h:${t.minute.toString().padStart(2, '0')} ${if (t.hour < 12) "AM" else "PM"}"
+        "${day(t.dayOfMonth, t.monthValue, t.year, bangla)}, ${if (bangla) banglaDigits(time) else time}"
     } catch (_: Exception) {
-        shortDate(iso)
+        shortDate(iso, bangla)
     }
 }
 
 /** Good morning, afternoon or evening, for the hour of the day (0 to 23). */
 fun greeting(hour: Int): String = when (hour) {
-    in 5..11 -> "Good morning"
-    in 12..16 -> "Good afternoon"
-    else -> "Good evening"
+    in 5..11 -> say("Good morning")
+    in 12..16 -> say("Good afternoon")
+    else -> say("Good evening")
 }
 
 /** Initials for the avatar: "Student Name" -> "SN". */
@@ -107,9 +114,9 @@ data class Check(val label: String, val ok: Boolean)
 
 /** The checklist under the new password, ticked as the student types. */
 fun passwordChecks(new: String, again: String, roll: String?): List<Check> = listOfNotNull(
-    Check("At least 8 characters", new.length >= 8),
-    roll?.let { Check("Not your roll number", new.isNotEmpty() && !sameAsRoll(new, it)) },
-    Check("Both passwords match", new.isNotEmpty() && new == again),
+    Check(say("At least 8 characters"), new.length >= 8),
+    roll?.let { Check(say("Not your roll number"), new.isNotEmpty() && !sameAsRoll(new, it)) },
+    Check(say("Both passwords match"), new.isNotEmpty() && new == again),
 )
 
 /** 0 to 4: how hard the password is to guess, for the bar under it. */
@@ -127,11 +134,11 @@ private fun sameAsRoll(p: String, roll: String) = latinDigits(p).trim().uppercas
  * bytes, not the roll number, not one character over and over, typed the same twice.
  */
 fun newPasswordProblem(new: String, again: String, roll: String?, current: String?): String? = when {
-    new.length < 8 -> "The password must have at least 8 characters."
-    new.toByteArray(Charsets.UTF_8).size > 72 -> "The password is too long."
-    roll != null && sameAsRoll(new, roll) -> "Your roll number cannot be your password."
-    new.all { it == new[0] } -> "Do not repeat one character only."
-    current != null && new == current -> "The new password must be different from the old one."
-    new != again -> "The two passwords do not match."
+    new.length < 8 -> say("The password must have at least 8 characters.")
+    new.toByteArray(Charsets.UTF_8).size > 72 -> say("The password is too long.")
+    roll != null && sameAsRoll(new, roll) -> say("Your roll number cannot be your password.")
+    new.all { it == new[0] } -> say("Do not repeat one character only.")
+    current != null && new == current -> say("The new password must be different from the old one.")
+    new != again -> say("The two passwords do not match.")
     else -> null
 }

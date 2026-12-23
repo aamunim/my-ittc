@@ -4,21 +4,21 @@ import bd.edu.ittc.my.api.StatementLine
 
 // Plain text for the account statement (no Android classes, so tested on the JVM).
 
-/** What a line is, for people: "Course fee · Installment 1", "Payment · R-2027-00012". */
-fun statementTitle(l: StatementLine): String {
+/** What a line is, for people: "Course fee · Installment 1", "Payment · R-2027-00012". In English on paper; the screen gives its own [say]. */
+fun statementTitle(l: StatementLine, say: (String) -> String = { it }): String {
     val base = when (l.kind) {
-        "late_fee" -> listOfNotNull("Late fee", l.installments).joinToString(" · ")
-        "discount" -> listOfNotNull("Discount", l.installments).joinToString(" · ")
-        "payment" -> listOfNotNull("Payment", l.receiptNo).joinToString(" · ")
-        "refund" -> listOfNotNull("Refund", l.receiptNo).joinToString(" · ")
-        else -> listOfNotNull(l.heads ?: "Charge", l.installments).joinToString(" · ")
+        "late_fee" -> listOfNotNull(say("Late fee"), l.installments).joinToString(" · ")
+        "discount" -> listOfNotNull(say("Discount"), l.installments).joinToString(" · ")
+        "payment" -> listOfNotNull(say("Payment"), l.receiptNo).joinToString(" · ")
+        "refund" -> listOfNotNull(say("Refund"), l.receiptNo).joinToString(" · ")
+        else -> listOfNotNull(l.heads ?: say("Charge"), l.installments).joinToString(" · ")
     }
-    return if (l.reversal) "Reversed: $base" else base
+    return if (l.reversal) say("Reversed: {0}").replace("{0}", base) else base
 }
 
 /** The small line under it: how it was paid, or which fees. */
-fun statementNote(l: StatementLine): String = when (l.kind) {
-    "payment", "refund" -> listOfNotNull(methodName(l.method).ifEmpty { null }, l.installments).joinToString(" · ")
+fun statementNote(l: StatementLine, say: (String) -> String = { it }): String = when (l.kind) {
+    "payment", "refund" -> listOfNotNull(say(methodName(l.method)).ifEmpty { null }, l.installments).joinToString(" · ")
     "discount" -> l.heads ?: ""
     else -> ""
 }

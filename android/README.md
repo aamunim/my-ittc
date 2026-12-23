@@ -1,6 +1,6 @@
 # MY ITTC student app (Android)
 
-Kotlin and Jetpack Compose, in English. Students sign in with their roll number and password, or
+Kotlin and Jetpack Compose, in English with a Bangla switch: texts are written `say("English")`, with the Bangla in `util/Tongue.kt` (`TongueTest` finds a missing one). Receipts, statements and the ID card stay in English. Students sign in with their roll number and password, or
 with their mobile number and an SMS code (whichever the office turned on in the panel), and the app
 opens on a dashboard with a tile for each module (fees for now). The app talks only to the MY ITTC API
 ([docs/app-api.md](../docs/app-api.md)); it holds no database address or key.

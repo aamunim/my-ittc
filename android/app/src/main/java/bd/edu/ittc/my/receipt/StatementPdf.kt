@@ -94,10 +94,10 @@ fun statementPdf(st: Statement, p: Profile, brand: Brand, savedOn: String): Byte
     val t = st.totals
     if (t != null) {
         val boxes = listOf(
-            "Total fee" to taka(t.charged - t.discounted),
-            "Discount" to taka(t.discounted),
-            "Paid" to taka(t.paid),
-            "Balance" to taka(t.balance),
+            "Total fee" to taka(t.charged - t.discounted, false),
+            "Discount" to taka(t.discounted, false),
+            "Paid" to taka(t.paid, false),
+            "Balance" to taka(t.balance, false),
         )
         val w = inner / boxes.size
         boxes.forEachIndexed { i, (k, v) ->
@@ -124,12 +124,12 @@ fun statementPdf(st: Statement, p: Profile, brand: Brand, savedOn: String): Byte
             newPage()
             tableHead()
         }
-        c.text(shortDate(l.date), colDate, y, 66f, paint(9f))
+        c.text(shortDate(l.date, false), colDate, y, 66f, paint(9f))
         var h = c.text(title, colText, y, textW, paint(9.5f, bold = l.kind == "payment" || l.kind == "refund"))
         if (note.isNotEmpty()) h += 1 + c.text(note, colText, y + h + 1, textW, paint(8f, MUTED))
-        if (l.debit > 0) c.text(taka(l.debit).removePrefix("Tk "), colDebit, y, numW, paint(9.5f), Layout.Alignment.ALIGN_OPPOSITE)
-        if (l.credit > 0) c.text(taka(l.credit).removePrefix("Tk "), colCredit, y, numW, paint(9.5f), Layout.Alignment.ALIGN_OPPOSITE)
-        c.text(taka(l.balance).removePrefix("Tk "), colBal, y, numW, paint(9.5f, bold = true), Layout.Alignment.ALIGN_OPPOSITE)
+        if (l.debit > 0) c.text(taka(l.debit, false).removePrefix("Tk "), colDebit, y, numW, paint(9.5f), Layout.Alignment.ALIGN_OPPOSITE)
+        if (l.credit > 0) c.text(taka(l.credit, false).removePrefix("Tk "), colCredit, y, numW, paint(9.5f), Layout.Alignment.ALIGN_OPPOSITE)
+        c.text(taka(l.balance, false).removePrefix("Tk "), colBal, y, numW, paint(9.5f, bold = true), Layout.Alignment.ALIGN_OPPOSITE)
         y += maxOf(h, 13f) + 5
         rule(y)
         y += 6
@@ -138,7 +138,7 @@ fun statementPdf(st: Statement, p: Profile, brand: Brand, savedOn: String): Byte
         if (y + 30 > PH - PM - 14) newPage()
         rule(y - 6, INK, 1.2f)
         c.text("Balance", PM, y, inner / 2, paint(11f, bold = true))
-        c.text(taka(t.balance), PM + inner / 2, y, inner / 2, paint(11f, bold = true), Layout.Alignment.ALIGN_OPPOSITE)
+        c.text(taka(t.balance, false), PM + inner / 2, y, inner / 2, paint(11f, bold = true), Layout.Alignment.ALIGN_OPPOSITE)
         y += 22
     }
     c.text("Debit adds to what is owed; credit takes off it. Amounts in taka.", PM, y, inner, paint(8f, MUTED))

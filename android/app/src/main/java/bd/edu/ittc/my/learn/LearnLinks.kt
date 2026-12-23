@@ -54,6 +54,12 @@ fun learnPage(url: String, site: String): String? {
     return page + (uri.rawQuery?.let { "?$it" } ?: "")
 }
 
+/** The same page of the LMS in the app's language. */
+fun inTongue(page: String?, bangla: Boolean): String? = when {
+    bangla -> "bn/" + (page?.removePrefix("bn/") ?: "learn")
+    else -> page?.removePrefix("bn/")
+}
+
 /** The address that opens the LMS, at the page last seen. */
 fun startAt(start: String, page: String?): String =
     if (page == null || page.removePrefix("bn/").startsWith("learn/app") || page.removePrefix("bn/").startsWith("learn/login")) start else "$start?to=${URLEncoder.encode(page, "UTF-8")}"

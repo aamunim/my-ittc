@@ -1,5 +1,8 @@
 package bd.edu.ittc.my.ui
 
+import bd.edu.ittc.my.util.Tongue
+import bd.edu.ittc.my.util.digits
+import bd.edu.ittc.my.util.say
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -93,7 +96,14 @@ private fun SignInFrame(
                 .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(34.dp))
+            Text(
+                if (Tongue.bangla) "English" else "বাংলা",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                modifier = Modifier.align(Alignment.End).padding(top = 8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f))
+                    .clickable(role = Role.Button) { Tongue.turn(!Tongue.bangla) }.padding(horizontal = 16.dp, vertical = 9.dp),
+            )
             Logo(92)
             Spacer(Modifier.height(16.dp))
             Text(
@@ -131,7 +141,7 @@ private fun SignInFrame(
             if (teachers != null) {
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    "A teacher? Open the LMS",
+                    say("A teacher? Open the LMS"),
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
@@ -199,7 +209,7 @@ private fun SmallPrint(text: String) {
 private fun WayTabs(passwordOn: Boolean, onPassword: () -> Unit, onCode: () -> Unit, enabled: Boolean) {
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surfaceVariant).padding(4.dp)) {
-        listOf("Roll number" to passwordOn, "Mobile (SMS)" to !passwordOn).forEachIndexed { i, (label, on) ->
+        listOf(say("Roll number") to passwordOn, say("Mobile (SMS)") to !passwordOn).forEachIndexed { i, (label, on) ->
             Box(
                 Modifier
                     .weight(1f)
@@ -219,16 +229,16 @@ private fun WayTabs(passwordOn: Boolean, onPassword: () -> Unit, onCode: () -> U
 fun PasswordScreen(s: Screen.Password, vm: AppViewModel) {
     val learn by vm.learnOpen.collectAsStateWithLifecycle()
     SignInFrame(
-        "Student entry",
+        say("Student entry"),
         null,
         teachers = if (learn) vm::openTeacher else null,
         below = {
-            TicketButton(if (s.busy) "Signing in…" else "Sign in", vm::passwordLogin, busy = s.busy)
+            TicketButton(if (s.busy) say("Signing in…") else say("Sign in"), vm::passwordLogin, busy = s.busy)
             SmallPrint(
                 if (s.otpToo) {
-                    "Your roll number and first password come from the office. 5 wrong tries lock sign-in for 15 minutes."
+                    say("Your roll number and first password come from the office. 5 wrong tries lock sign-in for 15 minutes.")
                 } else {
-                    "Your roll number and first password come from the office. Forgot your password? Ask the office for a new one. 5 wrong tries lock sign-in for 15 minutes."
+                    say("Your roll number and first password come from the office. Forgot your password? Ask the office for a new one. 5 wrong tries lock sign-in for 15 minutes.")
                 },
             )
         },
@@ -237,9 +247,9 @@ fun PasswordScreen(s: Screen.Password, vm: AppViewModel) {
         Field(
             value = s.roll,
             onChange = vm::onRollChange,
-            label = "Roll number",
+            label = say("Roll number"),
             icon = AppIcons.Person,
-            placeholder = "e.g. ITTC-25-0042",
+            placeholder = say("e.g. ITTC-25-0042"),
             enabled = !s.busy,
             isError = s.error != null,
             keyboard = KeyboardOptions(
@@ -249,10 +259,10 @@ fun PasswordScreen(s: Screen.Password, vm: AppViewModel) {
                 imeAction = ImeAction.Next,
             ),
         )
-        SecretField(s.password, vm::onPasswordChange, "Password", !s.busy, s.error != null, ImeAction.Done, vm::passwordLogin)
+        SecretField(s.password, vm::onPasswordChange, say("Password"), !s.busy, s.error != null, ImeAction.Done, vm::passwordLogin)
         if (s.otpToo) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                LinkButton("Forgot password? Use an SMS code", vm::useCode, enabled = !s.busy)
+                LinkButton(say("Forgot password? Use an SMS code"), vm::useCode, enabled = !s.busy)
             }
         }
         ErrorText(s.error)
@@ -263,19 +273,19 @@ fun PasswordScreen(s: Screen.Password, vm: AppViewModel) {
 fun PhoneScreen(s: Screen.Phone, vm: AppViewModel) {
     val learn by vm.learnOpen.collectAsStateWithLifecycle()
     SignInFrame(
-        "Student entry",
-        "Use the mobile number you gave the office.",
+        say("Student entry"),
+        say("Use the mobile number you gave the office."),
         teachers = if (learn) vm::openTeacher else null,
         below = {
-            TicketButton(if (s.busy) "Sending…" else "Send code", vm::requestCode, busy = s.busy)
-            SmallPrint("We will send a 6-digit code to this number by SMS.")
+            TicketButton(if (s.busy) say("Sending…") else say("Send code"), vm::requestCode, busy = s.busy)
+            SmallPrint(say("We will send a 6-digit code to this number by SMS."))
         },
     ) {
         if (s.passwordToo) WayTabs(passwordOn = false, onPassword = vm::usePassword, onCode = {}, enabled = !s.busy)
         Field(
             value = s.phone,
             onChange = vm::onPhoneChange,
-            label = "Mobile number",
+            label = say("Mobile number"),
             icon = AppIcons.Phone,
             placeholder = "01XXXXXXXXX",
             enabled = !s.busy,
@@ -292,29 +302,29 @@ fun CodeScreen(s: Screen.Code, vm: AppViewModel) {
     SmsCodeListener(key = s.phone, onCode = vm::onCodeFromSms)
     BackHandler(enabled = !s.busy, onBack = vm::changeNumber)
     SignInFrame(
-        "Enter the code",
-        "We sent a 6-digit code to ${maskPhone(s.phone)}",
+        say("Enter the code"),
+        say("We sent a 6-digit code to {0}", maskPhone(s.phone)),
         below = {
-            TicketButton(if (s.busy) "Checking…" else "Verify", vm::verify, busy = s.busy)
+            TicketButton(if (s.busy) say("Checking…") else say("Verify"), vm::verify, busy = s.busy)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                LinkButton("Change number", vm::changeNumber, enabled = !s.busy)
+                LinkButton(say("Change number"), vm::changeNumber, enabled = !s.busy)
                 if (s.resendIn > 0) {
                     Text(
-                        "Resend in ${s.resendIn / 60}:${(s.resendIn % 60).toString().padStart(2, '0')}",
+                        say("Resend in {0}", digits("${s.resendIn / 60}:${(s.resendIn % 60).toString().padStart(2, '0')}")),
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(end = 12.dp),
                     )
                 } else {
-                    LinkButton("Resend code", vm::resendCode, enabled = !s.busy)
+                    LinkButton(say("Resend code"), vm::resendCode, enabled = !s.busy)
                 }
             }
         },
     ) {
         CodeBoxes(s.code, enabled = !s.busy, isError = s.error != null) { typed ->
-            val digits = latinDigits(typed).filter { it in '0'..'9' }.take(6)
-            vm.onCodeChange(digits)
-            if (digits.length == 6) vm.verify()
+            val typedCode = latinDigits(typed).filter { it in '0'..'9' }.take(6)
+            vm.onCodeChange(typedCode)
+            if (typedCode.length == 6) vm.verify()
         }
         ErrorText(s.error)
     }
@@ -332,7 +342,7 @@ private fun CodeBoxes(code: String, enabled: Boolean, isError: Boolean, onChange
         enabled = enabled,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "6-digit code" },
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = say("6-digit code") },
         decorationBox = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (i in 0 until 6) {
@@ -374,22 +384,22 @@ fun NewPasswordScreen(s: Screen.NewPassword, vm: AppViewModel) {
             .padding(horizontal = Edge, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(if (fromMenu) "Change your password" else "Create your password", fontWeight = FontWeight.ExtraBold, fontSize = 38.sp, lineHeight = 41.sp, letterSpacing = (-1).sp)
+        Text(if (fromMenu) say("Change your password") else say("Create your password"), fontWeight = FontWeight.ExtraBold, fontSize = 38.sp, lineHeight = 41.sp, letterSpacing = (-1).sp)
         Text(
             if (fromMenu) {
-                "Enter your current password, then choose a new one."
+                say("Enter your current password, then choose a new one.")
             } else {
-                "You signed in with the office's password. Choose your own to keep your account safe."
+                say("You signed in with the office's password. Choose your own to keep your account safe.")
             },
             color = c.onSurfaceVariant,
             fontSize = 14.sp,
         )
         if (fromMenu) {
-            SecretField(s.current, vm::onCurrentPasswordChange, "Current password", !s.busy, false, ImeAction.Next)
+            SecretField(s.current, vm::onCurrentPasswordChange, say("Current password"), !s.busy, false, ImeAction.Next)
         }
-        SecretField(s.new, vm::onNewPasswordChange, "New password", !s.busy, s.error != null, ImeAction.Next)
+        SecretField(s.new, vm::onNewPasswordChange, say("New password"), !s.busy, s.error != null, ImeAction.Next)
         StrengthBar(passwordStrength(s.new))
-        SecretField(s.again, vm::onAgainChange, "Confirm password", !s.busy, s.error != null, ImeAction.Done, vm::changePassword)
+        SecretField(s.again, vm::onAgainChange, say("Confirm password"), !s.busy, s.error != null, ImeAction.Done, vm::changePassword)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (check in passwordChecks(s.new, s.again, s.roll)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -403,9 +413,9 @@ fun NewPasswordScreen(s: Screen.NewPassword, vm: AppViewModel) {
         }
         ErrorText(s.error)
         Spacer(Modifier.height(4.dp))
-        MainButton(if (s.busy) "Saving…" else "Save and continue", vm::changePassword, busy = s.busy)
+        MainButton(if (s.busy) say("Saving…") else say("Save and continue"), vm::changePassword, busy = s.busy)
         LinkButton(
-            if (fromMenu) "Cancel" else "Cancel and sign out",
+            if (fromMenu) say("Cancel") else say("Cancel and sign out"),
             vm::cancelPasswordChange,
             Modifier.fillMaxWidth(),
             enabled = !s.busy,
@@ -418,7 +428,7 @@ fun NewPasswordScreen(s: Screen.NewPassword, vm: AppViewModel) {
 @Composable
 private fun StrengthBar(level: Int) {
     val colors = listOf(Bad, Warn, Color(0xFF65A30D), Good)
-    val label = listOf("", "Weak", "Fair", "Good", "Strong")[level]
+    val label = listOf("", say("Weak"), say("Fair"), say("Good"), say("Strong"))[level]
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (i in 0 until 4) {
             Box(

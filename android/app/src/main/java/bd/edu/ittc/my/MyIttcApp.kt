@@ -1,6 +1,7 @@
 package bd.edu.ittc.my
 
 import android.app.Application
+import androidx.core.content.edit
 import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.brand.BrandStore
 import bd.edu.ittc.my.session.Auth
@@ -9,9 +10,17 @@ import bd.edu.ittc.my.learn.LearnFiles
 import bd.edu.ittc.my.learn.NewsWatch
 import bd.edu.ittc.my.session.KeystoreSessionStore
 import bd.edu.ittc.my.session.KeystoreSnapshotStore
+import bd.edu.ittc.my.util.Tongue
 
 /** One API client and one session for the whole app. */
 class MyIttcApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        val look = getSharedPreferences("look", MODE_PRIVATE)
+        Tongue.begin(look.getBoolean("bangla", false))
+        Tongue.keep = { look.edit { putBoolean("bangla", it) } }
+    }
+
     val api by lazy { ApiClient(BuildConfig.API_URL) }
     val auth by lazy { Auth(api, KeystoreSessionStore(this)) }
     val offline by lazy { KeystoreSnapshotStore(this) }

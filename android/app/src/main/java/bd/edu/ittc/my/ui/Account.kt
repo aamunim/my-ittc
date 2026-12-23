@@ -1,5 +1,7 @@
 package bd.edu.ittc.my.ui
 
+import bd.edu.ittc.my.util.Tongue
+import bd.edu.ittc.my.util.say
 import android.graphics.BitmapFactory
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -87,7 +89,7 @@ fun Avatar(name: String, photo: Photo?, size: Int) {
         contentAlignment = Alignment.Center,
     ) {
         if (image != null) {
-            Image(image, contentDescription = "Photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Image(image, contentDescription = say("Photo"), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
             Text(initials(name), color = c.primary, fontWeight = FontWeight.ExtraBold, fontSize = (size * 0.36).sp)
         }
@@ -120,8 +122,8 @@ private fun AccountPage(
                             CircularProgressIndicator()
                         }
                         !ready -> {
-                            ErrorText(s.pageError ?: "Could not load this page.")
-                            QuietButton("Try again", vm::loadPage)
+                            ErrorText(s.pageError ?: say("Could not load this page."))
+                            QuietButton(say("Try again"), vm::loadPage)
                         }
                         else -> {
                             if (s.pageError != null) ErrorText(s.pageError)
@@ -141,7 +143,7 @@ private fun AccountPage(
 @Composable
 fun ProfilePage(s: Screen.Home, vm: AppViewModel) {
     val p = s.profile
-    AccountPage("Profile", s, vm, ready = p != null) {
+    AccountPage(say("Profile"), s, vm, ready = p != null) {
         if (p == null) return@AccountPage
         val c = MaterialTheme.colorScheme
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -152,39 +154,41 @@ fun ProfilePage(s: Screen.Home, vm: AppViewModel) {
                 StatusPill(p.status)
             }
         }
-        SectionTitle("Studies")
+        SectionTitle(say("Studies"))
         Facts(
             listOf(
-                "Roll" to p.studentCode,
-                "Course" to p.course,
-                "Batch" to p.batch,
-                "Session" to p.session,
-                "Campus" to p.campus,
-                "Admitted on" to p.admittedOn?.let { shortDate(it) },
+                say("Roll") to p.studentCode,
+                say("Course") to p.course,
+                say("Batch") to p.batch,
+                say("Session") to p.session,
+                say("Campus") to p.campus,
+                say("Admitted on") to p.admittedOn?.let { shortDate(it) },
             ),
         )
-        SectionTitle("Contact")
+        SectionTitle(say("Contact"))
         Facts(
             listOf(
-                "Phone" to p.phone,
-                "Guardian" to p.guardianName,
-                "Guardian's phone" to p.guardianPhone,
-                "Blood group" to p.bloodGroup,
+                say("Phone") to p.phone,
+                say("Guardian") to p.guardianName,
+                say("Guardian's phone") to p.guardianPhone,
+                say("Blood group") to p.bloodGroup,
             ),
         )
-        Tip("To change your details, contact the office.")
-        SectionTitle("Account")
+        Tip(say("To change your details, contact the office."))
+        SectionTitle(say("Account"))
         Panel(padding = 0) {
             Column {
                 if (s.canChangePassword) {
-                    ActionRow("Change password", AppIcons.Key, vm::changePasswordFromMenu)
+                    ActionRow(say("Change password"), AppIcons.Key, vm::changePasswordFromMenu)
                     HorizontalDivider(color = c.outlineVariant)
                 }
-                ActionRow("Sign out", AppIcons.Exit, vm::signOut, tint = c.error)
+                ActionRow(if (Tongue.bangla) "English" else "বাংলা", AppIcons.Language, { Tongue.turn(!Tongue.bangla) })
+                HorizontalDivider(color = c.outlineVariant)
+                ActionRow(say("Sign out"), AppIcons.Exit, vm::signOut, tint = c.error)
             }
         }
         Text(
-            "MY ITTC · version ${BuildConfig.VERSION_NAME}",
+            say("MY ITTC · version {0}", BuildConfig.VERSION_NAME),
             fontSize = 11.sp,
             color = c.onSurfaceVariant.copy(alpha = 0.7f),
             modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -196,8 +200,8 @@ fun ProfilePage(s: Screen.Home, vm: AppViewModel) {
 private fun StatusPill(status: String?) {
     when (status) {
         null, "" -> Unit
-        "active" -> Pill("Active", Good)
-        else -> Pill(status.replace('_', ' ').replaceFirstChar { it.uppercase() }, MaterialTheme.colorScheme.onSurfaceVariant)
+        "active" -> Pill(say("Active"), Good)
+        else -> Pill(say(status.replace('_', ' ').replaceFirstChar { it.uppercase() }), MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -248,7 +252,7 @@ fun IdCardPage(s: Screen.Home, vm: AppViewModel) {
     val snack = remember { SnackbarHostState() }
     val saver = rememberFileSaver(snack)
     val brand = LocalBrand.current
-    AccountPage("ID card", s, vm, ready = card != null && p != null, snack = snack) {
+    AccountPage(say("ID card"), s, vm, ready = card != null && p != null, snack = snack) {
         if (card == null || p == null) return@AccountPage
         if (card.status == "none") {
             NoCard()
@@ -259,7 +263,7 @@ fun IdCardPage(s: Screen.Home, vm: AppViewModel) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Image(
                 bitmap.asImageBitmap(),
-                contentDescription = "ID card of ${p.fullName}, roll ${p.studentCode}",
+                contentDescription = say("ID card of {0}, roll {1}", p.fullName, p.studentCode),
                 modifier = Modifier
                     .widthIn(max = 380.dp)
                     .fillMaxWidth()
@@ -269,13 +273,13 @@ fun IdCardPage(s: Screen.Home, vm: AppViewModel) {
         }
         when (card.status) {
             "valid" -> {
-                Tip("Screen brightness goes up while the card is open, so the QR scans easily.", mark = "i")
-                QuietButton(if (saver.saving != null) "Saving…" else "Save card to phone", {
+                Tip(say("Screen brightness goes up while the card is open, so the QR scans easily."), mark = "i")
+                QuietButton(if (saver.saving != null) say("Saving…") else say("Save card to phone"), {
                     saver.save(SaveJob("card", cardFileName(p.studentCode), "image/png", "card") { pngBytes(idCardBitmap(card, p, s.photo?.bytes, brand)) })
                 }, enabled = saver.saving == null)
             }
-            "revoked" -> Tip("This card was cancelled. Please contact the office for a new one.", mark = "!", tint = Bad)
-            else -> Tip("This card is not valid while you are not studying. Please contact the office.", mark = "!", tint = Bad)
+            "revoked" -> Tip(say("This card was cancelled. Please contact the office for a new one."), mark = "!", tint = Bad)
+            else -> Tip(say("This card is not valid while you are not studying. Please contact the office."), mark = "!", tint = Bad)
         }
     }
 }
@@ -289,9 +293,9 @@ private fun NoCard() {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Badge("", c.primary, size = 56, icon = AppIcons.IdCard)
-        Text("No ID card yet", fontWeight = FontWeight.Bold)
+        Text(say("No ID card yet"), fontWeight = FontWeight.Bold)
         Text(
-            "Your card shows here once the office prints it. Please contact the office.",
+            say("Your card shows here once the office prints it. Please contact the office."),
             color = c.onSurfaceVariant,
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
@@ -322,13 +326,13 @@ fun StatementPage(s: Screen.Home, vm: AppViewModel) {
     val snack = remember { SnackbarHostState() }
     val saver = rememberFileSaver(snack)
     val brand = LocalBrand.current
-    AccountPage("Statement", s, vm, ready = st != null && p != null, snack = snack) {
+    AccountPage(say("Statement"), s, vm, ready = st != null && p != null, snack = snack) {
         if (st == null || p == null) return@AccountPage
         Totals(st)
-        SectionTitle("All entries")
+        SectionTitle(say("All entries"))
         if (st.lines.isEmpty()) {
             Text(
-                "No entries yet.",
+                say("No entries yet."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 20.dp).align(Alignment.CenterHorizontally),
             )
@@ -344,7 +348,7 @@ fun StatementPage(s: Screen.Home, vm: AppViewModel) {
             }
         }
         MainButton(
-            if (saver.saving != null) "Saving…" else "Download statement (PDF)",
+            if (saver.saving != null) say("Saving…") else say("Download statement (PDF)"),
             { saver.save(SaveJob("statement", statementFileName(p.studentCode), "application/pdf", "statement") { statementPdf(st, p, brand, today()) }) },
             enabled = saver.saving == null,
             busy = saver.saving != null,
@@ -358,9 +362,9 @@ private fun Totals(st: Statement) {
     val t = st.totals ?: return
     Panel {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Total("Total fees", taka(t.charged - t.discounted), MaterialTheme.colorScheme.onSurface)
-            Total("Paid", taka(t.paid), MaterialTheme.colorScheme.primary)
-            Total("Balance", taka(t.balance), MaterialTheme.colorScheme.onSurface)
+            Total(say("Total fees"), taka(t.charged - t.discounted), MaterialTheme.colorScheme.onSurface)
+            Total(say("Paid"), taka(t.paid), MaterialTheme.colorScheme.primary)
+            Total(say("Balance"), taka(t.balance), MaterialTheme.colorScheme.onSurface)
         }
     }
 }
@@ -378,14 +382,14 @@ private fun LineRow(l: StatementLine) {
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(statementTitle(l), fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
-            val note = listOf(shortDate(l.date), statementNote(l)).filter { it.isNotEmpty() }.joinToString(" · ")
+            Text(statementTitle(l, { say(it) }), fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+            val note = listOf(shortDate(l.date), statementNote(l, { say(it) })).filter { it.isNotEmpty() }.joinToString(" · ")
             Text(note, fontSize = 13.sp, color = c.onSurfaceVariant)
         }
         Column(horizontalAlignment = Alignment.End) {
             if (l.debit > 0) Text(taka(l.debit), fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp)
             if (l.credit > 0) Text("−" + taka(l.credit), fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp, color = c.primary)
-            Text("Bal. ${taka(l.balance)}", fontSize = 11.sp, color = c.onSurfaceVariant)
+            Text(say("Bal. {0}", taka(l.balance)), fontSize = 11.sp, color = c.onSurfaceVariant)
         }
     }
 }

@@ -1,5 +1,6 @@
 package bd.edu.ittc.my.ui
 
+import bd.edu.ittc.my.util.say
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -63,17 +64,17 @@ private fun Screens(vm: AppViewModel, screen: Screen, onUpdate: () -> Unit) {
                 is Screen.Problem -> Message(
                     mark = "!",
                     tint = MaterialTheme.colorScheme.error,
-                    title = "Could not connect",
+                    title = say("Could not connect"),
                     text = screen.message,
-                    button = "Try again",
+                    button = say("Try again"),
                     onClick = vm::start,
                 )
                 Screen.UpdateNeeded -> Message(
                     mark = "↑",
                     tint = MaterialTheme.colorScheme.primary,
-                    title = "A new version is out",
-                    text = "Update MY ITTC from the Play Store to continue.",
-                    button = "Update",
+                    title = say("A new version is out"),
+                    text = say("Update MY ITTC from the Play Store to continue."),
+                    button = say("Update"),
                     onClick = onUpdate,
                 )
                 is Screen.Phone -> PhoneScreen(screen, vm)
@@ -105,7 +106,7 @@ fun Logo(size: Int = 56, round: Double = 0.29) {
         if (image != null) {
             Image(
                 image,
-                contentDescription = LocalBrand.current.name ?: "Logo",
+                contentDescription = LocalBrand.current.name ?: say("Logo"),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize().padding((size * 0.12).dp),
             )
@@ -147,14 +148,14 @@ private fun Message(mark: String, tint: Color, title: String, text: String, butt
 @Composable
 private fun PickScreen(students: List<Student>, vm: AppViewModel) {
     Column(Modifier.fillMaxSize()) {
-        PageBar("Choose a student", onBack = null)
+        PageBar(say("Choose a student"), onBack = null)
         LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = Edge),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
                 Text(
-                    "This number belongs to more than one student. Whose fees do you want to see?",
+                    say("This number belongs to more than one student. Whose fees do you want to see?"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                 )
@@ -177,7 +178,7 @@ private fun PickScreen(students: List<Student>, vm: AppViewModel) {
             }
             item {
                 Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
-                    LinkButton("Sign out", vm::signOut, muted = true)
+                    LinkButton(say("Sign out"), vm::signOut, muted = true)
                 }
             }
         }
