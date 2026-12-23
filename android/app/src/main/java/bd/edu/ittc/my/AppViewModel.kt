@@ -940,7 +940,8 @@ class AppViewModel(
         val page = s.page
         if (page != Page.Profile && page != Page.IdCard && page != Page.Statement) return
         val id = s.student.id
-        _screen.value = s.copy(pageLoading = true, pageError = null)
+        // What went wrong before stays written until the answer: the page does not jump.
+        _screen.value = s.copy(pageLoading = true)
         viewModelScope.launch {
             try {
                 val (profile, card, statement) = coroutineScope {
@@ -958,6 +959,7 @@ class AppViewModel(
                             card = card ?: it.card,
                             statement = statement ?: it.statement,
                             pageLoading = false,
+                            pageError = null,
                         )
                     } else {
                         it
@@ -979,11 +981,11 @@ class AppViewModel(
 
     fun loadFees() {
         val s = _screen.value as? Screen.Home ?: return
-        _screen.value = s.copy(loading = true, error = null)
+        _screen.value = s.copy(loading = true)
         viewModelScope.launch {
             try {
                 val fees = auth.call { api.fees(it, s.student.id) }
-                _screen.update { if (it is Screen.Home && it.student.id == s.student.id) it.copy(fees = fees, loading = false, stale = false, feesAt = now()) else it }
+                _screen.update { if (it is Screen.Home && it.student.id == s.student.id) it.copy(fees = fees, loading = false, error = null, stale = false, feesAt = now()) else it }
                 keep()
             } catch (_: SignedOut) {
                 _screen.value = signInScreen()
@@ -1158,7 +1160,7 @@ class AppViewModel(
 
     fun loadReceipts() {
         val s = _screen.value as? Screen.ReceiptList ?: return
-        _screen.value = s.copy(loading = true, error = null)
+        _screen.value = s.copy(loading = true)
         viewModelScope.launch {
             try {
                 val id = s.home.student.id
@@ -1173,7 +1175,7 @@ class AppViewModel(
                 val pending = payments.filter { p ->
                     p.status == "started" && runCatching { java.time.OffsetDateTime.parse(p.createdAt).toInstant().isAfter(since) }.getOrDefault(false)
                 }
-                _screen.update { if (it is Screen.ReceiptList) it.copy(receipts = list, pending = pending, loading = false) else it }
+                _screen.update { if (it is Screen.ReceiptList) it.copy(receipts = list, pending = pending, loading = false, error = null) else it }
             } catch (_: SignedOut) {
                 _screen.value = signInScreen()
             } catch (e: ApiException) {

@@ -14,7 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -39,22 +38,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -95,7 +90,6 @@ import bd.edu.ittc.my.util.say
 import java.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 
 // The LMS, drawn by the app: the pages one over the other, and what they are all made of.
@@ -242,50 +236,9 @@ internal fun Coming(path: String, s: Place) {
     }
 }
 
-/** True when [ms] have gone by since [key] became what it is. */
+/** What to say over a kept copy while the new one is on its way; what went wrong is said in the page itself. */
 @Composable
-private fun later(ms: Long, key: Any?): Boolean {
-    var gone by remember(key) { mutableStateOf(false) }
-    LaunchedEffect(key) {
-        delay(ms)
-        gone = true
-    }
-    return gone
-}
-
-/** The arrow of a page pulled down. A page also looks for something new by itself when it is opened: that is not shown. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Pulled(leaf: Leaf, onRefresh: () -> Unit, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
-    var pulled by remember { mutableStateOf(false) }
-    val loading by rememberUpdatedState(leaf.loading)
-    if (pulled) {
-        LaunchedEffect(Unit) {
-            withTimeoutOrNull(500) { snapshotFlow { loading }.first { it } }
-            snapshotFlow { loading }.first { !it }
-            pulled = false
-        }
-    }
-    PullToRefreshBox(isRefreshing = pulled, onRefresh = {
-        pulled = true
-        onRefresh()
-    }, modifier = modifier) {
-        content()
-        Slow(leaf, pulled)
-    }
-}
-
-/** An old copy is seen and the new one takes long: said over the page, which stays where it is. */
-@Composable
-private fun BoxScope.Slow(leaf: Leaf, pulled: Boolean) {
-    val c = MaterialTheme.colorScheme
-    val waits = leaf.kept && leaf.loading && leaf.error == null
-    if (!later(2500, waits) || !waits || pulled) return
-    Text(
-        say("Updating… saved {0}", dateTime(Instant.ofEpochMilli(leaf.at).toString())), color = c.inverseOnSurface, fontSize = 12.5.sp, textAlign = TextAlign.Center,
-        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = Edge, end = Edge, bottom = MenuSpace).clip(CircleShape).background(c.inverseSurface.copy(alpha = 0.92f)).padding(16.dp, 8.dp),
-    )
-}
+private fun since(leaf: Leaf): String? = if (leaf.kept && leaf.error == null) say("Updating… saved {0}", dateTime(Instant.ofEpochMilli(leaf.at).toString())) else null
 
 /** What every page of the LMS works with. */
 internal class Place(val vm: AppViewModel, val lms: Academic, private val leaves: Map<String, Leaf>) {
@@ -355,7 +308,7 @@ internal fun <T> read(sheet: Sheet?, kind: KSerializer<T>): T? = remember(sheet,
 internal fun PageBody(path: String, leaf: Leaf, lms: Academic, top: @Composable ColumnScope.() -> Unit, foot: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
-        Pulled(leaf, { lms.load(path) }, Modifier.fillMaxWidth().weight(1f)) {
+        Pulled(leaf.loading, { lms.load(path) }, Modifier.fillMaxWidth().weight(1f), since(leaf)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 top()
                 Column(Modifier.fillMaxWidth().padding(horizontal = Edge)) {
@@ -527,7 +480,7 @@ internal fun FeeCard(fee: FeeNote, onFees: () -> Unit) {
 private fun Closed(path: String, frame: Frame, leaf: Leaf, vm: AppViewModel, lms: Academic) {
     val c = MaterialTheme.colorScheme
     val uri = LocalUriHandler.current
-    Pulled(leaf, { lms.load(path) }, Modifier.fillMaxSize()) {
+    Pulled(leaf.loading, { lms.load(path) }, Modifier.fillMaxSize(), since(leaf)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = Edge), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(90.dp))
             Box(Modifier.size(84.dp).clip(CircleShape).background(c.error.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) { Icon(AppIcons.Lock, contentDescription = null, Modifier.size(36.dp), tint = c.error) }

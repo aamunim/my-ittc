@@ -42,7 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -247,7 +246,6 @@ private fun savedAt(millis: Long): String = dateTime(Instant.ofEpochMilli(millis
 // The dashboard: the institute, its two doors (the LMS and the fees) as pillars of its logo, and what
 // waits in either.
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Dashboard(s: Screen.Home, vm: AppViewModel) {
     val c = MaterialTheme.colorScheme
@@ -258,7 +256,7 @@ private fun Dashboard(s: Screen.Home, vm: AppViewModel) {
     val today = if (shut) null else read(leaf?.sheet, Today.serializer())
     // The kept copy of another day: its classes are not today's.
     val old = leaf != null && Instant.ofEpochMilli(leaf.at).atZone(ZoneId.of("Asia/Dhaka")).toLocalDate() != LocalDate.now(ZoneId.of("Asia/Dhaka"))
-    PullToRefreshBox(isRefreshing = s.loading && fees != null, onRefresh = vm::refreshHome, modifier = Modifier.fillMaxSize()) {
+    Pulled(s.loading, vm::refreshHome, Modifier.fillMaxSize(), updating(s)) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().padding(horizontal = Edge),
         ) {
@@ -278,7 +276,7 @@ private fun Dashboard(s: Screen.Home, vm: AppViewModel) {
             Spacer(Modifier.height(16.dp))
             Gate(academicDoor(s.learn, shut, today, old), feesDoor(fees, s.loading), { vm.showPage(Page.Learn) }, { vm.showPage(Page.Fees) })
             if (s.error != null) Box(Modifier.padding(top = 14.dp)) { ErrorText(s.error) }
-            if (s.stale) Text(savedText(s), color = c.onSurfaceVariant, fontSize = 12.5.sp, modifier = Modifier.padding(top = 10.dp))
+            if (s.stale && (!s.loading || s.error != null)) Text(savedText(s), color = c.onSurfaceVariant, fontSize = 12.5.sp, modifier = Modifier.padding(top = 10.dp))
             Heading(say("To do"))
             ToDo(s, if (old) today?.copy(classes = emptyList()) else today, leaf, vm)
             Spacer(Modifier.height(20.dp))
@@ -290,7 +288,9 @@ private fun Dashboard(s: Screen.Home, vm: AppViewModel) {
     }
 }
 
-private fun savedText(s: Screen.Home) = if (s.loading) say("Updating… saved {0}", savedAt(s.feesAt)) else say("Saved information from {0}", savedAt(s.feesAt))
+private fun savedText(s: Screen.Home) = say("Saved information from {0}", savedAt(s.feesAt))
+
+private fun updating(s: Screen.Home) = if (s.stale && s.error == null) say("Updating… saved {0}", savedAt(s.feesAt)) else null
 
 /** What stands on a door: a figure or a few words, and a line under it. */
 internal data class DoorSign(val big: String, val small: String, val alarm: Boolean = false)
@@ -471,7 +471,7 @@ private fun DueNow(s: Screen.Home, fees: Fees) {
         } else {
             Text(say("Nothing is due now"), color = c.onSurfaceVariant, fontSize = 15.sp)
         }
-        if (s.stale) {
+        if (s.stale && (!s.loading || s.error != null)) {
             Text(savedText(s), color = c.onSurfaceVariant, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp))
         }
     }
@@ -622,7 +622,6 @@ private fun HelplineSheet(numbers: List<Helpline>, onClose: () -> Unit) {
 // The fees: what is due now in the largest letters, every installment as a pillar, the way to pay, the
 // papers, and the installments one by one.
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FeesPage(s: Screen.Home, vm: AppViewModel) {
     BackHandler { vm.showPage(Page.Dashboard) }
@@ -630,7 +629,7 @@ private fun FeesPage(s: Screen.Home, vm: AppViewModel) {
     val fees = s.fees
     Column(Modifier.fillMaxSize()) {
         PageBar(say("Fees"), onBack = { vm.showPage(Page.Dashboard) })
-        PullToRefreshBox(isRefreshing = s.loading && fees != null, onRefresh = vm::loadFees, modifier = Modifier.fillMaxSize()) {
+        Pulled(s.loading, vm::loadFees, Modifier.fillMaxSize(), updating(s)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge).navigationBarsPadding()) {
                 when {
                     fees == null && s.loading -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {

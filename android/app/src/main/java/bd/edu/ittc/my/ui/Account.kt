@@ -28,14 +28,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -97,7 +95,6 @@ fun Avatar(name: String, photo: Photo?, size: Int) {
 }
 
 /** The frame of each page: the bar, pull to refresh, the first load and its error. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AccountPage(
     title: String,
@@ -112,7 +109,7 @@ private fun AccountPage(
         Column(Modifier.fillMaxSize()) {
             // The statement is not in the menu below: it needs its own way back.
             PageBar(title, onBack = if (s.page == Page.Statement) ({ vm.showPage(Page.Dashboard) }) else null)
-            PullToRefreshBox(isRefreshing = s.pageLoading && ready, onRefresh = vm::loadPage, modifier = Modifier.fillMaxSize()) {
+            Pulled(s.pageLoading, vm::loadPage, Modifier.fillMaxSize()) {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge).navigationBarsPadding(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
