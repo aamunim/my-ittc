@@ -94,40 +94,77 @@ class SettingController extends Controller
         ];
     }
 
-    public function show(): View
+    public function show(Request $request): View
+    {
+        $pages = ['enter' => __('Who can enter'), 'fees' => __('When fees are overdue'), 'marks' => __('Parts of the marks'), 'people' => __('Trainees and teachers')];
+        $page = $request->query('page');
+        $page = is_string($page) && isset($pages[$page]) ? $page : 'enter';
+
+        return view('staff.lms.settings', ['pages' => $pages, 'page' => $page] + match ($page) {
+            'enter' => $this->enter(),
+            'fees' => $this->fees(),
+            default => [],
+        });
+    }
+
+    /** Who is on trial, and the rolls nobody has. */
+    private function enter(): array
+    {
+        $rolls = Learn::testers();
+        $found = Student::where('is_active', true)->orderBy('code')->get()->filter(fn ($s) => in_array(mb_strtoupper($s->code), $rolls))->values();
+
+        return ['state' => Learn::state(), 'found' => $found, 'unknown' => array_values(array_diff($rolls, $found->map(fn ($s) => mb_strtoupper($s->code))->all()))];
+    }
+
+    /** The rule, whom it touches, and for the browser what each one owes: [days late, taka]. */
+    private function fees(): array
     {
         $students = Student::where('is_active', true)->get();
 
-        return view('staff.lms.settings', ['fee' => Learn::fee(), 'caught' => $students->filter(fn ($s) => $s->feeAct() !== 'none')->count(), 'count' => $students->count()]);
+        return ['fee' => Learn::fee(), 'count' => $students->count(), 'caught' => $students->filter(fn ($s) => $s->feeAct() !== 'none')->count(),
+            'owing' => $students->filter(fn ($s) => ! $s->is_exempt && $s->overdue > 0)->map(fn ($s) => [$s->lateDays(), $s->overdue])->values()];
     }
 
+    /** Each page of the settings sends its own, and only what was sent is saved. */
     public function save(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'state' => ['required', Rule::in(array_keys(Learn::STATES))],
+            'state' => ['sometimes', 'required', Rule::in(array_keys(Learn::STATES))],
             'testers' => 'nullable|string|max:2000',
-            'act' => ['required', Rule::in(array_keys(Learn::ACTS))],
-            'days' => 'required|integer|min:0|max:365',
-            'min' => 'required|integer|min:0|max:1000000',
-            'late' => ['required', Rule::in(array_keys(Learn::LATE))],
-            'cap' => 'required|integer|between:1,'.Learn::MOST,
+            'act' => ['sometimes', 'required', Rule::in(array_keys(Learn::ACTS))],
+            'days' => 'required_with:act|integer|min:0|max:365',
+            'min' => 'required_with:act|integer|min:0|max:1000000',
             'open' => 'array',
-            'open.*' => Rule::in(array_keys(Learn::PARTS)),
-        ], [], ['days' => __('Number of days'), 'min' => __('Amount'), 'testers' => __('Roll'), 'cap' => __('Most MB')]);
-        $split = $request->has('split') ? Gradebook::readSplit($request->input('split')) : Gradebook::split() + array_fill_keys(array_keys(Gradebook::SPLIT), 0);
-        if (is_string($split) || Gradebook::tooMuch($split)) {
-            throw ValidationException::withMessages(['split' => is_string($split) ? $split : __('A subject already has higher marks than this. Correct those first, or give that subject its own parts.')]);
+            'open.*' => ['nullable', Rule::in(array_keys(Learn::PARTS))],
+            'late' => ['sometimes', 'required', Rule::in(array_keys(Learn::LATE))],
+            'cap' => 'sometimes|required|integer|between:1,'.Learn::MOST,
+            'anonymous' => 'boolean',
+            'teachers_add' => 'boolean',
+        ], ['days.required_with' => __('Write the number of days.'), 'min.required_with' => __('Write the amount.')], ['days' => __('Number of days'), 'min' => __('Amount'), 'testers' => __('Roll'), 'cap' => __('Most MB')]);
+        if ($request->has('split')) {
+            $split = Gradebook::readSplit($request->input('split'));
+            if (is_string($split) || Gradebook::tooMuch($split)) {
+                throw ValidationException::withMessages(['split' => is_string($split) ? $split : __('A subject already has higher marks than this. Correct those first, or give that subject its own parts.')]);
+            }
+            Learn::save('split', json_encode($split));
         }
         $was = Learn::state();
-        Learn::save('state', $data['state']);
-        Learn::save('testers', $data['testers'] ?? null);
-        Learn::save('fee', json_encode(['act' => $data['act'], 'days' => (int) $data['days'], 'min' => (int) $data['min'], 'open' => array_values($data['open'] ?? [])]));
-        Learn::save('split', json_encode($split));
-        Learn::save('late', $data['late']);
-        Learn::save('cap', $data['cap']);
-        Learn::save('anonymous', $request->boolean('anonymous') ? '1' : '0');
-        Learn::save('teachers_add', $request->boolean('teachers_add') ? '1' : null);
-        Activity::log('changed', __('LMS settings:state', ['state' => $was !== $data['state'] ? ': '.__(Learn::STATES[$data['state']]) : '']));
+        foreach (['state', 'testers', 'late', 'cap'] as $key) {
+            if (array_key_exists($key, $data)) {
+                Learn::save($key, $data[$key]);
+            }
+        }
+        if (isset($data['act'])) {
+            Learn::save('fee', json_encode(['act' => $data['act'], 'days' => (int) $data['days'], 'min' => (int) $data['min'], 'open' => array_values(array_filter($data['open'] ?? []))]));
+        }
+        foreach (['anonymous', 'teachers_add'] as $key) {
+            if (isset($data[$key])) {
+                Learn::save($key, $data[$key] ? '1' : '0');
+            }
+        }
+        $new = $data['state'] ?? $was;
+        $what = __('LMS settings:state', ['state' => $new !== $was ? ': '.__(Learn::STATES[$new]) : '']);
+        $new !== $was ? Activity::log('changed', $what) : Activity::often('changed', $what);
 
         return back()->with('ok', __('Saved.'));
     }

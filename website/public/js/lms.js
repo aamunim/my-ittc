@@ -114,6 +114,18 @@
     clearTimeout(due.get(form));
     due.set(form, setTimeout(save, ms, form));
   };
+  // A choice that shuts people out or lets them all in is asked about before it is saved.
+  const chosen = new Map([...document.querySelectorAll('form[data-auto] input[type=radio]:checked')].map((r) => [r.name, r]));
+  const ask = (e) => {
+    if (e.target.type !== 'radio' || !chosen.has(e.target.name)) return;
+    const { sure } = e.target.dataset;
+    // The change that comes after the input is of a choice already answered.
+    if (e.type === 'input' && sure && !confirm(sure)) chosen.get(e.target.name).checked = true;
+    if (e.target.checked) chosen.set(e.target.name, e.target);
+    else e.stopImmediatePropagation();
+  };
+  document.addEventListener('input', ask, true);
+  document.addEventListener('change', ask, true);
   const auto = (e) => e.target.closest?.('form[data-auto]');
   document.addEventListener('input', (e) => auto(e) && e.target.type !== 'file' && wait(auto(e), 900));
   document.addEventListener('change', (e) => auto(e) && wait(auto(e), 50));
@@ -348,6 +360,25 @@
   });
   document.addEventListener('ittc:new', add);
   addEventListener('DOMContentLoaded', add);
+
+  // On a phone the settings' menu is a strip: the page open now is brought into sight.
+  const strip = document.querySelector('.sets>nav');
+  if (strip) strip.scrollLeft = strip.querySelector('[aria-current]').offsetLeft - strip.offsetLeft - 16;
+
+  // The fee rule: a slider with its number, and how many it touches as it is moved.
+  const rule = document.querySelector('[data-owing]');
+  if (rule) {
+    const owing = JSON.parse(rule.dataset.owing);
+    const line = rule.querySelector('[data-touches]');
+    rule.addEventListener('input', (e) => {
+      const { twin } = e.target.dataset;
+      if (twin) rule.elements[twin].value = e.target.value;
+      const slide = !twin && rule.querySelector(`[data-twin="${e.target.name}"]`);
+      if (slide) slide.value = e.target.value;
+      const n = rule.elements.act.value === 'none' ? 0 : owing.filter(([days, sum]) => days >= +rule.elements.days.value && sum >= +rule.elements.min.value).length;
+      line.textContent = t('It now touches {n} of {count} trainees.', { n, count: +rule.dataset.of });
+    });
+  }
 
   // Questions in a list, and beside it the one that was pressed.
   const inbox = document.querySelector('[data-inbox]');

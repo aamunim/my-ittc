@@ -296,8 +296,20 @@ class LearnPeopleTest extends LearnTestCase
         $this->assertSame('test', Learn::state());
         $this->assertSame(['ITTC-0001', 'ITTC-2'], Learn::testers());
         $this->assertSame(['act' => 'limit', 'days' => 10, 'min' => 500, 'open' => ['lesson']], Learn::fee());
-        $this->staff()->get('/staff/lms/settings')->assertOk()->assertSee('এখন ১ জন পড়ছেন');
+        $this->staff()->get('/staff/lms/settings')->assertOk()->assertSee('১ জন প্রশিক্ষণার্থী পরীক্ষায় আছেন।')->assertSee('সক্রিয় কোনো প্রশিক্ষণার্থীর এই রোল নেই: ITTC-২');
+        $this->staff()->get('/staff/lms/settings?page=fees')->assertOk()->assertSee('এখন ১ জনের মধ্যে ১ জন এই নিয়মে পড়ছেন।')->assertSee('data-owing="[[20,3000]]"', false);
+        foreach (['marks', 'people', 'x'] as $page) {
+            $this->staff()->get("/staff/lms/settings?page=$page")->assertOk();
+        }
         $this->staff()->get('/staff/lms')->assertOk()->assertSee('LMS এখন পরীক্ষায়');
+        // Each page sends its own; the rest stays as it was.
+        $this->staff()->put('/staff/lms/settings', ['anonymous' => '0', 'teachers_add' => '1', 'late' => 'no', 'cap' => '5'])->assertSessionHasNoErrors();
+        $this->staff()->put('/staff/lms/settings', ['act' => 'lock', 'days' => 3, 'min' => 0, 'open' => ['']])->assertSessionHasNoErrors();
+        $this->staff()->put('/staff/lms/settings', ['state' => 'on', 'testers' => ''])->assertSessionHasNoErrors();
+        $this->app->forgetScopedInstances();
+        $this->assertSame([false, true, 'no', 5, 'on', []], [Learn::anonymous(), Learn::teachersAdd(), Learn::late(), Learn::cap(), Learn::state(), Learn::testers()]);
+        $this->assertSame(['act' => 'lock', 'days' => 3, 'min' => 0, 'open' => []], Learn::fee());
+        $this->staff()->put('/staff/lms/settings', ['act' => 'lock'])->assertSessionHasErrors(['days', 'min']);
         $this->staff()->put('/staff/lms/settings', ['state' => 'open', 'act' => 'x', 'days' => -1, 'min' => 1])->assertSessionHasErrors(['state', 'act', 'days']);
     }
 
