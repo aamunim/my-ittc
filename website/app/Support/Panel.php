@@ -148,6 +148,7 @@ class Panel
 
         return [
             $page('home', __('Overview'), 'home'),
+            $page('bell', __('Notices'), 'notices', ['notice', 'notice.show']),
             $page('book', __('Subjects and lessons'), 'subjects', ['subject', 'lesson'], __('Content')),
             $page('folder', __('Course materials'), 'materials', ['material']),
             $page('people', __('Trainees'), 'students', ['risk'], __('People')),
@@ -167,6 +168,7 @@ class Panel
     public static function lmsNew(): array
     {
         return [
+            ['bell', __('Notice'), route('staff.lms.notice'), true],
             ['book', __('Lesson'), route('staff.lms.subjects')],
             ['folder', __('Material'), route('staff.lms.material'), true],
             ['pen', __('Assignment'), route('staff.lms.task'), true],

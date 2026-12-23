@@ -6,6 +6,7 @@ use App\Http\Controllers\Learn\AttendanceController;
 use App\Http\Controllers\Learn\GradeController;
 use App\Http\Controllers\Learn\LoginController as LearnLoginController;
 use App\Http\Controllers\Learn\MarkController;
+use App\Http\Controllers\Learn\NoticeController;
 use App\Http\Controllers\Learn\QuestionController;
 use App\Http\Controllers\Learn\QuizController;
 use App\Http\Controllers\Learn\SubjectController;
@@ -20,6 +21,7 @@ use App\Http\Controllers\Staff\InboxController;
 use App\Http\Controllers\Staff\Learn\AttendanceController as StaffAttendanceController;
 use App\Http\Controllers\Staff\Learn\ContentController as LearnContentController;
 use App\Http\Controllers\Staff\Learn\GradeController as StaffGradeController;
+use App\Http\Controllers\Staff\Learn\NoticeController as StaffNoticeController;
 use App\Http\Controllers\Staff\Learn\PeopleController as LearnPeopleController;
 use App\Http\Controllers\Staff\Learn\QuestionController as StaffQuestionController;
 use App\Http\Controllers\Staff\Learn\QuizController as StaffQuizController;
@@ -153,6 +155,16 @@ Route::middleware('web')->prefix('staff')->group(function () {
                 Route::delete('questions/{question}', 'delete')->name('question.delete');
                 Route::delete('answers/{answer}', 'deleteAnswer')->name('answer.delete');
             });
+            Route::controller(StaffNoticeController::class)->prefix('notices')->group(function () {
+                Route::get('/', 'index')->name('notices');
+                Route::post('remind', 'remind')->name('remind');
+                Route::get('form/{post?}', 'edit')->name('notice');
+                Route::post('form/{post?}', 'save');
+                Route::get('{post}', 'show')->whereNumber('post')->name('notice.show');
+                Route::delete('{post}', 'delete')->whereNumber('post');
+                Route::post('{post}/again', 'again')->name('notice.again');
+                Route::post('{post}/back', 'takeBack')->name('notice.back');
+            });
             Route::controller(TaskController::class)->group(function () {
                 Route::get('tasks', 'index')->name('tasks');
                 Route::get('tasks/form/{task?}', 'edit')->name('task');
@@ -259,6 +271,8 @@ $learn = function () {
         });
         Route::get('news', [LearnAppController::class, 'news'])->name('news');
         Route::get('notices', [QuestionController::class, 'notices'])->name('notices');
+        Route::get('notices/{id}', [NoticeController::class, 'show'])->whereNumber('id')->name('notice');
+        Route::get('notices/{id}/file', [NoticeController::class, 'file'])->whereNumber('id')->name('notice.file');
         Route::controller(QuestionController::class)->prefix('questions')->whereNumber('id')->group(function () {
             Route::get('/', 'index')->name('questions');
             Route::get('{id}', 'show')->name('question');

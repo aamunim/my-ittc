@@ -101,3 +101,4 @@ form.lg:not(.lg .lg){background:#fff;border-radius:22px;padding:28px;margin-top:
 @media(max-width:520px){.scs{grid-template-columns:1fr 1fr;gap:12px}.sc .cv{height:88px}.sc .pil{height:70px;gap:4px}.sc .pil i{width:9px}.sc>*:not(.cv){margin:0 13px}.sc b{font-size:16.5px}details.ch ul{margin-left:0}.path details:not(:last-of-type)::before{display:none}.ring{width:120px}header.res{padding:22px 20px;gap:18px;justify-content:center;text-align:center}.todo a{padding:10px 11px;font-size:14px}.day time{width:70px}.form:has(.fld){padding:18px 16px}.night legend{font-size:22px}.steps.stay{bottom:12px}.dock .steps.stay{bottom:96px}.paper.prose{padding:20px 18px}.ls>li>a,.ls>li>button,.ls>li>div{padding:12px 14px;gap:12px}}
 @media print{body{background:#fff}.sum{border:1px solid var(--line)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.ontop{margin-bottom:26px}

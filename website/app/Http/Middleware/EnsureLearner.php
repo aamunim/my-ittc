@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Learn\Login;
 use App\Models\Learn\Notice;
+use App\Models\Learn\Post;
 use App\Models\Learn\Student;
 use App\Models\Learn\Teacher;
 use App\Support\AppApi;
@@ -48,6 +49,7 @@ class EnsureLearner
             }
         }
         $request->attributes->set('learner', $me);
+        Post::sendDue();
         View::share(['me' => $me, 'unread' => Notice::of($me)->whereNull('read_at')->count()]);
 
         // Closed altogether until the fee is paid: the first page says so and lets them pay.

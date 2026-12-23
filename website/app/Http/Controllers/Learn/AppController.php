@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\PageLanguage;
 use App\Models\Learn\Login;
 use App\Models\Learn\Notice;
+use App\Models\Learn\Post;
 use App\Models\Learn\Student;
 use App\Models\Learn\Teacher;
 use App\Support\AppApi;
@@ -62,6 +63,7 @@ class AppController extends Controller
 
         $start = route('learn.app.start', $ticket);
         PageLanguage::set($request->boolean('bangla'));
+        Post::sendDue();
         Notice::remind($student);
 
         return response()->json(['open' => true, 'start' => $start] + $this->since($student, $request));
