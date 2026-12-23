@@ -135,6 +135,10 @@ class LinkCheck
                 foreach (array_filter([$r->image, $r->image_small, $r->photo, $r->file]) as $path) {
                     $see("$home/storage/$path", $where, $url);
                 }
+                foreach (Rows::read($r->cards) as $card) {
+                    $see($card['url'] ?? null, $where, $url);
+                    $see(isset($card['image']) ? "$home/storage/{$card['image']}" : null, $where, $url);
+                }
                 preg_match_all('~(?:href|src)="([^"]+)"~', $r->body.' '.$r->body_en, $found);
                 foreach ($found[1] as $link) {
                     $see($link, $where, $url);
@@ -153,6 +157,10 @@ class LinkCheck
                     $see($value, "$where, $label", $url);
                 } elseif ($type === 'image' && $value) {
                     $see("$home/storage/$value", "$where, $label", $url);
+                } elseif ($type === 'rows') {
+                    foreach (Rows::read($value) as $row) {
+                        $see($row['url'] ?? null, "$where, $label", $url);
+                    }
                 }
             }
         }

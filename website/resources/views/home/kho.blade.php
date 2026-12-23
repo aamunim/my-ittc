@@ -5,7 +5,7 @@
     $shown = array_diff($shown, ['fees', 'stats', 'faq'], $reviews->isEmpty() ? ['reviews'] : [], $photos->isEmpty() ? ['gallery'] : []);
     $size = ['notices' => 7, 'resources' => 5, 'principal' => 8, 'gallery' => 12, 'app' => 4, 'reviews' => 12];
     $tiles = [];
-    $left = array_values($shown);
+    $left = array_values(array_intersect($shown, array_keys($size)));
     while ($left) {
         $one = array_shift($left);
         $at = array_find_key($left, fn ($k) => $size[$k] === 12 - $size[$one]);
@@ -19,7 +19,6 @@
         $tiles[$one] = $fits ? $size[$one] : 6;
         $tiles[$two] = $fits ? $size[$two] : 6;
     }
-    $semesters = 2 * (int) $site->get('fee_semester');
 @endphp
 <div class="wrap hero">
     <div class="intro">
@@ -31,9 +30,8 @@
             <h2>{{ $site->get('admission_title') }}</h2>
             <p>{{ $site->get('admission_batch') }}</p>
             <dl>
-                <dt>{{ __('Admission') }}</dt><dd>{{ Local::money((int) $site->get('fee_admission')) }}</dd>
-                <dt>{{ __('Tuition, 2 semesters') }}</dt><dd>{{ Local::money($semesters) }}</dd>
-                <dt class="sum">{{ __('Whole course') }}</dt><dd class="sum">{{ Local::money($semesters + (int) $site->get('fee_admission')) }}</dd>
+                @foreach ($site->fees() as $fee)<dt>{{ $fee['text'] }}</dt><dd>{{ Local::money($fee['amount']) }}</dd>@endforeach
+                <dt class="sum">{{ __('Whole course') }}</dt><dd class="sum">{{ Local::money($site->fees()->sum('amount')) }}</dd>
             </dl>
         </div>
         <i class="tear"></i>

@@ -72,4 +72,8 @@ window.ittcBn = {
   "Text of the picture": "ছবির লেখা",
   "Only pictures (JPG, PNG, WebP) or a PDF can be added.": "শুধু ছবি (JPG, PNG, WebP) বা PDF দেওয়া যায়।",
   "Please wait until the file has been uploaded.": "ফাইল আপলোড শেষ হওয়া পর্যন্ত একটু অপেক্ষা করুন।",
+  "None": "নেই",
+  "Live preview": "লাইভ প্রিভিউ",
+  "At this size the section is not shown.": "এই মাপে সেকশনটা দেখায় না।",
+  "The preview could not be opened. Check the internet and try again.": "প্রিভিউ খোলা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।",
 };

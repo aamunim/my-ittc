@@ -14,6 +14,7 @@ use App\Support\Library;
 use App\Support\Local;
 use App\Support\Media;
 use App\Support\Panel;
+use App\Support\Rows;
 use App\Support\Site;
 use App\Support\Trash;
 use Illuminate\Contracts\Validation\Validator;
@@ -113,6 +114,9 @@ class RecordController extends Controller
         }
         $this->save($request, $kind, $record);
         Activity::log('added', $spec['one'].': '.$record->t($spec['title']));
+        if ($kind === 'block') {
+            return redirect()->route('staff.home')->with('ok', __('Saved. The new section is the last one: drag it to its place and save the page.'));
+        }
 
         // An album is of no use before its pictures: on to those.
         return ($kind === 'album' ? redirect()->route('staff.records.edit', [$kind, $record->id]) : redirect()->route('staff.records.index', $kind))
@@ -126,10 +130,10 @@ class RecordController extends Controller
         $this->save($request, $kind, $record);
         Activity::log('changed', $spec['one'].': '.$record->t($spec['title']));
 
-        return redirect($request->session()->get("list.$kind") ?? route('staff.records.index', $kind))->with('ok', __('Saved.'));
+        return redirect($request->session()->get("list.$kind") ?? ($kind === 'block' ? route('staff.home') : route('staff.records.index', $kind)))->with('ok', __('Saved.'));
     }
 
-    /** The record's own page, or a slide on the home page, with what is in the form, before it is saved. */
+    /** The record's own page, or a slide or section on the home page, with what is in the form, before it is saved. */
     public function preview(Request $request, string $kind): View
     {
         abort_unless($kind === 'slide' || in_array('body', Panel::spec($kind)['fields']), 404);
@@ -138,7 +142,9 @@ class RecordController extends Controller
         // A mistake in one field does not keep the others from being seen.
         foreach ($this->validator($request, $kind, $record)->valid() as $name => $value) {
             if (isset($fields[$name]) && ! in_array($fields[$name][1], ['image', 'pdf'])) {
-                $record->$name = $fields[$name][1] === 'rich' ? Html::clean($value) : $value;
+                $record->$name = match ($fields[$name][1]) {
+                    'rich' => Html::clean($value), 'rows' => Rows::clean($fields[$name]['of'], $value), default => $value,
+                };
             }
         }
         foreach ($fields as $name => [, $type]) {
@@ -147,11 +153,16 @@ class RecordController extends Controller
             }
         }
         PageLanguage::set($request->query('lang') === 'bn');
-        if ($kind === 'slide') {
+        if (in_array($kind, ['slide', 'block'])) {
             $record->type = $kind;
-            app(Site::class)->design = 'ga';
+            $site = app(Site::class);
+            $site->design = 'ga';
+            if ($kind === 'block') {
+                // Seen now, whatever its switch and dates say.
+                $site->blocks()->put('block-'.($record->id ?? 'new'), $record->forceFill(['is_published' => true, 'published_on' => today(), 'ends_on' => null]));
+            }
 
-            return SiteController::homeView($record)->with('preview', 'ga');
+            return SiteController::homeView($kind === 'slide' ? $record : null)->with('preview', 'ga');
         }
 
         return view(...$kind === 'page' ? ['page', ['page' => $record]] : ['item', ['item' => $record, 'list' => config("site.lists.$kind")]])
@@ -302,6 +313,8 @@ class RecordController extends Controller
                     $data[$name] = $request->boolean($name);
                 } elseif ($type === 'rich' && array_key_exists($name, $data)) {
                     $data[$name] = Html::clean($data[$name]);
+                } elseif ($type === 'rows' && array_key_exists($name, $data)) {
+                    $data[$name] = Rows::clean($fields[$name]['of'], $data[$name]);
                 }
             }
         } catch (RuntimeException $e) {

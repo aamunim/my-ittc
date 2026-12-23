@@ -9,6 +9,7 @@ use App\Models\Page;
 use App\Models\Person;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /** What the Staff only panel is made of: the kinds of records and the menu. */
@@ -17,12 +18,12 @@ class Panel
     // An address on this site or any https one.
     public const PLACE = ['nullable', 'max:500', 'regex:~^(https://\S+|/(?!/)\S*)$~'];
 
-    private const ICONS = ['review' => 'star', 'trainee' => 'people', 'alumni' => 'people', 'album' => 'picture', 'slide' => 'picture', 'news' => 'calendar', 'video' => 'play', 'demo' => 'play'];
+    private const ICONS = ['review' => 'star', 'trainee' => 'people', 'alumni' => 'people', 'album' => 'picture', 'slide' => 'picture', 'block' => 'layout', 'news' => 'calendar', 'video' => 'play', 'demo' => 'play'];
 
     /** Every kind of record staff keep. */
     public static function kinds(): array
     {
-        return [...array_keys(config('site.lists')), ...array_keys(config('site.people')), 'album', 'page', 'slide', 'news', 'link'];
+        return [...array_keys(config('site.lists')), ...array_keys(config('site.people')), 'album', 'page', 'slide', 'block', 'news', 'link'];
     }
 
     public static function icon(string $kind): string
@@ -46,6 +47,7 @@ class Panel
             'album' => ['model' => Album::class, 'column' => null, 'title' => 'title', 'label' => __('Photo gallery'), 'one' => __('Album'), 'fields' => ['title', 'held_on', 'is_published']],
             'page' => ['model' => Page::class, 'column' => null, 'title' => 'title', 'label' => __('Page texts'), 'one' => __('Page'), 'fields' => ['title', 'slug', 'menu', 'body', 'is_published']],
             'slide' => self::slide(),
+            'block' => self::block(),
             'news' => ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => __('News'), 'one' => __('News item'), 'fields' => ['title', 'link', 'position', 'published_on', 'ends_on', 'is_published'],
                 'own' => ['title' => [__('News (one line)'), 'text', 'required|string|max:200'], 'link' => [__('Where it leads (https://… or /notices of this site; optional)'), 'text', self::PLACE], 'ends_on' => [__('Show until (empty means always)'), 'date', 'nullable|date_format:Y-m-d|after_or_equal:published_on']]],
             'link' => ['model' => Link::class, 'column' => null, 'title' => 'label', 'label' => __('Quick links'), 'one' => __('Menu'), 'fields' => ['label', 'url', 'ends_on', 'is_urgent', 'is_published']],
@@ -56,8 +58,6 @@ class Panel
     /** A slide of the large picture. "heads" stand over the field they are named by; "new" is what a new one begins with. */
     private static function slide(): array
     {
-        $place = __('Where it leads (https://… or /notices of this site)');
-        $looks = ['gold' => [__('Gold')], 'clear' => [__('Outline only')], 'blue' => [__('Blue')], 'red' => [__('Red')], 'white' => [__('White')]];
         $own = [
             'title' => [__('Name of the slide'), 'text', 'required|string|max:200'],
             'show_title' => [__('Show this name at the bottom of the picture, small'), 'check', 'boolean'],
@@ -73,16 +73,67 @@ class Panel
             'note' => [__('Text below the title'), 'area', 'nullable|string|max:1000'],
             'show_buttons' => [__('Show the buttons'), 'check', 'boolean'],
         ];
-        foreach ([1, 2, 3] as $n) {
-            $own["button_$n"] = [__('Button :n', ['n' => Local::digits($n)]), 'text', 'nullable|string|max:200'];
-            $own["button_{$n}_url"] = [$place, 'text', ["required_with:button_$n,button_{$n}_en", ...self::PLACE]];
-            $own["button_{$n}_look"] = [__('Colour'), 'choice', 'nullable|in:'.implode(',', array_keys($looks)), 'of' => $looks];
-        }
+        $own += self::buttons();
 
         return ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => __('Home page slides'), 'one' => __('Slide'), 'own' => $own,
             'fields' => [...array_keys($own), 'position', 'published_on', 'ends_on', 'is_published'],
             'heads' => ['title' => __('Name'), 'image' => __('Picture'), 'show_heading' => __('Title and text on the picture'), 'show_buttons' => __('Buttons'), 'position' => __('Order and dates')],
             'new' => ['side' => 'left', 'dark' => 90, 'show_title' => true, 'show_heading' => true, 'show_note' => true, 'show_buttons' => true, 'button_1_look' => 'gold', 'button_2_look' => 'clear', 'button_3_look' => 'clear']];
+    }
+
+    /** Up to three buttons: text, address and colour. */
+    private static function buttons(): array
+    {
+        $looks = ['gold' => [__('Gold')], 'clear' => [__('Outline only')], 'blue' => [__('Blue')], 'red' => [__('Red')], 'white' => [__('White')]];
+        $own = [];
+        foreach ([1, 2, 3] as $n) {
+            $own["button_$n"] = [__('Button :n', ['n' => Local::digits($n)]), 'text', 'nullable|string|max:200'];
+            $own["button_{$n}_url"] = [__('Where it leads (https://… or /notices of this site)'), 'text', ["required_with:button_$n,button_{$n}_en", ...self::PLACE]];
+            $own["button_{$n}_look"] = [__('Colour'), 'choice', 'nullable|in:'.implode(',', array_keys($looks)), 'of' => $looks];
+        }
+
+        return $own;
+    }
+
+    /** A section of the home page staff make themselves. "when" says which layouts a field is for. */
+    private static function block(): array
+    {
+        $looks = collect(config('site.home.gallery'))->mapWithKeys(fn ($f, $key) => [str_replace('gallery_', '', $key) => $f]);
+        $choice = fn (string $of) => [__($looks[$of][0]), 'choice', 'nullable|in:'.implode(',', array_keys($looks[$of]['of'])), 'of' => $looks[$of]['of']];
+        $layouts = ['words' => [__('Text and picture'), 'M2 8h24M2 14h24M2 20h24M2 26h14M32 4h26v28H32z'], 'video' => [__('Video'), 'M2 3h56v30H2zM25 11v14l12-7z'],
+            'cards' => [__('Cards'), 'M2 8h16v20H2zM22 8h16v20H22zM42 8h16v20H42z'], 'banner' => [__('Banner with a picture'), 'M2 3h56v30H2zM18 13h24M22 19h16M26 26h8']];
+        $cards = config('site.cards');
+        $own = [
+            'layout' => [__('What kind of section'), 'choice', 'required|in:'.implode(',', array_keys($layouts)), 'of' => $layouts],
+            'title' => [__('Title'), 'text', 'required|string|max:200'],
+            'show_title' => [__('Show the title'), 'check', 'boolean'],
+            'note' => [__('Text below the title'), 'area', 'nullable|string|max:1000'],
+            'body' => [__('More text (optional)'), 'rich', 'nullable|string|max:400000'],
+            'image' => [__('Picture'), 'image', 'nullable|file|max:20480'],
+            'image_small' => [__('Another picture for phones (upright; optional)'), 'image', 'nullable|file|max:20480'],
+            'dark' => [__('How dark the picture is behind the text'), 'range', 'nullable|integer|min:0|max:100'],
+            'link' => [__('YouTube link of the video'), 'url', 'nullable|url:https|max:500'],
+            'side' => [__('Where the text stands'), 'choice', 'nullable|in:left,middle,right', 'of' => ['left' => [__('On the left')], 'middle' => [__('In the middle')], 'right' => [__('On the right')]]],
+            'cards' => [__('Cards'), 'rows', ['nullable', 'string', 'max:30000', Rows::rule($cards)], 'of' => $cards],
+            ...self::buttons(),
+            'ground' => $choice('ground'), 'gap' => $choice('gap'), 'place' => $choice('place'),
+        ];
+
+        return ['model' => Item::class, 'column' => 'type', 'title' => 'title', 'label' => __('Own sections'), 'one' => __('Own section'), 'own' => $own,
+            'fields' => [...array_keys($own), 'published_on', 'ends_on', 'is_published'],
+            'heads' => ['title' => __('Texts'), 'image' => __('Picture'), 'link' => __('Video'), 'cards' => __('Cards'), 'button_1' => __('Buttons'), 'ground' => __('Look of the section'), 'published_on' => __('Dates')],
+            'when' => ['body' => 'words video', 'image' => 'words banner', 'image_small' => 'banner', 'dark' => 'banner', 'link' => 'video', 'side' => 'words video banner', 'cards' => 'cards', 'ground' => 'words video cards'],
+            'new' => ['layout' => 'words', 'side' => 'left', 'dark' => 60, 'show_title' => true, 'ground' => 'auto', 'gap' => 'middle', 'place' => 'all', 'button_1_look' => 'gold', 'button_2_look' => 'clear', 'button_3_look' => 'clear']];
+    }
+
+    /** The records staff may choose from for a section: number => [name, what tells it from others]. */
+    public static function choosable(string $kind, array $chosen): Collection
+    {
+        $spec = self::spec($kind);
+        $newest = self::query($kind)->latest('id')->limit(300)->get();
+
+        return $newest->concat($chosen ? self::query($kind)->whereKey(array_diff($chosen, $newest->modelKeys()))->get() : [])->toBase()
+            ->mapWithKeys(fn ($r) => [$r->id => [(string) $r->t($spec['title']), $r->is_published ? mb_strimwidth((string) $r->getAttribute('note'), 0, 70, '…') : __('Not on the site')]]);
     }
 
     /** The fields of config/site.php and the like, with their names in the panel's language. */
@@ -221,6 +272,7 @@ class Panel
         }
 
         return $now === $url || (! in_array($url, [route('staff.dashboard'), route('staff.lms.home')]) && str_starts_with($now, "$url/"))
+            || ($url === route('staff.home') && str_starts_with($now, route('staff.records.index', 'block')))
             || ($url === route('staff.records.index', 'review') && $now === route('staff.reviews.import'));
     }
 }

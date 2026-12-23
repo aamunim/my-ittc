@@ -15,13 +15,16 @@ use App\Models\Setting;
 use App\Models\Version;
 use App\Support\LinkCheck;
 use App\Support\Media;
+use App\Support\Rows;
 use App\Support\Site;
 use App\Support\Visits;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class StaffTest extends TestCase
@@ -148,9 +151,9 @@ class StaffTest extends TestCase
     public function test_every_kind_can_be_added_changed_and_deleted(): void
     {
         $this->signedIn();
-        foreach ([...array_keys(config('site.lists')), ...array_keys(config('site.people')), 'album', 'link', 'page', 'slide', 'news'] as $kind) {
+        foreach ([...array_keys(config('site.lists')), ...array_keys(config('site.people')), 'album', 'link', 'page', 'slide', 'block', 'news'] as $kind) {
             $data = ['title' => 'এক', 'name' => 'এক', 'label' => 'এক', 'slug' => 'new-page', 'menu' => 'college', 'url' => '/notices', 'body' => '<p>লেখা</p>',
-                'published_on' => '2026-12-01', 'is_published' => 1];
+                'published_on' => '2026-12-01', 'is_published' => 1, 'layout' => 'words'];
             $this->get("/staff/content/$kind/new")->assertOk();
             $this->post("/staff/content/$kind", $data)->assertSessionHasNoErrors()->assertRedirect();
             $this->get("/staff/content/$kind")->assertOk()->assertSee('এক');
@@ -158,7 +161,7 @@ class StaffTest extends TestCase
                 $kind === 'album' => Album::max('id'),
                 $kind === 'link' => Link::max('id'),
                 $kind === 'page' => Page::max('id'),
-                in_array($kind, ['slide', 'news']), isset(config('site.lists')[$kind]) => Item::max('id'),
+                in_array($kind, ['slide', 'block', 'news']), isset(config('site.lists')[$kind]) => Item::max('id'),
                 default => Person::max('id'),
             };
             $this->get("/staff/content/$kind/$id")->assertOk();
@@ -205,6 +208,121 @@ class StaffTest extends TestCase
         foreach (['slider_design' => 'other', 'slider_seconds' => 1] as $key => $value) {
             $this->put('/staff/home/slider', [$key => $value])->assertSessionHasErrors($key);
         }
+    }
+
+    public function test_a_section_of_ones_own_is_made_seen_and_put_in_its_place(): void
+    {
+        $this->signedIn();
+        app(Site::class)->save('design', 'ga');
+        $this->app->forgetScopedInstances();
+        $this->get('/staff/content/block/new')->assertOk()->assertSee('name="layout" value="words" checked', false)->assertSee('data-for="cards"', false);
+        $data = ['layout' => 'cards', 'title_en' => 'Why here', 'show_title' => 1, 'cards' => '[{"title_en":"Lab school","url":"/faq","icon":"star"}]', 'ground' => 'navy', 'gap' => 'low', 'place' => 'phone',
+            'published_on' => today()->addDay()->toDateString(), 'is_published' => 1];
+        // Seen before it is saved, whatever its dates say.
+        $this->post('/staff/content/block/preview', $data)->assertOk()->assertSee('data-part="block-new"', false)->assertSee('Lab school')->assertSee('g-navy gap-low only-phone', false);
+        $this->assertSame(0, Item::count());
+        foreach (['layout' => 'x', 'ground' => 'x', 'cards' => '[{"title":"a","url":"//evil.example"}]', 'title_en' => ''] as $key => $value) {
+            $this->post('/staff/content/block', [$key => $value] + $data)->assertSessionHasErrors(Str::chopEnd($key, '_en'));
+        }
+        $this->post('/staff/content/block', $data)->assertSessionHasNoErrors()->assertRedirect('/staff/home');
+        $block = Item::sole();
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertDontSee('Lab school');
+        $block->update(['published_on' => today()]);
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSeeInOrder(['Course Fees', 'Why here', 'Lab school']);
+
+        // Among the others it has a place and a switch; a preview saves neither.
+        $order = fn (int $show) => ['sections' => ["block-$block->id" => ['position' => 1, 'show' => $show], 'fees' => ['position' => 2, 'show' => 1]]];
+        $this->put('/staff/home/preview', $order(0))->assertOk()->assertDontSee('Lab school');
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSee('Lab school');
+        $this->put('/staff/home', $order(1))->assertSessionHasNoErrors();
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSeeInOrder(['Lab school', 'Course Fees']);
+        $this->put('/staff/home', $order(0));
+        $this->assertFalse($block->fresh()->is_published);
+        foreach (['ko', 'kho'] as $design) {
+            $this->app->forgetScopedInstances();
+            $this->get("/staff/preview/$design")->assertOk();
+        }
+        foreach (['words', 'video', 'banner'] as $layout) {
+            $this->post('/staff/content/block/preview', ['layout' => $layout, 'title_en' => 'Kind', 'note_en' => 'Below', 'link' => 'https://youtu.be/abcdefghijk', 'button_1_en' => 'Go', 'button_1_url' => '/faq', 'ground' => null, 'show_title' => 0] + $data)
+                ->assertOk()->assertSee('Below')->assertDontSee('<h2>Kind', false)->assertSee('Go</a>', false);
+            $this->app->forgetScopedInstances();
+        }
+    }
+
+    public function test_a_list_is_no_longer_than_its_place_and_earlier_texts_are_told_from_lists(): void
+    {
+        $this->signedIn();
+        $form = fn (int $letters) => ['layout' => 'cards', 'title' => 'x', 'published_on' => '2026-12-01',
+            'cards' => json_encode(array_fill(0, 24, ['text' => str_repeat('ক', $letters)]), JSON_UNESCAPED_UNICODE)];
+        $this->post('/staff/content/block', $form(700))->assertSessionHasNoErrors();
+        $this->post('/staff/content/block', $form(900))->assertSessionHasErrors('cards');
+        $this->assertSame('[জরুরি] ক্লাস বন্ধ', Rows::said('[জরুরি] ক্লাস বন্ধ'));
+        $this->assertSame(['[1]', ''], [Rows::said('[1]'), Rows::said('[]')]);
+        $this->assertSame('ভর্তি, 5000', Rows::said('[{"text":"ভর্তি","amount":"5000","icon":"star"}]'));
+    }
+
+    public function test_a_section_looks_as_staff_choose_and_shows_what_they_pick(): void
+    {
+        $this->signedIn();
+        app(Site::class)->save('design', 'ga');
+        $faqs = collect(['One', 'Two', 'Three'])->map(fn ($t) => Item::create(['type' => 'faq', 'title' => '', 'title_en' => $t, 'published_on' => today()])->id);
+        $this->app->forgetScopedInstances();
+        $this->get('/staff/home/faq')->assertOk()->assertSee("data-id=\"$faqs[0]\"", false);
+        $look = ['faq_look' => 'two', 'faq_head' => 0, 'faq_ground' => 'sky', 'faq_gap' => 'high', 'faq_place' => 'computer', 'faq_count' => 6, 'faq_pick' => "$faqs[2],$faqs[0]"];
+        foreach (['faq_look' => 'x', 'faq_ground' => 'x', 'faq_pick' => '1;2'] as $key => $value) {
+            $this->put('/staff/home/faq', [$key => $value] + $look)->assertSessionHasErrors($key);
+        }
+        $this->put('/staff/home/faq', $look)->assertSessionHasNoErrors();
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSee('g-sky gap-high only-computer', false)->assertSee('v-two nohead', false)->assertSeeInOrder(['Three', 'One'])->assertDontSee('Two');
+        // Those chosen are gone: the newest again.
+        Item::whereKey($faqs->only(0, 2))->delete();
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSee('Two');
+        // Fees and classroom help stand side by side only when they look alike.
+        $this->get('/')->assertSee('class="wrap duo', false);
+        $this->put('/staff/home/fees', ['fees_ground' => 'navy']);
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertDontSee('class="wrap duo', false);
+        Item::create(['type' => 'faq', 'title' => 'x', 'published_on' => today()]);
+        Person::create(['kind' => 'review', 'name' => 'x', 'rating' => 5]);
+        Album::create(['title' => 'x'])->photos()->create(['path' => 'images/a.webp']);
+        foreach (config('site.sections') as $section => $names) {
+            foreach (array_keys(config("site.home.$section.{$section}_look.of")) as $layout) {
+                Route::getRoutes()->getByName('staff.section.preview')->flushController();
+                $this->put("/staff/home/$section/preview", ["{$section}_look" => $layout, 'notices_count' => 4, 'gallery_count' => 4, 'reviews_count' => 4, 'faq_count' => 4])->assertOk()->assertSee("v-$layout", false);
+                $this->app->forgetScopedInstances();
+            }
+        }
+    }
+
+    public function test_the_lists_that_came_with_the_site_are_as_they_would_be_saved(): void
+    {
+        foreach (collect(config('site.home'))->collapse()->where(1, 'rows') as $key => $f) {
+            $this->assertSame($f[2], Rows::clean($f['of'], $f[2]), $key);
+        }
+    }
+
+    public function test_changed_numbers_links_and_fees_become_lists(): void
+    {
+        $migration = require database_path('migrations/2027_01_14_000000_add_own_sections.php');
+        $migration->down();
+        $site = app(Site::class);
+        foreach (['stat_1' => '২০০২', 'stat_2' => '৯৯%', 'stat_2_text' => 'পাস', 'resource_2' => '', 'resource_3' => 'ভিডিও', 'fee_semester' => '20000'] as $key => $value) {
+            $site->save($key, $value);
+        }
+        $migration->up();
+        $this->app->forgetScopedInstances();
+        $site = app(Site::class);
+        $this->assertSame([['২০০২', '2002'], ['৯৯%', null], [null, null], [null, null]], array_map(fn ($r) => [$r['number'] ?? null, $r['number_en'] ?? null], Rows::read($site->own('stats_rows'))));
+        $this->assertSame(['fee', 'rating'], array_column(Rows::read($site->own('stats_rows')), 'from'));
+        $this->assertSame([['page', 'Model lesson plans'], ['film', null], ['open', 'Question bank']], array_map(fn ($r) => [$r['icon'], $r['text_en'] ?? null], Rows::read($site->own('resources_rows'))));
+        $this->assertSame(45000, $site->fees()->sum('amount'));
+        $this->assertSame('ভিডিও', Rows::read($site->own('resources_rows'))[1]['text']);
     }
 
     public function test_links_must_be_safe(): void
@@ -278,7 +396,7 @@ class StaffTest extends TestCase
 
         $all = collect(config('site.settings'))->collapse()->map(fn ($f) => $f[2])->all();
         $this->put('/staff/settings', ['phone' => ''] + $all)->assertSessionHasNoErrors();
-        $this->put('/staff/home/fees', ['fee_admission' => 5000, 'fee_semester' => 20000])->assertSessionHasNoErrors();
+        $this->put('/staff/home/fees', ['fees_rows' => '[{"text":"ভর্তি","amount":"৫০০০"},{"text":"টিউশন","amount":"40000"}]'])->assertSessionHasNoErrors();
         $this->app->forgetScopedInstances();
         $this->get('/bn/admission')->assertSee('৳৪৫,০০০')->assertDontSee('ফোন:');
         $this->put('/staff/settings', ['facebook' => 'javascript:x'] + $all)->assertSessionHasErrors('facebook');
@@ -355,8 +473,12 @@ class StaffTest extends TestCase
         $this->assertSame(['faq', 'Announcements', false], [array_key_first($sections), $sections['notices']['en'], $sections['notices']['show']]);
 
         $this->put('/staff/home/notices', ['notices_count' => 0] + $form)->assertSessionHasErrors('notices_count');
-        $this->put('/staff/home/resources', ['resource_1_url' => 'javascript:x'])->assertSessionHasErrors('resource_1_url');
-        $this->put('/staff/home/resources', ['resource_1' => 'খাতা', 'resource_1_en' => 'Notebook', 'resource_1_url' => '/faq'])->assertSessionHasNoErrors();
+        foreach (['[{"text":"x","url":"javascript:x"}]', '[{"text":"x","icon":"no-such"}]', '['.implode(',', array_fill(0, 25, '{"text":"x"}')).']'] as $wrong) {
+            $this->put('/staff/home/resources', ['resources_rows' => $wrong])->assertSessionHasErrors('resources_rows');
+        }
+        $this->put('/staff/home/resources', ['resources_rows' => '[{"text":"খাতা","text_en":"Notebook","url":"/faq","other":"x"},{"icon":"star"}]'])->assertSessionHasNoErrors();
+        $this->app->forgetScopedInstances();
+        $this->assertSame('[{"text":"খাতা","text_en":"Notebook","url":"/faq"}]', app(Site::class)->own('resources_rows'));
         $this->app->forgetScopedInstances();
         $this->get('/bn')->assertSee('href="'.url('/bn/faq').'"', false)->assertSee('খাতা');
     }

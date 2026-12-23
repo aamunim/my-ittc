@@ -173,7 +173,7 @@ class SiteTest extends TestCase
         $this->item(['type' => 'faq', 'title' => 'দ্বিতীয় প্রশ্ন']);
         $this->item(['type' => 'question', 'title' => 'x', 'category' => 'আবশ্যিক']);
         Person::create(['kind' => 'review', 'name' => 'নমুনা', 'rating' => 4]);
-        app(Site::class)->save('stat_2', '৯৯%');
+        app(Site::class)->save('stats_rows', '[{"number":"৯৯%","text":"পাস"},{"from":"rating"}]');
         $this->app->forgetScopedInstances();
         $this->get('/bn')->assertSee('data-turn', false)->assertSee('href="'.url('/bn/notices').'" class="foot"', false)->assertDontSee('আগামী স্লাইড')->assertDontSee('যাঁরা পড়ান')
             ->assertSeeInOrder(['৯৯%', '৪.০ রেটিং', 'সব ১টা প্রশ্ন', 'প্রথম প্রশ্ন', 'দ্বিতীয় প্রশ্ন']);

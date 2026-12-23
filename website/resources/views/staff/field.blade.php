@@ -4,7 +4,7 @@
         <input type="hidden" name="{{ $name }}" value="0">
         <label class="check"><input type="checkbox" name="{{ $name }}" value="1" @checked($value)> {{ $label }}</label>
     @else
-        @if ($type === 'choice')<b class="name" id="{{ $id }}">{{ $label }}</b>@else<label for="{{ $id }}">{{ $label }}</label>@endif
+        @if (in_array($type, ['choice', 'rows', 'pick']))<b class="name" id="{{ $id }}">{{ $label }}</b>@else<label for="{{ $id }}">{{ $label }}</label>@endif
         @switch($type)
             @case('area')
                 <textarea id="{{ $id }}" name="{{ $name }}" rows="3">{{ $value }}</textarea>
@@ -36,6 +36,12 @@
                         <label><input type="radio" name="{{ $name }}" value="{{ $key }}" @checked((string) $value === (string) $key)>@isset($o[1])<svg viewBox="0 0 60 36" aria-hidden="true"><path d="{{ $o[1] }}"/></svg>@endisset{{ __($o[0]) }}</label>
                     @endforeach
                 </div>
+                @break
+            @case('rows')
+                @include('staff.rows', ['of' => $fields[$name]['of']])
+                @break
+            @case('pick')
+                @include('staff.pick', ['kind' => $fields[$name]['kind']])
                 @break
             @case('range')
                 <input id="{{ $id }}" type="range" min="0" max="100" step="5" name="{{ $name }}" value="{{ $value }}">

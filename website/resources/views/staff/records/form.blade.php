@@ -1,6 +1,6 @@
 @extends('staff.layout')
 @section('title', $spec['one'])
-@php $sees = isset($fields['body']) || $kind === 'slide'; @endphp
+@php $sees = isset($fields['body']) || $kind === 'slide'; $live = in_array($kind, ['slide', 'block']); @endphp
 @if (isset($fields['body']))
     @push('head')
         <link rel="stylesheet" href="{{ asset('vendor/trix/trix.css') }}">
@@ -9,7 +9,7 @@
     @endpush
 @endif
 @section('content')
-    <p class="crumb"><a href="{{ route('staff.records.index', $kind) }}">{{ $spec['label'] }}</a></p>
+    <p class="crumb"><a href="{{ $kind === 'block' ? route('staff.home') : route('staff.records.index', $kind) }}">{{ $kind === 'block' ? __('Home page') : $spec['label'] }}</a></p>
     <h1>{{ $record->exists ? $record->t($spec['title']) : __('New: :one', ['one' => $spec['one']]) }}</h1>
     @include('staff.draft')
     <form method="post" enctype="multipart/form-data" data-guard data-draft="{{ route('staff.drafts', $subject) }}"
@@ -18,13 +18,15 @@
         @if ($record->exists) @method('PUT') @endif
         @include('staff.languages')
         @foreach ($fields as $name => [$label, $type])
-            @isset($spec['heads'][$name])<h2 class="chapter">{{ $spec['heads'][$name] }}</h2>@endisset
             @continue(isset($fields[Str::chopEnd($name, '_en')]) && str_ends_with($name, '_en'))
+            <div @isset($spec['when'][$name]) data-for="{{ $spec['when'][$name] }}" @endisset>
+            @isset($spec['heads'][$name])<h2 class="chapter">{{ $spec['heads'][$name] }}</h2>@endisset
             @if (isset($fields["{$name}_en"]))
                 <div @class(['pair', 'tall' => $type === 'rich'])>
                     @foreach (["{$name}_en" => __('English'), $name => __('Bangla')] as $name => $language)
                         @include('staff.field', ['value' => $type === 'rich' ? App\Support\Html::show($record->$name) : $record->$name])
                     @endforeach
+                </div>
                 </div>
                 @continue
             @endif
@@ -33,13 +35,15 @@
                 $name === 'rating' && ! $record->exists => 5,
                 default => $record->$name,
             }])
+            </div>
         @endforeach
-        <div class="save"><button class="btn">{{ __('Save') }}</button> <a href="{{ route('staff.records.index', $kind) }}">{{ __('Go back') }}</a>
+        <div class="save"><button class="btn">{{ __('Save') }}</button> <a href="{{ $kind === 'block' ? route('staff.home') : route('staff.records.index', $kind) }}">{{ __('Go back') }}</a>
             @if ($sees)@include('staff.preview-buttons', ['to' => route('staff.records.preview', array_filter([$kind, 'id' => $record->id]))])@endif
             <span class="saved" data-saved></span></div>
         @if ($sees && array_intersect(['image', 'file'], array_keys($fields)))<p class="hint">{{ __('New pictures or PDFs from this phone or computer are seen only after saving. Those chosen from the library also show in the preview.') }}</p>@endif
     </form>
 
+    @if ($live)@include('staff.live', ['to' => route('staff.records.preview', array_filter([$kind, 'id' => $record->id])), 'part' => $kind === 'block' ? 'block-'.($record->id ?? 'new') : ''])@endif
     @include('staff.versions', ['to' => fn ($v) => route('staff.records.restore', [$kind, $record->id, $v])])
 
     @if ($kind === 'album' && $record->exists)

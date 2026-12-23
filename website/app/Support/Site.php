@@ -19,6 +19,8 @@ class Site
 
     private ?Collection $links = null;
 
+    private ?Collection $blocks = null;
+
     public string $design;
 
     public function __construct()
@@ -123,7 +125,9 @@ class Site
         $all = config('site.sections');
         $sections = [];
         foreach (json_decode($this->raw('sections') ?? '[]', true) ?: [] as $s) {
-            if (isset($all[$s['key'] ?? ''])) {
+            if ($block = $this->blocks()[$s['key'] ?? ''] ?? null) {
+                $sections[$s['key']] = self::asSection($block);
+            } elseif (isset($all[$s['key'] ?? ''])) {
                 [$bn, $en] = $all[$s['key']];
                 $title = $s['title'] ?: $bn;
                 $sections[$s['key']] = ['bn' => $title, 'en' => ($s['title_en'] ?? null) ?: ($title === $bn ? $en : null), 'show' => (bool) $s['show']];
@@ -132,8 +136,51 @@ class Site
         foreach ($all as $key => [$bn, $en]) {
             $sections[$key] ??= ['bn' => $bn, 'en' => $en, 'show' => true];
         }
+        foreach ($this->blocks() as $key => $block) {
+            $sections[$key] ??= self::asSection($block);
+        }
 
         return array_map(fn ($s) => $s + ['title' => Local::pick($s['en'], $s['bn'])], $sections);
+    }
+
+    private static function asSection(Item $block): array
+    {
+        return ['bn' => (string) $block->title, 'en' => $block->title_en, 'show' => $block->is_published, 'block' => $block];
+    }
+
+    /** The sections staff made themselves: key => record. A preview puts its own in place. */
+    public function blocks(): Collection
+    {
+        return $this->blocks ??= Item::where('type', 'block')->orderBy('id')->get()->toBase()->keyBy(fn ($b) => "block-$b->id");
+    }
+
+    /** How a section looks: layout, head, ground, gap and place, as in config/site.php. */
+    public function dress(string $section): array
+    {
+        return collect(['look', 'head', 'ground', 'gap', 'place'])->mapWithKeys(function ($part) use ($section) {
+            $value = $this->own("{$section}_$part");
+            $of = $this->defaults()["{$section}_$part"]['of'] ?? null;
+
+            return [$part => $of && ! isset($of[$value]) ? array_key_first($of) : $value];
+        })->all();
+    }
+
+    /** A list of the settings, for a page. */
+    public function rows(string $key): array
+    {
+        return Rows::show($this->defaults()[$key]['of'], $this->own($key));
+    }
+
+    /** Records staff chose for a section, by their numbers in the order they were chosen. */
+    public function picks(string $key): array
+    {
+        return array_map(intval(...), array_filter(explode(',', (string) $this->own($key))));
+    }
+
+    /** The fees of the course: [[text, amount]]. */
+    public function fees(): Collection
+    {
+        return collect($this->rows('fees_rows'))->map(fn ($r) => ['text' => $r['text'], 'amount' => (int) $r['amount']]);
     }
 
     /** What a part of the home page is called in the panel: a section, or one of the two that are always at the top. */
@@ -142,12 +189,10 @@ class Site
         return $this->sections()[$key]['title'] ?? ($key === 'slider' ? __('How the slides look and move') : __('The large part at the top'));
     }
 
-    /** The home page's four links for the classroom: number => [text, url, note]. */
+    /** The home page's links for the classroom. */
     public function resources(): Collection
     {
-        return collect(range(1, 4))->mapWithKeys(fn ($i) => [$i => [
-            'text' => $this->get("resource_$i"), 'url' => self::place($this->get("resource_{$i}_url")), 'note' => $this->get("resource_{$i}_note"),
-        ]])->filter(fn ($r) => filled($r['text']) && filled($r['url']));
+        return collect($this->rows('resources_rows'))->filter(fn ($r) => filled($r['text']) && filled($r['url']));
     }
 
     /** An address staff wrote: "/notices" is this site's, in the visitor's language. */
