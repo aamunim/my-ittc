@@ -29,11 +29,16 @@ class EnsureLearner
         if (! $login) {
             return $this->out($request);
         }
-        $me = $login['role'] === 'teacher' ? $this->teacher($login) : $this->student($login);
+        $me = $login['role'] === 'teacher' ? self::teacher($login) : $this->student($login);
         if (! $me) {
             return $this->out($request, __('Your sign-in has ended. Please sign in again.'));
         }
         if (! Learn::lets($me)) {
+            // The repository is open to teachers when the LMS is not.
+            if ($me->isTeacher() && ! $request->expectsJson()) {
+                return redirect()->route('teachers.index')->with('notice', __('The LMS is not open to you now.'));
+            }
+
             return $this->out($request, __('The LMS is not open to you now.'));
         }
         if ($role) {
@@ -62,7 +67,8 @@ class EnsureLearner
         return $next($request);
     }
 
-    private function teacher(array $login): ?Teacher
+    /** The teacher of a sign-in, while they may come in and their password is the same. */
+    public static function teacher(array $login): ?Teacher
     {
         $me = Teacher::find($login['id']);
 

@@ -80,7 +80,7 @@ class AppController extends Controller
     {
         $news = ! $who->isTeacher() && $who->feeAct() === 'lock' ? collect() : Notice::of($who)->where('id', '>', $request->integer('after'))->whereNull('read_at')->latest('id')->limit(5)->get();
 
-        return ['news' => $news->map(fn ($n) => ['id' => $n->id, 'text' => $n->words(), 'url' => $n->url()])->values(), 'newest' => (int) Notice::of($who)->max('id')];
+        return ['news' => $news->map(fn ($n) => ['id' => $n->id, 'text' => $n->words(), 'url' => $n->kind === 'slides' ? route('learn.notices') : $n->url()])->values(), 'newest' => (int) Notice::of($who)->max('id')];
     }
 
     /** Opens the LMS in the app, at the page asked for. */

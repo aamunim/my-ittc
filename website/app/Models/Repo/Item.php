@@ -4,6 +4,7 @@ namespace App\Models\Repo;
 
 use App\Models\Learn\File;
 use App\Models\Learn\Material;
+use App\Models\Learn\Teacher;
 use App\Support\Local;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,6 +18,11 @@ class Item extends Model
     protected $table = 'repo_items';
 
     protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return ['teacher_id' => 'integer', 'version_id' => 'integer'];
+    }
 
     protected static function booted(): void
     {
@@ -59,9 +65,15 @@ class Item extends Model
     }
 
     /** Puts a new file in use; those before it stay. */
-    public function renew(File $file, string $who): void
+    public function renew(File $file, string $who, ?int $teacher = null): void
     {
-        $this->update(['version_id' => $this->versions()->create(['file_id' => $file->id, 'who' => mb_substr($who, 0, 150)])->id]);
+        $this->update(['version_id' => $this->versions()->create(['file_id' => $file->id, 'who' => mb_substr($who, 0, 150), 'teacher_id' => $teacher])->id]);
+    }
+
+    /** Given by this teacher, and no one else has put a file in it: only then may they delete it. */
+    public function isOf(Teacher $teacher): bool
+    {
+        return $this->teacher_id === $teacher->id && $this->versions->every(fn ($v) => $v->teacher_id === $teacher->id);
     }
 
     /** "Slides, 2.4 MB, version 2" */

@@ -19,3 +19,4 @@
 @media(max-width:600px){.sums{grid-template-columns:1fr 1fr;row-gap:14px}.items .rtype{width:40px}.records .by{display:none}}
 .give [hidden]{display:none!important}
 .rtwo section p:has(>.btn){margin-top:12px}.sums b{white-space:nowrap}@media(max-width:600px){.sums b{font-size:27px}}
+.sofar{color:var(--muted)}@media(min-width:901px){.map section:has(>form,>.sofar){grid-template-columns:270px minmax(0,1fr) auto}}

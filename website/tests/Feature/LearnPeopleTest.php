@@ -30,7 +30,8 @@ class LearnPeopleTest extends LearnTestCase
         $this->get('/learn/login')->assertOk()->assertSee('not open yet')->assertDontSee('name="password"', false);
         $this->post('/learn/login', ['who' => 'X', 'password' => 'y'])->assertNotFound();
         $this->as($this->trainee())->get('/learn')->assertRedirect('/learn/login')->assertSessionMissing('learn');
-        $this->as($this->teacher())->get('/learn')->assertRedirect('/learn/login');
+        // A teacher still has the repository.
+        $this->as($this->teacher())->get('/learn')->assertRedirect('/teachers');
     }
 
     public function test_a_trainee_signs_in_with_the_apps_password(): void
