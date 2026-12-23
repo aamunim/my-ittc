@@ -90,6 +90,20 @@ class Quiz extends Model
         return min($this->draws ?: $this->questions_count, $this->questions_count);
     }
 
+    /** What a trainee sees of it in a list: [word, colour]. */
+    public function tag(): array
+    {
+        $mine = $this->mine();
+
+        return match (true) {
+            (bool) $mine?->done_at => [$mine->outOf(), 'g'],
+            (bool) $mine => [__('Go on'), 'y'],
+            $this->isOpen() => [__('Start'), 'y'],
+            $this->opens_at->isFuture() => [__('Soon'), ''],
+            default => [__('Not taken'), 'r'],
+        };
+    }
+
     /** "10 questions, 15 minutes, open until 24 December, 8:00 PM" */
     public function about(): string
     {

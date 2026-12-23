@@ -233,6 +233,21 @@ The photo itself (`image/jpeg`, about 300 x 360), or `not_found` when there is n
 - `paid`: show the receipt number.
 - `failed` or `cancelled`: no money was taken.
 
+## The LMS's pages as data
+
+The LMS is on the college's website (`<site>/learn`, Bangla under `<site>/bn/learn`). The app draws the trainee's pages itself, from the same addresses:
+
+1. `POST <site>/learn/app` with `Authorization: Bearer <access_token>` and `{ "student", "after", "bangla" }` gives `start`, an address that works once, within two minutes.
+2. `GET start` with a cookie jar and a `User-Agent` holding `MyIttcApp/<version>` signs in: a session cookie.
+3. Any page with `Accept: application/json` answers with what it would show (`website/app/Support/LearnJson.php`), and always with `page`, `csrf`, `unread` and `fee`. Words, numbers and days are ready in the page's language.
+4. A form is sent to the page's own address with `Accept: application/json` and `X-CSRF-TOKEN`. It answers `{ "ok", "notice", "to" }`: words to show, and the page it leads to. What is not right answers 422 with `errors`.
+
+- `page: "closed"` or `shut: true`: closed until the fee is paid.
+- 401: sign in again from step 1.
+- A quiz under way (`page: "answer"`) does not say which option is right.
+- New fields may be added at any time. A field is not taken away or given another meaning while an app that reads it is in use.
+- Only for trainees: a teacher's pages stay web pages.
+
 ## For the academic system
 
 The access token is a Supabase Auth JWT of the accounts project. It can be checked without

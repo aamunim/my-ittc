@@ -91,6 +91,22 @@ class ClassTime extends Model
         return ! $this->off && $this->falls(today()) && $this->starts_at <= $now && $now < $this->ends_at;
     }
 
+    /** How it stands on this day (Y-m-d): over or not, in how many minutes it starts, and whether to join it now. */
+    public function stands(string $date): object
+    {
+        $today = today()->toDateString();
+        $clock = now()->format('H:i');
+        $isToday = $date === $today;
+        $in = $isToday && ! $this->off && $this->starts_at > $clock ? (int) ceil(now()->diffInMinutes(today()->setTimeFromTimeString($this->starts_at))) : null;
+
+        return (object) [
+            'now' => $isToday && $this->isNow(),
+            'past' => $date < $today || ($isToday && $this->ends_at <= $clock),
+            'in' => $in !== null && $in <= 60 ? trans_choice('starts in :n minute|starts in :n minutes', $in, ['n' => Local::digits($in)]) : null,
+            'join' => ! $this->off && $this->link && $isToday && $clock < $this->ends_at ? $this->link : null,
+        ];
+    }
+
     public static function time(string $at): string
     {
         return Local::digits(CarbonImmutable::parse($at)->format('g:i A'));

@@ -8,10 +8,12 @@ use App\Models\Learn\Student;
 use App\Models\Learn\Teacher;
 use App\Support\AppApi;
 use App\Support\Learn;
+use App\Support\LearnJson;
 use App\Support\LearnSync;
 use App\Support\Visits;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\View;
@@ -52,12 +54,14 @@ class EnsureLearner
 
         // Closed altogether until the fee is paid: the first page says so and lets them pay.
         if (! $me->isTeacher() && $me->feeAct() === 'lock' && ! $request->routeIs('*learn.today', '*learn.pay')) {
-            abort_unless($request->isMethod('GET') && ! $request->expectsJson(), 403);
+            abort_unless($request->isMethod('GET') && ! $request->routeIs('*learn.news'), 403);
 
             return response()->view('learn.closed', ['title' => __('Closed until the fee is paid')]);
         }
 
-        return $next($request);
+        $response = $next($request);
+
+        return ! $me->isTeacher() && $request->expectsJson() && $response instanceof RedirectResponse ? LearnJson::done($request, $response) : $response;
     }
 
     private function teacher(array $login): ?Teacher
