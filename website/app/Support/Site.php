@@ -151,6 +151,7 @@ class Site
     }
 
     /** Menu groups with their links: [label, items => [[label, url]]]. */
+    /** The groups of the menu: label, icon and items, each [label, address, ['icon', 'text']]. */
     public function menu(): array
     {
         $pages = Page::shown()->orderBy('position')->orderBy('id')->get(['slug', 'title', 'title_en', 'menu']);
@@ -165,12 +166,20 @@ class Site
                 (bool) $people = config("site.people.$name") => [self::label($people), route('people', $people['path'])],
                 $bySlug->has($name) => [$bySlug[$name]->t('title'), route('page', $name)],
                 default => null,
-            })->filter();
+            })->map(fn ($item, $i) => $item ? [...$item, self::look($group['items'][$i], $key)] : null)->filter();
             $added = $pages->where('menu', $key)->whereNotIn('slug', $fixed)
-                ->map(fn ($p) => [$p->t('title'), route('page', $p->slug)]);
+                ->map(fn ($p) => [$p->t('title'), route('page', $p->slug), ['icon' => 'file', 'text' => null]]);
 
-            return ['label' => self::label($group), 'items' => $items->concat($added)->values()->all()];
+            return ['label' => self::label($group), 'icon' => config("site.menu_looks.$key")[0], 'items' => $items->concat($added)->values()->all()];
         })->all();
+    }
+
+    /** Its icon and the few words under it. The page "admission" has the name of its group. */
+    private static function look(string $name, string $group): array
+    {
+        [$icon, $bn, $en] = config('site.menu_looks')[$name === $group ? "$name-page" : $name];
+
+        return ['icon' => $icon, 'text' => Local::bangla() ? $bn : $en];
     }
 
     public function links(bool $urgent): Collection
