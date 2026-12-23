@@ -4,6 +4,7 @@ window.ittcBn = {
   "Open the page again and try.": "পাতাটা আবার খুলে চেষ্টা করুন।",
   "Not uploaded. Try again.": "আপলোড হয়নি। আবার চেষ্টা করুন।",
   "Bring back": "ফেরান",
+  "Opening…": "খুলছে…",
   "Not changed. Check the internet and try again.": "বদলানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।",
   "Not changed. Open the page again and try.": "বদলানো যায়নি। পাতাটা আবার খুলে চেষ্টা করুন।",
   "This was already deleted.": "এটা আগেই মোছা হয়েছে।",

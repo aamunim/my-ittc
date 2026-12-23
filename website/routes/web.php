@@ -24,6 +24,7 @@ use App\Http\Controllers\Staff\Learn\PeopleController as LearnPeopleController;
 use App\Http\Controllers\Staff\Learn\QuestionController as StaffQuestionController;
 use App\Http\Controllers\Staff\Learn\QuizController as StaffQuizController;
 use App\Http\Controllers\Staff\Learn\RoutineController;
+use App\Http\Controllers\Staff\Learn\SearchController as LearnSearchController;
 use App\Http\Controllers\Staff\Learn\SettingController as LearnSettingController;
 use App\Http\Controllers\Staff\Learn\TaskController;
 use App\Http\Controllers\Staff\Learn\TeachingController as StaffTeachingController;
@@ -106,6 +107,8 @@ Route::middleware('web')->prefix('staff')->group(function () {
             Route::put('trainees/{student}', [LearnPeopleController::class, 'exempt'])->name('students.exempt');
             Route::get('attendance', [StaffAttendanceController::class, 'index'])->name('attendance');
             Route::get('risk', [StaffAttendanceController::class, 'risk'])->name('risk');
+            Route::get('today/{class}', [StaffAttendanceController::class, 'today'])->whereNumber('class')->name('today');
+            Route::get('search', LearnSearchController::class)->name('search');
             Route::controller(StaffTeachingController::class)->group(function () {
                 Route::get('schools', 'index')->name('schools');
                 Route::put('schools', 'goal')->name('schools.goal');
