@@ -1,0 +1,3 @@
+{{-- Who can take a class: those who teach the subject first; "busy" are the ids of those who have another class then. --}}
+@php [$same, $rest] = $others->partition(fn ($o) => $o->subjects->contains('id', $subject->id)); @endphp
+@foreach ([[__('They teach this subject'), $same], [__('Other teachers'), $rest]] as [$group, $people])@if ($people->isNotEmpty())<optgroup label="{{ $group }}">@foreach ($people as $o)<option value="{{ $o->id }}" @selected($picked === $o->id)>{{ $o->t('name') }}@if (in_array($o->id, $busy, true)) ({{ __('has a class then') }})@endif</option>@endforeach</optgroup>@endif @endforeach

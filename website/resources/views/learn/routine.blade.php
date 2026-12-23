@@ -15,4 +15,5 @@
             @endif
         @endforeach
     </div>
+    @if ($holidays->isNotEmpty())<section><h2>{{ __('Holidays ahead') }}</h2><ul class="ls">@foreach ($holidays as $h)<li><div><span class="grow"><b>{{ $h->t('name') }}</b><small>{{ $h->days() }}</small></span></div></li>@endforeach</ul></section>@endif
 @endsection

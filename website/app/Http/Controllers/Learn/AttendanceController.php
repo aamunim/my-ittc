@@ -7,8 +7,8 @@ use App\Models\Learn\ClassTime;
 use App\Models\Learn\Leave;
 use App\Models\Learn\RollCall;
 use App\Models\Learn\Subject;
+use App\Support\Calendar;
 use App\Support\Learn;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,9 +31,9 @@ class AttendanceController extends Controller
     public function call(Request $request, int $class, string $date): View|RedirectResponse
     {
         $me = Learn::me();
-        $class = ClassTime::of($me)->with(['subject.batches', 'batch', 'offs'])->findOrFail($class);
-        $day = CarbonImmutable::parse($date);
-        abort_if($day->toDateString() !== $date || ! $class->falls($day) || $day->isFuture() || $class->offs->contains(fn ($o) => $o->day->isSameDay($day)), 404);
+        $day = Calendar::day($date);
+        $class = $day ? ClassTime::days($me, $day, 1)->first()->firstWhere('id', $class) : null;
+        abort_if(! $class || $class->off || $day->isFuture(), 404);
         $students = $class->subject->students()->when($class->batch_id, fn ($q) => $q->where('batch_id', $class->batch_id))->orderBy('code')->get();
         $call = RollCall::where('class_id', $class->id)->whereDate('day', $day)->first();
         if ($request->isMethod('GET')) {

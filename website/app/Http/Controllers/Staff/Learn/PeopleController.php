@@ -146,10 +146,10 @@ class PeopleController extends Controller
     {
         $teacher = Roster::teachers()->firstWhere('id', $teacher->id);
         $from = today()->subDays(6);
-        $held = ClassTime::days(ClassTime::of($teacher), $from, 7)->flatMap(fn ($classes, $day) => $classes->filter(fn ($c) => ! $c->off && $c->stands($day)->past)->map(fn ($c) => "$c->id $day"));
+        $held = ClassTime::days($teacher, $from, 7)->flatMap(fn ($classes, $day) => $classes->filter(fn ($c) => ! $c->off && $c->stands($day)->past)->map(fn ($c) => "$c->id $day"));
         $called = RollCall::where('day', '>=', $from->toDateString())->whereNotNull('class_id')->get(['class_id', 'day'])->map(fn ($r) => "$r->class_id ".$r->day->toDateString());
 
-        return Panel::beside('staff.lms.pane-teacher', ['t' => $teacher, 'held' => $held->count(), 'called' => $held->intersect($called)->count(), 'subjects' => Subject::orderBy('position')->get()], $teacher->t('name'), [__('Teachers'), route('staff.lms.teachers')]);
+        return Panel::beside('staff.lms.pane-teacher', ['t' => $teacher, 'held' => $held->count(), 'called' => $held->intersect($called)->count(), 'subjects' => Subject::orderBy('position')->get(), 'covers' => ClassTime::days(ClassTime::whereHas('covers', fn ($q) => $q->where('day', '>=', today()->toDateString())), today(), 30)->map(fn ($classes) => $classes->filter(fn ($c) => $c->cover && ($c->isBy($teacher) || $c->ownTeachers()->contains($teacher))))->filter->isNotEmpty()], $teacher->t('name'), [__('Teachers'), route('staff.lms.teachers')]);
     }
 
     public function addTeacher(Request $request): RedirectResponse
@@ -198,7 +198,7 @@ class PeopleController extends Controller
     }
 
     /** Easy to read out on the phone: no 0, O, 1, l or I. */
-    private static function password(): string
+    public static function password(): string
     {
         $letters = 'abcdefghjkmnpqrstuvwxyz23456789';
 

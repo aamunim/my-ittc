@@ -24,6 +24,7 @@ use App\Http\Controllers\Staff\Learn\BankController;
 use App\Http\Controllers\Staff\Learn\CareController;
 use App\Http\Controllers\Staff\Learn\ChanceController;
 use App\Http\Controllers\Staff\Learn\ContentController as LearnContentController;
+use App\Http\Controllers\Staff\Learn\DutyController;
 use App\Http\Controllers\Staff\Learn\GradeController as StaffGradeController;
 use App\Http\Controllers\Staff\Learn\NoticeController as StaffNoticeController;
 use App\Http\Controllers\Staff\Learn\PeopleController as LearnPeopleController;
@@ -237,12 +238,15 @@ Route::middleware('web')->prefix('staff')->group(function () {
             });
             Route::controller(RoutineController::class)->group(function () {
                 Route::get('routine', 'index')->name('routine');
-                Route::get('routine/holiday', 'holidayForm')->name('holiday');
+                Route::get('routine/holiday', 'holidays')->name('holiday');
                 Route::post('routine/holiday', 'holiday');
+                Route::delete('routine/holiday/{holiday}', 'deleteHoliday')->name('holiday.delete');
+                Route::get('routine/print', 'paper')->name('routine.print');
                 Route::get('routine/class/{class?}', 'edit')->name('class');
                 Route::post('routine/class/{class?}', 'save');
                 Route::delete('routine/class/{class}', 'delete')->name('class.delete');
                 Route::post('routine/class/{class}/off', 'off')->name('class.off');
+                Route::post('routine/class/{class}/cover', 'cover')->name('class.cover');
                 Route::put('routine/class/{class}/move', 'move')->name('class.move');
             });
             Route::controller(LearnContentController::class)->group(function () {
@@ -273,6 +277,18 @@ Route::middleware('web')->prefix('staff')->group(function () {
             Route::get('teachers', [LearnPeopleController::class, 'teachers'])->name('teachers');
             Route::post('teachers', [LearnPeopleController::class, 'addTeacher']);
             Route::get('teachers/new', [LearnPeopleController::class, 'newTeacher'])->name('teacher.new');
+            Route::controller(DutyController::class)->group(function () {
+                Route::get('teachers/report', 'report')->name('teachers.report');
+                Route::get('teachers/report/excel', 'excel')->name('teachers.report.excel');
+                Route::get('teachers/import', 'import')->name('teachers.import');
+                Route::post('teachers/import', 'read');
+                Route::put('teachers/import', 'keep');
+                Route::get('teachers/import/empty', 'pattern')->name('teachers.empty');
+                Route::get('teachers/{teacher}/away', 'away')->name('teacher.away');
+                Route::post('teachers/{teacher}/away', 'saveAway');
+                Route::get('teachers/{teacher}/hand-over', 'handOver')->name('teacher.hand');
+                Route::post('teachers/{teacher}/hand-over', 'saveHandOver');
+            });
             Route::get('teachers/{teacher}', [LearnPeopleController::class, 'showTeacher'])->name('teacher');
             Route::put('teachers/{teacher}', [LearnPeopleController::class, 'saveTeacher'])->name('teachers.save');
             Route::post('teachers/{teacher}/password', [LearnPeopleController::class, 'newPassword'])->name('teachers.password');
