@@ -13,6 +13,7 @@ use App\Models\Learn\Notice;
 use App\Models\Learn\Post;
 use App\Models\Learn\Question;
 use App\Models\Learn\Quiz;
+use App\Models\Learn\Recording;
 use App\Models\Learn\RollCall;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Task;
@@ -124,7 +125,7 @@ class LearnJson
         return ['batch' => Learn::me()->batch?->label(), 'subjects' => static::list($d['subjects'], fn ($s) => static::subject($s, $d['done']))];
     }
 
-    /** One of its four tabs. */
+    /** One of its tabs. */
     protected static function pageSubject(array $d): array
     {
         $isNew = fn (Lesson $l) => $l->isOpen() && ! in_array($l->id, $d['finished']);
@@ -134,6 +135,7 @@ class LearnJson
             'materials' => ['rows' => static::list($d['materials'], fn ($m) => static::material($m, false))],
             'work' => ['rows' => static::list($d['tasks'], static::task(...))],
             'questions' => ['questions' => static::list($d['questions'], static::question(...))],
+            'recordings' => ['rows' => static::list($d['recordings'], static::recording(...))],
             default => ['chapters' => static::list($d['chapters'], fn ($c) => [
                 'title' => $c->t('title'), 'here' => (bool) $next && $c->lessons->contains($next), 'done' => $c->lessons->whereIn('id', $d['finished'])->count(),
                 'lessons' => static::list($c->lessons, fn ($l) => static::lesson($l, $d['finished'], $l->is($next))),
@@ -153,6 +155,19 @@ class LearnJson
             'chapter' => static::list($d['chapter'], fn ($one) => static::lesson($one, $d['finished'], $one->is($l))),
             'materials' => static::list($d['materials'], fn ($m) => static::material($m, false)), 'questions' => static::list($d['questions'], static::question(...)),
         ];
+    }
+
+    protected static function pageRecording(array $d): array
+    {
+        $one = $d['one'];
+
+        return static::recording($one) + ['subject' => ['id' => $one->subject_id, 'name' => $one->subject->t('name'), 'colour' => static::colour($one->subject)],
+            'video' => $one->video(), 'parts' => array_map(fn ($p) => ['at' => $p[0], 'clock' => Local::digits(Recording::clock($p[0])), 'name' => $p[1]], $one->parts ?? []), 'others' => static::list($d['others'], static::recording(...))];
+    }
+
+    protected static function recording(Recording $r): array
+    {
+        return static::row(['recording', $r->id], $r->title(), $r->when(), of: $r->subject);
     }
 
     protected static function pageMaterials(array $d): array

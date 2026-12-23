@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +77,7 @@ import bd.edu.ittc.my.learn.Leaf
 import bd.edu.ittc.my.learn.Lesson
 import bd.edu.ittc.my.learn.Material
 import bd.edu.ittc.my.learn.Materials
+import bd.edu.ittc.my.learn.Recorded
 import bd.edu.ittc.my.learn.Step
 import bd.edu.ittc.my.learn.Subject
 import bd.edu.ittc.my.learn.Week
@@ -134,7 +136,7 @@ internal fun SubjectsPage(path: String, leaf: Leaf, s: Place) {
     }
 }
 
-private val TABS = listOf("lessons", "materials", "work", "questions")
+private val TABS = listOf("lessons", "recordings", "materials", "work", "questions")
 
 @Composable
 internal fun SubjectPage(path: String, first: Leaf, s: Place) {
@@ -145,7 +147,7 @@ internal fun SubjectPage(path: String, first: Leaf, s: Place) {
     val seen = read(leaf.sheet, Subject.serializer())
     // The top stays while another tab comes.
     val course = (seen ?: read(first.sheet, Subject.serializer()))?.subject ?: return Unreadable(path, s.lms)
-    val names = listOf(say("Lessons"), say("Materials"), say("Assignments"), say("Questions"))
+    val names = listOf(say("Lessons"), say("Class recordings"), say("Materials"), say("Assignments"), say("Questions"))
     PageBody(key, leaf, s.lms, top = {
         SubjectTop(course, s.back)
         Tabs(names, TABS.indexOf(tab), subjectInk(course.colour)) { tab = TABS[it] }
@@ -158,6 +160,14 @@ internal fun SubjectPage(path: String, first: Leaf, s: Place) {
         }
         when {
             seen == null -> Waiting(key, leaf, s.lms)
+            tab == "recordings" -> {
+                if (seen.missing.isNotEmpty()) {
+                    Heading(say("Recording not added yet"))
+                    Lines(seen.missing, AppIcons.Video, s.lms::go)
+                    if (seen.rows.isNotEmpty()) Heading(say("Added"))
+                }
+                if (seen.rows.isNotEmpty()) Lines(seen.rows, AppIcons.Video, s.lms::go) else if (seen.missing.isEmpty()) Nothing(say("No recordings yet."), AppIcons.Video)
+            }
             tab == "materials" -> if (seen.rows.isEmpty()) Nothing(say("No materials yet."), AppIcons.Folder) else Lines(seen.rows, null, s.lms::go)
             tab == "work" -> if (seen.rows.isEmpty()) Nothing(say("No assignments yet."), AppIcons.Pen) else Lines(seen.rows, AppIcons.Pen, s.lms::go)
             tab == "questions" -> {
@@ -335,6 +345,49 @@ internal fun LessonPage(path: String, leaf: Leaf, s: Place) {
         if (!s.lms.teacher) {
             Spacer(Modifier.height(12.dp))
             QuietButton(say("Ask a question"), { s.lms.go("learn/questions/ask?lesson=${one.id}") })
+        }
+    }
+}
+
+/** The recording of a class: the video, and its parts to go to. */
+@Composable
+internal fun RecordingPage(path: String, leaf: Leaf, s: Place) {
+    val one = read(leaf.sheet, Recorded.serializer()) ?: return Unreadable(path, s.lms)
+    val c = MaterialTheme.colorScheme
+    val ink = subjectInk(one.subject.colour)
+    // The part that was pressed; pressed again, it begins again.
+    var part by remember(path) { mutableStateOf(-1) }
+    var pressed by remember(path) { mutableStateOf(0) }
+    PageBody(path, leaf, s.lms, top = { Hero(one.title, listOf(one.subject.name, one.sub).joinToString(", "), subjectColour(one.subject.colour), s.back, action = { one.edit?.let { edit -> RoundIcon(AppIcons.Pen, say("Change")) { s.lms.go(edit) } } }) }) {
+        Spacer(Modifier.height(18.dp))
+        one.video?.let { key(pressed) { Film(it, one.title, s.vm.learnSite, s.vm::openLink, from = one.parts.getOrNull(part)?.at) } }
+        if (one.parts.isNotEmpty()) {
+            Heading(say("Parts of the class"))
+            Card(padding = 0) {
+                one.parts.forEachIndexed { i, p ->
+                    if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.outlineVariant))
+                    val on = i == part
+                    Row(
+                        Modifier.fillMaxWidth().background(if (on) ink.copy(alpha = 0.1f) else Color.Transparent).selectable(selected = on, role = Role.Button) {
+                            part = i
+                            pressed++
+                        }.heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Text(p.clock, color = ink, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                        Text(p.name, color = c.onSurface, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        if (!s.lms.teacher) {
+            Spacer(Modifier.height(16.dp))
+            QuietButton(say("Ask a question"), { s.lms.go("learn/questions/ask?subject=${one.subject.id}") })
+        }
+        if (one.others.isNotEmpty()) {
+            Heading(say("Other recordings"))
+            Lines(one.others, AppIcons.Video, s.lms::follow)
         }
     }
 }

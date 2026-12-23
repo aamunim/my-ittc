@@ -11,6 +11,7 @@ use App\Models\Learn\ClassTime;
 use App\Models\Learn\File;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Material;
+use App\Models\Learn\Recording;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Task;
 use App\Models\Learn\Teacher;
@@ -86,8 +87,8 @@ class ContentController extends Controller
 
     public function deleteSubject(Subject $subject): RedirectResponse
     {
-        if ($subject->chapters()->exists() || $subject->materials()->exists() || Task::where('subject_id', $subject->id)->exists() || ClassTime::where('subject_id', $subject->id)->exists() || Lecture::where('subject_id', $subject->id)->exists()) {
-            return back()->with('notice', __('This subject has lessons, materials, assignments, classes in the routine or classes in the teachers\' repository. Delete those first, or only hide the subject.'));
+        if ($subject->chapters()->exists() || $subject->materials()->exists() || Task::where('subject_id', $subject->id)->exists() || ClassTime::where('subject_id', $subject->id)->exists() || Recording::newest()->where('subject_id', $subject->id)->exists() || Lecture::where('subject_id', $subject->id)->exists()) {
+            return back()->with('notice', __('This subject has lessons, materials, assignments, class recordings, classes in the routine or classes in the teachers\' repository. Delete those first, or only hide the subject.'));
         }
         Bin::drop($subject, 'subject', $subject->t('name'));
         Activity::log('deleted', __('LMS subject: :name', ['name' => $subject->t('name')]));

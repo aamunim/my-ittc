@@ -104,6 +104,9 @@ class ClassTime extends Model
 
     public ?Holiday $holiday = null;
 
+    // The day it stands for (Y-m-d), in Recording::missing().
+    public ?string $on = null;
+
     /** Who takes it by the routine: the one named for it, or all the subject's teachers. */
     public function ownTeachers(): Collection
     {

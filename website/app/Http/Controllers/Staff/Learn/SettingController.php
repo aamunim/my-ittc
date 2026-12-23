@@ -9,6 +9,7 @@ use App\Models\Learn\Contact;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Paper;
 use App\Models\Learn\Question;
+use App\Models\Learn\Recording;
 use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Teacher;
@@ -41,6 +42,7 @@ class SettingController extends Controller
         $count = (clone $active)->count();
         $today = Overview::today();
         $missed = $today->where('state', 'missed')->count();
+        $unseen = Recording::missing(ClassTime::query())->count();
         $oldest = (int) $owing->max('oldest');
         $old = $owing->firstWhere('oldest', $oldest);
         $since = fn (int $n) => trans_choice(':n day|:n days', $n, ['n' => Local::digits($n)]);
@@ -58,6 +60,7 @@ class SettingController extends Controller
             'needs' => array_filter([
                 [$missed, 'done', 'r', trans_choice('class without a roll call|classes without a roll call', $missed), null, '#today'],
                 [$papers, 'pen', $oldest > 7 ? 'r' : 'y', trans_choice('paper waits for marks|papers wait for marks', $papers), $oldest ? __('The oldest: :days, :name', ['days' => $since($oldest), 'name' => $old->t('name')]) : null, route('staff.lms.tasks')],
+                [$unseen, 'film', 'y', trans_choice('class without its recording|classes without their recording', $unseen), __('Online classes of the last :n days', ['n' => Local::digits(Recording::WAITS)]), route('staff.lms.recordings')],
                 [$open, 'chat', 'b', trans_choice('question without an answer|questions without an answer', $open), null, route('staff.lms.questions', ['open' => 1])],
                 [$away->count(), 'people', 'y', trans_choice('trainee worth a call|trainees worth a call', $away->count()), __('Away for long, work not handed in, or often absent'), route('staff.lms.students', ['show' => 'call'])],
                 [$again, 'phone', 'y', trans_choice('trainee to call again|trainees to call again', $again), __('The day set for the next call has come'), route('staff.lms.students', ['show' => 'again'])],

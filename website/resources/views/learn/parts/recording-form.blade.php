@@ -1,0 +1,5 @@
+{{-- A recording's own part of its form: for staff, and for teachers. --}}
+<label class="fld"><span>{{ __('YouTube link') }}</span><input name="link" value="{{ old('link', $one->link) }}" placeholder="https://youtu.be/…" maxlength="500" required><small>{{ __('Upload the video to YouTube as Unlisted: only those who have the link see it.') }}</small></label>
+<label class="fld"><span>{{ __('What the class was about') }}</span><input name="about" value="{{ old('about', $one->about) }}" maxlength="200"></label>
+<label class="fld"><span>{{ __('Parts of it, if you like') }}</span><textarea name="parts" rows="6" maxlength="10000" placeholder="0:00 {{ __('Start') }}&#10;12:30 {{ __('Kinds of question') }}">{{ old('parts', $one->partsText()) }}</textarea><small>{{ __('On each line the minute and a name. Pressed, the video goes there.') }}</small></label>
+@unless ($one->isTold())<label class="ck check"><input type="checkbox" name="tell" value="1" @checked($errors->any() ? old('tell') : ! $one->exists)><span>{{ __('Tell the trainees') }}</span></label>@endunless

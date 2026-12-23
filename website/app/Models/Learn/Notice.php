@@ -85,6 +85,7 @@ class Notice extends Model
             'cover' => __('You take this class in place of another teacher: :name, :day', ['name' => $name, 'day' => $this->day()]),
             'uncover' => __('You need not take this class any more: :name, :day', ['name' => $name, 'day' => $this->day()]),
             'covered' => __('Another teacher takes your class: :name, :day', ['name' => $name, 'day' => $this->day()]),
+            'recording' => __('The recording of your class is here: :name, :day', ['name' => $name, 'day' => $this->day()]),
             'yours' => __('You take your class yourself after all: :name, :day', ['name' => $name, 'day' => $this->day()]),
             'given' => __('You have a new subject or class: :name', ['name' => $name]),
             'observe' => __('You observe Practice Teaching at :name', ['name' => $name]),
@@ -103,7 +104,7 @@ class Notice extends Model
 
     public function icon(): string
     {
-        return ['task' => 'pen', 'quiz' => 'quiz', 'result' => 'mark', 'observed' => 'school', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar', 'cover' => 'calendar', 'uncover' => 'calendar', 'covered' => 'calendar', 'yours' => 'calendar', 'holiday' => 'calendar', 'given' => 'book', 'observe' => 'school', 'undone' => 'pen', 'more' => 'clock', 'again' => 'quiz', 'untaken' => 'quiz', 'diary' => 'school', 'unmarked' => 'pen', 'unanswered' => 'chat', 'slides' => 'stack'][$this->kind] ?? 'bell';
+        return ['task' => 'pen', 'quiz' => 'quiz', 'result' => 'mark', 'observed' => 'school', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar', 'cover' => 'calendar', 'uncover' => 'calendar', 'covered' => 'calendar', 'yours' => 'calendar', 'holiday' => 'calendar', 'given' => 'book', 'observe' => 'school', 'undone' => 'pen', 'more' => 'clock', 'again' => 'quiz', 'untaken' => 'quiz', 'diary' => 'school', 'unmarked' => 'pen', 'unanswered' => 'chat', 'slides' => 'stack', 'recording' => 'film'][$this->kind] ?? 'bell';
     }
 
     public function url(): string

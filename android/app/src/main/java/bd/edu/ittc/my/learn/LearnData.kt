@@ -69,6 +69,7 @@ fun pathOf(go: List<JsonPrimitive>): String? {
         "quiz" -> "learn/quizzes"
         "question" -> "learn/questions"
         "taught" -> "learn/teaching"
+        "recording" -> "learn/recordings"
         "repo" -> "teachers"
         "marks" -> return "learn/marks"
         "routine" -> return "learn/routine"
@@ -143,9 +144,9 @@ data class Step(val id: Long = 0, val title: String = "", val sub: String = "", 
 @Serializable
 data class Way(val to: String = "", val title: String = "")
 
-/** [tab]: lessons, materials, work or questions, and only that one's list is here. [add]: a teacher may add to it. */
+/** [tab]: lessons, recordings, materials, work or questions, and only that one's list is here. [add]: a teacher may add to it. [missing]: for its teacher, the classes whose recording is not there yet. */
 @Serializable
-data class Subject(val subject: Course = Course(), val tab: String = "lessons", val chapters: List<Chapter> = emptyList(), val rows: List<Line> = emptyList(), val questions: List<Asked> = emptyList(), val add: Way? = null) {
+data class Subject(val subject: Course = Course(), val tab: String = "lessons", val chapters: List<Chapter> = emptyList(), val rows: List<Line> = emptyList(), val questions: List<Asked> = emptyList(), val add: Way? = null, val missing: List<Line> = emptyList()) {
     @Serializable
     data class Chapter(val title: String = "", val here: Boolean = false, val done: Int = 0, val lessons: List<Step> = emptyList())
 }
@@ -190,6 +191,22 @@ data class Lesson(
 ) {
     @Serializable
     data class Go(val go: List<JsonPrimitive> = emptyList(), val title: String = "")
+}
+
+/** The recording of a class. [video]: YouTube's id of it. [edit]: for its teacher, the form that changes it. */
+@Serializable
+data class Recorded(
+    val title: String = "",
+    val sub: String = "",
+    val subject: Course = Course(),
+    val video: String? = null,
+    val parts: List<Part> = emptyList(),
+    val others: List<Line> = emptyList(),
+    val edit: String? = null,
+) {
+    /** It begins at second [at], which is [clock] as it is read. */
+    @Serializable
+    data class Part(val at: Int = 0, val clock: String = "", val name: String = "")
 }
 
 /** [kinds]: [["pdf", "PDF"], ...]. */

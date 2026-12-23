@@ -223,7 +223,7 @@ class Bin
         return match ($kind) {
             'subject' => ['book', __('Subject')], 'chapter' => ['stack', __('Chapter')], 'lesson' => ['book', __('Lesson')], 'material' => ['folder', __('Material')], 'task' => ['pen', __('Assignment')],
             'quiz' => ['quiz', __('Quiz')], 'bank' => ['quiz', __('Question of the bank')], 'question' => ['chat', __('Question')], 'answer' => ['chat', __('Answer')], 'faq' => ['chat', __('Common question')],
-            'school' => ['pulse', __('School')], 'class' => ['calendar', __('Class')], 'holiday' => ['calendar', __('Holiday')], 'post' => ['bell', __('Notice')], default => ['bin', $kind],
+            'school' => ['pulse', __('School')], 'class' => ['calendar', __('Class')], 'holiday' => ['calendar', __('Holiday')], 'recording' => ['film', __('Class recording')], 'post' => ['bell', __('Notice')], default => ['bin', $kind],
         };
     }
 }

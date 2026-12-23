@@ -53,12 +53,13 @@ class OfficeController extends Controller
         $todo = $waiting ? [['icon' => 'mail', 'title' => trans_choice(':n message to answer|:n messages to answer', $waiting, ['n' => Local::digits($waiting)]), 'sub' => __('From the website'), 'tag' => Local::digits($waiting), 'tone' => 'r', 'to' => 'staff/app/messages']] : [];
 
         return $this->say('home', [
-            'name' => session('staff.name'), 'todo' => $todo,
+            'name' => session('staff.name'), 'todo' => array_values(array_filter([OfficeLearnController::todo(), ...$todo])),
             'groups' => [
                 ['title' => __('Website'), 'tiles' => [
                     ...array_map(fn ($kind) => ['icon' => self::icon($kind), 'name' => $this->label($kind), 'to' => "staff/app/$kind"], array_keys(self::KINDS)),
                     ['icon' => 'mail', 'name' => __('Messages'), 'to' => 'staff/app/messages'],
                 ]],
+                ['title' => __('LMS'), 'tiles' => OfficeLearnController::tiles()],
             ],
         ]);
     }
@@ -116,14 +117,14 @@ class OfficeController extends Controller
     {
         $spec = $this->spec($kind);
 
-        return $this->form($records, $kind, (new $spec['model'])->fill($spec['new'] ?? []));
+        return $this->formOf($records, $kind, (new $spec['model'])->fill($spec['new'] ?? []));
     }
 
     public function edit(RecordController $records, string $kind, int $id): JsonResponse
     {
         $this->spec($kind);
 
-        return $this->form($records, $kind, Panel::query($kind)->findOrFail($id));
+        return $this->formOf($records, $kind, Panel::query($kind)->findOrFail($id));
     }
 
     /** The slides as they were put on the phone. */
@@ -174,7 +175,7 @@ class OfficeController extends Controller
         return redirect("staff/app/album/$photo->album_id")->with('ok', __('The photo is in the trash.'));
     }
 
-    private function form(RecordController $records, string $kind, Model $record): JsonResponse
+    private function formOf(RecordController $records, string $kind, Model $record): JsonResponse
     {
         $spec = $this->spec($kind);
         $all = $records->fields($kind, $record);
@@ -341,7 +342,7 @@ class OfficeController extends Controller
         }, $parts));
     }
 
-    private function say(string $page, array $data): JsonResponse
+    protected function say(string $page, array $data): JsonResponse
     {
         return response()->json($data + ['page' => "office.$page", 'csrf' => csrf_token()], options: JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)->header('Cache-Control', 'no-store, private');
     }

@@ -12,6 +12,8 @@ data class Desk(
     val papers: Few = Few(),
     val asked: Waiting = Waiting(),
     val rolls: Rolls = Rolls(),
+    /** Classes whose recording this one can add. */
+    val recordings: List<Line> = emptyList(),
     val classes: List<Lecture> = emptyList(),
     val subjects: List<Course> = emptyList(),
 ) {

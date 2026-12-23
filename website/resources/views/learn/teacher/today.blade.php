@@ -31,6 +31,7 @@
                     <ul class="ls">@foreach ($papers as $p) @php $days = (int) $p->sent_at->startOfDay()->diffInDays(today()); @endphp<li><a href="{{ route('learn.paper', $p->id) }}"><span class="av a{{ $p->student_id % 5 }}" aria-hidden="true">{{ mb_strtoupper(mb_substr($p->student->name, 0, 1)) }}</span><span class="grow"><b>{{ $p->student->name }}</b><small>{{ Local::digits($p->student->code) }}, {{ $p->task->t('title') }}</small></span><span class="tag {{ $days > 3 ? 'r' : '' }}">{{ $days ? trans_choice(':n day|:n days', $days, ['n' => Local::digits($days)]) : __('Today') }}</span></a></li>@endforeach</ul>
                     <p class="row"><a class="btn blue" href="{{ route('learn.paper', $first->id) }}">{{ __('Mark them one after another') }}</a></p></section>
             @endif
+            @if ($missing->isNotEmpty())<section><h2>{{ __('Recordings to add') }}</h2>@include('learn.parts.missing', ['missing' => $missing->take(4), 'adds' => true, 'of' => true])</section>@endif
             @if ($asked)<section><h2>{{ __('Questions without an answer') }}</h2><ul>@foreach ($questions as $q)@include('learn.parts.question')@endforeach</ul></section>@endif
             <section><h2>{{ __('My subjects') }}</h2>
                 @if ($subjects->isEmpty())<p>{{ __('The office has not given you a subject yet.') }}</p>@else<div class="scs">@foreach ($subjects as $s)@include('learn.parts.subject')@endforeach</div>@endif
