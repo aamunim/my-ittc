@@ -230,6 +230,28 @@ class SiteTest extends TestCase
         $this->assertSame(1, substr_count($page, '<h1'));
     }
 
+    public function test_a_poster_is_shown_whole_with_its_words_below(): void
+    {
+        app(Site::class)->save('design', 'ga');
+        $slide = $this->item(['type' => 'slide', 'title' => '', 'title_en' => 'Poster', 'link' => '/notices', 'image' => 'images/a.webp', 'show_whole' => true, 'show_title' => false]);
+        $see = function () {
+            $this->app->forgetScopedInstances();
+
+            return $this->get('/')->assertOk();
+        };
+        // Alone it is the link itself, and the slider is as high as it.
+        $see()->assertSee('posters fits', false)->assertSee('/notices" class="poster"', false)->assertSee('alt="Poster"', false);
+
+        $slide->update(['show_title' => true, 'heading_en' => 'Below it', 'show_heading' => true]);
+        $see()->assertSee('<div class="poster"', false)->assertSeeInOrder(['class="poster"', 'Below it', 'class="foot"'], false);
+
+        $this->item(['type' => 'slide', 'title' => '', 'title_en' => 'Cut to size', 'image' => 'images/b.webp']);
+        $see()->assertSee(' posters"', false)->assertDontSee('fits', false);
+
+        $slide->update(['image' => null]);
+        $see()->assertDontSee('class="poster"', false);
+    }
+
     public function test_the_first_slides_are_what_the_site_showed_before(): void
     {
         $migration = require database_path('migrations/2027_01_13_000000_add_looks_to_slides.php');

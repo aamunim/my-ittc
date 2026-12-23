@@ -9,9 +9,12 @@
     $own = $site->get('hero_image');
     // The first heading is the page's; without one the page still has a name.
     $main = $frames->search(fn ($f) => filled($f['heading']));
+    // A picture shown whole gives the slider its height; one that is cut takes the height that is set.
+    $whole = $frames->filter(fn ($f) => $f['whole'] ?? false)->count();
+    $allWhole = $whole === $frames->count();
     $seconds = min(30, max(3, (int) $site->get('slider_seconds')));
 @endphp
-<section @class(['stage', "s-$design", "mv-$move", 'feet' => $frames->contains(fn ($f) => filled($f['foot'])), 'one' => ! $many]) data-slides data-seconds="{{ $seconds }}" @if ($auto) data-auto @endif
+<section @class(['stage', "s-$design", "mv-$move", 'feet' => $frames->contains(fn ($f) => filled($f['foot'])), 'one' => ! $many, 'posters' => $whole, 'fits' => $allWhole]) data-slides data-seconds="{{ $seconds }}" @if ($auto) data-auto @endif
     aria-label="{{ __('News of the college') }}" style="--s:{{ $seconds }}s;--h:{{ ['low' => '440px', 'middle' => '560px', 'high' => '680px', 'screen' => 'calc(100svh - 216px)'][$of('slider_height')] }}">
     @if ($main === false)<h1 class="sr">{{ $site->get('name') }}</h1>@endif
     <div class="frames">
@@ -20,8 +23,18 @@
                 $image = $f['image'] ?? $own;
                 $said = filled($f['heading']) || filled($f['note']) || $f['buttons'];
             @endphp
-            <div @class(['frame', 'at-'.($design === 'middle' ? 'middle' : $f['side']), 'on' => $loop->first, 'bare' => ! $said, 'footed' => filled($f['foot']), 'upright' => $f['phone']]) style="--dark:{{ $f['dark'] / 100 }}" @if (! $loop->first) inert @endif>
-                @if ($image)
+            <div @class(['frame', 'at-'.($design === 'middle' ? 'middle' : $f['side']), 'on' => $loop->first, 'bare' => ! $said, 'footed' => filled($f['foot']), 'upright' => $f['phone'], 'whole' => $f['whole'] ?? false]) style="--dark:{{ $f['dark'] / 100 }}" @if (! $loop->first) inert @endif>
+                @if ($f['whole'] ?? false)
+                    @php $alone = ! $said && blank($f['foot']) && $f['url']; @endphp
+                    <picture class="behind" aria-hidden="true">
+                        @if ($f['phone'])<source media="(max-width:860px)" srcset="{{ Media::url($f['phone']) }}">@endif
+                        <img src="{{ Media::url($image) }}" alt="" loading="lazy">
+                    </picture>
+                    <{!! $alone ? 'a href="'.e($f['url']).'"' : 'div' !!} class="poster"><picture>
+                        @if ($f['phone'])<source media="(max-width:860px)" srcset="{{ Media::url($f['phone']) }}" {!! Media::size($f['phone']) !!}>@endif
+                        <img src="{{ Media::url($image) }}" alt="{{ $f['name'] }}" {!! Media::size($image) !!} @if ($loop->first) fetchpriority="high" @else loading="lazy" @endif>
+                    </picture></{{ $alone ? 'a' : 'div' }}>
+                @elseif ($image)
                     <picture>
                         @if ($f['phone'])<source media="(max-width:860px)" srcset="{{ Media::url($f['phone']) }}">@endif
                         <img src="{{ Media::url($image) }}" alt="" @if ($loop->first) fetchpriority="high" @else loading="lazy" @endif>
@@ -56,7 +69,7 @@
         @if ($many && $site->get('slider_dots'))
             <span class="dots">@foreach ($frames as $i => $f)<button type="button" data-to="{{ $i }}" aria-label="{{ __('Slide :n', ['n' => App\Support\Local::digits($i + 1)]) }}" @if ($loop->first) aria-current="true" @endif></button>@endforeach</span>
         @endif
-        @if ($auto || $move === 'zoom')
+        @if ($auto || ($move === 'zoom' && ! $allWhole))
             <button type="button" data-pause data-play="{{ __('Play') }}" aria-label="{{ __('Pause') }}"><svg class="i" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg><svg class="i" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></button>
         @endif
     </div>
