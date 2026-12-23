@@ -41,12 +41,14 @@ private val DRAWN = listOf(
     Regex("learn/questions"),
     Regex("learn/questions/\\d+"),
     Regex("learn/questions/ask"),
+    Regex("learn/questions/common"),
     Regex("learn/marks"),
+    Regex("learn/marks/sheet"),
     Regex("learn/attendance"),
     Regex("learn/teaching"),
     Regex("learn/teaching/\\d+"),
     Regex("learn/teaching/edit(/\\d+)?"),
-    Regex("learn/notices"),
+    Regex("learn/notices(/\\d+)?"),
     Regex("learn/teaching/portfolio(/\\d+)?"),
     // A teacher's.
     Regex("learn/work/edit(/\\d+)?"),
@@ -538,12 +540,13 @@ class Academic(
         const val SUBJECTS = "learn/subjects"
         const val TEACHING = "learn/teaching"
         const val REPO = "teachers"
+        const val COMMON = "learn/questions/common"
 
         /** A class the trainee wrote: it has its own number. */
         val ONE_CLASS = Regex(".*/observe/\\d+/\\d+")
         val NOT_NOW = setOf(NO_NETWORK, "failed", "unavailable", "too_many_requests")
-        val STAFF_AHEAD = listOf("learn/routine", TEACHING, "learn/work", SUBJECTS, REPO, "learn/materials")
-        val AHEAD = listOf("learn/routine", "learn/work", SUBJECTS, "learn/materials", "learn/marks", "learn/attendance")
+        val STAFF_AHEAD = listOf("learn/routine", TEACHING, "learn/work", SUBJECTS, REPO, "learn/materials", COMMON)
+        val AHEAD = listOf("learn/routine", "learn/work", SUBJECTS, "learn/materials", "learn/marks", "learn/attendance", COMMON)
     }
 }
 

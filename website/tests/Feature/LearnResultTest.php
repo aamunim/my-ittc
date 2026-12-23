@@ -117,6 +117,41 @@ class LearnResultTest extends LearnTestCase
         $this->get("$url?batch={$this->batch->id}&student={$this->people[2]->id}")->assertSee('৬৭.৫');
     }
 
+    public function test_a_trainee_s_own_result_sheet_on_the_web_and_in_the_app(): void
+    {
+        $me = $this->people[2];
+        $app = fn (string $url = '/learn/marks/sheet') => $this->as($me)->getJson($url)->assertOk();
+        // Nothing is published for this one yet.
+        $this->as($me)->get('/learn/marks/sheet')->assertRedirect('/learn/marks');
+        $app('/learn/marks')->assertJsonPath('sheet', false);
+
+        $this->publish([1 => [90, 91], 2 => [75, 60], 3 => [55]]);
+        $app('/learn/marks')->assertJsonPath('sheet', true);
+        $page = $app()->assertJsonPath('page', 'sheet')->assertJsonPath('title', 'Result sheet')->assertJsonPath('facts.0.text', 'Trainee 2')->json();
+        $this->assertSame(['Assignments', 'Quizzes', 'Mid-term', 'Practice Teaching', 'Total'], array_map(fn ($h) => $h['name'], $page['head']));
+        $this->assertSame([['Psychology', ['15', '5', '25', '30', '75'], null], ['Skills', ['15', '5', '10', '30', '60'], null], ['History', [], 'Not published yet']], array_map(fn ($r) => [$r['name'], $r['cells'], $r['wait']], $page['rows']));
+        $this->assertSame([['Average', '67.5'], ['Attendance', '–']], array_map(fn ($s) => [$s['name'], $s['text']], $page['sums']));
+        $this->assertSame(['Examination committee', 'Principal'], $page['signs']);
+
+        // With grades: one subject under the pass mark, and the office leaves some of it out.
+        Results::saveRules($this->rules(['pass' => '65', 'marks' => ['A' => '70', 'B' => '65']]));
+        Results::saveOptions('result', ['grade' => 1, 'signs' => ['', '', '']]);
+        $page = $app()->json();
+        $this->assertSame(['75', 'A', false, '60', 'F', true], [...array_slice($page['rows'][0]['cells'], -2), $page['rows'][0]['bad'], ...array_slice($page['rows'][1]['cells'], -2), $page['rows'][1]['bad']]);
+        $this->assertSame([['Average', '67.5'], ['Grade', 'F'], ['Result', 'Not passed']], array_map(fn ($s) => [$s['name'], $s['text']], $page['sums']));
+        $this->assertCount(2, $page['rows']);
+        $this->assertSame([], $page['signs']);
+        $this->as($me)->get('/learn/marks')->assertSee('/learn/marks/sheet');
+        $this->as($me)->get('/learn/marks/sheet')->assertOk()->assertSeeInOrder(['Trainee 2', 'Psychology', '75', 'Not passed'])->assertDontSee('Trainee 1');
+        $this->as($me)->get('/bn/learn/marks/sheet')->assertOk()->assertSee('৬৭.৫');
+
+        // An overdue fee shuts it with the other marks; a teacher has none.
+        $this->fee('limit', ['lesson']);
+        $me->update(['overdue' => 5000, 'overdue_since' => today()->subDays(60)]);
+        $app()->assertJsonPath('shut', true);
+        $this->as($this->teacher())->get('/learn/marks/sheet')->assertRedirect('/learn/marks');
+    }
+
     public function test_the_tabulation_sheet_and_its_excel_file(): void
     {
         $url = '/staff/lms/results/tabulation';

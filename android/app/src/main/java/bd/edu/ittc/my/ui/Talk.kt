@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,11 +59,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.edu.ittc.my.learn.Academic
 import bd.edu.ittc.my.learn.Asking
 import bd.edu.ittc.my.learn.Attached
+import bd.edu.ittc.my.learn.Common
 import bd.edu.ittc.my.learn.Diary
 import bd.edu.ittc.my.learn.Forum
 import bd.edu.ittc.my.learn.Leaf
 import bd.edu.ittc.my.learn.Marks
 import bd.edu.ittc.my.learn.Notices
+import bd.edu.ittc.my.learn.Notified
 import bd.edu.ittc.my.learn.Presence
 import bd.edu.ittc.my.learn.Talk
 import bd.edu.ittc.my.learn.Taught
@@ -140,6 +143,19 @@ internal fun QuestionsPage(path: String, first: Leaf, s: Place) {
             MainButton(say("Ask a question"), { s.lms.go("learn/questions/ask" + if (subject > 0) "?subject=$subject" else "") }, icon = AppIcons.Chat)
             Spacer(Modifier.height(14.dp))
         }
+        val common = (seen ?: read(first.sheet, Forum.serializer()))?.common ?: 0
+        if (common > 0) {
+            Card(onClick = { s.lms.go("learn/questions/common") }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(say("Common questions"), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                        Text(if (common == 1) say("1 answer from the college") else say("{0} answers from the college", common), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                    }
+                    Icon(AppIcons.Next, contentDescription = null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
         when {
             seen == null -> Waiting(key, leaf, s.lms)
             seen.rows.isEmpty() -> Nothing(if (words.isEmpty()) say("No questions yet.") else say("Nothing found."), AppIcons.Chat)
@@ -147,6 +163,48 @@ internal fun QuestionsPage(path: String, first: Leaf, s: Place) {
                 Questions(seen.rows, s.lms::go)
                 More(key, leaf, s.lms)
             }
+        }
+    }
+}
+
+/** The questions many ask. All of them are on the phone, so searching needs no internet. */
+@Composable
+internal fun CommonPage(path: String, leaf: Leaf, s: Place) {
+    val all = read(leaf.sheet, Common.serializer()) ?: return Unreadable(path, s.lms)
+    val c = MaterialTheme.colorScheme
+    var typed by rememberSaveable { mutableStateOf("") }
+    var open by rememberSaveable { mutableStateOf(listOf<Long>()) }
+    val words = typed.trim().lowercase()
+    val groups = all.with(words)
+    PageBody(path, leaf, s.lms, top = { Hero(say("Common questions"), onBack = s.back) { Search(typed, say("Search the questions")) { typed = it } } }) {
+        if (groups.isEmpty()) {
+            Spacer(Modifier.height(18.dp))
+            Nothing(if (words.isEmpty()) say("No common questions yet.") else say("Nothing found."), AppIcons.Chat)
+        }
+        groups.forEach { group ->
+            Heading(group.title)
+            Card(padding = 0) {
+                group.rows.forEachIndexed { i, one ->
+                    // What is looked for may be in the answer.
+                    val shown = one.id in open || words.isNotEmpty()
+                    if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.outlineVariant))
+                    val how = if (shown) say("Answer shown") else say("Answer hidden")
+                    Row(
+                        Modifier.fillMaxWidth().clickable(role = Role.Button, enabled = words.isEmpty()) { open = if (one.id in open) open - one.id else open + one.id }
+                            .semantics { stateDescription = how }.heightIn(min = 56.dp).padding(16.dp, 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(one.title, color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.5.sp, lineHeight = 21.sp, modifier = Modifier.weight(1f))
+                        if (words.isEmpty()) Icon(if (shown) AppIcons.Minus else AppIcons.Plus, contentDescription = null, Modifier.size(18.dp), tint = c.primary)
+                    }
+                    if (shown) Prose(one.text, s.vm::openLink, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
+                }
+            }
+        }
+        if (!s.lms.teacher) {
+            Spacer(Modifier.height(18.dp))
+            QuietButton(say("Ask a question"), { s.lms.go("learn/questions/ask") })
         }
     }
 }
@@ -300,6 +358,10 @@ internal fun MarksPage(path: String, leaf: Leaf, s: Place) {
     PageBody(path, leaf, s.lms, top = { Hero(say("Marks"), say("Only what has been published."), onBack = s.back) }) {
         s.Fee(leaf)
         Spacer(Modifier.height(18.dp))
+        if (all.sheet) {
+            QuietButton(say("Result sheet"), { s.lms.go("learn/marks/sheet") })
+            Spacer(Modifier.height(14.dp))
+        }
         if (all.grades.isEmpty() && all.tasks.isEmpty() && all.quizzes.isEmpty()) Nothing(say("No marks yet."), AppIcons.Mark)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             all.grades.forEach { g ->
@@ -508,6 +570,25 @@ internal fun NoticesPage(path: String, leaf: Leaf, s: Place) {
             }
         }
         More(path, leaf, s.lms)
+    }
+}
+
+/** A notice from the college, whole, with its file. Opening it is reading it. */
+@Composable
+internal fun NoticePage(path: String, leaf: Leaf, s: Place) {
+    val one = read(leaf.sheet, Notified.serializer()) ?: return Unreadable(path, s.lms)
+    val busy by s.lms.busy.collectAsStateWithLifecycle()
+    PageBody(path, leaf, s.lms, top = { Hero(one.title.ifEmpty { say("Notice") }, one.sub.ifEmpty { null }, onBack = s.back) }) {
+        Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // Taken back, or not for this one.
+            one.notice?.let { Nothing(it, AppIcons.Bell) }
+            if (!one.body.isNullOrBlank()) Card { SelectionContainer { Prose(one.body, s.vm::openLink) } }
+            one.file?.let {
+                Shown(it, one.title, s.lms)
+                if (it.kind == "other") Text(it.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Download(it, one.title, s.lms, busy)
+            }
+        }
     }
 }
 

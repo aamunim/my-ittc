@@ -2,7 +2,7 @@
 @section('title', __('Marks'))
 @php use App\Support\{Gradebook, Local, Results}; @endphp
 @section('content')
-    <h1>{{ __('Marks') }}</h1>
+    <div class="row"><h1 class="grow">{{ __('Marks') }}</h1>@if ($sheet)<a class="btn line" href="{{ route('learn.sheet') }}">{{ __('Result sheet') }}</a>@endif</div>
     <p class="sub">{{ __('Only what has been published.') }}</p>
     @include('learn.fee')
     @if ($grades->isNotEmpty())<div class="sums">@foreach ($grades as $g)

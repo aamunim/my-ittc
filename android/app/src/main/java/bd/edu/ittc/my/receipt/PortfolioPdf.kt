@@ -1,6 +1,7 @@
 package bd.edu.ittc.my.receipt
 
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
@@ -14,6 +15,8 @@ import java.io.ByteArrayOutputStream
 
 // The practice teaching portfolio as a PDF (A4), drawn on the phone. Long plans go on over the pages.
 
+internal const val PAGE_WIDE = 595f
+internal const val PAGE_SIDE = 44f
 private const val W = 595
 private const val H = 842
 private const val M = 44f
@@ -21,7 +24,7 @@ private const val FOOT = 40f
 
 fun portfolioPdf(all: Portfolio, logo: ByteArray?): ByteArray {
     val book = Pages(all.file)
-    book.head(all, logo)
+    book.head(all.college, all.title, all.facts, logo)
     all.classes.forEachIndexed { i, one ->
         book.gap(16f)
         // A title is not left alone at the foot of a page.
@@ -55,11 +58,16 @@ fun portfolioPdf(all: Portfolio, logo: ByteArray?): ByteArray {
 /** Lines that begin with a dash, as a list. */
 private fun listed(text: String): String = text.trim().lines().joinToString("\n") { it.replaceFirst(Regex("^\\s*[-•*]\\s+"), "•  ") }
 
-private class Pages(private val name: String) {
+/** A4 pages with a foot, one after another. */
+internal class Pages(private val name: String) {
     private val doc = PdfDocument()
     private var count = 1
     private var page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, count).create())
-    private var y = M
+    var y = M
+    val canvas: Canvas get() = page.canvas
+
+    /** How far down there is room. */
+    val low = H - FOOT
 
     private fun end() {
         page.canvas.drawText(digits("$name,  $count"), M, H - 22f, paint(8f, MUTED))
@@ -128,7 +136,7 @@ private class Pages(private val name: String) {
         words(a, by, wide = W - 2 * M - right - 12)
     }
 
-    fun head(all: Portfolio, logo: ByteArray?) {
+    fun head(college: String, title: String, facts: List<Portfolio.Fact>, logo: ByteArray?) {
         val picture = logo?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() }
         var x = M
         if (picture != null) {
@@ -136,12 +144,12 @@ private class Pages(private val name: String) {
             page.canvas.drawBitmap(picture, null, RectF(M, y, M + picture.width * scale, y + picture.height * scale), Paint(Paint.FILTER_BITMAP_FLAG))
             x = M + 64
         }
-        words(all.college, paint(11f, bold = true), x)
-        words(all.title, paint(19f, BRAND, bold = true), x)
+        words(college, paint(11f, bold = true), x)
+        words(title, paint(19f, BRAND, bold = true), x)
         y = maxOf(y, M + if (picture != null) 60f else 0f)
         gap(6f)
         rule()
-        all.facts.forEach { fact ->
+        facts.forEach { fact ->
             page.canvas.drawText(fact.name, M, y - paint(10f).ascent(), paint(10f, MUTED))
             words(fact.text, paint(10f, bold = true), M + 170)
         }

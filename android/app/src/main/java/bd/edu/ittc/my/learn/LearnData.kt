@@ -295,7 +295,20 @@ data class Score(
 data class Named(val id: Long = 0, val name: String = "")
 
 @Serializable
-data class Forum(val rows: List<Asked> = emptyList(), val subjects: List<Named> = emptyList())
+data class Forum(val rows: List<Asked> = emptyList(), val subjects: List<Named> = emptyList(), val common: Int = 0)
+
+/** The questions many ask, with the college's answers: about everything first, then by subject. */
+@Serializable
+data class Common(val groups: List<Group> = emptyList()) {
+    @Serializable
+    data class Group(val title: String = "", val rows: List<Row> = emptyList())
+
+    @Serializable
+    data class Row(val id: Long = 0, val title: String = "", val text: String = "")
+
+    /** Those with [words] in the question or its answer. */
+    fun with(words: String): List<Group> = groups.map { g -> g.copy(rows = g.rows.filter { words in it.title.lowercase() || words in it.text.lowercase() }) }.filter { it.rows.isNotEmpty() }
+}
 
 @Serializable
 data class Talk(val question: Asked = Asked(), val canDelete: Boolean = false)
@@ -305,10 +318,36 @@ data class Talk(val question: Asked = Asked(), val canDelete: Boolean = false)
 data class Asking(val subjects: List<Named> = emptyList(), val subject: Long? = null, val lesson: Named? = null, val anonymous: Boolean = false)
 
 @Serializable
-data class Marks(val grades: List<Grade> = emptyList(), val tasks: List<Line> = emptyList(), val quizzes: List<Line> = emptyList()) {
+data class Marks(val sheet: Boolean = false, val grades: List<Grade> = emptyList(), val tasks: List<Line> = emptyList(), val quizzes: List<Line> = emptyList()) {
     /** The published in-course marks of a subject. */
     @Serializable
     data class Grade(val subject: String = "", val colour: Int? = null, val total: String = "", val part: Int = 0, val on: String = "", val parts: List<Work.Point> = emptyList())
+}
+
+/** The published marks as the office prints them, to keep as a PDF named [file]. The first [parts] of [head] come before the total. */
+@Serializable
+data class ResultSheet(
+    val college: String = "",
+    val title: String = "",
+    val under: String = "",
+    val file: String = "",
+    val facts: List<Portfolio.Fact> = emptyList(),
+    val parts: Int = 0,
+    val head: List<Head> = emptyList(),
+    val rows: List<Row> = emptyList(),
+    val sums: List<Sum> = emptyList(),
+    val notes: List<String> = emptyList(),
+    val signs: List<String> = emptyList(),
+) {
+    @Serializable
+    data class Head(val name: String = "", val most: String? = null)
+
+    /** A subject: a cell under each of the head, or why there is none ([wait]). [bad]: under the pass mark. */
+    @Serializable
+    data class Row(val name: String = "", val cells: List<String> = emptyList(), val bad: Boolean = false, val wait: String? = null)
+
+    @Serializable
+    data class Sum(val name: String = "", val text: String = "", val bad: Boolean = false)
 }
 
 /** The attendance. [low]: under what the college asks for. */
@@ -353,6 +392,10 @@ data class Portfolio(val college: String = "", val title: String = "", val file:
 
 @Serializable
 data class Notices(val rows: List<Line> = emptyList())
+
+/** One notice, whole. When it is taken back there is only [notice], which says so. */
+@Serializable
+data class Notified(val title: String = "", val sub: String = "", val body: String? = null, val file: Attached? = null, val notice: String? = null)
 
 /** One page as it came, not taken apart yet: [frame] is read, the rest when it is shown. */
 class Sheet(val text: String) {
