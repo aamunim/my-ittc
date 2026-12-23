@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Site;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -12,9 +13,13 @@ class SecurityHeaders
     {
         $response = $next($request);
         $headers = $response->headers;
+        $private = $request->is('staff', 'staff/*', 'learn', 'learn/*', 'bn/learn', 'bn/learn/*', 'teachers', 'teachers/*', 'bn/teachers', 'bn/teachers/*');
+        // Google Analytics: on the public pages, once staff have given its ID.
+        $google = ! $private && rescue(fn () => filled(app(Site::class)->get('ga_id')), false, false);
         $headers->set('Content-Security-Policy', implode('; ', [
             "default-src 'self'",
-            "img-src 'self' data: blob: https://i.ytimg.com",
+            "img-src 'self' data: blob: https://i.ytimg.com".($google ? ' https://*.google-analytics.com https://*.googletagmanager.com' : ''),
+            ...$google ? ["script-src 'self' https://*.googletagmanager.com", "connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com"] : [],
             "style-src 'self' 'unsafe-inline'",
             "media-src 'self' blob:",
             'frame-src https://www.youtube-nocookie.com',
@@ -26,7 +31,6 @@ class SecurityHeaders
         $headers->set('X-Content-Type-Options', 'nosniff');
         $headers->set('X-Frame-Options', 'DENY');
         $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        $private = $request->is('staff', 'staff/*', 'learn', 'learn/*', 'bn/learn', 'bn/learn/*', 'teachers', 'teachers/*', 'bn/teachers', 'bn/teachers/*');
         // Teachers speak their comments; nothing else on the site needs the microphone.
         $headers->set('Permissions-Policy', 'camera=(), microphone=('.($request->is('learn/*', 'bn/learn/*') ? 'self' : '').'), geolocation=()');
         if ($private) {

@@ -1,6 +1,10 @@
 // Staff only. The words and the sending of files are in send.js.
 (() => {
   const t = window.ittcText;
+  // Staff looking at the site are not its visitors (count.js).
+  try {
+    localStorage.setItem('ittc-staff', '1');
+  } catch { /* they are counted, then */ }
   const headers = { 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content, Accept: 'application/json' };
 
   // Menus opened by a button: the "new" one, and on a phone the main one.

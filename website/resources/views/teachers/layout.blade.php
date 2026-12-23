@@ -41,5 +41,6 @@
 <footer class="foot"><a href="{{ route('home') }}">{{ $site->get('name') }}</a>@if ($phone = $site->get('phone'))<a href="tel:+{{ $site::dial($phone) }}">{{ $phone }}</a>@endif</footer>
 @if ($bangla)<script src="{{ $v('js/staff-bn.js') }}" defer></script>@endif
 @foreach (['learn', 'send', 'repo'] as $script)<script src="{{ $v("js/$script.js") }}" defer></script>@endforeach
+@include('parts.count', ['who' => $me ?? null])
 </body>
 </html>

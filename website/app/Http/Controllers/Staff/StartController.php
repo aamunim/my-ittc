@@ -15,7 +15,7 @@ use App\Support\LinkCheck;
 use App\Support\Local;
 use App\Support\Panel;
 use App\Support\Site;
-use App\Support\Visits;
+use App\Support\Usage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
@@ -25,7 +25,7 @@ class StartController extends Controller
 {
     public function show(LinkCheck $links): View
     {
-        return view('staff.dashboard', ['todo' => $this->todo($links), 'visitors' => Visits::days(7), 'days' => 7, 'change' => Visits::change(7), 'pages' => Visits::pages(7, 3), 'activities' => Activity::latest('id')->limit(6)->get()]);
+        return view('staff.dashboard', ['todo' => $this->todo($links), 'visitors' => Usage::days(7), 'days' => 7, 'change' => Usage::change(7), 'pages' => Usage::pages(7, 3, 'web'), 'activities' => Activity::latest('id')->limit(6)->get()]);
     }
 
     /** What waits for someone: [icon, colour, title, note, button, address]. */

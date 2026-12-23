@@ -4,25 +4,54 @@ namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Models\Album;
+use App\Models\Learn\Batch;
 use App\Support\Library;
 use App\Support\LinkCheck;
 use App\Support\Panel;
-use App\Support\Visits;
+use App\Support\Sheet;
+use App\Support\Usage;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** What the site tells about itself: who came, what comes when, and whether all is well. */
 class ReportController extends Controller
 {
-    public function visits(Request $request): View
+    public function visits(Request $request): View|BinaryFileResponse
     {
-        $days = in_array((int) $request->query('days'), [7, 30, 90]) ? (int) $request->query('days') : 30;
+        $days = in_array((int) $request->query('days'), [1, 7, 30, 90, 365]) ? (int) $request->query('days') : 30;
+        $place = in_array($request->query('place'), Usage::PLACES) ? $request->query('place') : null;
+        $teachers = $request->query('who') === 'teachers';
+        $batch = $request->integer('batch') ?: null;
+        $people = in_array($place, ['lms', 'app']) || $request->query('excel') === 'people' ? Usage::people($days, $teachers, $batch) : null;
+        $visitors = Usage::days(max($days, 7), $place);
+        $daily = Usage::daily($days, $place);
+        if ($request->query('excel')) {
+            return $this->sheet($request->query('excel') === 'people' ? [
+                [__('Name'), ...$teachers ? [] : [__('Roll'), __('Batch')], __('Minutes'), __('Days'), __('Last came')],
+                ...$people->map(fn ($p) => [$p->who->called(), ...$teachers ? [] : [$p->who->code, $p->who->batch?->label()], (int) round($p->seconds / 60), $p->days, $p->last?->format('Y-m-d H:i') ?? __('Has not come')]),
+            ] : [
+                [__('Day'), __('people'), __('Visits'), __('Minutes')],
+                ...$visitors->take(-$days)->map(fn ($n, $day) => [$day, $n, (int) ($daily[$day]->visits ?? 0), (int) round(($daily[$day]->seconds ?? 0) / 60)])->values(),
+            ], $place ?? 'all');
+        }
 
-        return view('staff.visits', ['days' => $days, 'visitors' => Visits::days($days), 'change' => Visits::change($days), 'pages' => Visits::pages($days, 20)]);
+        return view('staff.visits', [
+            'days' => $days, 'place' => $place, 'visitors' => $visitors, 'daily' => $daily, 'change' => Usage::change($days, $place), 'sum' => Usage::sum($days, $place), 'now' => Usage::now($place),
+            'pages' => Usage::pages($days, 20, $place), 'devices' => Usage::by('device', $days, $place), 'sources' => Usage::by('source', $days, $place), 'since' => Usage::since(),
+            'people' => $people, 'teachers' => $teachers, 'batch' => $batch, 'batches' => $people && ! $teachers ? Batch::whereHas('students', fn ($q) => $q->where('is_active', true))->get() : collect(),
+        ]);
+    }
+
+    private function sheet(array $rows, string $name): BinaryFileResponse
+    {
+        [$path, $type] = Sheet::make($rows);
+
+        return response()->download($path, "visitors-$name-".now()->format('Y-m-d').".$type")->deleteFileAfterSend();
     }
 
     /** A month, Sunday first: on each day what comes on the site and what leaves it. */

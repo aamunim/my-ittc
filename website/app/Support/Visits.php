@@ -10,10 +10,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-/** How many came and what they read. No cookie, and neither the address nor the browser is kept. */
+/** How often each page has been opened, as the server sees it. Who came and for how long is in Usage. */
 class Visits
 {
-    // Counted beside the pages, so their names begin with a star.
+    // Counted beside the pages, so their names begin with a star. Visitors: until visits were timed.
     private const VISITORS = '*';
 
     private const TRAINEES = '*lms';
@@ -22,23 +22,23 @@ class Visits
 
     public static function count(Request $request): void
     {
-        $agent = (string) $request->userAgent();
-        if (preg_match(self::ROBOTS, $agent) || str_contains((string) $request->header('Sec-Purpose', $request->header('Purpose')), 'prefetch')) {
+        if (self::isRobot($request) || str_contains((string) $request->header('Sec-Purpose', $request->header('Purpose')), 'prefetch')) {
             return;
         }
-        $day = today()->toDateString();
         // The same page in either language.
         $page = '/'.trim(preg_replace('~^/bn(?=/|$)~', '', $request->getPathInfo()), '/');
-        self::add($day, mb_substr($page, 0, 150));
-        if (DB::table('visitors')->insertOrIgnore(['code' => hash_hmac('sha256', "$day|{$request->ip()}|$agent", config('app.key')), 'day' => $day])) {
-            self::add($day, self::VISITORS);
-        }
+        self::add(today()->toDateString(), mb_substr($page, 0, 150));
     }
 
     /** How often each of these pages has been opened since the site began: page => count. */
     public static function of(array $pages): Collection
     {
         return DB::table('visits')->whereIn('page', $pages)->groupBy('page')->selectRaw('page, sum(n) as n')->pluck('n', 'page');
+    }
+
+    public static function isRobot(Request $request): bool
+    {
+        return (bool) preg_match(self::ROBOTS, (string) $request->userAgent());
     }
 
     private static function add(string $day, string $page): void
@@ -55,42 +55,31 @@ class Visits
     /** Trainees in the LMS on each of the last days: date => count. */
     public static function trainees(int $days): Collection
     {
-        return self::days($days, self::TRAINEES);
-    }
-
-    /** Visitors of each of the last days: date => count. */
-    public static function days(int $days, string $of = self::VISITORS): Collection
-    {
         $from = CarbonImmutable::today()->subDays($days - 1);
-        $counts = DB::table('visits')->where('page', $of)->where('day', '>=', $from->toDateString())->pluck('n', 'day')
-            ->mapWithKeys(fn ($n, $day) => [substr($day, 0, 10) => (int) $n]);
+        $counts = self::counted(self::TRAINEES, $from->toDateString(), today()->toDateString());
 
         return collect(range(0, $days - 1))->mapWithKeys(fn ($i) => [($day = $from->addDays($i)->toDateString()) => $counts[$day] ?? 0]);
     }
 
-    /** Against the same number of days before, in per cent; null when not all of them were counted. */
-    public static function change(int $days): ?int
+    /** Visitors of the days before visits were timed: date => count. */
+    public static function old(string $from, string $to): Collection
     {
-        $first = DB::table('visits')->where('page', self::VISITORS)->min('day');
-        if (! $first || substr($first, 0, 10) > today()->subDays($days * 2 - 1)->toDateString()) {
-            return null;
-        }
-        $both = self::days($days * 2)->values();
-        $before = $both->take($days)->sum();
-
-        return $before ? (int) round(($both->skip($days)->sum() / $before - 1) * 100) : null;
+        return self::counted(self::VISITORS, $from, $to);
     }
 
-    /** The pages opened most: [name, address, count]. */
-    public static function pages(int $days, int $limit): Collection
+    private static function counted(string $what, string $from, string $to): Collection
     {
-        return DB::table('visits')->where('page', 'not like', '*%')->where('day', '>=', today()->subDays($days - 1)->toDateString())
-            ->groupBy('page')->selectRaw('page, sum(n) as total')->orderByDesc('total')->orderBy('page')->limit($limit)->get()
-            ->map(fn ($row) => [self::name($row->page), url($row->page), (int) $row->total]);
+        return DB::table('visits')->where('page', $what)->whereBetween('day', [$from, $to])->pluck('n', 'day')->mapWithKeys(fn ($n, $day) => [substr($day, 0, 10) => (int) $n]);
+    }
+
+    /** The first day visitors were counted. */
+    public static function first(): ?string
+    {
+        return DB::table('visits')->where('page', self::VISITORS)->min('day') ?? DB::table('trips')->min('day');
     }
 
     /** What a page is called: its title when it has one. */
-    private static function name(string $page): string
+    public static function name(string $page): string
     {
         [$first, $id] = explode('/', trim($page, '/'), 2) + ['', null];
         $list = collect([...config('site.lists'), ...config('site.people')])->firstWhere('path', $first);
@@ -106,10 +95,10 @@ class Visits
         return $name ?: $page;
     }
 
-    /** Once a day: the codes of the days before, and pages' counts older than a year. */
+    /** Once a day: pages' counts older than a year. Those of notices stay. */
     public static function forget(): void
     {
         DB::table('visitors')->where('day', '<', today()->toDateString())->delete();
-        DB::table('visits')->where('page', 'not like', '*%')->where('day', '<', today()->subDays(400)->toDateString())->delete();
+        DB::table('visits')->where('page', 'not like', '*%')->where('page', 'not like', '/notices/%')->where('day', '<', today()->subDays(400)->toDateString())->delete();
     }
 }

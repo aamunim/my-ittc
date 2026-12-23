@@ -94,11 +94,13 @@
                 @if ($phone = $site->get('phone'))<li><a href="tel:+{{ $site::dial($phone) }}">{{ $phone }}</a></li>@endif
                 @if ($url = $site->get('facebook'))<li><a href="{{ $url }}">Facebook</a></li>@endif
                 @if ($url = $site->get('youtube'))<li><a href="{{ $url }}">YouTube</a></li>@endif
+                @if ($site->hasPrivacy())<li><a href="{{ route('page', 'privacy-policy') }}">{{ __('Privacy Policy') }}</a></li>@endif
                 <li><a href="{{ route('staff.login') }}" rel="nofollow">Staff only</a></li>
             </ul>
         </div>
     </div>
 </footer>
 @stack('scripts')
+@unless (isset($preview) || isset($exception))@include('parts.count', ['ga' => $site->get('ga_id')])@endunless
 </body>
 </html>

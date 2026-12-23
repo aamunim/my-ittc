@@ -98,7 +98,6 @@ class LearnLookTest extends LearnTestCase
         $this->as($this->me)->get('/learn');
         $this->as($this->teacher())->get('/learn');
         $this->assertSame([0, 0, 0, 0, 0, 1, 1], Visits::trainees(7)->values()->all());
-        $this->assertSame([], Visits::pages(7, 9)->filter(fn ($p) => str_contains($p[0], '*'))->all());
         $this->staff()->get('/staff/lms')->assertOk()->assertDontSee('steps done')->assertSee('1 of 1 trainees came this week.');
     }
 }
