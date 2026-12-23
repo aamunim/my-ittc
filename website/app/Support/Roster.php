@@ -4,6 +4,8 @@ namespace App\Support;
 
 use App\Models\Learn\Batch;
 use App\Models\Learn\ClassTime;
+use App\Models\Learn\Contact;
+use App\Models\Learn\Leave;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Paper;
 use App\Models\Learn\Question;
@@ -20,7 +22,7 @@ class Roster
     // What the trainees can be put in order by.
     public const ORDERS = ['code', 'name', 'seen', 'share', 'attends', 'overdue'];
 
-    /** Every active trainee, by roll: "share" is how much of the open lessons is finished and "attends" how often they came, in per cent or null, "why" the reasons for a call. */
+    /** Every active trainee, by roll: "share" is how much of the open lessons is finished and "attends" how often they came, in per cent or null, "why" the reasons for a call, "call" the last one made and "leave" the one that is running. */
     public static function trainees(): Collection
     {
         $students = AtRisk::look();
@@ -32,7 +34,12 @@ class Roster
         $subjects = Subject::whereKey($open->keys())->with('batches:id')->get();
         $of = Batch::pluck('id')->push(0)->mapWithKeys(fn ($id) => [$id => $subjects->filter(fn ($s) => $s->batches->isEmpty() || $s->batches->contains('id', $id))->modelKeys()]);
 
-        return $students->each(function (Student $s) use ($came, $open, $done, $of) {
+        $calls = Contact::last();
+        $leaves = Leave::between(today(), today())->orderBy('to_day')->get()->keyBy('student_id');
+
+        return $students->each(function (Student $s) use ($came, $open, $done, $of, $calls, $leaves) {
+            $s->setAttribute('call', $calls[$s->id] ?? null);
+            $s->setAttribute('leave', $leaves[$s->id] ?? null);
             $mine = $of[$s->batch_id ?? 0];
             $all = $open->only($mine)->sum();
             $s->setAttribute('share', $all ? (int) round(100 * ($done[$s->id] ?? collect())->only($mine)->sum() / $all) : null);

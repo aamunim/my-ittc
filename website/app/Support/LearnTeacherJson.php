@@ -262,7 +262,7 @@ class LearnTeacherJson extends LearnJson
             'title' => $c->subject->t('name'), 'colour' => self::colour($c->subject), 'sub' => collect([$c->batch?->label(), Local::date($d['day']), ClassTime::time($c->starts_at)])->filter()->join(', '),
             'note' => $d['students']->isEmpty() ? __('Nobody is in it yet.') : __('Everyone is marked here. Change those who are not.').($call ? ' '.__('Saved by :name.', ['name' => $call->who]) : ''),
             'states' => array_map(fn ($key, $name) => [$key, $name], array_keys(RollCall::states()), RollCall::states()),
-            'students' => self::list($d['students'], fn ($s) => ['id' => $s->id, 'state' => $d['was'][$s->id] ?? 'p'] + self::person($s, Local::digits($s->code))),
+            'students' => self::list($d['students'], fn ($s) => ['id' => $s->id, 'state' => $d['was'][$s->id] ?? 'p'] + self::person($s, Local::digits($s->code).($d['leaves']->contains($s->id) ? ', '.__('On leave') : ''))),
         ];
     }
 

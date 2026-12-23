@@ -20,9 +20,10 @@ class Results
     public const SHEETS = [
         'result' => ['grade' => true, 'attendance' => true, 'waiting' => true],
         'tabulation' => ['parts' => false, 'grade' => true, 'place' => true],
+        'register' => ['fill' => true, 'only' => false],
     ];
 
-    private const SIGNS = ['result' => ['Examination committee', 'Principal', ''], 'tabulation' => ['Prepared by', 'Examination committee', 'Principal']];
+    private const SIGNS = ['result' => ['Examination committee', 'Principal', ''], 'tabulation' => ['Prepared by', 'Examination committee', 'Principal'], 'register' => ['Class teacher', 'Principal', '']];
 
     /** on, pass, marks ({grade: its lowest mark}) and optional: may a trainee go without some of the subjects? */
     public static function rules(): object

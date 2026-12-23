@@ -9,7 +9,7 @@
             @if ($c->off)<span class="tag r">{{ __('Cancelled') }}</span>
             @elseif ($at->join)<a class="btn sm blue" href="{{ $at->join }}" target="_blank" rel="noopener noreferrer">{{ __('Join') }}</a>
             @elseif ($at->now)<span class="tag y">{{ __('Now') }}</span>
-            @elseif ($state)<span class="tag {{ $state === 'a' ? 'r' : 'g' }}">{{ App\Models\Learn\RollCall::states()[$state] }}</span>@endif
+            @elseif ($state)<span class="tag {{ $state === 'a' ? 'r' : 'g' }}">{{ App\Models\Learn\RollCall::names()[$state] }}</span>@endif
             @if ($me->isTeacher() && ! $c->off && $date <= today()->toDateString())<a class="btn line sm" href="{{ route('learn.call', [$c->id, $date]) }}">{{ __('Attendance') }}</a>@endif
         </li>
     @endforeach

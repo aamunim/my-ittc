@@ -691,9 +691,9 @@
   document.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.matches?.('[data-post] input:not([type=file])') && e.preventDefault());
 
   // A printed sheet on the screen: as wide as its place, or as large as it is.
-  const table = document.querySelector('[data-table]');
-  if (table) {
-    const fit = document.querySelector('[data-fit]');
+  const fit = document.querySelector('[data-fit]');
+  if (fit) {
+    const table = document.querySelector('[data-table]');
     const size = () => {
       const paper = table.querySelector('.paper');
       const full = fit.lastElementChild.getAttribute('aria-pressed') === 'true';

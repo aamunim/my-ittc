@@ -51,7 +51,7 @@ class TodayController extends Controller
 
         return view('learn.today', ['classes' => $classes, 'quizzes' => $quizzes, 'tasks' => $tasks, 'next' => $me->shut('lesson') ? null : $this->next($me, $subjects), 'subjects' => $subjects,
             'done' => Subject::progress($me, $subjects), 'week' => $this->week($me), 'materials' => Material::of($me)->latest('id')->limit(3)->get(),
-            'came' => RollCall::join('learn_roll_call_student as x', 'x.roll_call_id', '=', 'learn_roll_calls.id')->where('x.student_id', $me->id)->whereDate('day', today())->pluck('x.state', 'class_id')]);
+            'came' => RollCall::marks(fn ($q) => $q->where('x.student_id', $me->id)->whereDate('day', today()))->pluck('state', 'class_id')]);
     }
 
     /** The days of this week, and on which of them the trainee did something: [[day, bool], ...]. */
