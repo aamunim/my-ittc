@@ -402,7 +402,7 @@ internal fun QuizPage(path: String, leaf: Leaf, s: Place) {
 internal fun AnswerPage(path: String, leaf: Leaf, s: Place) {
     val paper = read(leaf.sheet, Exam.serializer())?.takeIf { it.questions.isNotEmpty() } ?: return Unreadable(path, s.lms)
     // A copy kept on the phone may have older answers than the website: they would be written over the newer ones.
-    if (leaf.kept) return if (leaf.error == null) Opening() else NotOpen(leaf.error, hasFiles = false, onFiles = {}, onAgain = { s.lms.load(path) }, onLeave = null)
+    if (leaf.kept) return if (leaf.error == null) Opening() else DidNotCome(leaf.error, path, s.lms)
     val quiz = remember(paper.attempt) { s.lms.answering(path, paper, leaf) }
     val chosen by quiz.chosen.collectAsStateWithLifecycle()
     val trouble by quiz.trouble.collectAsStateWithLifecycle()

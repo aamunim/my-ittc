@@ -8,6 +8,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -154,10 +155,46 @@ class Academic(
                 val sheet = bring(path, bangla)
                 put(path) { Leaf(sheet, at = now(), bangla = bangla) }
                 withContext(Dispatchers.IO) { store.keep(keyOf(path, bangla), sheet) }
+                if (path == TODAY && !sheet.frame.shut) ahead(bangla)
             } catch (_: SignedOut) {
                 signedOut()
             } catch (e: ApiException) {
                 put(path) { it.copy(loading = false, error = e.message) }
+            }
+        }
+    }
+
+    private var ahead: Job? = null
+
+    /**
+     * Keeps the pages a student needs most, a little after the first one, so that they open without internet
+     * too: also those not opened yet. Twice a day at the most, one at a time. Never the notices: seeing them
+     * marks them as read.
+     */
+    private fun ahead(bangla: Boolean) {
+        if (ahead?.isActive == true) return
+        ahead = scope.launch {
+            delay(AHEAD_AFTER)
+            val pages = AHEAD.toMutableList()
+            var at = 0
+            try {
+                while (at < pages.size) {
+                    val path = pages[at++]
+                    val key = keyOf(path, bangla)
+                    val had = withContext(Dispatchers.IO) { store.page(key) }?.takeIf { now() - it.second < HALF_DAY }?.first
+                    val sheet = had ?: try {
+                        bring(path, bangla)
+                    } catch (e: ApiException) {
+                        // One that is gone does not keep the others back.
+                        if (e.code == "not_found") continue else throw e
+                    }
+                    if (had == null) withContext(Dispatchers.IO) { store.keep(key, sheet) }
+                    if (path == SUBJECTS) runCatching { sheet.read(Courses.serializer()) }.getOrNull()?.subjects?.take(MOST_SUBJECTS)?.forEach { pages += "$SUBJECTS/${it.id}" }
+                }
+            } catch (_: SignedOut) {
+                // The page that is seen says it.
+            } catch (_: ApiException) {
+                // Next time.
             }
         }
     }
@@ -313,6 +350,7 @@ class Academic(
     fun forget() {
         jobs.values.forEach { it.cancel() }
         jobs.clear()
+        ahead?.cancel()
         sending.forEach { it.cancel() }
         sending.clear()
         drafts.clear()
@@ -329,6 +367,11 @@ class Academic(
 
     private companion object {
         const val FRESH = 30 * 60_000L
+        const val HALF_DAY = 12 * 3600_000L
+        const val AHEAD_AFTER = 2000L
+        const val MOST_SUBJECTS = 8
+        const val SUBJECTS = "learn/subjects"
+        val AHEAD = listOf("learn/routine", "learn/work", SUBJECTS, "learn/materials", "learn/marks", "learn/attendance")
     }
 }
 

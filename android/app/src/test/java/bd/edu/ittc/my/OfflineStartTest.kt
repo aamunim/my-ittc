@@ -87,7 +87,7 @@ class OfflineStartTest {
     }
 
     @Test fun oneRequestReplacesTheCopy() = runBlocking {
-        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
         serve { path ->
             asked += path
             when (path) {

@@ -44,8 +44,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -159,7 +162,7 @@ private fun Drawn(path: String, leaf: Leaf, s: Screen.Home, vm: AppViewModel, lm
     val one = Place(vm, lms, leaves)
     val sheet = leaf.sheet
     if (sheet == null) {
-        if (leaf.loading || leaf.error == null) Opening() else NotOpen(leaf.error, hasFiles = false, onFiles = {}, onAgain = { lms.load(path) }, onLeave = null)
+        if (leaf.loading || leaf.error == null) Opening() else DidNotCome(leaf.error, path, lms)
         return
     }
     if (sheet.frame.shut) return Closed(path, sheet.frame, leaf, vm, lms)
@@ -209,6 +212,22 @@ internal class Place(val vm: AppViewModel, val lms: Academic, private val leaves
     fun Fee(leaf: Leaf) {
         leaf.sheet?.frame?.fee?.let { FeeCard(it, vm::showFees) }
     }
+}
+
+/** The page is not on the phone and did not come. The files saved on the phone still open. */
+@Composable
+internal fun DidNotCome(why: String, path: String, lms: Academic) {
+    val files = phoneFiles()
+    var shelf by rememberSaveable { mutableStateOf(false) }
+    NotOpen(why, hasFiles = remember(shelf) { files.all().isNotEmpty() }, onFiles = { shelf = true }, onAgain = { lms.load(path) }, onLeave = null)
+    if (shelf) Shelf(lms) { shelf = false }
+}
+
+/** The files saved on the phone, over the page. */
+@Composable
+internal fun Shelf(lms: Academic, onClose: () -> Unit) {
+    val files = phoneFiles()
+    FilesOnPhone(remember { files.all() }, onOpen = { if (!files.open(it)) lms.say(say("This phone has no app that opens it.")) }, onClose = onClose)
 }
 
 /** While a part of a page comes, or why it did not. */

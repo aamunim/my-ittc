@@ -445,7 +445,6 @@ internal fun QuestionCard(q: Asked, onOpen: () -> Unit) {
 
 @Composable
 internal fun MaterialsPage(path: String, first: Leaf, s: Place) {
-    val files = phoneFiles()
     var kind by rememberSaveable { mutableStateOf("") }
     var words by rememberSaveable { mutableStateOf("") }
     var typed by rememberSaveable { mutableStateOf("") }
@@ -477,7 +476,7 @@ internal fun MaterialsPage(path: String, first: Leaf, s: Place) {
             }
         }
     }
-    if (shelf) FilesOnPhone(files.all(), onOpen = { if (!files.open(it)) s.lms.say(say("This phone has no app that opens it.")) }) { shelf = false }
+    if (shelf) Shelf(s.lms) { shelf = false }
 }
 
 /** A search field on a page's dark top. */
