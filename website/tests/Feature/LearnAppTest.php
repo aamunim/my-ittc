@@ -30,7 +30,7 @@ class LearnAppTest extends LearnTestCase
         $this->assertSame('ITTC-0001', Student::sole()->code);
         $this->assertSame(0, Login::count());
         $this->withHeaders(self::APP)->get("$start?to=bn/learn/materials?kind=pdf")->assertRedirect('/bn/learn/materials?kind=pdf');
-        $this->get('/learn')->assertOk()->assertSee('class="app dock"', false);
+        $this->get('/learn')->assertOk()->assertSee('class="app dock', false);
         $this->get('/learn/materials')->assertSee('myittc://files');
         $this->assertTrue(Login::sole()->is_app);
 

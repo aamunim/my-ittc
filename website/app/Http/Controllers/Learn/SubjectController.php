@@ -43,7 +43,7 @@ class SubjectController extends Controller
         $tab = in_array($request->query('show'), ['materials', 'work', 'questions']) ? $request->query('show') : 'lessons';
 
         return view('learn.subject', [
-            'subject' => $subject, 'tab' => $tab, 'adds' => $me->isTeacher() && Learn::teachersAdd(),
+            'subject' => $subject, 'tab' => $tab, 'done' => $me->isTeacher() ? null : Subject::progress($me, collect([$subject]))[$id], 'adds' => $me->isTeacher() && Learn::teachersAdd(),
             'chapters' => $tab === 'lessons' ? $subject->chapters()->with(['lessons' => fn ($q) => $me->isTeacher() ? $q : $q->where('is_published', true)])->get()->filter(fn ($c) => $c->lessons->isNotEmpty()) : collect(),
             'finished' => $me->isTeacher() ? [] : Progress::where('student_id', $me->id)->whereNotNull('done_at')->pluck('lesson_id')->all(),
             'questions' => $tab === 'questions' ? Question::of($me)->where('subject_id', $id)->orderByDesc('is_pinned')->latest('id')->limit(30)->get() : collect(),
@@ -68,6 +68,8 @@ class SubjectController extends Controller
         return view('learn.lesson', [
             'lesson' => $lesson, 'subject' => $lesson->chapter->subject, 'mine' => $mine,
             'questions' => Question::of($me)->where('lesson_id', $id)->latest('id')->limit(10)->get(),
+            'chapter' => $chapter = $lesson->chapter->lessons()->when(! $me->isTeacher(), fn ($q) => $q->open())->get(),
+            'finished' => $me->isTeacher() ? [] : Progress::where('student_id', $me->id)->whereIn('lesson_id', $chapter->modelKeys())->whereNotNull('done_at')->pluck('lesson_id')->all(),
             'next' => $all[$all->search(fn ($l) => $l->id === $id) + 1] ?? null,
             'materials' => Material::of($me)->where('lesson_id', $id)->orderBy('id')->get(),
             'adds' => $me->isTeacher() && Learn::teachersAdd(),

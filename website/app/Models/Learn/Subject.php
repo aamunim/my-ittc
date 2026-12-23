@@ -86,15 +86,26 @@ class Subject extends Model
         return $this->teachers->map->t('name')->join(', ');
     }
 
-    /** How much of each subject the trainee has finished: [subject id => percent]. */
+    /** Its own colour everywhere in the LMS: a class of learn.css. */
+    public function colour(): string
+    {
+        return 'c'.($this->id % 5);
+    }
+
+    /**
+     * How much of each subject the trainee has finished: [subject id => percent in "share", and in "parts" the percent of each chapter, a pillar for each].
+     * Only the lessons that are open now are counted; a chapter that has not opened is an empty pillar.
+     */
     public static function progress(Student $student, Collection $subjects): Collection
     {
-        $open = Lesson::open()->join('learn_chapters', 'learn_chapters.id', '=', 'learn_lessons.chapter_id')->whereIn('learn_chapters.subject_id', $subjects->modelKeys());
-        $all = (clone $open)->selectRaw('learn_chapters.subject_id, count(*) as n')->groupBy('learn_chapters.subject_id')->pluck('n', 'subject_id');
-        $done = $open->join('learn_progress', fn ($j) => $j->on('learn_progress.lesson_id', '=', 'learn_lessons.id')->where('learn_progress.student_id', $student->id)->whereNotNull('learn_progress.done_at'))
-            ->selectRaw('learn_chapters.subject_id, count(*) as n')->groupBy('learn_chapters.subject_id')->pluck('n', 'subject_id');
+        $open = '(learn_lessons.opens_on is null or learn_lessons.opens_on <= ?)';
+        $rows = Lesson::query()->join('learn_chapters as c', 'c.id', '=', 'learn_lessons.chapter_id')->whereIn('c.subject_id', $subjects->pluck('id'))->where('learn_lessons.is_published', true)
+            ->leftJoin('learn_progress as p', fn ($j) => $j->on('p.lesson_id', '=', 'learn_lessons.id')->where('p.student_id', $student->id)->whereNotNull('p.done_at'))
+            ->selectRaw("c.id, c.subject_id, c.position, sum(case when $open then 1 else 0 end) as lessons, sum(case when p.id is not null and $open then 1 else 0 end) as done", [today()->toDateString(), today()->toDateString()])
+            ->groupBy('c.id', 'c.subject_id', 'c.position')->orderBy('c.position')->orderBy('c.id')->toBase()->get()->groupBy('subject_id');
+        $percent = fn ($chapters) => (int) round(100 * $chapters->sum('done') / max(1, $chapters->sum('lessons')));
 
-        return $subjects->mapWithKeys(fn ($s) => [$s->id => (int) round(100 * ($done[$s->id] ?? 0) / max(1, $all[$s->id] ?? 0))]);
+        return $subjects->mapWithKeys(fn ($s) => [$s->id => (object) ['share' => $percent($rows[$s->id] ?? collect()), 'parts' => ($rows[$s->id] ?? collect())->map(fn ($c) => $percent(collect([$c])))->all()]]);
     }
 
     public function countLessons(): string

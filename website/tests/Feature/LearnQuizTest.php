@@ -95,7 +95,7 @@ class LearnQuizTest extends LearnTestCase
         $this->post("$url/start")->assertRedirect($url);
         $try = Attempt::sole();
         $page = $this->get($url)->assertOk()->assertSee('Question 1')->assertDontSee('Because');
-        $this->assertStringNotContainsString('right', strtolower(preg_replace('/<label.*?<\/label>/s', '', strstr($page->content(), '<fieldset>'))));
+        $this->assertStringNotContainsString('right', strtolower(preg_replace('/<label.*?<\/label>/s', '', strstr($page->content(), '<fieldset'))));
 
         // One right, one wrong, one that does not exist.
         $right = $try->sheet[0]['right'];

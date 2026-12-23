@@ -29,11 +29,43 @@ const save = () => {
 };
 form.addEventListener('change', save);
 
+// One question on the screen at a time. Without this script they are all there, one below the other.
+const questions = [...form.querySelectorAll('fieldset')];
+const parts = form.querySelector('[data-seg]');
+const before = form.querySelector('[data-before]');
+const next = form.querySelector('[data-next]');
+const last = form.querySelector('[data-end]');
+const answered = (q) => !!q.querySelector(':checked');
+let at = Math.max(0, questions.findIndex((q) => !answered(q)));
+const show = (n) => {
+  const moved = n !== at;
+  at = Math.min(questions.length - 1, Math.max(0, n));
+  questions.forEach((q, i) => (q.hidden = i !== at));
+  [...parts.children].forEach((part, i) => {
+    part.className = i === at ? 'here' : answered(questions[i]) ? 'has' : '';
+    part.setAttribute('aria-current', i === at ? 'step' : 'false');
+  });
+  before.hidden = !at;
+  next.hidden = at === questions.length - 1;
+  last.hidden = !next.hidden;
+  if (moved) {
+    scrollTo(0, 0);
+    questions[at].focus({ preventScroll: true });
+  }
+};
+form.addEventListener('change', () => show(at));
+form.classList.add('one-by-one');
+parts.hidden = false;
+[...parts.children].forEach((part, i) => part.addEventListener('click', () => show(i)));
+before.addEventListener('click', () => show(at - 1));
+next.addEventListener('click', () => show(at + 1));
+show(at);
+
 form.addEventListener('submit', (e) => {
-  const open = [...form.querySelectorAll('fieldset')].find((f) => !f.querySelector(':checked'));
+  const open = questions.find((q) => !answered(q));
   if (open && !window.confirm(form.querySelector('[data-end]').dataset.ask)) {
     e.preventDefault();
-    open.scrollIntoView({ block: 'center' });
+    show(questions.indexOf(open));
     return;
   }
   ending = true;

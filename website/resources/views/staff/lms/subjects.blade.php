@@ -9,7 +9,7 @@
             <tbody>
                 @foreach ($subjects as $s)
                     <tr>
-                        <td><b>{{ $s->t('name') }}</b><small>{{ $s->batches->isEmpty() ? __('All batches') : $s->batches->map->label()->join('; ') }}@unless ($s->is_published){{ __(', hidden') }}@endunless</small></td>
+                        <td class="faced">@include('staff.lms.face', ['colourOf' => $s])<b>{{ $s->t('name') }}</b><small>{{ $s->batches->isEmpty() ? __('All batches') : $s->batches->map->label()->join('; ') }}@unless ($s->is_published){{ __(', hidden') }}@endunless</small></td>
                         <td data-l="{{ __('Teachers') }}">{{ $s->taughtBy() ?: __('None') }}</td>
                         <td class="n" data-l="{{ __('Lessons') }}">{{ Local::digits($s->lessons_count) }}</td>
                         <td class="n" data-l="{{ __('Materials') }}">{{ Local::digits($s->materials_count) }}</td>

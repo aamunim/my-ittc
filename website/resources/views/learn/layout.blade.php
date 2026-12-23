@@ -12,9 +12,11 @@
     <link rel="preload" href="{{ asset($bangla ? 'fonts/anek-bangla.woff2' : 'fonts/anek-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ asset('css/learn.css') }}?v={{ filemtime(public_path('css/learn.css')) }}">
 </head>
-<body @class(['app' => $app, 'dock' => $app && isset($me) && ! $me->isTeacher()]) @if (isset($me) && $me->isTeacher()) data-teacher="{{ $me->id }}" @endif>
+@php $look = trim($__env->yieldContent('look')); $up = trim($__env->yieldContent('up')); @endphp
+<body @class(['app' => $app, 'dock' => $app && isset($me) && ! $me->isTeacher(), 'in' => isset($me), $look => $look !== '']) @if (isset($me) && $me->isTeacher()) data-teacher="{{ $me->id }}" @endif>
 <header class="top">
     <a class="brand" href="{{ route('learn.today') }}"><img src="{{ asset('img/logo.png') }}" alt="" width="44" height="41"><span>ITTC Learn<small>{{ isset($me) ? ($me->isTeacher() ? __('For teachers') : __('For trainees')) : $site->get('name') }}</small></span></a>
+    @if ($app && isset($me) && $look !== 'home'){!! $up ?: '<a class="back" href="'.route('learn.today').'">'.view('components.icon', ['name' => 'back'])->render().'<span>'.e(__('Today')).'</span></a>' !!}@endif
     @isset($me)
         <nav class="nav" aria-label="{{ __('Menu') }}">
             @foreach (App\Support\Learn::menu() as [$icon, $label, $to])
@@ -38,7 +40,9 @@
         </details>
     @endisset
 </header>
+@yield('hero')
 <main class="pg">
+    @if (! $app || ! isset($me)){!! $up !!}@endif
     @if (session('notice'))<p class="say" role="status">{{ session('notice') }}</p>@endif
     @if (session('ok'))<p class="say ok-say" role="status">{{ session('ok') }}</p>@endif
     @if ($errors->any())<div class="bad" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif

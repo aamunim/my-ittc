@@ -13,7 +13,10 @@ use Illuminate\Support\Facades\DB;
 /** How many came and what they read. No cookie, and neither the address nor the browser is kept. */
 class Visits
 {
+    // Counted beside the pages, so their names begin with a star.
     private const VISITORS = '*';
+
+    private const TRAINEES = '*lms';
 
     private const ROBOTS = '~bot|crawl|spider|slurp|preview|monitor|headless|lighthouse|facebookexternalhit|whatsapp|curl|wget|python|java/|go-http|okhttp|^$~i';
 
@@ -37,11 +40,23 @@ class Visits
         DB::table('visits')->upsert([['day' => $day, 'page' => $page, 'n' => 1]], ['day', 'page'], ['n' => DB::raw('visits.n + 1')]);
     }
 
+    /** A trainee's first time in the LMS today. Only how many, not who. */
+    public static function trainee(): void
+    {
+        self::add(today()->toDateString(), self::TRAINEES);
+    }
+
+    /** Trainees in the LMS on each of the last days: date => count. */
+    public static function trainees(int $days): Collection
+    {
+        return self::days($days, self::TRAINEES);
+    }
+
     /** Visitors of each of the last days: date => count. */
-    public static function days(int $days): Collection
+    public static function days(int $days, string $of = self::VISITORS): Collection
     {
         $from = CarbonImmutable::today()->subDays($days - 1);
-        $counts = DB::table('visits')->where('page', self::VISITORS)->where('day', '>=', $from->toDateString())->pluck('n', 'day')
+        $counts = DB::table('visits')->where('page', $of)->where('day', '>=', $from->toDateString())->pluck('n', 'day')
             ->mapWithKeys(fn ($n, $day) => [substr($day, 0, 10) => (int) $n]);
 
         return collect(range(0, $days - 1))->mapWithKeys(fn ($i) => [($day = $from->addDays($i)->toDateString()) => $counts[$day] ?? 0]);
@@ -50,7 +65,7 @@ class Visits
     /** Against the same number of days before, in per cent; null when not all of them were counted. */
     public static function change(int $days): ?int
     {
-        $first = DB::table('visits')->min('day');
+        $first = DB::table('visits')->where('page', self::VISITORS)->min('day');
         if (! $first || substr($first, 0, 10) > today()->subDays($days * 2 - 1)->toDateString()) {
             return null;
         }
@@ -63,7 +78,7 @@ class Visits
     /** The pages opened most: [name, address, count]. */
     public static function pages(int $days, int $limit): Collection
     {
-        return DB::table('visits')->where('page', '!=', self::VISITORS)->where('day', '>=', today()->subDays($days - 1)->toDateString())
+        return DB::table('visits')->where('page', 'not like', '*%')->where('day', '>=', today()->subDays($days - 1)->toDateString())
             ->groupBy('page')->selectRaw('page, sum(n) as total')->orderByDesc('total')->orderBy('page')->limit($limit)->get()
             ->map(fn ($row) => [self::name($row->page), url($row->page), (int) $row->total]);
     }
@@ -89,6 +104,6 @@ class Visits
     public static function forget(): void
     {
         DB::table('visitors')->where('day', '<', today()->toDateString())->delete();
-        DB::table('visits')->where('page', '!=', self::VISITORS)->where('day', '<', today()->subDays(400)->toDateString())->delete();
+        DB::table('visits')->where('page', 'not like', '*%')->where('day', '<', today()->subDays(400)->toDateString())->delete();
     }
 }

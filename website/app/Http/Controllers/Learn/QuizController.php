@@ -56,7 +56,7 @@ class QuizController extends Controller
 
         return match (true) {
             ! $mine => view('learn.quiz', ['quiz' => $quiz]),
-            (bool) $mine->done_at => view('learn.result', ['attempt' => $mine, 'title' => $quiz->t('title')]),
+            (bool) $mine->done_at => $this->result($mine, $quiz->t('title')),
             default => $this->paper($mine, $quiz->t('title')),
         };
     }
@@ -103,7 +103,7 @@ class QuizController extends Controller
         $attempt = Attempt::where('student_id', Learn::me()->id)->whereNull('quiz_id')->with('subject')->findOrFail($id);
         $title = __('Practice: :subject', ['subject' => $attempt->subject->t('name')]);
 
-        return $attempt->done_at ? view('learn.result', ['attempt' => $attempt, 'title' => $title]) : $this->paper($attempt, $title);
+        return $attempt->done_at ? $this->result($attempt, $title) : $this->paper($attempt, $title);
     }
 
     /** The answers so far, sent while answering ("save"), or all of them. */
@@ -132,6 +132,15 @@ class QuizController extends Controller
     private function paper(Attempt $attempt, string $title): View
     {
         return view('learn.answer', ['attempt' => $attempt, 'title' => $title, 'left' => $attempt->ends_at ? max(0, (int) now()->diffInSeconds($attempt->ends_at)) : null]);
+    }
+
+    /** With a lesson to read again for each question that was not right: the first one of its chapter. */
+    private function result(Attempt $attempt, string $title): View
+    {
+        $wrong = collect($attempt->tells() && ! Learn::me()->shut('lesson') ? $attempt->sheet : [])->filter(fn ($q, $i) => ($attempt->answers[$i] ?? null) !== $q['right'])->pluck('id');
+
+        return view('learn.result', ['attempt' => $attempt, 'title' => $title,
+            'again' => BankQuestion::with(['chapter.lessons' => fn ($q) => $q->open()])->whereKey($wrong)->whereNotNull('chapter_id')->get()->mapWithKeys(fn ($q) => [$q->id => $q->chapter?->lessons->first()])->filter()]);
     }
 
     private function closed(): View

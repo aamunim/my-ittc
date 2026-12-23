@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Learn;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Staff\Learn\RoutineController;
+use App\Models\Learn\Attempt;
 use App\Models\Learn\ClassTime;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Login;
@@ -13,6 +14,7 @@ use App\Models\Learn\Paper;
 use App\Models\Learn\Progress;
 use App\Models\Learn\Question;
 use App\Models\Learn\Quiz;
+use App\Models\Learn\RollCall;
 use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Task;
@@ -34,14 +36,32 @@ class TodayController extends Controller
         $classes = ClassTime::days(ClassTime::of($me), today(), 1)->first();
         if ($me->isTeacher()) {
             $open = Question::of($me)->doesntHave('answers')->latest('id');
-            $papers = Paper::seenBy($me)->where('state', 'sent')->orderBy('sent_at');
+            $papers = Paper::seenBy($me)->where('state', 'sent')->orderBy('sent_at')->orderBy('id');
+            // The classes of today that have begun and whose roll is not called.
+            $called = RollCall::whereIn('class_id', $classes->pluck('id'))->whereDate('day', today())->pluck('class_id');
+            $rolls = $classes->filter(fn ($c) => ! $c->off && $c->starts_at <= now()->format('H:i') && ! $called->contains($c->id))->values();
 
-            return view('learn.teacher.today', ['first' => $papers->value('id'), 'subjects' => $subjects, 'classes' => $classes, 'papers' => $papers->count(), 'questions' => $open->limit(4)->get(), 'asked' => $open->toBase()->getCountForPagination()]);
+            return view('learn.teacher.today', ['subjects' => $subjects, 'classes' => $classes, 'rolls' => $rolls, 'count' => $papers->count(), 'papers' => $papers->with('student', 'task')->limit(4)->get(),
+                'questions' => $open->limit(3)->get(), 'asked' => $open->toBase()->getCountForPagination()]);
         }
 
         Notice::remind($me);
+        $quizzes = $me->shut('quiz') ? collect() : Quiz::waiting($me)->get();
+        $tasks = Task::waiting($me)->get();
 
-        return view('learn.today', ['classes' => $classes, 'quizzes' => $me->shut('quiz') ? collect() : Quiz::waiting($me)->limit(3)->get(), 'tasks' => Task::waiting($me)->limit(5)->get(), 'next' => $me->shut('lesson') ? null : $this->next($me, $subjects), 'done' => Subject::progress($me, $subjects), 'materials' => Material::of($me)->latest('id')->limit(3)->get()]);
+        return view('learn.today', ['classes' => $classes, 'quizzes' => $quizzes, 'tasks' => $tasks, 'next' => $me->shut('lesson') ? null : $this->next($me, $subjects), 'subjects' => $subjects,
+            'done' => Subject::progress($me, $subjects), 'week' => $this->week($me), 'materials' => Material::of($me)->latest('id')->limit(3)->get(),
+            'came' => RollCall::join('learn_roll_call_student as x', 'x.roll_call_id', '=', 'learn_roll_calls.id')->where('x.student_id', $me->id)->whereDate('day', today())->pluck('x.state', 'class_id')]);
+    }
+
+    /** The days of this week, and on which of them the trainee did something: [[day, bool], ...]. */
+    private function week(Student $me): array
+    {
+        $from = RoutineController::week(null);
+        $days = collect([[Progress::class, 'opened_at'], [Progress::class, 'done_at'], [Attempt::class, 'done_at'], [Paper::class, 'sent_at']])
+            ->flatMap(fn ($w) => $w[0]::where('student_id', $me->id)->where($w[1], '>=', $from)->pluck($w[1]))->map(fn ($at) => $at->toDateString())->flip();
+
+        return array_map(fn ($i) => [$day = $from->addDays($i), $days->has($day->toDateString())], range(0, 6));
     }
 
     public function routine(Request $request): View

@@ -6,7 +6,7 @@
     <h1>{{ __('Class routine') }}</h1>
     <p class="sub">{{ __(':from to :to', ['from' => Local::shortDate($from), 'to' => Local::shortDate($from->addDays(6))]) }}</p>
     <div class="row acts top0"><a class="btn line sm" href="{{ route('learn.routine', ['from' => $from->subWeek()->toDateString()]) }}">{{ __('Previous week') }}</a><a class="btn line sm" href="{{ route('learn.routine', ['from' => $from->addWeek()->toDateString()]) }}">{{ __('Next week') }}</a></div>
-    @if ($days->flatten(1)->isEmpty())<p>{{ __('No classes in this week.') }}</p>@endif
+    @if ($days->flatten(1)->isEmpty())<p class="none"><x-icon name="calendar"/>{{ __('No classes in this week.') }}</p>@endif
     <div class="half wide">
         @foreach ($days as $date => $classes)
             @if ($classes->isNotEmpty())

@@ -1,6 +1,7 @@
 @extends('learn.layout')
 @section('title', __('Sign in'))
 @section('content')
+    <div class="door"><div class="cover c0"><div><b>ITTC Learn</b><p>{{ __('Lessons, assignments, quizzes and marks, all in one place.') }}</p></div>@include('learn.parts.pil', ['parts' => [100, 100, 60, 20, 0, 0]])</div>
     <div class="lg">
         <h1>{{ __('Sign in') }}</h1>
         @if (! $open)
@@ -27,5 +28,5 @@
             @if (App\Support\Learn::inApp())<p><a href="myittc://signin">{{ __('A trainee? Go to the app\'s own sign-in page') }}</a></p>@endif
             <small>{{ __('Forgot the password? The office can give you a new one.') }}</small>
         @endif
-    </div>
+    </div></div>
 @endsection

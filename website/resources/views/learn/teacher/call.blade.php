@@ -8,8 +8,8 @@
     @if ($students->isEmpty())<p>{{ __('Nobody is in it yet.') }}</p>@else
         <p>{{ __('Everyone is marked here. Change those who are not.') }}@if ($call) {{ __('Saved by :name.', ['name' => $call->who]) }}@endif</p>
         <form method="post" action="{{ route('learn.call', [$class->id, $day->toDateString()]) }}">@csrf
-            <ul class="ls roll">@foreach ($students as $s) @php $now = old("state.$s->id", $was[$s->id] ?? 'p'); @endphp<li><fieldset><legend><b>{{ $s->name }}</b> <small>{{ Local::digits($s->code) }}</small></legend><div class="pts">@foreach (RollCall::states() as $state => $name)<label class="st-{{ $state }}"><input type="radio" name="state[{{ $s->id }}]" value="{{ $state }}" @checked($now === $state)><span>{{ $name }}</span></label>@endforeach</div></fieldset></li>@endforeach</ul>
-            <button class="btn blue gap">{{ __('Save') }}</button>
+            <ul class="ls roll" data-roll>@foreach ($students as $s) @php $now = old("state.$s->id", $was[$s->id] ?? 'p'); @endphp<li><fieldset><legend><span class="av a{{ $s->id % 5 }}" aria-hidden="true">{{ mb_strtoupper(mb_substr($s->name, 0, 1)) }}</span><b>{{ $s->name }}</b> <small>{{ Local::digits($s->code) }}</small></legend><div class="pts">@foreach (RollCall::states() as $state => $name)<label class="st-{{ $state }}"><input type="radio" name="state[{{ $s->id }}]" value="{{ $state }}" @checked($now === $state)><span>{{ $name }}</span></label>@endforeach</div></fieldset></li>@endforeach</ul>
+            <div class="steps stay"><p role="status" data-count data-words="{{ __(':here here, :late late, :absent absent', ['here' => '%p', 'late' => '%l', 'absent' => '%a']) }}"></p><button class="btn blue">{{ __('Save') }}</button></div>
         </form>
     @endif
 @endsection

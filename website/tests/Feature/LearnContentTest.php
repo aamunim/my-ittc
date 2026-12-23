@@ -62,13 +62,13 @@ class LearnContentTest extends LearnTestCase
         $b = $this->lesson(['title_en' => 'Lesson B', 'kind' => 'video', 'link' => 'https://youtu.be/abcdefghijk']);
         $later = $this->lesson(['title_en' => 'Lesson C', 'opens_on' => today()->addDays(3)]);
         $hidden = $this->lesson(['title_en' => 'Lesson D', 'is_published' => false]);
-        $this->as($this->me)->get('/learn')->assertOk()->assertSee('Lesson A')->assertSee('0% of the subject');
+        $this->as($this->me)->get('/learn')->assertOk()->assertSee('Lesson A')->assertSee('0% done');
         $this->get("/learn/subjects/{$this->subject->id}")->assertOk()->assertSee('Lesson C')->assertSee('Opens on')->assertDontSee('Lesson D');
         $this->get("/learn/subjects/lesson/$later->id")->assertNotFound();
         $this->get("/learn/subjects/lesson/$hidden->id")->assertNotFound();
         $this->get("/learn/subjects/lesson/$a->id")->assertOk()->assertSee('<li>a</li>', false)->assertSee('href="https://example.com/x"', false)->assertSee("/learn/subjects/lesson/$b->id", false);
         $this->post("/learn/subjects/lesson/$a->id/done", ['done' => 1])->assertRedirect();
-        $this->get('/learn')->assertSee('Lesson B')->assertSee('50% of the subject');
+        $this->get('/learn')->assertSee('Lesson B')->assertSee('50% done');
         $this->get("/learn/subjects/lesson/$b->id")->assertSee('youtube-nocookie.com/embed/abcdefghijk', false);
         $this->putJson("/learn/subjects/lesson/$b->id/note", ['note' => 'mine'])->assertOk();
         $this->get("/learn/subjects/lesson/$b->id")->assertSee('mine');

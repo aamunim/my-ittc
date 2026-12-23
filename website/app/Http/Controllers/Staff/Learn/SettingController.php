@@ -4,13 +4,18 @@ namespace App\Http\Controllers\Staff\Learn;
 
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
+use App\Models\Learn\ClassTime;
+use App\Models\Learn\Lesson;
 use App\Models\Learn\Paper;
 use App\Models\Learn\Question;
 use App\Models\Learn\Student;
+use App\Models\Learn\Subject;
 use App\Models\Learn\Teacher;
 use App\Support\AtRisk;
 use App\Support\Gradebook;
 use App\Support\Learn;
+use App\Support\Local;
+use App\Support\Visits;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -25,18 +30,35 @@ class SettingController extends Controller
     public function home(): View
     {
         $active = Student::where('is_active', true);
+        $papers = Paper::where('state', 'sent')->count();
+        $open = Question::doesntHave('answers')->count();
+        $away = AtRisk::all();
+        $owing = $this->owing();
 
         return view('staff.lms.home', [
-            'figures' => [
-                [__('Trainees'), (clone $active)->count(), route('staff.lms.students')],
-                [__('Teachers'), Teacher::where('is_active', true)->count(), route('staff.lms.teachers')],
-                [__('Papers to mark'), Paper::where('state', 'sent')->count(), route('staff.lms.tasks')],
-                [__('Questions to answer'), Question::doesntHave('answers')->count(), route('staff.lms.questions', ['open' => 1])],
-                [__('Here this week'), (clone $active)->where('seen_at', '>=', now()->subDays(7))->count(), route('staff.lms.students')],
+            'steps' => Learn::state() === 'on' ? null : $this->steps(),
+            'days' => Visits::trainees(7), 'count' => (clone $active)->count(), 'week' => (clone $active)->where('seen_at', '>=', now()->subDays(7))->count(),
+            'needs' => [
+                [$papers, trans_choice('paper waits for marks|papers wait for marks', $papers), ($old = $owing->sortByDesc(3)->first()) && $old[1] ? __('The oldest: :days, :name', ['days' => trans_choice(':n day|:n days', $old[3], ['n' => Local::digits($old[3])]), 'name' => $old[0]->t('name')]) : null, route('staff.lms.tasks')],
+                [$away->count(), trans_choice('trainee worth a call|trainees worth a call', $away->count()), __('Away for long, work not handed in, or often absent'), route('staff.lms.risk')],
+                [$open, trans_choice('question without an answer|questions without an answer', $open), null, route('staff.lms.questions', ['open' => 1])],
             ],
-            'owing' => $this->owing(),
-            'away' => AtRisk::all(),
+            'owing' => $owing,
+            'away' => $away,
         ]);
+    }
+
+    /** What is to be ready before the LMS opens, in its order: [name, done, what to do, address, button]. */
+    private function steps(): array
+    {
+        return [
+            [__('Trainees'), Student::where('is_active', true)->exists(), __('Bring the trainees from MY ITTC.'), route('staff.lms.students'), __('Bring the trainees')],
+            [__('Teachers'), Teacher::where('is_active', true)->exists(), __('Give each teacher a sign-in.'), route('staff.lms.teachers'), __('Add teachers')],
+            [__('Subjects'), Subject::whereHas('teachers')->where('is_published', true)->exists(), __('Add the subjects, with who teaches them.'), route('staff.lms.subjects'), __('Add subjects')],
+            [__('Lessons'), Lesson::where('is_published', true)->exists(), __('Put the first lessons in the subjects.'), route('staff.lms.subjects'), __('Add lessons')],
+            [__('Routine'), ClassTime::exists(), __('Put the classes of the week in the routine.'), route('staff.lms.routine'), __('Set the routine')],
+            [__('Open it'), false, Learn::state() === 'test' ? __('It is on trial now. When all is well, open it to everyone.') : __('Try it with a few rolls first, then open it to everyone.'), route('staff.lms.settings'), __('Go to the settings')],
+        ];
     }
 
     /** The teachers with papers or questions waiting, the most first: [teacher, papers, questions, days the oldest paper waits]. */

@@ -24,7 +24,7 @@ class LearnRoutineTest extends LearnTestCase
         $this->staff()->post('/staff/lms/routine/class', ['every' => 'once', 'on_day' => '2027-01-07', 'room' => '', 'link' => 'https://meet.example.com/x'] + $form)->assertSessionHasNoErrors();
         $class = ClassTime::first();
 
-        $this->as($me)->get('/learn')->assertOk()->assertSee('Psychology')->assertSee('10:00 AM')->assertSee('Room 204')->assertSee('>Now<', false)->assertDontSee('Elsewhere');
+        $this->as($me)->get('/learn')->assertOk()->assertSee('Psychology')->assertSee('10:00 AM')->assertSee('Room 204')->assertSee('>Now<', false)->assertViewHas('classes', fn ($c) => $c->count() === 1);
         $this->get('/learn/routine')->assertOk()->assertSee('2 January to 8 January')->assertSee('Thursday')->assertSee('Online');
         $this->get('/learn/routine?from=2027-01-12')->assertSee('Tuesday')->assertDontSee('Thursday');
         $this->get('/bn/learn/routine')->assertSee('কক্ষ ২০৪');
