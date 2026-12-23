@@ -2,14 +2,17 @@
 @section('title', __('LMS: teachers'))
 @php use App\Support\{Local, Roster}; @endphp
 @section('content')
-    <div class="title"><div><h1>{{ __('Teachers') }}</h1><p>{{ trans_choice(':n teacher.|:n teachers.', $teachers->count(), ['n' => Local::digits($teachers->count())]) }} {{ __('They do not see Staff only or any fees.') }}</p></div><a class="btn" href="{{ route('staff.lms.teacher.new') }}" data-pane><x-icon name="plus"/>{{ __('New teacher') }}</a></div>
-    @if ($login = session('login'))
-        @php $text = implode("\n", [__('Sign in to ITTC Learn at: :learn', ['learn' => route('learn.login')]), __('Mobile number: :n', ['n' => $login[1]]), __('First password: :password', ['password' => $login[2]]), __('Please set your own password when you sign in.')]); @endphp
+    <div class="title"><div><h1>{{ __('Teachers') }}</h1><p>{{ trans_choice(':n teacher.|:n teachers.', $teachers->count(), ['n' => Local::digits($teachers->count())]) }} {{ __('They do not see Staff only or any fees.') }}</p></div>@if ($teachers->isNotEmpty())<a class="btn line" href="{{ route('staff.lms.teachers.report') }}"><x-icon name="page"/>{{ __("Teachers' work") }}</a>@endif<a class="btn line" href="{{ route('staff.lms.teachers.import') }}" data-pane><x-icon name="folder"/>{{ __('From Excel') }}</a><a class="btn" href="{{ route('staff.lms.teacher.new') }}" data-pane><x-icon name="plus"/>{{ __('New teacher') }}</a></div>
+    @php $logins = session('logins') ?? array_filter([session('login')]); @endphp
+    @if ($logins)
         <div class="ok" role="status">
             <div>
-                <p>{{ __(':login: first password', ['login' => $login[0]]) }} <b class="pass">{{ $login[2] }}</b></p>
-                <p>{{ __('It is not shown again, so tell the teacher now. The teacher sets their own password at the first sign-in.') }}</p>
-                <p><a class="btn wa" href="https://wa.me/88{{ $login[1] }}?text={{ rawurlencode($text) }}" target="_blank" rel="noopener">{{ __('Send by WhatsApp') }}</a></p>
+                @foreach ($logins as [$name, $phone, $password])
+                    @php $text = implode("\n", [__('Sign in to ITTC Learn at: :learn', ['learn' => route('learn.login')]), __('Mobile number: :n', ['n' => $phone]), __('First password: :password', ['password' => $password]), __('Please set your own password when you sign in.')]); @endphp
+                    <p>{{ __(':login: first password', ['login' => $name]) }} <b class="pass">{{ $password }}</b></p>
+                    <p><a class="btn wa" href="https://wa.me/88{{ $phone }}?text={{ rawurlencode($text) }}" target="_blank" rel="noopener">{{ __('Send by WhatsApp') }}</a></p>
+                @endforeach
+                <p>{{ count($logins) > 1 ? __('They are not shown again, so send them now. Each teacher sets their own password at the first sign-in.') : __('It is not shown again, so tell the teacher now. The teacher sets their own password at the first sign-in.') }}</p>
             </div>
         </div>
     @endif

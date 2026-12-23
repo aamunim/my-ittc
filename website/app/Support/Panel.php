@@ -236,7 +236,7 @@ class Panel
             $page('book', __('Subjects and lessons'), 'subjects', ['subject', 'lesson'], __('Content')),
             $page('folder', __('Course materials'), 'materials', ['material']),
             $page('people', __('Trainees'), 'students', ['risk'], __('People')),
-            $page('school', __('Teachers'), 'teachers'),
+            $page('school', __('Teachers'), 'teachers', ['teachers.report', 'teachers.import', 'teacher', 'teacher.new', 'teacher.away', 'teacher.hand']),
             $page('pen', __('Assignments'), 'tasks', ['task', 'task.show'], __('Work')),
             $page('quiz', __('Quizzes and question bank'), 'quizzes', ['quiz', 'quiz.new', 'quiz.show', 'bank', 'bank.new', 'bank.question', 'bank.import']),
             $page('mark', __('Marks and results'), 'grades', ['grades.publish', 'grades.split', 'grades.import']),
@@ -246,7 +246,7 @@ class Panel
             $page('done', __('Attendance'), 'attendance', ['call', 'leave'], __('Classroom')),
             $page('page', __('Attendance register'), 'register'),
             $page('pulse', __('Practice Teaching'), 'schools', ['school', 'schools.give']),
-            $page('calendar', __('Routine'), 'routine', ['class', 'holiday']),
+            $page('calendar', __('Routine'), 'routine', ['class', 'holiday', 'routine.print']),
             $page('tune', __('LMS settings'), 'settings'),
         ];
     }

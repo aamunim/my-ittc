@@ -77,7 +77,7 @@ class Calendar
     private static function shared(ClassTime $one, ClassTime $two): ?string
     {
         // A subject with two teachers may send either.
-        $teacher = fn (ClassTime $c) => $c->teacher ?? ($c->subject->teachers->count() === 1 ? $c->subject->teachers->first() : null);
+        $teacher = fn (ClassTime $c) => $c->takers()->count() === 1 ? $c->takers()->first() : null;
         if (($t = $teacher($one)) && $t->is($teacher($two))) {
             return $t->t('name');
         }
@@ -91,6 +91,19 @@ class Calendar
         $room = fn (ClassTime $c) => $c->link ? '' : mb_strtolower(trim((string) $c->room));
 
         return $room($one) !== '' && $room($one) === $room($two) ? $one->place() : null;
+    }
+
+    /** @return array<int, list<array{string, string, int}>> when each teacher surely has a class on a day: [teacher id => [[from, to, class id], ...]] */
+    public static function busy(CarbonImmutable $day): array
+    {
+        $busy = [];
+        foreach (ClassTime::days(ClassTime::query(), $day, 1)->first() as $class) {
+            if (! $class->off && $class->takers()->count() === 1) {
+                $busy[$class->takers()->first()->id][] = [$class->starts_at, $class->ends_at, $class->id];
+            }
+        }
+
+        return $busy;
     }
 
     /** From which full hour to which the calendar goes, in minutes. */

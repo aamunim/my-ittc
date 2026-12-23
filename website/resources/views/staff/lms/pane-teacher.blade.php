@@ -6,6 +6,9 @@
     @if ($held)<div class="hb"><span>{{ __('Rolls called') }}</span><span class="meter"><i @class(['late' => $called < $held]) style="width:{{ round(100 * $called / $held) }}%"></i></span><b>{{ __(':n of :all', ['n' => Local::digits($called), 'all' => Local::digits($held)]) }}</b></div>@else<p class="muted">{{ __('No classes in these days.') }}</p>@endif
     <h3>{{ __('Waiting') }}</h3>
     <dl><dt>{{ __('Papers to mark') }}</dt><dd>{{ Local::digits($t->papers) }}</dd>@if ($t->papers)<dt>{{ __('Oldest') }}</dt><dd>{{ trans_choice(':old day|:old days', $t->oldest, ['old' => Local::digits($t->oldest)]) }}</dd>@endif<dt>{{ __('Questions to answer') }}</dt><dd>{{ Local::digits($t->questions) }}</dd></dl>
+    @if ($covers->isNotEmpty())<h3>{{ __('Classes changed hands') }}</h3><ul class="rows">@foreach ($covers as $date => $classes)@foreach ($classes as $c)<li><span><b>{{ $c->subject->t('name') }}</b><small>{{ Local::shortDate(Carbon\CarbonImmutable::parse($date)) }}, {{ App\Models\Learn\ClassTime::time($c->starts_at) }}</small></span><span class="shift"><small>{{ $c->isBy($t) ? $c->insteadOf() : __(':name takes it', ['name' => $c->takenBy()]) }}</small></span></li>@endforeach @endforeach</ul>@endif
+    <h3>{{ __('Duties') }}</h3>
+    <div class="row"><a class="btn line small" href="{{ route('staff.lms.teacher.away', $t) }}" data-pane><x-icon name="calendar"/>{{ __('Away on a day') }}</a><a class="btn line small" href="{{ route('staff.lms.teacher.hand', $t) }}" data-pane><x-icon name="people"/>{{ __('Hand over') }}</a><a class="btn line small" href="{{ route('staff.lms.routine', ['of' => "t$t->id"]) }}"><x-icon name="page"/>{{ __('Routine') }}</a></div>
     <h3>{{ __('Details') }}</h3>
     <form method="post" action="{{ route('staff.lms.teachers.save', $t) }}" data-auto>@csrf @method('PUT')
         @include('staff.lms.teacher-form')

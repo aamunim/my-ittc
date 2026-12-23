@@ -1,0 +1,1 @@
+<label class="fld"><span>{{ __('Language of the paper') }}</span><select name="lang" data-go>@foreach (['en' => __('English'), 'bn' => __('Bangla')] as $key => $label)<option value="{{ $key }}" @selected($lang === $key)>{{ $label }}</option>@endforeach</select></label><noscript><button class="btn line">{{ __('Show') }}</button></noscript>

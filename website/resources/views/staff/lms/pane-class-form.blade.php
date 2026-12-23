@@ -1,7 +1,12 @@
 {{-- A class of the routine, new or to be changed; $day is the one it was pressed on. --}}
 @php use App\Support\{Calendar, Learn, Local}; $c = $class; $on = $day ? \Carbon\CarbonImmutable::parse($day) : null; $every = old('every', $c->on_day ? 'once' : 'week'); $off = $day ? $c->offs->first(fn ($o) => $o->day->toDateString() === $day) : null; @endphp
 <header>@if ($c->exists)@include('staff.lms.face', ['colourOf' => $c->subject])@endif<div><h2>{{ $c->exists ? $c->subject->t('name') : __('New class') }}</h2>@if ($on)<small>{{ Learn::day($on) }}, {{ Local::date($on) }}</small>@endif</div></header>
-@if ($on)
+@if ($that?->holiday)<div class="in apart"><p>{{ __('It is a holiday: :name', ['name' => $that->holiday->t('name')]) }}</p><p><a class="btn line small" href="{{ route('staff.lms.holiday', ['day' => $day]) }}" data-pane>{{ __('Holidays') }}</a></p></div>
+@elseif ($on)
+    @unless ($off)<form class="in apart" method="post" action="{{ route('staff.lms.class.cover', $c) }}" data-send="stay">@csrf<input type="hidden" name="day" value="{{ $day }}">
+        <label class="fld"><span>{{ __('Who takes it on this day') }}</span><select name="teacher_id"><option value="">{{ ($own = $that->ownTeachers()->map->t('name')->join(', ')) !== '' ? __('As in the routine: :name', ['name' => $own]) : __('As in the routine') }}</option>@include('staff.lms.stand-ins', ['subject' => $c->subject, 'others' => $teachers, 'picked' => $that->cover?->teacher_id])</select></label>
+        <button class="btn line">{{ __('Change for this day only') }}</button>
+    </form>@endunless
     <form class="in apart" method="post" action="{{ route('staff.lms.class.off', $c) }}" data-send="stay">@csrf<input type="hidden" name="day" value="{{ $day }}">
         @if ($off)<p>{{ __('Cancelled on this day:why.', ['why' => $off->why ? ': '.$off->why : '']) }}</p><button class="btn line" name="back" value="1">{{ __('Hold it after all') }}</button>
         @else<label class="fld"><span>{{ __('Why it is cancelled (optional)') }}</span><input name="why" maxlength="200"></label><button class="btn line">{{ __('Cancel the class of this day only') }}</button>@endif

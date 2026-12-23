@@ -86,10 +86,10 @@ class LearnRoutineTest extends LearnTestCase
         $this->staff()->post($off, ['day' => '2027-01-05', 'back' => 1]);
         $this->assertSame(0, ClassOff::count());
 
-        $this->staff()->post('/staff/lms/routine/holiday', ['day' => '2027-01-12', 'why' => 'Holiday'])->assertSessionHas('ok');
-        $this->assertSame(2, ClassOff::count());
-        $this->staff()->post("/staff/lms/routine/class/$class->id", ['weekday' => 3] + $form);
+        $this->staff()->post($off, ['day' => '2027-01-12']);
         $this->assertSame(1, ClassOff::count());
+        $this->staff()->post("/staff/lms/routine/class/$class->id", ['weekday' => 3] + $form);
+        $this->assertSame(0, ClassOff::count());
         $this->staff()->get("/staff/lms/routine?batch=$batch->id")->assertSee('মনোবিজ্ঞান');
         $this->staff()->delete("/staff/lms/subjects/$subject->id")->assertSessionHas('notice');
         $this->staff()->delete("/staff/lms/routine/class/$class->id")->assertSessionHas('ok');

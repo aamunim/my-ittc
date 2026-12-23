@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Staff\Learn\RoutineController;
 use App\Models\Learn\Attempt;
 use App\Models\Learn\ClassTime;
+use App\Models\Learn\Holiday;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Login;
 use App\Models\Learn\Material;
@@ -33,7 +34,7 @@ class TodayController extends Controller
     {
         $me = Learn::me();
         $subjects = Subject::of($me)->with('teachers')->withCount(['lessons' => fn ($q) => $q->open()])->get();
-        $classes = ClassTime::days(ClassTime::of($me), today(), 1)->first();
+        $classes = ClassTime::days($me->isTeacher() ? $me : ClassTime::of($me), today(), 1)->first();
         if ($me->isTeacher()) {
             $open = Question::of($me)->doesntHave('answers')->latest('id');
             $papers = Paper::seenBy($me)->where('state', 'sent')->orderBy('sent_at')->orderBy('id');
@@ -68,7 +69,9 @@ class TodayController extends Controller
     {
         $from = RoutineController::week($request->query('from'));
 
-        return view('learn.routine', ['from' => $from, 'days' => ClassTime::days(ClassTime::of(Learn::me()), $from, 7)]);
+        $me = Learn::me();
+
+        return view('learn.routine', ['from' => $from, 'days' => ClassTime::days($me->isTeacher() ? $me : ClassTime::of($me), $from, 7), 'holidays' => Holiday::between(today(), today()->addDays(60))->get()]);
     }
 
     /** Where to go on: the lesson last opened and not finished, or the first that is not. */

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Learn\Holiday;
 use App\Models\Learn\Login;
 use App\Models\Learn\Notice;
 use App\Models\Learn\Post;
@@ -55,6 +56,7 @@ class EnsureLearner
         }
         $request->attributes->set('learner', $me);
         Post::sendDue();
+        Holiday::tellDue();
         View::share(['me' => $me, 'unread' => Notice::of($me)->whereNull('read_at')->count()]);
 
         // Closed altogether until the fee is paid: the first page says so and lets them pay.

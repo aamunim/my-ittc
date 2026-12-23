@@ -106,7 +106,7 @@ class LearnQuestionTest extends LearnTestCase
         $class = ClassTime::create(['subject_id' => $this->subject->id, 'weekday' => today()->dayOfWeek, 'starts_at' => '10:00', 'ends_at' => '11:00']);
         $day = today()->addWeek()->toDateString();
         $this->staff()->post("/staff/lms/routine/class/$class->id/off", ['day' => $day]);
-        $this->staff()->post('/staff/lms/routine/holiday', ['day' => $day]);
+        $this->staff()->post("/staff/lms/routine/class/$class->id/off", ['day' => $day]);
         $this->assertSame([2, 1], [Notice::where('kind', 'off')->whereNotNull('student_id')->count(), Notice::of($this->teacher)->where('kind', 'off')->count()]);
         $this->as($this->teacher)->get('/learn/notices')->assertSee('Class cancelled: Psychology');
     }

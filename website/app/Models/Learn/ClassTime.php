@@ -46,6 +46,11 @@ class ClassTime extends Model
         return $this->hasMany(ClassOff::class, 'class_id')->orderBy('day');
     }
 
+    public function covers(): HasMany
+    {
+        return $this->hasMany(ClassCover::class, 'class_id')->orderBy('day');
+    }
+
     /** The classes this one goes to: a trainee's batch, or what a teacher takes. */
     public static function of(Student|Teacher $who): Builder
     {
@@ -55,24 +60,36 @@ class ClassTime extends Model
     }
 
     /**
-     * The classes of so many days, those called off with the reason in "off".
+     * The classes of so many days, those called off with the reason in "off". For a teacher: what that teacher takes on each day, also in the place of another.
      *
      * @return Collection<string, Collection<int, self>> by date
      */
-    public static function days(Builder $of, CarbonInterface $from, int $count): Collection
+    public static function days(Builder|Teacher $of, CarbonInterface $from, int $count): Collection
     {
         $from = CarbonImmutable::parse($from)->startOfDay();
-        $all = $of->with(['subject.teachers', 'teacher', 'batch', 'offs' => fn ($q) => $q->where('day', '>=', $from->toDateString())->where('day', '<', $from->addDays($count)->toDateString())])->orderBy('starts_at')->orderBy('id')->get();
+        $then = fn ($q) => $q->where('day', '>=', $from->toDateString())->where('day', '<', $from->addDays($count)->toDateString());
+        $holidays = Holiday::between($from, $from->addDays($count - 1))->get();
+        $who = $of instanceof Teacher ? $of : null;
+        $of = $who ? static::where(fn ($q) => $q->whereIn('id', static::of($who)->select('id'))->orWhereHas('covers', fn ($q) => $then($q)->where('teacher_id', $who->id))) : $of;
+        $all = $of->with(['subject.teachers', 'teacher', 'batch', 'offs' => $then, 'covers' => fn ($q) => $then($q)->with('teacher')])->orderBy('starts_at')->orderBy('id')->get();
 
-        return collect(range(0, $count - 1))->mapWithKeys(function ($i) use ($from, $all) {
+        return collect(range(0, $count - 1))->mapWithKeys(function ($i) use ($from, $all, $holidays, $who) {
             $day = $from->addDays($i);
 
-            return [$day->toDateString() => $all->filter(fn ($c) => $c->falls($day))->map(function ($c) use ($day) {
+            $holiday = $holidays->first(fn ($h) => $h->has($day));
+
+            return [$day->toDateString() => $all->filter(fn ($c) => $c->falls($day))->map(function ($c) use ($day, $holiday) {
                 $one = clone $c;
                 $one->off = $c->offs->first(fn ($o) => $o->day->isSameDay($day));
+                $one->cover = $c->covers->first(fn ($o) => $o->day->isSameDay($day));
+                // An extra class of that day was put there on purpose.
+                if ($holiday && ! $c->on_day) {
+                    $one->holiday = $holiday;
+                    $one->off ??= new ClassOff(['class_id' => $c->id, 'day' => $day, 'why' => $holiday->t('name')]);
+                }
 
                 return $one;
-            })->values()];
+            })->filter(fn ($c) => ! $who || $c->isBy($who))->values()];
         });
     }
 
@@ -82,6 +99,33 @@ class ClassTime extends Model
     }
 
     public ?ClassOff $off = null;
+
+    public ?ClassCover $cover = null;
+
+    public ?Holiday $holiday = null;
+
+    /** Who takes it by the routine: the one named for it, or all the subject's teachers. */
+    public function ownTeachers(): Collection
+    {
+        return $this->teacher ? $this->teacher->newCollection([$this->teacher]) : $this->subject->teachers;
+    }
+
+    /** Who takes it on this day. */
+    public function takers(): Collection
+    {
+        return $this->cover ? $this->cover->teacher->newCollection([$this->cover->teacher]) : $this->ownTeachers();
+    }
+
+    public function isBy(Teacher $teacher): bool
+    {
+        return $this->takers()->contains($teacher);
+    }
+
+    /** "In place of …", when someone else takes it on this day. */
+    public function insteadOf(): ?string
+    {
+        return $this->cover && ($own = $this->ownTeachers()->map->t('name')->join(', ')) !== '' ? __('In place of :name', ['name' => $own]) : null;
+    }
 
     /** Being held at this very moment. */
     public function isNow(): bool
@@ -114,7 +158,7 @@ class ClassTime extends Model
 
     public function takenBy(): string
     {
-        return $this->teacher ? $this->teacher->t('name') : $this->subject->taughtBy();
+        return $this->takers()->map->t('name')->join(', ');
     }
 
     public function place(): ?string

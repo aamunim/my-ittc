@@ -338,7 +338,7 @@ class LearnTeacherJson extends LearnJson
     protected static function classes(Collection $classes, string $date, ?Collection $came = null): array
     {
         return array_map(fn ($line, $c) => [
-            'sub' => collect([$c->batch?->label(), $c->place(), $c->off?->why, $c->stands($date)->in])->filter()->join(', '),
+            'sub' => collect([$c->batch?->label(), $c->place(), $c->insteadOf(), $c->off?->why, $c->stands($date)->in])->filter()->join(', '),
             'call' => ! $c->off && $date <= today()->toDateString() ? self::call($c, $date) : null,
         ] + $line, parent::classes($classes, $date), $classes->values()->all());
     }
