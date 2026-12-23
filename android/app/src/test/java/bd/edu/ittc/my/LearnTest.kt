@@ -37,6 +37,8 @@ import bd.edu.ittc.my.learn.News
 import bd.edu.ittc.my.learn.fileName
 import bd.edu.ittc.my.learn.isDrawn
 import bd.edu.ittc.my.learn.isNight
+import bd.edu.ittc.my.learn.MemoryOfficeStore
+import bd.edu.ittc.my.util.Tongue
 import bd.edu.ittc.my.learn.toTell
 import bd.edu.ittc.my.learn.learnPage
 import bd.edu.ittc.my.learn.linkTo
@@ -551,6 +553,66 @@ class LearnTest {
         vm.teacherLogin()
         withTimeout(5000) { while (store.owner != "T-2") delay(20) }
         assertEquals(emptyMap<String, Sheet>(), store.pages)
+    }
+
+    @Test fun `staff sign in with a password and a code, and are out when the website says so`() = runBlocking<Unit> {
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        var out = false
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.url.encodedPath.removePrefix("/web/")
+                val body = request.body?.utf8().orEmpty()
+                val cookie = request.headers["Cookie"]
+                if (request.method != "GET") sent += "$path $body ${request.headers["X-CSRF-TOKEN"]}"
+                fun to(page: String, cookie: String) = MockResponse(body = """{"to":"$page"}""", headers = Headers.headersOf("Set-Cookie", "s=$cookie; path=/"))
+                return when {
+                    path.startsWith("app-api") -> MockResponse(body = """{"login":{"password":true}}""")
+                    path == "staff/app/door" -> MockResponse(body = """{"page":"office.door","open":true,"csrf":"d$cookie"}""")
+                    path == "staff/login" -> if ("good" in body) to("staff/login/code", "half") else MockResponse(code = 422, body = """{"errors":{"email":["Not right."]}}""")
+                    path == "staff/login/code" -> if ("123456" in body) to("staff", "in") else MockResponse(code = 422, body = """{"errors":{"code":["Wrong code."]}}""")
+                    cookie != "s=in" || out -> MockResponse(code = 401, body = "{}")
+                    path == "staff/app" -> MockResponse(body = """{"page":"office.home","name":"Sample","csrf":"h"}""")
+                    path == "staff/app/notice/new" && request.method == "GET" -> MockResponse(body = """{"page":"office.form","csrf":"h"}""")
+                    else -> MockResponse(body = """{"ok":"Saved.","to":"staff/app/notice"}""")
+                }
+            }
+        }
+        val api = ApiClient(server.url("/web/app-api").toString())
+        val kept = MemoryOfficeStore()
+        val client = LearnClient(server.url("/web").toString().trimEnd('/'), jar = { phone })
+        val vm = AppViewModel(api, Auth(api, MemorySessionStore(null)), 1, officeLearn = client, officeStore = kept).also { started += it }
+        suspend fun entry(done: (Screen.OfficeEntry) -> Boolean) = withTimeout(5000) { vm.screen.first { it is Screen.OfficeEntry && done(it) } }
+        withTimeout(5000) { vm.screen.first { it is Screen.Password || it is Screen.Phone } }
+        vm.openOffice()
+        vm.onOffice { it.copy(email = " staff@example.com ", password = "bad") }
+        vm.officeLogin()
+        entry { it.error == "Not right." && !it.busy }
+        vm.onOffice { it.copy(password = "good") }
+        vm.officeLogin()
+        entry { it.codeToo && it.password.isEmpty() }
+        vm.onOffice { it.copy(code = "000000") }
+        vm.officeLogin()
+        entry { it.error == "Wrong code." && it.codeToo && it.code.isEmpty() }
+        vm.onOffice { it.copy(code = "১২৩৪৫৬") }
+        vm.officeLogin()
+        withTimeout(5000) { vm.screen.first { it == Screen.Office } }
+        assertEquals("""staff/login {"email":"staff@example.com","password":"good"} dnull""", sent[1])
+        val office = vm.office!!
+        assertEquals("office.home", office.leaf("staff/app").sheet!!.frame.page)
+        // Its addresses have no other language.
+        Tongue.turn(true)
+        try {
+            office.go("staff/app/notice/new")
+            office.leaf("staff/app/notice/new")
+            office.send("staff/app/notice/new")
+            withTimeout(5000) { office.said.first { it == "Saved." } }
+        } finally {
+            Tongue.turn(false)
+        }
+        assertEquals("staff/app/notice/new {} h", sent.last())
+        out = true
+        office.go("staff/app/notice")
+        entry { it.error != null && !it.codeToo && it.email == "staff@example.com" }
     }
 
     /** A teacher's pages, signed in already. [answer]: to what is sent. */

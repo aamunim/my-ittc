@@ -2424,5 +2424,20 @@
     "Paying a fee": "ফি দেওয়া",
     "Profile": "প্রোফাইল",
     "Receipts": "রসিদ",
-    "Statement": "হিসাব বিবরণী"
+    "Statement": "হিসাব বিবরণী",
+    "(Bangla)": "(বাংলা)",
+    ":n in all": "মোট :nটি",
+    ":n message to answer|:n messages to answer": ":nটি মেসেজের উত্তর বাকি",
+    "All are answered": "সবগুলোর উত্তর দেওয়া হয়েছে",
+    "Answered by :name": "উত্তর দিয়েছেন :name",
+    "From the website": "ওয়েবসাইট থেকে",
+    "It is on the website now.": "ওয়েবসাইটে উঠে গেছে।",
+    "Move it to the trash? It can be brought back in the panel for 30 days.": "ট্র্যাশে সরাবেন? ৩০ দিন পর্যন্ত প্যানেল থেকে ফেরানো যাবে।",
+    "No messages yet.": "এখনো কোনো মেসেজ নেই।",
+    "Saved. It goes up on its day.": "সেভ হয়েছে। নির্দিষ্ট দিনে ওয়েবসাইটে উঠবে।",
+    "The PDF there is now": "এখন যে PDF আছে",
+    "The red line on the home page": "হোম পেজের লাল লাইন",
+    "This text has headings, a list or pictures. Change it in the panel, on a computer.": "এই লেখায় শিরোনাম, তালিকা বা ছবি আছে। কম্পিউটারে প্যানেল থেকে বদলান।",
+    "Waits": "অপেক্ষায়",
+    "Add :one": ":one যোগ করুন"
 }

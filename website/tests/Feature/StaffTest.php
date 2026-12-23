@@ -73,7 +73,7 @@ class StaffTest extends TestCase
     public function test_every_staff_page_needs_a_login(): void
     {
         foreach (app('router')->getRoutes() as $route) {
-            if (! str_starts_with($route->uri(), 'staff') || str_contains($route->uri(), 'login') || str_contains($route->uri(), 'logout') || $route->uri() === 'staff/language') {
+            if (! str_starts_with($route->uri(), 'staff') || str_contains($route->uri(), 'login') || str_contains($route->uri(), 'logout') || in_array($route->uri(), ['staff/language', 'staff/app/door'])) {
                 continue;
             }
             $this->assertContains('staff', $route->gatherMiddleware(), $route->uri());

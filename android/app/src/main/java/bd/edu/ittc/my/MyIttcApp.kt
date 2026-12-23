@@ -10,6 +10,7 @@ import bd.edu.ittc.my.learn.LearnClient
 import bd.edu.ittc.my.learn.LearnFiles
 import bd.edu.ittc.my.learn.NewsWatch
 import bd.edu.ittc.my.learn.PhoneCookies
+import bd.edu.ittc.my.learn.SealedCookies
 import bd.edu.ittc.my.session.KeystoreSessionStore
 import bd.edu.ittc.my.session.KeystoreSnapshotStore
 import bd.edu.ittc.my.util.Tongue
@@ -36,6 +37,10 @@ class MyIttcApp : Application() {
         val phone = PhoneCookies()
         LearnClient(BuildConfig.SITE_URL, "MyIttcApp/${BuildConfig.VERSION_NAME}", jar = { phone }, clean = phone::clear)
     }
+    val officeCookies by lazy { SealedCookies(this) }
+
+    /** The panel's work, with the staff's own sign-in. */
+    val officeLearn by lazy { LearnClient(BuildConfig.SITE_URL, "MyIttcApp/${BuildConfig.VERSION_NAME}", jar = { officeCookies }, clean = { officeCookies.clear() }) }
     val usage by lazy {
         Usage(java.io.File(filesDir, "usage.json"), resources.configuration.smallestScreenWidthDp >= 600, System::currentTimeMillis, SystemClock::elapsedRealtime, learn::count)
     }

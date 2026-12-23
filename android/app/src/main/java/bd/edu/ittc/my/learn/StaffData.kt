@@ -112,13 +112,16 @@ data class Form(
     val press: String = "",
     val fields: List<Field> = emptyList(),
     val drop: Way? = null,
+    /** Asked before [drop]. */
+    val ask: String? = null,
     val many: Form? = null,
     /** Its files go one by one, each with how many there are ("count"). */
     val each: Boolean = false,
 ) {
     /**
      * [kind]: text, area, number, date, time, choice, check, file, files, points (what and how many), answers
-     * ([value] is the right one's place) or pick. [on]: it is there only while the field named first has one
+     * ([value] is the right one's place), pick, picture ([value] is the address of the one there is) or note (words
+     * only). [had]: the files there are, [[key, name], ...]. [more]: not seen until asked for. [on]: it is there only while the field named first has one
      * of the values after it.
      */
     @Serializable
@@ -136,6 +139,8 @@ data class Form(
         val rows: List<List<String>> = emptyList(),
         val groups: List<Group> = emptyList(),
         val picked: List<Long> = emptyList(),
+        val had: List<List<String>> = emptyList(),
+        val more: Boolean = false,
     )
 
     @Serializable
