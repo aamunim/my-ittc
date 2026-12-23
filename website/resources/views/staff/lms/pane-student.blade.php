@@ -31,7 +31,7 @@
         <p class="muted">{{ __('In-course marks out of 100, as they stand now.') }}</p>
         <ul class="rows">@foreach ($subjects as $x)@php $row = $marks[$x->id]; $split = Gradebook::split($x); @endphp
             <li><span><b>{{ $x->t('name') }}</b><small>{{ collect($split)->map(fn ($most, $part) => $names[$part].' '.Gradebook::show($row->parts[$part]).'/'.Local::digits($most))->join(', ') }}</small></span><strong>{{ Gradebook::show($row->total) }}</strong><em class="tag {{ $row->grade?->published ? 'g' : '' }}">{{ $row->grade?->published ? __('Published') : __('Not published') }}</em></li>@endforeach</ul>
-        <a href="{{ route('staff.lms.grades', array_filter(['batch' => $s->batch_id])) }}">{{ __('Marks and results') }}</a>
+        <a href="{{ route('staff.lms.grades', array_filter(['batch' => $s->batch_id])) }}">{{ __('Marks and results') }}</a>@if ($s->batch_id), <a href="{{ route('staff.lms.result', ['batch' => $s->batch_id, 'student' => $s->id]) }}">{{ __('Result sheet') }}</a>@endif
     </section>
     <section data-part="teach" @if ($tab !== 'teach') hidden @endif>
         <dl><dt>{{ __('School') }}</dt><dd>{{ $s->school?->t('name') ?? __('Not chosen yet') }}</dd><dt>{{ __('Classes taught') }}</dt><dd>{{ __(':n of :all', ['n' => Local::digits($taught->count()), 'all' => Local::digits($goal)]) }}</dd><dt>{{ __('Observed') }}</dt><dd>{{ Local::digits($seen->count()) }}</dd>@if ($seen->whereNotNull('score')->isNotEmpty())<dt>{{ __('Average of the observations') }}</dt><dd>{{ Local::digits(round($seen->whereNotNull('score')->avg('score'), 1)) }} / {{ Local::digits(Taught::most()) }}</dd>@endif</dl>

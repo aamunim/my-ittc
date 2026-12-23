@@ -25,6 +25,7 @@ use App\Http\Controllers\Staff\Learn\NoticeController as StaffNoticeController;
 use App\Http\Controllers\Staff\Learn\PeopleController as LearnPeopleController;
 use App\Http\Controllers\Staff\Learn\QuestionController as StaffQuestionController;
 use App\Http\Controllers\Staff\Learn\QuizController as StaffQuizController;
+use App\Http\Controllers\Staff\Learn\ResultController as StaffResultController;
 use App\Http\Controllers\Staff\Learn\RoutineController;
 use App\Http\Controllers\Staff\Learn\SearchController as LearnSearchController;
 use App\Http\Controllers\Staff\Learn\SettingController as LearnSettingController;
@@ -41,6 +42,7 @@ use App\Http\Controllers\Staff\TrashController;
 use App\Http\Middleware\AnswerApp;
 use App\Http\Middleware\Beside;
 use App\Http\Middleware\CountVisit;
+use App\Support\Results;
 use Illuminate\Support\Facades\Route;
 
 // Staff only
@@ -127,12 +129,23 @@ Route::middleware('web')->prefix('staff')->group(function () {
             });
             Route::controller(StaffGradeController::class)->prefix('grades')->group(function () {
                 Route::get('/', 'show')->name('grades');
+                Route::post('{subject}/{batch}/open', 'open')->name('grades.open');
+                Route::get('{subject}/{batch}/import', 'import')->name('grades.import');
+                Route::post('{subject}/{batch}/import', 'read');
                 Route::get('{subject}/{batch}/excel', 'excel')->name('grades.excel');
                 Route::put('{subject}/{batch}', 'save')->name('grades.save');
                 Route::get('{subject}/{batch}/publish', 'check')->name('grades.publish');
                 Route::post('{subject}/{batch}/publish', 'publish');
                 Route::get('{subject}', 'parts')->whereNumber('subject')->name('grades.split');
                 Route::put('{subject}', 'split');
+            });
+            Route::controller(StaffResultController::class)->prefix('results')->group(function () {
+                Route::get('sheet', 'sheet')->name('result');
+                Route::get('tabulation', 'tabulation')->name('tabulation');
+                Route::get('tabulation/{batch}/excel', 'excel')->name('tabulation.excel');
+                Route::get('rules', 'rules')->name('rules');
+                Route::put('rules', 'saveRules');
+                Route::put('{sheet}', 'options')->whereIn('sheet', array_keys(Results::SHEETS))->name('sheet.options');
             });
             Route::controller(StaffQuizController::class)->group(function () {
                 Route::get('quizzes', 'index')->name('quizzes');
