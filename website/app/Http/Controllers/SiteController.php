@@ -8,6 +8,7 @@ use App\Models\Item;
 use App\Models\Page;
 use App\Models\Person;
 use App\Support\Local;
+use App\Support\Panel;
 use App\Support\Site;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -84,6 +85,9 @@ class SiteController extends Controller
     {
         $type = $this->key('lists', $path);
         $search = mb_substr(trim((string) $request->string('q')), 0, 80);
+        if ($type === 'faq') {
+            return $this->faq($search);
+        }
         $category = (string) $request->string('category');
         $query = Item::shown($type)
             ->when($search !== '', fn ($q) => $q->whereAny(['title', 'title_en'], 'like', '%'.addcslashes($search, '%_\\').'%'))
@@ -92,10 +96,19 @@ class SiteController extends Controller
         return view('list', [
             'type' => $type,
             'list' => config("site.lists.$type"),
-            'items' => ($type === 'faq' ? $query->asked() : $query->newest())->paginate(24)->withQueryString(),
+            'items' => $query->newest()->paginate(24)->withQueryString(),
             'categories' => Item::categories($type),
             'search' => $search,
             'category' => $category,
+        ]);
+    }
+
+    /** All questions on one page, in their sections. Words are looked for in the answers too. */
+    private function faq(string $search): View
+    {
+        return view('faq', [
+            'list' => config('site.lists.faq'), 'search' => $search,
+            'items' => Item::asked()->when($search !== '', fn ($q) => Panel::like($q, ['title', 'title_en', 'body', 'body_en'], $search))->limit(500)->get(),
         ]);
     }
 

@@ -316,4 +316,60 @@
     wait(pace);
     stage.querySelector('.knobs').hidden = false;
   }
+
+  // The questions page: the words are looked for while they are typed, and an address may name one answer.
+  const faq = document.querySelector('.faq');
+  if (faq) {
+    const all = [...faq.querySelectorAll('.answers details')];
+    const plain = (text) => text.normalize('NFC').toLowerCase();
+    const texts = all.map((d) => plain(d.textContent));
+    const box = document.querySelector('[data-faq-find] input');
+    const none = faq.querySelector('[data-faq-none]');
+    const sift = () => {
+      const words = plain(box.value).split(/\s+/).filter(Boolean);
+      all.forEach((d, i) => (d.hidden = !words.every((w) => texts[i].includes(w))));
+      faq.querySelectorAll('section').forEach((s, i) => {
+        s.hidden = !s.querySelector('details:not([hidden])');
+        const way = faq.querySelectorAll('.topics a')[i];
+        if (way) {
+          way.hidden = s.hidden;
+          way.lastElementChild.hidden = words.length > 0;
+        }
+      });
+      none.hidden = all.some((d) => !d.hidden);
+    };
+    // After a search by the server only its answers are here: the next one asks it again.
+    if (!new URLSearchParams(location.search).get('q')) {
+      box.addEventListener('input', sift);
+      box.form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        sift();
+      });
+      if (box.value) sift();
+    }
+    const named = () => {
+      const one = document.getElementById(location.hash.slice(1));
+      if (!all.includes(one)) return;
+      one.open = true;
+      one.scrollIntoView();
+    };
+    addEventListener('hashchange', named);
+    named();
+    faq.addEventListener('click', async (e) => {
+      const link = e.target.closest('.only');
+      if (!link) return;
+      try {
+        await navigator.clipboard.writeText(link.href);
+        const was = link.textContent;
+        if (was === link.dataset.copied) return;
+        link.textContent = link.dataset.copied;
+        setTimeout(() => (link.textContent = was), 2000);
+      } catch { /* the address bar has it */ }
+    });
+    const ways = [...faq.querySelectorAll('.topics a')];
+    const seen = new IntersectionObserver((list) => list.forEach((s) => {
+      if (s.isIntersecting) ways.forEach((a) => (a.hash === `#${s.target.id}` ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+    }), { rootMargin: '-20% 0px -70%' });
+    if (ways.length) faq.querySelectorAll('section').forEach((s) => seen.observe(s));
+  }
 })();

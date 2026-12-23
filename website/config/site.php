@@ -82,7 +82,7 @@ return [
         'publication' => ['path' => 'publications', 'label' => 'প্রকাশনা', 'en' => 'Publications', 'one' => 'প্রকাশনা', 'look' => 'rows', 'fields' => ['category', 'author', 'body', 'file', 'link']],
         'blog' => ['path' => 'blog', 'label' => 'ব্লগ', 'en' => 'Blog', 'one' => 'লেখা', 'look' => 'cards', 'fields' => ['category', 'author', 'image', 'body']],
         'video' => ['path' => 'videos', 'label' => 'ভিডিও', 'en' => 'Videos', 'one' => 'ভিডিও', 'look' => 'videos', 'fields' => ['link', 'body']],
-        'faq' => ['path' => 'faq', 'label' => 'সাধারণ জিজ্ঞাসা', 'en' => 'Frequently Asked Questions', 'one' => 'প্রশ্ন ও উত্তর', 'look' => 'answers', 'fields' => ['body', 'is_pinned']],
+        'faq' => ['path' => 'faq', 'label' => 'সাধারণ জিজ্ঞাসা', 'en' => 'Frequently Asked Questions', 'one' => 'প্রশ্ন ও উত্তর', 'look' => 'answers', 'fields' => ['category', 'body', 'is_pinned']],
     ],
 
     'people' => [

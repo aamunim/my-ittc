@@ -303,4 +303,22 @@
     if (failed.length) alert(`${t('These were not uploaded:')}\n${failed.join('\n')}`);
     location.reload();
   });
+
+  // Copies one box, with what is written in another after it.
+  document.querySelectorAll('[data-copy]').forEach((button) => button.addEventListener('click', async () => {
+    const from = document.querySelector(button.dataset.copy);
+    const text = from.value + (document.querySelector(button.dataset.with)?.value ?? '');
+    const was = button.textContent;
+    if (was === button.dataset.done) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = button.dataset.done;
+      setTimeout(() => (button.textContent = was), 2500);
+    } catch {
+      from.closest('details').open = true;
+      from.value = text;
+      from.focus();
+      from.select();
+    }
+  }));
 })();

@@ -79,6 +79,8 @@ class RecordController extends Controller
             $kind === 'page' => $records->orderBy('id'),
             $kind === 'news' => $records->inOrder(),
             $kind === 'slide' => $records->inTurn(),
+            // As they stand on the site.
+            $kind === 'faq' => $records->orderByDesc('is_pinned')->orderBy('id'),
             in_array('published_on', $spec['fields']) => $records->orderByDesc('published_on')->orderByDesc('id'),
             default => $records->orderByDesc('id'),
         };
