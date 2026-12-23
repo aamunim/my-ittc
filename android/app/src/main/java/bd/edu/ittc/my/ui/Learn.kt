@@ -30,6 +30,7 @@ import android.provider.MediaStore
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -66,7 +67,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,6 +82,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -115,6 +119,9 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
     val site = vm.learnSite
     val scope = rememberCoroutineScope()
     var web by remember { mutableStateOf<WebView?>(null) }
+    // Android closed the browser under the page (little memory): a new one is made, and waits to be asked.
+    var fallen by remember { mutableIntStateOf(0) }
+    var waiting by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -148,6 +155,7 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
 
     /** Opens the LMS: a teacher at its sign-in page or where they were, a student with the app's sign-in. */
     fun enter() {
+        waiting = false
         problem = null
         val view = web ?: return
         enteredAt = System.currentTimeMillis()
@@ -218,118 +226,136 @@ fun LearnPage(vm: AppViewModel, shown: Boolean, teacher: Boolean = false) {
     }
 
     if (shown) DarkStatusIcons()
-    Box(Modifier.fillMaxSize().background(if (shown) Color.White else Color.Transparent)) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize().statusBarsPadding().then(if (teacher) Modifier.navigationBarsPadding() else Modifier).imePadding(),
-            factory = { ctx ->
-                @SuppressLint("SetJavaScriptEnabled")
-                WebView(ctx).apply {
-                    settings.apply {
-                        // The college's own pages only: LearnLinks lets no other site in.
-                        javaScriptEnabled = true
-                        domStorageEnabled = true
-                        allowFileAccess = false
-                        allowContentAccess = true
-                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                        userAgentString += " MyIttcApp/${BuildConfig.VERSION_NAME}"
-                    }
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                            // The video player's own frame.
-                            if (!request.isForMainFrame) return false
-                            val to = linkTo(request.url.toString(), site)
-                            if (to == LinkTo.Here || (teacher && to == LinkTo.SignIn)) return false
-                            follower(to)
-                            return true
+    Box(
+        // Kept but out of the way while another page shows: neither touches nor TalkBack meet it there.
+        Modifier.layout { page, room ->
+            val placed = page.measure(room)
+            layout(placed.width, placed.height) { if (shown) placed.place(0, 0) }
+        }.fillMaxSize().background(Color.White),
+    ) {
+        key(fallen) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize().statusBarsPadding().then(if (teacher) Modifier.navigationBarsPadding() else Modifier).imePadding(),
+                factory = { ctx ->
+                    @SuppressLint("SetJavaScriptEnabled")
+                    WebView(ctx).apply {
+                        settings.apply {
+                            // The college's own pages only: LearnLinks lets no other site in.
+                            javaScriptEnabled = true
+                            domStorageEnabled = true
+                            allowFileAccess = false
+                            allowContentAccess = true
+                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            userAgentString += " MyIttcApp/${BuildConfig.VERSION_NAME}"
                         }
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                // The video player's own frame.
+                                if (!request.isForMainFrame) return false
+                                val to = linkTo(request.url.toString(), site)
+                                if (to == LinkTo.Here || (teacher && to == LinkTo.SignIn)) return false
+                                follower(to)
+                                return true
+                            }
 
-                        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                            problem = null
-                        }
+                            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                                problem = null
+                            }
 
-                        override fun onPageFinished(view: WebView, url: String) {
-                            progress = 1f
-                            if (problem == null) ready = true
-                            learnPage(url, site)?.let {
-                                vm.learnAt = it
-                                // The LMS has its own language button: the app follows it.
-                                if (inView) Tongue.turn(it.startsWith("bn/"))
+                            override fun onPageFinished(view: WebView, url: String) {
+                                progress = 1f
+                                if (problem == null) ready = true
+                                learnPage(url, site)?.let {
+                                    vm.learnAt = it
+                                    // The LMS has its own language button: the app follows it. The door's address has no language.
+                                    if (inView && problem == null && !it.startsWith("learn/app")) Tongue.turn(it.startsWith("bn/"))
+                                }
+                            }
+
+                            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                                canGoBack = view.canGoBack()
+                            }
+
+                            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                                if (request.isForMainFrame) problem = say("No internet. Check the connection and try again.")
+                            }
+
+                            // Without this, Android closes the whole app along with the page.
+                            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                                full = null
+                                ready = false
+                                waiting = true
+                                problem = say("The page was closed to free the phone's memory. Please open it again.")
+                                fallen++
+                                return true
                             }
                         }
-
-                        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                            canGoBack = view.canGoBack()
-                        }
-
-                        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                            if (request.isForMainFrame) problem = say("No internet. Check the connection and try again.")
-                        }
-                    }
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onProgressChanged(view: WebView, percent: Int) {
-                            progress = percent / 100f
-                        }
-
-                        override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
-                            wanted?.onReceiveValue(null)
-                            wanted = callback
-                            val kinds = params.acceptTypes.flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }
-                            val pictures = kinds.isEmpty() || kinds.any { it.startsWith("image/") || it in PICTURES }
-                            val camera = if (!pictures) null else files.newShot().let {
-                                shot = it
-                                Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, files.address(it))
-                                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onProgressChanged(view: WebView, percent: Int) {
+                                progress = percent / 100f
                             }
-                            val types = kinds.mapNotNull { if ('/' in it) it else android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.trimStart('.')) }.distinct()
-                            val choose = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(types.singleOrNull() ?: "*/*")
-                                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
-                            if (types.size > 1) choose.putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
-                            // A field for the camera alone goes straight to it.
-                            val ask = if (params.isCaptureEnabled && camera != null) camera else Intent.createChooser(choose, null).putExtra(Intent.EXTRA_INITIAL_INTENTS, listOfNotNull(camera).toTypedArray())
-                            return runCatching { picker.launch(ask) }.onFailure {
-                                wanted = null
-                                shot = null
-                            }.isSuccess
-                        }
 
-                        override fun onPermissionRequest(request: PermissionRequest) {
-                            val ours = request.origin.toString().trimEnd('/') == site.toUri().run { "$scheme://$authority" }
-                            if (!ours || PermissionRequest.RESOURCE_AUDIO_CAPTURE !in request.resources) return request.deny()
-                            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
-                            } else {
-                                speaking?.deny()
-                                speaking = request
-                                microphone.launch(Manifest.permission.RECORD_AUDIO)
+                            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                                wanted?.onReceiveValue(null)
+                                wanted = callback
+                                val kinds = params.acceptTypes.flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }
+                                val pictures = kinds.isEmpty() || kinds.any { it.startsWith("image/") || it in PICTURES }
+                                val camera = if (!pictures) null else files.newShot().let {
+                                    shot = it
+                                    Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, files.address(it))
+                                        .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                val types = kinds.mapNotNull { if ('/' in it) it else android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.trimStart('.')) }.distinct()
+                                val choose = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(types.singleOrNull() ?: "*/*")
+                                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+                                if (types.size > 1) choose.putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
+                                // A field for the camera alone goes straight to it.
+                                val ask = if (params.isCaptureEnabled && camera != null) camera else Intent.createChooser(choose, null).putExtra(Intent.EXTRA_INITIAL_INTENTS, listOfNotNull(camera).toTypedArray())
+                                return runCatching { picker.launch(ask) }.onFailure {
+                                    wanted = null
+                                    shot = null
+                                }.isSuccess
+                            }
+
+                            override fun onPermissionRequest(request: PermissionRequest) {
+                                val ours = request.origin.toString().trimEnd('/') == site.toUri().run { "$scheme://$authority" }
+                                if (!ours || PermissionRequest.RESOURCE_AUDIO_CAPTURE !in request.resources) return request.deny()
+                                if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                    request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                                } else {
+                                    speaking?.deny()
+                                    speaking = request
+                                    microphone.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            }
+
+                            override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                                if (speaking == request) speaking = null
+                            }
+
+                            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                                full = view to callback
+                            }
+
+                            override fun onHideCustomView() {
+                                full = null
                             }
                         }
-
-                        override fun onPermissionRequestCanceled(request: PermissionRequest) {
-                            if (speaking == request) speaking = null
-                        }
-
-                        override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-                            full = view to callback
-                        }
-
-                        override fun onHideCustomView() {
-                            full = null
-                        }
+                        setDownloadListener { url, agent, disposition, mime, _ -> fetcher(url, agent, disposition, mime) }
+                        web = this
                     }
-                    setDownloadListener { url, agent, disposition, mime, _ -> fetcher(url, agent, disposition, mime) }
-                    web = this
-                }
-            },
-            update = { it.visibility = if (shown && ready && problem == null) View.VISIBLE else View.INVISIBLE },
-            onRelease = {
-                web = null
-                it.stopLoading()
-                it.destroy()
-            },
-        )
+                },
+                update = { it.visibility = if (shown && ready && problem == null) View.VISIBLE else View.INVISIBLE },
+                onRelease = {
+                    if (web === it) web = null
+                    it.stopLoading()
+                    it.destroy()
+                },
+            )
+        }
         val turn by vm.learnTurn.collectAsStateWithLifecycle()
-        LaunchedEffect(web, turn) { if (web != null) enter() }
+        LaunchedEffect(web, turn) { if (web != null && !waiting) enter() }
         if (shown) {
             when {
                 problem != null -> NotOpen(problem!!, hasFiles = remember(problem) { files.all().isNotEmpty() }, onFiles = { showFiles = true }, onAgain = ::enter, onLeave = if (teacher) vm::leaveTeacher else null)

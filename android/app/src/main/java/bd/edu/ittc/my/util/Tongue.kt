@@ -48,6 +48,7 @@ internal val BANGLA = mapOf(
     "Enter an amount from Tk 1 to {0}." to "১ টাকা থেকে {0} পর্যন্ত একটা অঙ্ক দিন।",
     "Photo" to "ছবি",
     "Could not load this page." to "পাতাটা খোলা যায়নি।",
+    "The page was closed to free the phone's memory. Please open it again." to "ফোনের মেমরি খালি করতে পাতাটা বন্ধ হয়ে গেছে। আবার খুলুন।",
     "Try again" to "আবার চেষ্টা করুন",
     "Profile" to "প্রোফাইল",
     "Studies" to "পড়াশোনা",
