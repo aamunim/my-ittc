@@ -16,6 +16,7 @@
         <script src="{{ asset('js/lms-theme.js') }}?v={{ filemtime(public_path('js/lms-theme.js')) }}"></script>
         <script src="{{ asset('js/lms.js') }}?v={{ filemtime(public_path('js/lms.js')) }}" defer></script>
     @endif
+    <script src="{{ asset('js/send.js') }}?v={{ filemtime(public_path('js/send.js')) }}" defer></script>
     <script src="{{ asset('js/staff.js') }}?v={{ filemtime(public_path('js/staff.js')) }}" defer></script>
     <script src="{{ asset('js/files.js') }}?v={{ filemtime(public_path('js/files.js')) }}" defer></script>
     <script src="{{ asset('js/learn.js') }}?v={{ filemtime(public_path('js/learn.js')) }}" defer></script>

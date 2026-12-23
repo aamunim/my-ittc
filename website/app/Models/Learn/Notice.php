@@ -88,6 +88,7 @@ class Notice extends Model
             'untaken' => __('You have not taken the quiz: :name', ['name' => $name]),
             'diary' => __('Please write the classes you have taught this week.'),
             'unmarked' => __('Papers are waiting for you to mark them.'),
+            'slides' => __('The office asks for the slides of :name', ['name' => $name]),
             'unanswered' => __('Questions are waiting for your answer.'),
             default => (string) $name,
         };
@@ -95,14 +96,15 @@ class Notice extends Model
 
     public function icon(): string
     {
-        return ['task' => 'pen', 'quiz' => 'quiz', 'result' => 'mark', 'observed' => 'school', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar', 'undone' => 'pen', 'more' => 'clock', 'again' => 'quiz', 'untaken' => 'quiz', 'diary' => 'school', 'unmarked' => 'pen', 'unanswered' => 'chat'][$this->kind] ?? 'bell';
+        return ['task' => 'pen', 'quiz' => 'quiz', 'result' => 'mark', 'observed' => 'school', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar', 'undone' => 'pen', 'more' => 'clock', 'again' => 'quiz', 'untaken' => 'quiz', 'diary' => 'school', 'unmarked' => 'pen', 'unanswered' => 'chat', 'slides' => 'stack'][$this->kind] ?? 'bell';
     }
 
     public function url(): string
     {
         [$page, $id] = $this->data['go'] + [null, null];
 
-        return route("learn.$page", array_filter([$id]));
+        // The teachers' repository is outside the LMS.
+        return $page === 'repo' ? route('teachers.subject', $id) : route("learn.$page", array_filter([$id]));
     }
 
     private function pick(string $key): ?string

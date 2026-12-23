@@ -13,6 +13,11 @@ class Version extends Model
 
     protected $guarded = [];
 
+    protected function casts(): array
+    {
+        return ['teacher_id' => 'integer'];
+    }
+
     protected static function booted(): void
     {
         static::deleted(fn (self $version) => $version->file?->delete());

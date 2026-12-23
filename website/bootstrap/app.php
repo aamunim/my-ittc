@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureLearner;
 use App\Http\Middleware\EnsureStaff;
+use App\Http\Middleware\EnsureTeacher;
 use App\Http\Middleware\OldAddress;
 use App\Http\Middleware\PageLanguage;
 use App\Http\Middleware\SecurityHeaders;
@@ -22,7 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend([OldAddress::class, PageLanguage::class]);
         $middleware->encryptCookies(except: [PageLanguage::STAFF]);
         $middleware->append(SecurityHeaders::class);
-        $middleware->alias(['staff' => EnsureStaff::class, 'learn' => EnsureLearner::class]);
+        $middleware->alias(['staff' => EnsureStaff::class, 'learn' => EnsureLearner::class, 'teacher' => EnsureTeacher::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // A form left open too long: back to it, with what was typed.

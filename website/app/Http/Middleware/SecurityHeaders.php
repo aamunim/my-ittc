@@ -26,7 +26,7 @@ class SecurityHeaders
         $headers->set('X-Content-Type-Options', 'nosniff');
         $headers->set('X-Frame-Options', 'DENY');
         $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        $private = $request->is('staff', 'staff/*', 'learn', 'learn/*', 'bn/learn', 'bn/learn/*');
+        $private = $request->is('staff', 'staff/*', 'learn', 'learn/*', 'bn/learn', 'bn/learn/*', 'teachers', 'teachers/*', 'bn/teachers', 'bn/teachers/*');
         // Teachers speak their comments; nothing else on the site needs the microphone.
         $headers->set('Permissions-Policy', 'camera=(), microphone=('.($request->is('learn/*', 'bn/learn/*') ? 'self' : '').'), geolocation=()');
         if ($private) {

@@ -35,6 +35,7 @@
                 <b>{{ $me->called() }}</b>
                 <small>{{ $me->isTeacher() ? __('Teacher') : __('Roll').' '.$me->code }}</small>
                 @unless ($me->isTeacher())<small>{{ $me->batch?->label() }}</small>@endunless
+                @if ($me->isTeacher() && ! $app)<a class="lk" href="{{ route('teachers.index') }}">{{ __("Teachers' repository") }}</a>@endif
                 <form method="post" action="{{ route('learn.logout') }}">@csrf<button class="btn line sm">{{ __('Sign out') }}</button></form>
             </div>
         </details>

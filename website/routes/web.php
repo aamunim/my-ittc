@@ -44,6 +44,8 @@ use App\Http\Controllers\Staff\ReviewImportController;
 use App\Http\Controllers\Staff\SettingsController;
 use App\Http\Controllers\Staff\StartController;
 use App\Http\Controllers\Staff\TrashController;
+use App\Http\Controllers\Teachers\LoginController as TeachersLoginController;
+use App\Http\Controllers\Teachers\RepositoryController as TeachersRepositoryController;
 use App\Http\Middleware\AnswerApp;
 use App\Http\Middleware\Beside;
 use App\Http\Middleware\CountVisit;
@@ -112,6 +114,7 @@ Route::middleware('web')->prefix('staff')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('{subject}', 'subject')->whereNumber('subject')->name('subject');
             Route::post('{subject}/classes', 'add')->whereNumber('subject')->name('add');
+            Route::post('{subject}/remind', 'remind')->whereNumber('subject')->name('remind');
             Route::put('{subject}/order', 'order')->whereNumber('subject')->name('order');
             Route::put('class/{lecture}', 'save')->name('class');
             Route::delete('class/{lecture}', 'delete');
@@ -409,7 +412,31 @@ $learn = function () {
         });
     });
 };
-Route::middleware('web')->group(function () use ($learn) {
+
+// The teachers' repository: outside the LMS, with the same sign-in for teachers
+$teachers = function () {
+    Route::controller(TeachersLoginController::class)->group(function () {
+        Route::get('login', 'show')->name('login');
+        Route::post('login', 'password');
+        Route::get('login/password', 'showPassword')->name('password');
+        Route::post('login/password', 'savePassword');
+        Route::post('logout', 'logout')->name('logout');
+    });
+    Route::middleware('teacher')->controller(TeachersRepositoryController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('{subject}', 'subject')->whereNumber('subject')->name('subject');
+        Route::put('class/{lecture}', 'save')->name('class');
+        Route::post('class/{lecture}/files', 'store')->name('store');
+        Route::get('class/{lecture}/zip', 'zip')->name('zip');
+        Route::get('file/{version}', 'file')->name('file');
+        Route::post('file/{item}', 'saveItem')->name('item');
+        Route::delete('file/{item}', 'deleteItem');
+        Route::post('version/{version}', 'use')->name('use');
+    });
+};
+Route::middleware('web')->group(function () use ($learn, $teachers) {
+    Route::prefix('bn/teachers')->name('bn.teachers.')->group($teachers);
+    Route::prefix('teachers')->name('teachers.')->group($teachers);
     Route::prefix('bn/learn')->name('bn.learn.')->middleware(AnswerApp::class)->group($learn);
     Route::prefix('learn')->name('learn.')->middleware(AnswerApp::class)->group($learn);
     Route::get('learn/app/{ticket}', [LearnAppController::class, 'start'])->where('ticket', '[A-Za-z0-9]{48}')->name('learn.app.start');

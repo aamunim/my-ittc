@@ -10,10 +10,10 @@ class Activity extends Model
 
     protected $guarded = [];
 
-    /** Records what the signed-in staff member did. */
-    public static function log(string $action, string $subject): void
+    /** Records what the signed-in staff member did, or someone else: ["id" => ..., "name" => ...]. */
+    public static function log(string $action, string $subject, ?array $by = null): void
     {
-        $staff = session('staff');
+        $staff = $by ?? session('staff');
         static::create([
             'staff_id' => $staff['id'],
             'staff_name' => mb_substr($staff['name'], 0, 255),
@@ -23,8 +23,8 @@ class Activity extends Model
     }
 
     /** The same, for what saves itself many times: written once in half an hour. */
-    public static function often(string $action, string $subject): void
+    public static function often(string $action, string $subject, ?array $by = null): void
     {
-        static::where(['staff_id' => session('staff')['id'], 'action' => $action, 'subject' => mb_substr($subject, 0, 255)])->where('created_at', '>', now()->subMinutes(30))->exists() || static::log($action, $subject);
+        static::where(['staff_id' => ($by ?? session('staff'))['id'], 'action' => $action, 'subject' => mb_substr($subject, 0, 255)])->where('created_at', '>', now()->subMinutes(30))->exists() || static::log($action, $subject, $by);
     }
 }

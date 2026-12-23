@@ -25,6 +25,11 @@ use Illuminate\View\View;
  */
 class LoginController extends Controller
 {
+    // The part of the site it signs in to: its routes' names begin with this.
+    protected const AREA = 'learn';
+
+    protected const HOME = 'learn.today';
+
     public function __construct(private AppApi $api) {}
 
     public function show(Request $request): View|RedirectResponse
@@ -47,7 +52,7 @@ class LoginController extends Controller
         $phone = self::phone($who);
         $done = $phone ? $this->teacher($request, $phone, $data['password']) : null;
         // In the app only teachers sign in here: trainees do it on the app's first page.
-        if (! $done && ! $request->expectsJson() && ! ($phone && Teacher::where('phone', $phone)->exists())) {
+        if (! $done && static::AREA === 'learn' && ! $request->expectsJson() && ! ($phone && Teacher::where('phone', $phone)->exists())) {
             $done = $this->student($request, $who, $data['password']);
         }
         if (! $done) {
@@ -113,7 +118,7 @@ class LoginController extends Controller
         $request->session()->regenerate();
         $request->session()->put('learn', $login);
 
-        return redirect()->to($request->session()->pull('learn_next', route('learn.today')));
+        return redirect()->to($request->session()->pull(static::AREA.'_next', route(static::HOME)));
     }
 
     // ---- a code by SMS
@@ -135,7 +140,7 @@ class LoginController extends Controller
     {
         $sent = $request->session()->get('learn_code');
 
-        return $sent && $sent['until'] > time() ? view('learn.code', ['phone' => $sent['phone']]) : redirect()->route('learn.login');
+        return $sent && $sent['until'] > time() ? view('learn.code', ['phone' => $sent['phone']]) : redirect()->route(static::AREA.'.login');
     }
 
     public function code(Request $request): RedirectResponse
@@ -143,7 +148,7 @@ class LoginController extends Controller
         $this->open();
         $sent = $request->session()->get('learn_code');
         if (! $sent || $sent['until'] <= time()) {
-            return redirect()->route('learn.login')->with('notice', __('Time is up. Please ask for a new code.'));
+            return redirect()->route(static::AREA.'.login')->with('notice', __('Time is up. Please ask for a new code.'));
         }
         $code = preg_replace('/\s/u', '', Local::latin($request->input('code')));
         if (! preg_match('/^\d{4,10}$/', $code)) {
@@ -164,12 +169,12 @@ class LoginController extends Controller
         $request->session()->regenerate();
         $request->session()->put('learn_new', $of + ['until' => time() + 900]);
 
-        return redirect()->route('learn.password');
+        return redirect()->route(static::AREA.'.password');
     }
 
     public function showPassword(Request $request): View|RedirectResponse
     {
-        return $this->choosing($request) ? view('learn.password') : redirect()->route('learn.login');
+        return $this->choosing($request) ? view('learn.password', ['area' => static::AREA]) : redirect()->route(static::AREA.'.login');
     }
 
     public function savePassword(Request $request): RedirectResponse
@@ -177,7 +182,7 @@ class LoginController extends Controller
         $this->open();
         $of = $this->choosing($request);
         if (! $of) {
-            return redirect()->route('learn.login')->with('notice', __('Time is up. Please sign in again.'));
+            return redirect()->route(static::AREA.'.login')->with('notice', __('Time is up. Please sign in again.'));
         }
         $data = $request->validate(['current' => 'required|string|max:200', 'new' => 'required|string|min:8|max:72|confirmed|different:current'],
             ['new.different' => __('The new password must be different from the old one.'), 'new.confirmed' => __('The two new passwords are not the same.')],
@@ -211,7 +216,7 @@ class LoginController extends Controller
     {
         $of = $request->session()->get('learn_new');
 
-        return $of && $of['until'] > time() ? $of : null;
+        return $of && $of['until'] > time() && (static::AREA === 'learn' || $of['role'] === 'teacher') ? $of : null;
     }
 
     public function logout(Request $request): RedirectResponse
@@ -223,7 +228,7 @@ class LoginController extends Controller
         }
         $request->session()->regenerate();
 
-        return redirect()->route('learn.login')->with('notice', __('You have signed out.'));
+        return redirect()->route(static::AREA.'.login')->with('notice', __('You have signed out.'));
     }
 
     // ---- helpers
@@ -234,7 +239,7 @@ class LoginController extends Controller
         return preg_match('/^(?:\+?88)?(01[3-9]\d{8})$/', preg_replace('/[\s()-]/u', '', Local::latin($text)), $m) ? $m[1] : null;
     }
 
-    private function open(): void
+    protected function open(): void
     {
         abort_unless(Learn::state() !== 'off' && StaffAuth::ready(), 404);
     }

@@ -1,7 +1,7 @@
-@extends('learn.layout')
+@extends($area.'.layout')
 @section('title', __('Choose your own password'))
 @section('content')
-    <form class="lg" method="post" action="{{ route('learn.password') }}">
+    <form class="lg" method="post" action="{{ route("$area.password") }}">
         @csrf
         <h1>{{ __('Choose your own password') }}</h1>
         <p>{{ __('The office gave you a password for the first time. From now on only you will know it.') }}</p>
