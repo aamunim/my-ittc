@@ -516,6 +516,7 @@ $public = function () {
 };
 // The pages say that they are looked at (js/count.js). No session: it must cost next to nothing.
 Route::post('count', CountController::class)->middleware('throttle:count')->name('count');
+Route::post('count/app', [CountController::class, 'app'])->middleware('throttle:count');
 
 // The same pages in both languages. Links use the names without "bn.": PageLanguage puts /bn before them.
 Route::middleware(CountVisit::class)->group(function () use ($public) {

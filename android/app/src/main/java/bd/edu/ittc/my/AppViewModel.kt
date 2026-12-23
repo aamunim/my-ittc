@@ -50,6 +50,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -58,6 +61,23 @@ import kotlinx.serialization.json.JsonObject
 
 /** Which screen, and what it shows. */
 enum class Page { Dashboard, Learn, Fees, Profile, IdCard, Statement }
+
+/** A screen's name in the website's report; null: nothing to count. */
+fun pageOf(screen: Screen, learn: List<String>, staff: List<String>): String? = when (screen) {
+    Screen.Starting, is Screen.Problem, Screen.UpdateNeeded -> null
+    Screen.Teacher -> "/${staff.last()}"
+    is Screen.Pay, is Screen.PayResult -> "pay"
+    is Screen.ReceiptList -> "receipts"
+    is Screen.Home -> when (screen.page) {
+        Page.Dashboard -> "home"
+        Page.Learn -> "/${learn.last()}"
+        Page.Fees -> "fees"
+        Page.Profile -> "profile"
+        Page.IdCard -> "id-card"
+        Page.Statement -> "statement"
+    }
+    else -> "sign-in"
+}?.take(300)
 
 /** The student's photo; [tag] is the profile's photo tag, which changes with the picture. */
 class Photo(val tag: String, val bytes: ByteArray)
@@ -262,6 +282,17 @@ class AppViewModel(
         } catch (e: ApiException) {
             null to e.message
         }
+    }
+
+    /** What is in front and who is signed in, as the website's report names them. */
+    val seen: Flow<Pair<String?, String?>> = combine(_screen, academic?.open ?: flowOf(emptyList()), staff?.open ?: flowOf(emptyList())) { s, pages, staffPages ->
+        pageOf(s, pages, staffPages) to if (s == Screen.Teacher) "teacher ${learnStore.owner}" else homeId()
+    }.distinctUntilChanged()
+
+    /** Whose pages these are, for the count of the app's use. */
+    fun countWith(usage: Usage) {
+        learn?.onPass = { usage.mine(homeId(), it) }
+        staffLearn?.onPass = { usage.mine("teacher ${learnStore.owner}", it) }
     }
 
     private suspend fun askDoor(id: String): Door? {

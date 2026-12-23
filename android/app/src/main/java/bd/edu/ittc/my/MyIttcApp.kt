@@ -1,6 +1,7 @@
 package bd.edu.ittc.my
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.core.content.edit
 import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.brand.BrandStore
@@ -12,6 +13,9 @@ import bd.edu.ittc.my.learn.PhoneCookies
 import bd.edu.ittc.my.session.KeystoreSessionStore
 import bd.edu.ittc.my.session.KeystoreSnapshotStore
 import bd.edu.ittc.my.util.Tongue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /** One API client and one session for the whole app. */
 class MyIttcApp : Application() {
@@ -22,6 +26,8 @@ class MyIttcApp : Application() {
         Tongue.keep = { look.edit { putBoolean("bangla", it) } }
     }
 
+    /** For what goes on when the screen is left. */
+    val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val api by lazy { ApiClient(BuildConfig.API_URL) }
     val auth by lazy { Auth(api, KeystoreSessionStore(this)) }
     val offline by lazy { KeystoreSnapshotStore(this) }
@@ -29,6 +35,9 @@ class MyIttcApp : Application() {
     val staffLearn by lazy {
         val phone = PhoneCookies()
         LearnClient(BuildConfig.SITE_URL, "MyIttcApp/${BuildConfig.VERSION_NAME}", jar = { phone }, clean = phone::clear)
+    }
+    val usage by lazy {
+        Usage(java.io.File(filesDir, "usage.json"), resources.configuration.smallestScreenWidthDp >= 600, System::currentTimeMillis, SystemClock::elapsedRealtime, learn::count)
     }
     val learnFiles by lazy { LearnFiles(this) { news } }
     val news by lazy { NewsWatch(this) }

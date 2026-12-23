@@ -20,8 +20,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import bd.edu.ittc.my.ui.App
 import bd.edu.ittc.my.learn.NewsWatch
 import bd.edu.ittc.my.learn.isDrawn
-import bd.edu.ittc.my.learn.isDrawn
 import bd.edu.ittc.my.learn.learnPage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -51,6 +51,17 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { vm.links.collect(::openInTab) }
         }
+        val usage = (application as MyIttcApp).usage
+        vm.countWith(usage)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                launch { vm.seen.collect { (page, who) -> usage.see(page, who) } }
+                while (true) {
+                    delay(TELL_EVERY)
+                    usage.tell()
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -60,6 +71,14 @@ class MainActivity : ComponentActivity() {
         // activity (closing the payment tab over it), not to a new copy.
         paymentLink(intent)?.let(vm::onPaymentReturn)
         newsPage(intent)?.let(vm::openNews)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        val app = application as MyIttcApp
+        app.usage.see(null)
+        // Beyond this screen: it may be closing.
+        app.background.launch { app.usage.tell() }
     }
 
     override fun onResume() {
@@ -89,6 +108,10 @@ class MainActivity : ComponentActivity() {
         } catch (_: ActivityNotFoundException) {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
         }
+    }
+
+    private companion object {
+        const val TELL_EVERY = 60_000L
     }
 
     private fun openStore() {

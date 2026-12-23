@@ -1040,6 +1040,27 @@ class StaffTest extends TestCase
         $this->assertSame(0, DB::table('trips')->count());
     }
 
+    public function test_the_app_tells_its_use_later_and_only_once(): void
+    {
+        $this->travelTo(now()->setTime(12, 0));
+        $student = Student::create(['ittc_id' => 'i1', 'code' => '101', 'name' => 'Sample One', 'is_active' => true]);
+        $pass = Usage::pass($student);
+        // The phone's clock is an hour behind; it had no network for two days.
+        $clock = (now()->timestamp - 3600) * 1000;
+        $look = fn (string $page, int $ago, int $seconds, bool $opened, ?string $w = null) => ['p' => $page, 'at' => $clock - $ago * 1000, 's' => $seconds, 'o' => $opened, 'w' => $w];
+        $two = 2 * 86400;
+        $send = fn (string $batch, array $looks) => $this->postJson('/count/app', ['v' => str_repeat('a', 32), 'b' => str_repeat($batch, 32), 'now' => $clock, 'tablet' => false, 'looks' => $looks]);
+        $first = [$look('home', $two, 20, true), $look('/learn/work/3?x=1', $two - 100, 100, true, $pass), $look('home', 60, 0, true, $pass), $look('home', 0, 60, false, $pass)];
+        $send('1', $first)->assertNoContent();
+        $send('1', $first)->assertNoContent();
+        $trips = DB::table('trips')->get();
+        $this->assertSame([[today()->subDays(2)->toDateString(), 120, 2, "s$student->id"], [today()->toDateString(), 60, 1, "s$student->id"]], $trips->map(fn ($t) => [substr($t->day, 0, 10), (int) $t->seconds, (int) $t->views, $t->person])->all());
+        $this->assertSame([1, 180], [Usage::now('app'), Usage::sum(7, 'app')->seconds]);
+        $send('2', [$look('home', 0, 5000, false)])->assertUnprocessable();
+        $send('2', [$look('/staff', 0, 5, false)])->assertUnprocessable();
+        $this->signedIn()->get('/staff/visits?place=app&days=7')->assertOk()->assertSee('অ্যাপ: হোম')->assertSee('অ্যাপ: LMS: একটি অ্যাসাইনমেন্ট')->assertSee('৩ মিনিট');
+    }
+
     public function test_google_analytics_runs_on_public_pages_when_its_id_is_given(): void
     {
         $this->assertStringNotContainsString('google', $this->get('/')->headers->get('Content-Security-Policy'));
