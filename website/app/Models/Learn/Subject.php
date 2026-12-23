@@ -108,6 +108,23 @@ class Subject extends Model
         return $subjects->mapWithKeys(fn ($s) => [$s->id => (object) ['share' => $percent($rows[$s->id] ?? collect()), 'parts' => ($rows[$s->id] ?? collect())->map(fn ($c) => $percent(collect([$c])))->all()]]);
     }
 
+    /** How much of each subject its trainees have finished on average: [subject id => percent], without those that have no open lesson or no trainee. */
+    public static function finished(Collection $subjects): Collection
+    {
+        $lessons = Lesson::open()->join('learn_chapters as c', 'c.id', '=', 'learn_lessons.chapter_id');
+        $open = (clone $lessons)->selectRaw('c.subject_id, count(*) as n')->groupBy('c.subject_id')->toBase()->pluck('n', 'subject_id');
+        $done = $lessons->join('learn_progress as p', 'p.lesson_id', '=', 'learn_lessons.id')->whereNotNull('p.done_at')->join('learn_students as s', 's.id', '=', 'p.student_id')->where('s.is_active', true)
+            ->selectRaw('c.subject_id, s.batch_id, count(*) as n')->groupBy('c.subject_id', 's.batch_id')->toBase()->get()->groupBy('subject_id');
+        $trainees = Student::where('is_active', true)->selectRaw('batch_id, count(*) as n')->groupBy('batch_id')->toBase()->get();
+
+        return $subjects->mapWithKeys(function (self $s) use ($open, $done, $trainees) {
+            $mine = fn ($rows) => $rows->filter(fn ($r) => $s->batches->isEmpty() || $s->batches->contains('id', $r->batch_id))->sum('n');
+            $all = ($open[$s->id] ?? 0) * $mine($trainees);
+
+            return [$s->id => $all ? (int) round(100 * $mine($done[$s->id] ?? collect()) / $all) : null];
+        })->reject(fn ($n) => $n === null);
+    }
+
     public function countLessons(): string
     {
         return trans_choice(':n lesson|:n lessons', $this->lessons_count, ['n' => Local::digits($this->lessons_count)]);

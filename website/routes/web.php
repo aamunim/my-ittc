@@ -37,6 +37,7 @@ use App\Http\Controllers\Staff\SettingsController;
 use App\Http\Controllers\Staff\StartController;
 use App\Http\Controllers\Staff\TrashController;
 use App\Http\Middleware\AnswerApp;
+use App\Http\Middleware\Beside;
 use App\Http\Middleware\CountVisit;
 use Illuminate\Support\Facades\Route;
 
@@ -98,7 +99,7 @@ Route::middleware('web')->prefix('staff')->group(function () {
         Route::post('photos/{photo}/picture', [AlbumPhotoController::class, 'replace'])->name('photos.replace');
         Route::delete('photos/{photo}', [AlbumPhotoController::class, 'destroy'])->name('photos.delete');
 
-        Route::prefix('lms')->name('lms.')->group(function () {
+        Route::prefix('lms')->name('lms.')->middleware(Beside::class)->group(function () {
             Route::get('/', [LearnSettingController::class, 'home'])->name('home');
             Route::get('settings', [LearnSettingController::class, 'show'])->name('settings');
             Route::put('settings', [LearnSettingController::class, 'save']);
@@ -157,18 +158,25 @@ Route::middleware('web')->prefix('staff')->group(function () {
             Route::controller(LearnContentController::class)->group(function () {
                 Route::get('subjects', 'subjects')->name('subjects');
                 Route::post('subjects', 'saveSubject');
+                Route::get('subjects/new', 'newSubject')->name('subject.new');
+                Route::post('subjects/order', 'orderSubjects')->name('subjects.order');
                 Route::get('subjects/{subject}', 'subject')->name('subject');
                 Route::put('subjects/{subject}', 'saveSubject');
                 Route::delete('subjects/{subject}', 'deleteSubject');
-                Route::get('subjects/{subject}/lesson/{lesson?}', 'lesson')->name('lesson');
+                Route::get('subjects/{subject}/about', 'aboutSubject')->name('subject.about');
+                Route::post('subjects/{subject}/add', 'add')->name('subject.add');
+                Route::post('subjects/{subject}/order', 'order')->name('subject.order');
+                Route::get('subjects/{subject}/lesson/{lesson}', 'lesson')->name('lesson');
                 Route::post('subjects/{subject}/lesson/{lesson?}', 'storeLesson');
                 Route::delete('lessons/{lesson}', 'deleteLesson')->name('lesson.delete');
                 Route::put('chapters/{chapter}', 'saveChapter')->name('chapter');
-                Route::post('up/{what}/{id}', 'up')->whereIn('what', ['subject', 'chapter', 'lesson'])->name('up');
-                Route::post('flip/{what}/{id}', 'flip')->whereIn('what', ['lesson', 'material'])->name('flip');
+                Route::delete('chapters/{chapter}', 'deleteChapter');
                 Route::get('materials', 'materials')->name('materials');
                 Route::get('materials/form/{material?}', 'material')->name('material');
                 Route::post('materials/form/{material?}', 'storeMaterial');
+                Route::post('materials/bulk', 'bulk')->name('materials.bulk');
+                Route::get('materials/{material}', 'showMaterial')->name('material.show');
+                Route::post('materials/{material}/flip', 'flip')->name('material.flip');
                 Route::delete('materials/{material}', 'deleteMaterial')->name('material.delete');
                 Route::get('files/{file}', 'file')->name('file');
             });

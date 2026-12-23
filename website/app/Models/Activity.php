@@ -21,4 +21,10 @@ class Activity extends Model
             'subject' => mb_substr($subject, 0, 255),
         ]);
     }
+
+    /** The same, for what saves itself many times: written once in half an hour. */
+    public static function often(string $action, string $subject): void
+    {
+        static::where(['staff_id' => session('staff')['id'], 'action' => $action, 'subject' => mb_substr($subject, 0, 255)])->where('created_at', '>', now()->subMinutes(30))->exists() || static::log($action, $subject);
+    }
 }

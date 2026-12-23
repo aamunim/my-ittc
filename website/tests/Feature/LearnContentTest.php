@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Activity;
 use App\Models\Learn\Batch;
 use App\Models\Learn\Chapter;
 use App\Models\Learn\File;
@@ -86,7 +87,6 @@ class LearnContentTest extends LearnTestCase
         $subject = Subject::latest('id')->first();
         $url = "/staff/lms/subjects/$subject->id";
         $this->staff()->get($url)->assertOk()->assertSee('বাংলা ব্যাকরণ');
-        $this->staff()->get("$url/lesson")->assertOk();
         $video = ['title' => 'ভিডিও', 'new_chapter' => 'এক', 'kind' => 'video', 'link' => 'https://vimeo.com/1', 'is_published' => 1];
         $this->staff()->post("$url/lesson", $video)->assertSessionHasErrors('link');
         $this->staff()->post("$url/lesson", ['link' => 'https://youtu.be/abcdefghijk'] + $video)->assertSessionHasNoErrors();
@@ -96,9 +96,8 @@ class LearnContentTest extends LearnTestCase
         $this->staff()->post("$url/lesson", $pdf + ['file' => $this->upload('x.pdf', '%PDF-1.4 one')])->assertSessionHasNoErrors();
         [$first, $second] = $subject->lessons()->get()->all();
         $this->assertSame(['ভিডিও', 'ফাইল'], [$first->title, $second->title]);
-        $this->staff()->post("/staff/lms/up/lesson/$second->id");
-        $this->assertSame('ফাইল', $subject->lessons()->first()->title);
-        $this->staff()->get("$url/lesson/$second->id")->assertOk()->assertSee('x.pdf');
+        $this->staff()->get("$url/lesson/$second->id")->assertRedirect("$url?lesson=$second->id");
+        $this->staff()->get("$url?lesson=$second->id")->assertOk()->assertSee('x.pdf');
 
         // Another PDF takes the place of the old one, whose file goes.
         $old = $second->file;
@@ -113,6 +112,106 @@ class LearnContentTest extends LearnTestCase
         $this->staff()->delete($url)->assertSessionHas('ok');
         $this->staff()->get('/staff/lms/subjects')->assertOk()->assertDontSee('বাংলা ব্যাকরণ');
         $this->staff()->get("/staff/lms/subjects/{$this->subject->id}/lesson/999")->assertNotFound();
+    }
+
+    public function test_chapters_and_lessons_are_put_in_order(): void
+    {
+        $url = "/staff/lms/subjects/{$this->subject->id}";
+        $save = ['X-Beside' => 'save', 'X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'application/json'];
+        $this->staff()->post("$url/add", ['what' => 'chapter'])->assertRedirect($url);
+        $this->staff()->post("$url/add")->assertSessionHasNoErrors();
+        $this->staff()->post("$url/add")->assertSessionHasNoErrors();
+        $this->staff()->post("$url/add", ['what' => 'chapter']);
+        [$a, $b] = $this->subject->chapters()->get()->all();
+        [$one, $two] = $a->lessons()->get()->all();
+        $this->assertSame(['অধ্যায় ১', 'Chapter 2', false], [$a->title, $b->title_en, $one->is_published]);
+
+        $this->staff()->post("$url/order", ['order' => [$b->id => (string) $two->id, $a->id => (string) $one->id]], $save)->assertOk()->assertExactJson(['message' => null]);
+        $this->assertSame([$two->id, $one->id], $this->subject->lessons()->pluck('learn_lessons.id')->all());
+        $this->assertSame([$b->id, 1], [$two->refresh()->chapter_id, $two->position]);
+        // Not the lessons that are there: someone else has added or deleted one.
+        $this->staff()->post("$url/order", ['order' => [$b->id => "$two->id", $a->id => '']], $save)->assertStatus(409)->assertJsonStructure(['message']);
+        $this->staff()->post("$url/order", ['order' => [$b->id => "$two->id,$one->id"]], $save)->assertStatus(409);
+        $this->staff()->post("$url/order", ['order' => [$b->id => "$two->id,$one->id", $a->id => '']], $save)->assertOk();
+
+        $this->staff()->delete("/staff/lms/chapters/$b->id")->assertStatus(409);
+        $this->staff()->get($url)->assertSee('অধ্যায়টি মুছুন');
+        $this->staff()->delete("/staff/lms/chapters/$a->id")->assertRedirect($url);
+        $this->assertSame([$b->id], $this->subject->chapters()->pluck('id')->all());
+
+        $other = Subject::create(['name' => 'দুই', 'position' => 9]);
+        $this->staff()->post('/staff/lms/subjects/order', ['order' => ['all' => "$other->id,{$this->subject->id}"]], $save)->assertOk();
+        $this->assertSame($other->id, Subject::orderBy('position')->first()->id);
+        $this->staff()->post('/staff/lms/subjects/order', ['order' => ['all' => "$other->id"]], $save)->assertStatus(409);
+    }
+
+    public function test_a_hidden_lesson_saves_itself_before_it_is_complete(): void
+    {
+        $url = "/staff/lms/subjects/{$this->subject->id}";
+        $save = ['X-Beside' => 'save', 'X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'application/json'];
+        $this->staff()->post("$url/add");
+        $lesson = $this->subject->lessons()->sole();
+        $form = ['title' => 'আলো', 'title_en' => 'Light', 'chapter' => $lesson->chapter_id, 'kind' => 'video'];
+        $this->staff()->post("$url/lesson/$lesson->id", $form, $save)->assertOk()->assertSessionMissing('ok');
+        $this->staff()->post("$url/lesson/$lesson->id", $form + ['body' => 'Look'], $save)->assertOk();
+        $this->assertSame(['Light', 'video', null, 'Look'], [$lesson->refresh()->title_en, $lesson->kind, $lesson->link, $lesson->body]);
+        $this->staff()->get("$url?lesson=$lesson->id")->assertOk();
+        // Its teacher sees it too, as it is.
+        $teacher = $this->teacher();
+        $this->subject->teachers()->sync([$teacher->id]);
+        $this->as($teacher)->get("/learn/subjects/lesson/$lesson->id")->assertOk();
+        $lesson->update(['kind' => 'file']);
+        $this->as($teacher)->get("/learn/subjects/lesson/$lesson->id")->assertOk();
+        $this->as($this->me)->get("/learn/subjects/lesson/$lesson->id")->assertNotFound();
+        // To be seen it must be whole.
+        $this->staff()->post("$url/lesson/$lesson->id", $form + ['is_published' => 1], $save)->assertStatus(422)->assertJsonValidationErrorFor('link');
+        $this->staff()->post("$url/lesson/$lesson->id", ['link' => 'https://vimeo.com/1'] + $form, $save)->assertStatus(422);
+        $this->staff()->post("$url/lesson/$lesson->id", $form + ['is_published' => 1, 'link' => 'https://youtu.be/abcdefghijk'], $save)->assertOk();
+        $this->assertTrue($lesson->refresh()->is_published);
+        $this->assertSame(1, Activity::where('action', 'changed')->count());
+        $this->as($this->me)->get("/learn/subjects/lesson/$lesson->id")->assertOk();
+    }
+
+    public function test_the_average_that_is_finished(): void
+    {
+        [$a, $b] = [$this->lesson(), $this->lesson()];
+        $this->lesson(['is_published' => false]);
+        $mate = $this->trainee(['ittc_id' => '22222222-2222-4222-8222-222222222222', 'code' => 'ITTC-0002', 'batch_id' => $this->me->batch_id]);
+        $of = fn () => Subject::finished(Subject::with('batches')->get())->all();
+        $this->assertSame([$this->subject->id => 0], $of());
+        foreach ([[$a, $this->me], [$b, $this->me], [$a, $mate]] as [$lesson, $who]) {
+            Progress::create(['lesson_id' => $lesson->id, 'student_id' => $who->id, 'done_at' => now()]);
+        }
+        $this->assertSame([$this->subject->id => 75], $of());
+        $this->staff()->get('/staff/lms/subjects')->assertSee('গড়ে ৭৫% শেষ');
+        $this->staff()->get('/staff/lms/subjects?show=hidden')->assertOk()->assertDontSee('গড়ে ৭৫% শেষ');
+        $mate->update(['is_active' => false]);
+        $this->assertSame([$this->subject->id => 100], $of());
+    }
+
+    public function test_many_materials_at_once_and_one_beside_the_page(): void
+    {
+        $beside = ['X-Requested-With' => 'XMLHttpRequest'];
+        $go = $beside + ['X-Beside' => 'go', 'Accept' => 'application/json'];
+        $lesson = $this->lesson();
+        $this->staff()->post('/staff/lms/materials/form', ['place' => $this->subject->id.':'.$lesson->id, 'what' => 'file', 'files' => [$this->upload('One.pdf', '%PDF-1'), $this->upload('Two.pdf', '%PDF-2')]], $go)->assertOk()->assertJson(['to' => url('/staff/lms/materials')]);
+        $this->staff()->post('/staff/lms/materials/form', ['what' => 'file'], $go)->assertStatus(422);
+        [$one, $two] = Material::orderBy('id')->get()->all();
+        $this->staff()->get("/staff/lms/materials/$one->id", $beside)->assertOk()->assertSee('One')->assertSee('১ জনের মধ্যে ০ জন')->assertDontSee('<html', false);
+        $this->staff()->get("/staff/lms/materials/$one->id")->assertOk()->assertSee('<html', false);
+        $this->staff()->get('/staff/lms/materials?view=list')->assertOk()->assertSee('One')->assertSee('data-all', false);
+
+        $ids = ['ids' => [$one->id, $two->id]];
+        $this->staff()->post('/staff/lms/materials/bulk', $ids + ['do' => 'hide'])->assertSessionHas('ok');
+        $this->assertSame(0, Material::where('is_published', true)->count());
+        $this->staff()->post('/staff/lms/materials/bulk', $ids + ['do' => 'move'])->assertSessionHasErrors('to');
+        $this->staff()->post('/staff/lms/materials/bulk', $ids + ['do' => 'move', 'to' => $this->subject->id]);
+        $this->assertSame($lesson->id, $one->refresh()->lesson_id);
+        $other = Subject::create(['name' => 'দুই']);
+        $this->staff()->post('/staff/lms/materials/bulk', $ids + ['do' => 'move', 'to' => $other->id]);
+        $this->assertSame([$other->id, null], [$one->refresh()->subject_id, $one->lesson_id]);
+        $this->staff()->post('/staff/lms/materials/bulk', $ids + ['do' => 'delete'])->assertSessionHas('ok');
+        $this->assertSame([0, 0, []], [Material::count(), File::count(), Storage::disk('local')->allFiles('learn')]);
     }
 
     public function test_materials_come_together_and_a_powerpoint_finds_its_pdf(): void
@@ -142,7 +241,7 @@ class LearnContentTest extends LearnTestCase
         $this->assertSame(['ফর্ম', 'word', 'pdf', 'docx', null, false], [$form->title, $form->kind, $form->file->ext, $form->source->ext, $form->lesson_id, $form->is_downloadable]);
         $this->get("/learn/materials/$form->id/file?download=1")->assertForbidden();
         $this->get("/learn/materials/$form->id/file")->assertOk();
-        $this->staff()->post("/staff/lms/flip/material/$form->id", ['flag' => 'is_published']);
+        $this->staff()->post("/staff/lms/materials/$form->id/flip", ['flag' => 'is_published']);
         $this->get("/learn/materials/$form->id")->assertNotFound();
         $this->staff()->delete("/staff/lms/materials/$form->id");
         $this->assertCount(3, Storage::disk('local')->allFiles('learn'));
