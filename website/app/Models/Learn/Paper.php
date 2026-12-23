@@ -99,7 +99,7 @@ class Paper extends Model
     /** By how many days it came late, the first time: doing it again costs nothing more. */
     public function lateDays(): int
     {
-        return max(0, (int) $this->task->due_on->diffInDays($this->first_at->startOfDay()));
+        return max(0, (int) $this->task->dueFor($this->student)->diffInDays($this->first_at->startOfDay()));
     }
 
     /** How much is cut for being late, in percent, as the rule and the last day are now. */

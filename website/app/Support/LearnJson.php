@@ -217,7 +217,7 @@ class LearnJson
     {
         $z = $d['quiz'];
         $rules = [
-            $z->minutes ? __('The time runs from when you press Start, also if you close the page.') : null, __('Your answers are saved as you choose them.'), __('You can take it once.'),
+            $z->minutes ? __('The time runs from when you press Start, also if you close the page.') : null, __('Your answers are saved as you choose them.'), $z->once(),
             $z->tells_now ? __('You see the right answers when you finish.') : __('You see the right answers once the quiz has closed.'), $z->counts ? __('It counts towards the in-course total.') : null,
         ];
 
@@ -242,7 +242,7 @@ class LearnJson
         return [
             'title' => $d['title'], 'score' => Local::digits($a->score), 'of' => Local::digits($a->out_of), 'part' => $part, 'practice' => $a->quiz_id ? null : $a->subject_id,
             'words' => $part >= 80 ? __('Very well done') : ($part >= 50 ? __('Good. A little more practice') : __('Read the lessons again, and it will be better')),
-            'later' => $a->tells() ? null : __('The right answers show here once the quiz has closed: :at.', ['at' => Quiz::at($a->quiz->closes_at)]),
+            'later' => $a->tells() ? null : __('The right answers show here once the quiz has closed: :at.', ['at' => Quiz::at($a->quiz->tellsAt())]),
             'answers' => $a->tells() ? static::answers($a, $d['again']) : [],
         ];
     }

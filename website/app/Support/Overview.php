@@ -28,13 +28,14 @@ class Overview
     public static function handedIn(): object
     {
         $tasks = Task::where('is_published', true)->where('due_on', '<', today()->toDateString())->where('due_on', '>=', today()->subDays(7 * self::WEEKS)->toDateString())
-            ->whereHas('subject', fn ($q) => $q->where('is_published', true))->with('subject.batches')->get();
+            ->whereHas('subject', fn ($q) => $q->where('is_published', true))->with('subject.batches', 'extensions')->get();
         $batches = Student::where('is_active', true)->selectRaw('batch_id, count(*) as n')->groupBy('batch_id')->toBase()->get();
         $papers = Paper::whereIn('task_id', $tasks->modelKeys())->join('learn_students as s', 's.id', '=', 'student_id')->where('s.is_active', true)
             ->selectRaw('task_id, s.batch_id, count(*) as n')->groupBy('task_id', 's.batch_id')->toBase()->get()->groupBy('task_id');
 
         return self::weeks($tasks->map(function (Task $t) use ($batches, $papers) {
-            $mine = fn ($row) => ($t->batch_id === null || (int) $row->batch_id === $t->batch_id) && ($t->subject->batches->isEmpty() || $t->subject->batches->contains('id', $row->batch_id));
+            $mine = fn ($row) => ($t->batch_id === null || (int) $row->batch_id === $t->batch_id) && ($t->subject->batches->isEmpty() || $t->subject->batches->contains('id', $row->batch_id))
+                && ! $t->extensions->contains(fn ($e) => $e->batch_id && $e->batch_id === (int) $row->batch_id && $e->until->gte(today()));
 
             // The last day itself is not over, so yesterday is the first day of the latest week.
             return [self::ago($t->due_on) - 1, ($papers[$t->id] ?? collect())->filter($mine)->sum('n'), $batches->filter($mine)->sum('n')];

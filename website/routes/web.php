@@ -19,7 +19,9 @@ use App\Http\Controllers\Staff\DraftController;
 use App\Http\Controllers\Staff\FileController;
 use App\Http\Controllers\Staff\InboxController;
 use App\Http\Controllers\Staff\Learn\AttendanceController as StaffAttendanceController;
+use App\Http\Controllers\Staff\Learn\BankController;
 use App\Http\Controllers\Staff\Learn\CareController;
+use App\Http\Controllers\Staff\Learn\ChanceController;
 use App\Http\Controllers\Staff\Learn\ContentController as LearnContentController;
 use App\Http\Controllers\Staff\Learn\GradeController as StaffGradeController;
 use App\Http\Controllers\Staff\Learn\NoticeController as StaffNoticeController;
@@ -174,6 +176,20 @@ Route::middleware('web')->prefix('staff')->group(function () {
                 Route::post('bank/{subject}/{question?}', 'saveQuestion')->whereNumber('subject');
                 Route::delete('bank/{subject}/{question}', 'deleteQuestion')->name('bank.delete');
             });
+            Route::controller(BankController::class)->group(function () {
+                Route::get('bank-excel/{subject}', 'excel')->name('bank.excel');
+                Route::get('bank-excel/{subject}/import', 'import')->name('bank.import');
+                Route::post('bank-excel/{subject}/import', 'read');
+                Route::put('bank-excel/{subject}/import', 'keep');
+                Route::post('bank-fine/{question}', 'fine')->name('bank.fine');
+            });
+            Route::controller(ChanceController::class)->group(function () {
+                Route::post('tasks/{task}/more', 'task')->name('task.more');
+                Route::post('quizzes/{quiz}/more', 'quiz')->name('quiz.more');
+                Route::post('quizzes/{quiz}/again', 'again')->name('quiz.again');
+                Route::delete('more/{extension}', 'delete')->name('more.delete');
+                Route::delete('again/{attempt}', 'noMore')->name('again.delete');
+            });
             Route::controller(StaffQuestionController::class)->group(function () {
                 Route::get('questions', 'index')->name('questions');
                 Route::get('questions/{question}', 'show')->whereNumber('question')->name('question');
@@ -195,6 +211,7 @@ Route::middleware('web')->prefix('staff')->group(function () {
                 Route::get('tasks/form/{task?}', 'edit')->name('task');
                 Route::post('tasks/form/{task?}', 'save');
                 Route::get('tasks/{task}', 'show')->whereNumber('task')->name('task.show');
+                Route::get('tasks/{task}/papers', 'zip')->name('task.zip');
                 Route::post('tasks/{task}/flip', 'flip')->name('task.flip');
                 Route::delete('tasks/{task}', 'delete')->name('task.delete');
                 Route::get('papers/{paper}/{file}', 'page')->whereNumber('file')->name('paper.page');

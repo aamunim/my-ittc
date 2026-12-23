@@ -56,6 +56,7 @@ class QuizController extends Controller
 
         return match (true) {
             ! $mine => view('learn.quiz', ['quiz' => $quiz]),
+            $mine->mayRepeat() => view('learn.quiz', ['quiz' => $quiz]),
             (bool) $mine->done_at => $this->result($mine, $quiz->t('title')),
             default => $this->paper($mine, $quiz->t('title')),
         };
@@ -66,13 +67,19 @@ class QuizController extends Controller
         $me = Learn::me();
         abort_if($me->shut('quiz'), 403);
         $quiz = Quiz::withMine($me)->findOrFail($id);
-        if (! $quiz->mine()) {
+        $mine = $quiz->mine();
+        if (! $mine || $mine->mayRepeat()) {
             if (! $quiz->isOpen()) {
                 return back()->with('notice', __('This quiz is not open now.'));
             }
             $questions = $quiz->questions->shuffle()->take($quiz->size());
             // Never past the quiz's own end.
             $ends = $quiz->minutes ? now()->addMinutes($quiz->minutes)->min($quiz->closes_at) : $quiz->closes_at;
+            if ($mine) {
+                $mine->repeat(Attempt::sheet($questions), $ends);
+
+                return redirect()->route('learn.quiz', $id);
+            }
             // Pressed twice: the first one stands.
             $quiz->attempts()->createOrFirst(['student_id' => $me->id], ['subject_id' => $quiz->subject_id, 'sheet' => Attempt::sheet($questions), 'out_of' => $questions->count(), 'ends_at' => $ends]);
         }
@@ -184,9 +191,9 @@ class QuizController extends Controller
             return view('learn.teacher.edit-bank', ['question' => $question, 'subject' => $subject]);
         }
         if (! $id && $request->has('many')) {
-            $n = $this->pasteBank($request, $subject);
+            [$n, $twice] = $this->pasteBank($request, $subject);
 
-            return redirect()->route('learn.bank', ['subject' => $subject->id])->with('ok', trans_choice(':n question is added.|:n questions are added.', $n, ['n' => Local::digits($n)]));
+            return redirect()->route('learn.bank', ['subject' => $subject->id])->with('ok', trim(trans_choice(':n question is added.|:n questions are added.', $n, ['n' => Local::digits($n)]).' '.$this->leftOut($twice)));
         }
         $this->saveBank($request, $question, $subject);
 

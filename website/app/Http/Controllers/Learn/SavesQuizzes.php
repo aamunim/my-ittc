@@ -79,7 +79,7 @@ trait SavesQuizzes
         $right = [];
         foreach ($done as $attempt) {
             foreach ($attempt->sheet as $i => $q) {
-                $right[$q['id']] ??= ['body' => $q['body'], 'asked' => 0, 'right' => 0];
+                $right[$q['id']] ??= ['id' => $q['id'], 'body' => $q['body'], 'asked' => 0, 'right' => 0];
                 $right[$q['id']]['asked']++;
                 $right[$q['id']]['right'] += ($attempt->answers[$i] ?? null) === $q['right'] ? 1 : 0;
             }
@@ -92,16 +92,22 @@ trait SavesQuizzes
 
     // ---- the bank
 
-    protected function bankList(Request $request, Builder $subjects): array
+    /** $look gives, for these subjects, the ids to be shown for one word of the address ("look"), or null for all. */
+    protected function bankList(Request $request, Builder $subjects, ?callable $look = null): array
     {
         $words = mb_substr(trim((string) $request->string('q')), 0, 80);
         $subjects = (clone $subjects)->with('chapters')->get();
         $of = $subjects->find($request->integer('subject')) ?? ($subjects->count() === 1 ? $subjects->first() : null);
 
         $chapter = $of?->chapters->find($request->integer('chapter'));
+        $in = $of ? [$of->id] : $subjects->modelKeys();
+        $only = $look ? $look($in) : null;
 
-        return ['subjects' => $subjects, 'of' => $of, 'chapter' => $chapter?->id, 'words' => $words, 'questions' => BankQuestion::whereIn('subject_id', $of ? [$of->id] : $subjects->modelKeys())->with('subject', 'chapter')->withCount('quizzes')
-            ->when($chapter, fn ($q) => $q->where('chapter_id', $chapter->id))->when($words !== '', fn ($q) => Panel::like($q, ['body'], $words))->latest('id')->paginate(30)->withQueryString()];
+        return ['subjects' => $subjects, 'of' => $of, 'chapter' => $chapter?->id, 'words' => $words, 'questions' => BankQuestion::whereIn('subject_id', $in)->with('subject', 'chapter')->withCount('quizzes')
+            ->when($chapter, fn ($q) => $q->where('chapter_id', $chapter->id))->when($words !== '', fn ($q) => Panel::like($q, ['body'], $words))
+            // Those that are the same stand together.
+            ->when($only !== null, fn ($q) => $q->whereKey($only)->when($only, fn ($q) => $q->orderByRaw('case id '.collect($only)->values()->map(fn ($id, $at) => 'when '.(int) $id." then $at")->join(' ').' end')))
+            ->latest('id')->paginate(30)->withQueryString()];
     }
 
     protected function saveBank(Request $request, BankQuestion $question, Subject $subject): void
@@ -114,11 +120,15 @@ trait SavesQuizzes
         if ($right === '' || ! $rest || count(array_unique([$right, ...$rest])) <= count($rest)) {
             throw ValidationException::withMessages(['options' => __('Give at least two different options, and mark the right one.')]);
         }
-        $question->fill(['subject_id' => $subject->id, 'chapter_id' => $this->chapter($subject, $data['chapter_id'] ?? null), 'body' => $data['body'], 'options' => [$right, ...$rest], 'why' => $data['why'] ?? null, 'in_practice' => $request->boolean('in_practice')])->save();
+        $key = BankQuestion::key($data['body'], $right);
+        if ((! $question->exists || $key !== BankQuestion::key($question->body, $question->options[0] ?? '')) && BankQuestion::keys($subject->id)->except($question->id)->contains($key)) {
+            throw ValidationException::withMessages(['body' => __('This question, with this answer, is in the bank already.')]);
+        }
+        $question->fill(['fine_at' => null, 'subject_id' => $subject->id, 'chapter_id' => $this->chapter($subject, $data['chapter_id'] ?? null), 'body' => $data['body'], 'options' => [$right, ...$rest], 'why' => $data['why'] ?? null, 'in_practice' => $request->boolean('in_practice')])->save();
     }
 
-    /** Many at once. Returns how many. All or none: the text stays in the box until every one is right. */
-    protected function pasteBank(Request $request, Subject $subject): int
+    /** Many at once. Returns how many, and how many were there already. All or none: the text stays in the box until every one is right. */
+    protected function pasteBank(Request $request, Subject $subject): array
     {
         $data = $request->validate(['many' => 'required|string|max:200000', 'chapter_id' => 'nullable|integer'], ['many.required' => __('Please paste the questions.')]);
         [$good, $bad] = BankQuestion::read($data['many']);
@@ -126,12 +136,35 @@ trait SavesQuizzes
             throw ValidationException::withMessages(['many' => __('Please look at question :n: each needs two to six different options, with a star before the right one.', ['n' => Local::digits(implode(', ', array_slice($bad, 0, 10)))])]);
         }
         $chapter = $this->chapter($subject, $data['chapter_id'] ?? null);
-        DB::transaction(fn () => collect($good)->each(fn ($one) => BankQuestion::create($one + ['subject_id' => $subject->id, 'chapter_id' => $chapter, 'in_practice' => $request->boolean('in_practice')])));
+        $new = self::news($subject, $good);
+        if (! $new) {
+            throw ValidationException::withMessages(['many' => __('All of these are in the bank already.')]);
+        }
+        DB::transaction(fn () => collect($new)->each(fn ($one) => BankQuestion::create($one + ['subject_id' => $subject->id, 'chapter_id' => $chapter, 'in_practice' => $request->boolean('in_practice')])));
 
-        return count($good);
+        return [count($new), count($good) - count($new)];
     }
 
-    private function chapter(Subject $subject, ?string $id): ?int
+    /** Those that are not in the subject's bank yet, each once. */
+    protected static function news(Subject $subject, array $some): array
+    {
+        $seen = BankQuestion::keys($subject->id)->flip()->all();
+
+        return array_values(array_filter($some, function ($one) use (&$seen) {
+            $key = BankQuestion::key($one['body'], $one['options'][0]);
+            $new = ! isset($seen[$key]);
+            $seen[$key] = true;
+
+            return $new;
+        }));
+    }
+
+    protected function leftOut(int $twice): string
+    {
+        return $twice ? trans_choice(':n was there already and is left out.|:n were there already and are left out.', $twice, ['n' => Local::digits($twice)]) : '';
+    }
+
+    protected function chapter(Subject $subject, ?string $id): ?int
     {
         return $id ? Chapter::where('subject_id', $subject->id)->find($id)?->id : null;
     }
@@ -139,7 +172,7 @@ trait SavesQuizzes
     /** One in a quiz that is not over stays. */
     protected function dropBank(BankQuestion $question): bool
     {
-        if ($question->quizzes()->where('closes_at', '>', now())->exists()) {
+        if (Quiz::going(Quiz::whereHas('questions', fn ($q) => $q->whereKey($question->id)))->exists()) {
             return false;
         }
 

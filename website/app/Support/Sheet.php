@@ -16,22 +16,26 @@ class Sheet
 
     private const TOO_BIG = 15_000_000;
 
-    /** @return list<list<string>> */
-    public static function file(string $path): array
+    /**
+     * With $lines the new lines inside a cell stay.
+     *
+     * @return list<list<string>>
+     */
+    public static function file(string $path, bool $lines = false): array
     {
         $start = (string) file_get_contents($path, length: 4);
         if ($start === "PK\x03\x04") {
-            return self::tidy(self::excel($path));
+            return self::tidy(self::excel($path), $lines);
         }
         if ($start === "\xD0\xCF\x11\xE0") {
             throw new RuntimeException(__('This is an old kind of Excel file (.xls). Open it in Excel and use Save As to make it .xlsx.'));
         }
 
-        return self::text((string) file_get_contents($path));
+        return self::text((string) file_get_contents($path), $lines);
     }
 
     /** @return list<list<string>> */
-    public static function text(string $text): array
+    public static function text(string $text, bool $lines = false): array
     {
         if (str_starts_with($text, "\xFF\xFE")) {
             $text = mb_convert_encoding(substr($text, 2), 'UTF-8', 'UTF-16LE');
@@ -52,7 +56,7 @@ class Sheet
             }
         }
 
-        return self::tidy($rows);
+        return self::tidy($rows, $lines);
     }
 
     /** An .xlsx file of these rows, or a CSV when the server cannot zip. The first row is the headings. Returns [its path, its extension]. */
@@ -199,9 +203,10 @@ class Sheet
     }
 
     /** Every row as long as the others, without the empty ones. */
-    private static function tidy(array $rows): array
+    private static function tidy(array $rows, bool $lines): array
     {
-        $rows = array_map(fn ($row) => array_map(fn ($cell) => mb_substr(trim(preg_replace('/[\s\x{00A0}\x{200B}\x{FEFF}]+/u', ' ', (string) $cell)), 0, 2000), array_slice($row, 0, self::COLUMNS)), $rows);
+        $space = $lines ? '/[^\S\n]+|[\x{00A0}\x{200B}\x{FEFF}]+/u' : '/[\s\x{00A0}\x{200B}\x{FEFF}]+/u';
+        $rows = array_map(fn ($row) => array_map(fn ($cell) => mb_substr(trim(preg_replace($space, ' ', (string) $cell)), 0, 2000), array_slice($row, 0, self::COLUMNS)), $rows);
         $rows = array_values(array_filter($rows, fn ($row) => implode('', $row) !== ''));
         if (! $rows) {
             throw new RuntimeException(__('No text was found.'));

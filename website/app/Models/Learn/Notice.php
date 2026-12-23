@@ -61,7 +61,7 @@ class Notice extends Model
     /** Work that ends tomorrow and is not handed in: said once, when the trainee or their app comes by. */
     public static function remind(Student $me): void
     {
-        foreach (Task::waiting($me)->whereDate('due_on', today()->addDay())->get() as $task) {
+        foreach (Task::waiting($me)->get()->filter(fn (Task $task) => $task->due_on->isTomorrow()) as $task) {
             self::tell('student', [$me->id], 'due', ['name' => $task->names(), 'go' => ['task', $task->id]], "due-$task->id-".$task->due_on->format('ymd'));
         }
         self::of($me)->where('created_at', '<', now()->subDays(self::DAYS))->delete();
@@ -82,6 +82,8 @@ class Notice extends Model
             'answer' => __('Your question has an answer: :name', ['name' => $name]),
             'question' => __('A new question in :name', ['name' => $name]),
             'off' => __('Class cancelled: :name, :day', ['name' => $name, 'day' => $this->day()]),
+            'more' => isset($this->data['day']) ? __('You have more time for :name: until :at', ['name' => $name, 'at' => $this->until()]) : __('You have more minutes for the quiz: :name', ['name' => $name]),
+            'again' => __('You may take the quiz again: :name, until :at', ['name' => $name, 'at' => $this->until()]),
             'undone' => __('You have not handed in: :name', ['name' => $name]),
             'untaken' => __('You have not taken the quiz: :name', ['name' => $name]),
             'diary' => __('Please write the classes you have taught this week.'),
@@ -93,7 +95,7 @@ class Notice extends Model
 
     public function icon(): string
     {
-        return ['task' => 'pen', 'quiz' => 'quiz', 'result' => 'mark', 'observed' => 'school', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar', 'undone' => 'pen', 'untaken' => 'quiz', 'diary' => 'school', 'unmarked' => 'pen', 'unanswered' => 'chat'][$this->kind] ?? 'bell';
+        return ['task' => 'pen', 'quiz' => 'quiz', 'result' => 'mark', 'observed' => 'school', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar', 'undone' => 'pen', 'more' => 'clock', 'again' => 'quiz', 'untaken' => 'quiz', 'diary' => 'school', 'unmarked' => 'pen', 'unanswered' => 'chat'][$this->kind] ?? 'bell';
     }
 
     public function url(): string
@@ -108,6 +110,12 @@ class Notice extends Model
         [$bangla, $english] = ($this->data[$key] ?? []) + [null, null];
 
         return Local::bangla() ? ($bangla ?: $english) : ($english ?: $bangla);
+    }
+
+    /** An assignment ends with a day, a quiz at an hour of it. */
+    private function until(): string
+    {
+        return $this->data['go'][0] === 'quiz' ? Quiz::at(now()->parse($this->data['day'])) : $this->day();
     }
 
     private function day(): string

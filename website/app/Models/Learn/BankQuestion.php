@@ -2,9 +2,12 @@
 
 namespace App\Models\Learn;
 
+use App\Support\Local;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Collection;
+use Normalizer;
 
 /** A multiple-choice question of the bank. The first of its options is the right one; trainees get them shuffled. */
 class BankQuestion extends Model
@@ -17,7 +20,7 @@ class BankQuestion extends Model
 
     protected function casts(): array
     {
-        return ['options' => 'array', 'in_practice' => 'boolean'];
+        return ['options' => 'array', 'in_practice' => 'boolean', 'fine_at' => 'immutable_datetime'];
     }
 
     public function subject(): BelongsTo
@@ -33,6 +36,25 @@ class BankQuestion extends Model
     public function quizzes(): BelongsToMany
     {
         return $this->belongsToMany(Quiz::class, 'learn_quiz_bank', 'bank_id', 'quiz_id');
+    }
+
+    /** The same for two questions that ask the same and have the same right answer, however they are typed. */
+    public static function key(string $body, string $right): string
+    {
+        $plain = function (string $text) {
+            $text = Local::latin(mb_strtolower(Normalizer::normalize($text) ?: $text));
+
+            // Marks between two digits, as in 2.5, say something.
+            return preg_replace(['/[\x{200B}-\x{200D}\x{FEFF}]+/u', '/(?<!\d)[.,:]|[.,:](?!\d)|[\s?!;।"\'‘’“”]+/u'], '', $text);
+        };
+
+        return $plain($body).'|'.$plain($right);
+    }
+
+    /** The keys of what is in a subject's bank: id => key. */
+    public static function keys(int $subject): Collection
+    {
+        return static::where('subject_id', $subject)->orderBy('id')->get(['id', 'body', 'options'])->mapWithKeys(fn (self $q) => [$q->id => self::key($q->body, $q->options[0] ?? '')]);
     }
 
     /**

@@ -64,26 +64,28 @@ class Reminders
 
     private static function tasks(): Collection
     {
-        $from = Learn::late() === 'no' ? today() : today()->subDays(self::PAST);
+        [$from, $to] = [Learn::late() === 'no' ? today() : today()->subDays(self::PAST), today()->addDays(self::SOON)];
 
-        return Task::where('is_published', true)->whereBetween('due_on', [$from->toDateString(), today()->addDays(self::SOON)->toDateString()])->whereHas('subject', fn ($q) => $q->where('is_published', true))
-            ->with('subject.batches', 'batch')->orderBy('due_on')->orderBy('id')->get()
-            ->map(function (Task $t) {
+        return Task::where('is_published', true)->where(fn ($q) => $q->whereBetween('due_on', [$from->toDateString(), $to->toDateString()])->orWhereHas('extensions', fn ($q) => $q->whereBetween('until', [$from, $to])))->whereHas('subject', fn ($q) => $q->where('is_published', true))
+            ->with('subject.batches', 'batch', 'extensions')->orderBy('due_on')->orderBy('id')->get()
+            ->map(function (Task $t) use ($from, $to) {
                 // One whose paper was sent back has it to do again.
-                $ids = $t->students()->whereDoesntHave('papers', fn ($q) => $q->where('task_id', $t->id)->where('state', '!=', 'back'))->pluck('id');
+                $ids = $t->students()->whereDoesntHave('papers', fn ($q) => $q->where('task_id', $t->id)->where('state', '!=', 'back'))->get(['id', 'batch_id'])->filter(fn (Student $s) => $t->dueFor($s)->between($from, $to))->pluck('id');
 
-                return self::row("task-$t->id", 'pen', $t->t('title'), [$t->batch?->label() ?? $t->subject->t('name'), $t->left()], 'student', $ids, trans_choice('trainee has not handed it in|trainees have not handed it in', $ids->count()), 'undone', ['name' => $t->names(), 'go' => ['task', $t->id]]);
+                return self::row("task-$t->id", 'pen', $t->t('title'), [$t->batch?->label() ?? $t->subject->t('name'), $t->due_on->between($from, $to) ? $t->left() : __('More time was given')], 'student', $ids, trans_choice('trainee has not handed it in|trainees have not handed it in', $ids->count()), 'undone', ['name' => $t->names(), 'go' => ['task', $t->id]]);
             });
     }
 
     private static function quizzes(): Collection
     {
-        return Quiz::where('is_published', true)->where('opens_at', '<=', now())->where('closes_at', '>', now())->where('closes_at', '<', today()->addDays(self::SOON + 1))->whereHas('subject', fn ($q) => $q->where('is_published', true))
-            ->with('subject.batches', 'batch')->withCount('questions')->orderBy('closes_at')->orderBy('id')->get()
-            ->map(function (Quiz $z) {
-                $ids = $z->students()->whereNotIn('id', Attempt::where('quiz_id', $z->id)->where(fn ($q) => $q->whereNotNull('done_at')->orWhere('ends_at', '<=', now()))->select('student_id'))->pluck('id');
+        $to = today()->addDays(self::SOON)->endOfDay();
 
-                return self::row("quiz-$z->id", 'quiz', $z->t('title'), [$z->batch?->label() ?? $z->subject->t('name'), __('open until :at', ['at' => Quiz::at($z->closes_at)])], 'student', $ids, trans_choice('trainee has not taken it|trainees have not taken it', $ids->count()), 'untaken', ['name' => $z->names(), 'go' => ['quiz', $z->id]]);
+        return Quiz::where('is_published', true)->where('opens_at', '<=', now())->where(fn ($q) => $q->whereBetween('closes_at', [now(), $to])->orWhereHas('extensions', fn ($q) => $q->whereBetween('until', [now(), $to])))->whereHas('subject', fn ($q) => $q->where('is_published', true))
+            ->with('subject.batches', 'batch', 'extensions')->withCount('questions')->orderBy('closes_at')->orderBy('id')->get()
+            ->map(function (Quiz $z) use ($to) {
+                $ids = $z->students()->whereNotIn('id', Attempt::where('quiz_id', $z->id)->where(fn ($q) => $q->whereNotNull('done_at')->orWhere('ends_at', '<=', now()))->select('student_id'))->get(['id', 'batch_id'])->filter(fn (Student $s) => $z->closesFor($s)->between(now(), $to))->pluck('id');
+
+                return self::row("quiz-$z->id", 'quiz', $z->t('title'), [$z->batch?->label() ?? $z->subject->t('name'), $z->closes_at->between(now(), $to) ? __('open until :at', ['at' => Quiz::at($z->closes_at)]) : __('More time was given')], 'student', $ids, trans_choice('trainee has not taken it|trainees have not taken it', $ids->count()), 'untaken', ['name' => $z->names(), 'go' => ['quiz', $z->id]]);
             });
     }
 
