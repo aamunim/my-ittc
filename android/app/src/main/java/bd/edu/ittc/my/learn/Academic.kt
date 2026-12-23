@@ -108,7 +108,7 @@ class Academic(
     fun load(path: String) {
         if (!isDrawn(path)) return
         val bangla = Tongue.bangla
-        if (jobs[path]?.isActive == true && _leaves.value[path]?.bangla == bangla) return
+        if (jobs[path]?.isActive == true && _leaves.value[path]?.let { it.loading && it.bangla == bangla } == true) return
         jobs[path]?.cancel()
         put(path) { (if (it.bangla == bangla) it else Leaf(bangla = bangla)).copy(loading = true, error = null) }
         jobs[path] = scope.launch {
