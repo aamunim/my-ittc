@@ -19,6 +19,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import bd.edu.ittc.my.ui.App
 import bd.edu.ittc.my.learn.NewsWatch
+import bd.edu.ittc.my.learn.isDrawn
+import bd.edu.ittc.my.learn.isDrawn
 import bd.edu.ittc.my.learn.learnPage
 import kotlinx.coroutines.launch
 
@@ -67,7 +69,7 @@ class MainActivity : ComponentActivity() {
 
     /** The LMS page of a pressed notification. Any app can start this one: only a page of the LMS counts. */
     private fun newsPage(intent: Intent?): String? =
-        intent?.getStringExtra(NewsWatch.PAGE)?.takeIf { learnPage("${BuildConfig.SITE_URL}/$it", BuildConfig.SITE_URL) == it }
+        intent?.getStringExtra(NewsWatch.PAGE)?.takeIf { it.startsWith("teachers/") && isDrawn(it) || learnPage("${BuildConfig.SITE_URL}/$it", BuildConfig.SITE_URL) == it }
 
     /** The tran id of myittc://payment?tran=..., "" when it has none, or null for any other intent. */
     private fun paymentLink(intent: Intent?): String? {

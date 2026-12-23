@@ -110,7 +110,7 @@ class NewsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             // The next hour asks again.
             return Result.success()
         }
-        watch.show(toTell(watch.last, door.news).mapNotNull { one -> learnPage(one.url, app.learn.site)?.let { one.copy(page = it) } })
+        watch.show(toTell(watch.last, door.news).mapNotNull { one -> (one.page.takeIf(::isDrawn) ?: learnPage(one.url, app.learn.site))?.let { one.copy(page = it) } })
         door.newest?.let { watch.last = maxOf(it, watch.last ?: 0) }
         return Result.success()
     }

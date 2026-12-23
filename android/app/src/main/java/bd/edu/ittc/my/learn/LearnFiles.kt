@@ -128,7 +128,27 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
     }
 
     /** The newest first. */
-    fun all(): List<File> = dir.listFiles { f -> f.isFile && !f.name.endsWith(PART) }.orEmpty().sortedByDescending { it.lastModified() }
+    fun all(): List<File> = (filesIn(dir) + repo.listFiles().orEmpty().flatMap(::filesIn)).sortedByDescending { it.lastModified() }
+
+    private fun filesIn(folder: File): List<File> = folder.listFiles { f -> f.isFile && !f.name.endsWith(PART) }.orEmpty().toList()
+
+    /** Files of the teachers' repository: each in a folder of its version's number, for a version never changes. */
+    private val repo = File(dir, "repo")
+
+    fun toRepo(file: Attached, title: String): File {
+        val end = file.name.substringAfterLast('.', "")
+        return File(File(repo, "${file.id}"), fileName("filename=\"${title.replace(Regex("[\";]"), " ").take(75).trim()}${if (end.isEmpty()) "" else ".$end"}\"", file.url, null))
+    }
+
+    /** The saved copy, when it is a file of the repository: files elsewhere have numbers of their own. */
+    fun ofRepo(file: Attached): File? = if (file.id == 0L || "/teachers/file/" !in file.url) null else filesIn(File(repo, "${file.id}")).firstOrNull()
+
+    /** The numbers of those saved. */
+    fun inRepo(): Set<Long> = repo.listFiles().orEmpty().filter { filesIn(it).isNotEmpty() }.mapNotNull { it.name.toLongOrNull() }.toSet()
+
+    fun dropRepo(id: Long) {
+        File(repo, "$id").deleteRecursively()
+    }
 
     private val going = File(context.cacheDir, "learn-send")
 

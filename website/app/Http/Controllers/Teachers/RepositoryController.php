@@ -10,6 +10,8 @@ use App\Models\Repo\Lecture;
 use App\Models\Repo\Version;
 use App\Support\Learn;
 use App\Support\Local;
+use App\Support\RepoJson;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -63,7 +65,8 @@ class RepositoryController extends StaffRepositoryController
 
     public function subject(Request $request, Subject $subject): View
     {
-        Notice::of(Learn::me())->where('kind', 'slides')->whereNull('read_at')->get()->filter(fn ($n) => (int) $n->data['go'][1] === $subject->id)->each->update(['read_at' => now()]);
+        // The app also brings the page ahead, to keep it for later: nobody has seen it then.
+        $request->boolean('ahead') || Notice::of(Learn::me())->where('kind', 'slides')->whereNull('read_at')->get()->filter(fn ($n) => (int) $n->data['go'][1] === $subject->id)->each->update(['read_at' => now()]);
         view()->share('unread', Notice::of(Learn::me())->whereNull('read_at')->count());
         $lectures = Lecture::where('subject_id', $subject->id)->with('items.versions.file', 'items.version.file')->orderBy('position')->orderBy('id')->get();
         $chosen = $lectures->firstWhere('id', $request->integer('class'));
@@ -72,6 +75,16 @@ class RepositoryController extends StaffRepositoryController
             'subject' => $subject->load('batches', 'teachers'), 'lectures' => $lectures, 'lecture' => $chosen ?? $lectures->first(), 'chosen' => (bool) $chosen,
             'mine' => $this->teaches($subject->id), 'accept' => '.'.implode(',.', Item::types()),
         ]);
+    }
+
+    /** The forms of a class or a file on their own, for the app. On the website they are a part of the class's page. */
+    public function edit(Request $request, string $what, int $id): JsonResponse|RedirectResponse
+    {
+        $item = $what === 'item' ? Item::with('versions', 'version.file')->findOrFail($id) : null;
+        $lecture = $item ? $item->lecture : Lecture::findOrFail($id);
+        $this->allow($lecture->subject_id);
+
+        return $request->expectsJson() ? RepoJson::edit($what, $lecture, $item) : $this->to($lecture);
     }
 
     /** Any version of a file, to look at or to keep. */

@@ -454,7 +454,7 @@ internal fun FilesOnPhone(files: List<File>, onOpen: (File) -> Unit, onClose: ()
                 Text(say("Nothing here yet. Press Download on a material and it stays here, also without internet."), Modifier.padding(Edge), color = c.onSurfaceVariant)
             }
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = Edge), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(list, key = { it.name }) { file ->
+                items(list, key = { it.path }) { file ->
                     Panel(onClick = { onOpen(file) }) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Icon(AppIcons.Document, contentDescription = null, Modifier.size(24.dp), tint = c.primary)

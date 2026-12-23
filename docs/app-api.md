@@ -253,7 +253,7 @@ A teacher has no sign-in to the app, only to the LMS:
 2. `to: "learn/login/password"`: the password is the office's. `GET` that page for a new `csrf`, then `POST` `{ "current", "new", "new_confirmation" }`.
 3. The session cookie is good for 30 days. `POST <site>/learn/logout` ends it.
 4. The pages are read and filled in as a trainee's (`website/app/Support/LearnTeacherJson.php`). What is made or changed (an assignment, a quiz, a question of the bank, a lesson, a material) comes as a form: `send`, `press`, `fields` and `drop`. The app draws whatever fields there are.
-
+5. The teachers' repository (`<site>/teachers`) opens with the same session (`website/app/Support/RepoJson.php`). `teachers/<id>` has all classes of a subject with their files; `?ahead=1` brings it without marking its notice as read. The forms are at `teachers/edit/class/<id>`, `teachers/edit/files/<id>` and `teachers/edit/item/<id>`. With `each: true` the files go in one request each, and `count` says how many there are.
 
 ## For the academic system
 

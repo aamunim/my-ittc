@@ -156,7 +156,13 @@ private fun Fields(form: Form, name: String, path: String, leaf: Leaf, s: Place)
             val files = shown.filter { it.kind == "file" || it.kind == "files" }.flatMap { f ->
                 pathsOf(typed[f.name]).mapIndexed { i, file -> (if (f.kind == "files") "${f.name}[$i]" else f.name) to file }
             }
-            s.lms.send(form.send, bodyOf(shown, typed::get), files = files, failed = { problem = it }) { done ->
+            val each: ((File) -> Unit)? = if (!form.each) null else { file ->
+                // Those that did not go are still chosen.
+                shown.filter { it.kind == "files" }.forEach { f -> typed[f.name] = (pathsOf(typed[f.name]) - file).joinToString("\n") { it.path } }
+                file.delete()
+            }
+            val body = bodyOf(shown, typed::get).let { if (form.each && files.isNotEmpty()) JsonObject(it + ("count" to JsonPrimitive(files.size))) else it }
+            s.lms.send(form.send, body, files = files, sent = each, failed = { problem = it }) { done ->
                 // With a notice it was not taken.
                 if (done.notice == null) {
                     files.forEach { (_, file) -> file.delete() }

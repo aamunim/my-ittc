@@ -113,6 +113,8 @@ data class Form(
     val fields: List<Field> = emptyList(),
     val drop: Way? = null,
     val many: Form? = null,
+    /** Its files go one by one, each with how many there are ("count"). */
+    val each: Boolean = false,
 ) {
     /**
      * [kind]: text, area, number, date, time, choice, check, file, files, points (what and how many), answers
@@ -174,6 +176,28 @@ data class Watch(
     val comment: String? = null,
     val plan: List<Taught.Plan> = emptyList(),
 )
+
+/** The teachers' repository (website/app/Support/RepoJson.php). [found]: what was looked for; [more]: that there is more of it. [asked]: slides the office asks for. */
+@Serializable
+data class Repo(val courses: List<String> = emptyList(), val asked: List<Way> = emptyList(), val found: List<Line>? = null, val more: String? = null, val subjects: List<Of> = emptyList(), val late: List<Line> = emptyList()) {
+    /** A subject. [states]: of each class, "slides", "some" (other files only) or "bare". */
+    @Serializable
+    data class Of(val id: Long = 0, val name: String = "", val courses: String = "", val colour: Int = 0, val states: List<String> = emptyList(), val ready: String = "", val mine: Boolean = false)
+}
+
+/** A subject of the repository with all its classes and their files. [mine]: this teacher may change them. */
+@Serializable
+data class Classes(val id: Long = 0, val name: String = "", val courses: String = "", val by: String? = null, val colour: Int = 0, val ready: String = "", val mine: Boolean = false, val classes: List<One> = emptyList()) {
+    @Serializable
+    data class One(val id: Long = 0, val n: String = "", val number: String = "", val name: String = "", val sub: String = "", val about: String? = null, val tip: String? = null, val items: List<Item> = emptyList())
+
+    /** A file or a [link]. [versions]: when there is more than one, the newest first. */
+    @Serializable
+    data class Item(val id: Long = 0, val title: String = "", val sub: String = "", val badge: String = "", val link: String? = null, val file: Attached? = null, val versions: List<Version> = emptyList())
+
+    @Serializable
+    data class Version(val title: String = "", val sub: String = "", val used: Boolean = false, val file: Attached = Attached())
+}
 
 /** A form that waits on the phone for the internet. */
 @Serializable

@@ -69,6 +69,7 @@ fun pathOf(go: List<JsonPrimitive>): String? {
         "quiz" -> "learn/quizzes"
         "question" -> "learn/questions"
         "taught" -> "learn/teaching"
+        "repo" -> "teachers"
         "marks" -> return "learn/marks"
         "routine" -> return "learn/routine"
         "work" -> return "learn/work"
