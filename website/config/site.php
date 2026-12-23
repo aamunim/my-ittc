@@ -119,6 +119,20 @@ return [
             'hero_button' => ['ভর্তির বোতামের লেখা', 'text', 'ভর্তির নিয়ম', 'How to apply'],
             'hero_button_2' => ['প্রসপেক্টাসের বোতামের লেখা (গ ডিজাইনে)', 'text', 'ই-প্রসপেক্টাস', 'E-Prospectus'],
         ],
+        // How the slides look and move (Gold design). A choice: its words and, for some, a small drawing.
+        'slider' => [
+            'slider_design' => ['স্লাইডারের ডিজাইন', 'choice', 'full', 'of' => [
+                'full' => ['পুরো ছবি', 'M2 3h56v30H2zM8 13h22M8 19h15M8 26h9'], 'half' => ['অর্ধেক-অর্ধেক', 'M2 3h56v30H2zM34 3l-5 30M7 13h16M7 19h11M7 26h7'],
+                'card' => ['লেখার কার্ড', 'M2 3h56v30H2zM7 14h24v15H7zM11 19h15M11 24h9'], 'middle' => ['মাঝখানে লেখা', 'M2 3h56v30H2zM18 13h24M22 19h16M26 26h8'],
+                'list' => ['পাশে তালিকা', 'M2 3h56v30H2zM42 3v30M46 9h8M46 15h8M46 21h8M7 14h20M7 20h13'],
+            ]],
+            'slider_move' => ['বদলানোর এনিমেশন', 'choice', 'fade', 'of' => ['fade' => ['মিলিয়ে যাওয়া'], 'slide' => ['পাশ থেকে আসা'], 'zoom' => ['ধীরে বড় হওয়া'], 'curtain' => ['পর্দার মতো খোলা'], 'off' => ['এনিমেশন বন্ধ']]],
+            'slider_auto' => ['নিজে নিজে বদলাবে', 'check', '1'],
+            'slider_seconds' => ['কত সেকেন্ড পরপর (৩ থেকে ৩০)', 'seconds', '7'],
+            'slider_arrows' => ['আগের ও পরের তীর দেখান', 'check', '1'],
+            'slider_dots' => ['নিচে কোন স্লাইড চলছে তার দাগ দেখান', 'check', '1'],
+            'slider_height' => ['কম্পিউটারে উচ্চতা', 'choice', 'middle', 'of' => ['low' => ['কম'], 'middle' => ['মাঝারি'], 'high' => ['বেশি'], 'screen' => ['পুরো স্ক্রিন']]],
+        ],
         'stats' => [
             'stat_1' => ['১ম সংখ্যা', 'text', '২০০২', '2002'],
             'stat_1_text' => ['১ম সংখ্যার নিচের লেখা', 'text', 'প্রতিষ্ঠার সাল', 'Year founded'],

@@ -11,6 +11,7 @@ use App\Support\Local;
 use App\Support\Site;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class SiteController extends Controller
@@ -20,8 +21,8 @@ class SiteController extends Controller
         return self::homeView();
     }
 
-    /** The home page; its look comes from $site->design. */
-    public static function homeView(): View
+    /** The home page; its look comes from $site->design. $first: a slide to open with, not saved yet. */
+    public static function homeView(?Item $first = null): View
     {
         $site = app(Site::class);
         $rated = Person::shown('review')->whereNotNull('rating');
@@ -36,11 +37,28 @@ class SiteController extends Controller
             'reviews' => Person::shown('review')->newest()->limit((int) $site->get('reviews_count') ?: 12)->get(),
         ] + ($site->design === 'ga' ? [
             'news' => Item::shown('news')->inOrder()->limit(50)->get(),
-            'slides' => Item::shown('slide')->newest()->limit(6)->get(),
+            'frames' => self::frames($site, $first),
             'questions' => Item::categories('question')->sortByDesc('n')->take(4),
             'questionCount' => Item::shown('question')->count(),
             'faqs' => Item::asked()->limit((int) $site->get('faq_count') ?: 6)->get(),
         ] : []));
+    }
+
+    /** What the large picture shows. Until staff make slides: the texts of the settings, over the newest photos in turn. */
+    private static function frames(Site $site, ?Item $first): Collection
+    {
+        $slides = Item::shown('slide')->inTurn()->limit(10)->get()->when($first, fn ($all) => $all->where('id', '!=', $first->id)->prepend($first));
+        if ($slides->isNotEmpty()) {
+            return $slides->toBase()->map(fn ($slide) => $slide->frame())->values();
+        }
+        $words = [
+            'image' => null, 'phone' => null, 'side' => 'left', 'dark' => 90, 'heading' => $site->get('hero_title'), 'note' => $site->get('hero_text'),
+            'buttons' => array_values(array_filter([[$site->get('hero_button'), route('page', 'admission'), 'gold'], [$site->get('hero_button_2'), route('page', 'e-prospectus'), 'clear']], fn ($b) => filled($b[0]))),
+        ];
+        $news = collect([$site->get('admission_title'), $site->get('admission_batch')])->filter()->join(', ');
+
+        return collect([['small' => __('Admission'), 'foot' => $news, 'name' => $news, 'url' => route('page', 'admission')] + $words])
+            ->concat(Album::pictures(3)->map(fn ($p) => ['image' => $p->path, 'small' => __('Campus'), 'foot' => $name = $p->t('caption') ?: $p->album->t('title'), 'name' => $name, 'url' => route('album', $p->album_id)] + $words))->values();
     }
 
     public function about(): View

@@ -7,7 +7,7 @@
         @if (in_array($kind, ['trainee', 'alumni']))<a class="btn line" href="{{ route('staff.people.import', $kind) }}">{{ __('Get from Excel') }}</a>@endif
         <a class="btn blue" href="{{ route('staff.records.create', $kind) }}"><x-icon name="plus"/>{{ __('New: :one', ['one' => $spec['one']]) }}</a>
     </div>
-    @if ($kind === 'slide')<p class="hint">{{ __('In the Gold design these follow the admission news in the large picture one after another, up to six. Without a picture, the large picture of the settings is used. With no slides, the three newest gallery photos take turns.') }}</p>@endif
+    @if ($kind === 'slide')<p class="hint">{{ __('In the Gold design these are the large picture of the home page, up to ten, in the order you number them. A slide without a picture has the large picture of the settings. With no slides, the texts of the settings are shown over the newest gallery photos.') }} <a href="{{ route('staff.section', 'slider') }}">{{ __('Change the design and movement of the slider') }}</a></p>@endif
     @if ($kind === 'news')<p class="hint">{{ __('In the Gold design these take turns in the thin line below the menu of the home page. With no news here, the two newest notices are shown.') }}</p>@endif
     <div class="bar">
         <nav class="tabs" aria-label="{{ __('Which to show') }}">
@@ -42,7 +42,7 @@
                         <small>{{ collect([
                             $r->published_on || $r->held_on ? App\Support\Local::date($r->published_on ?? $r->held_on) : null,
                             $kind === 'album' ? trans_choice(':photoscount photo|:photoscount photos', $r->photos_count, ['photoscount' => App\Support\Local::digits($r->photos_count)]) : null,
-                            $r->position && $kind === 'news' ? __('Order :position', ['position' => App\Support\Local::digits($r->position)]) : null, $r->t('category'), $r->session, $r->rating ? __('Rating :rating', ['rating' => App\Support\Local::digits($r->rating)]) : null,
+                            $r->position && in_array($kind, ['news', 'slide']) ? __('Order :position', ['position' => App\Support\Local::digits($r->position)]) : null, $r->t('category'), $r->session, $r->rating ? __('Rating :rating', ['rating' => App\Support\Local::digits($r->rating)]) : null,
                             $r->is_urgent ? __('Urgent') : null, $r->is_pinned ? __('On top') : null, $r->ends_on ? __('until :endson', ['endson' => App\Support\Local::date($r->ends_on)]) : null,
                         ])->filter()->join(', ') }}</small>
                         <em class="off">{{ __('Not on the site') }}</em>

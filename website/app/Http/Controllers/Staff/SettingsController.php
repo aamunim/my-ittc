@@ -90,7 +90,7 @@ class SettingsController extends Controller
             array_unshift($changed, __('Title'));
         }
         $this->keep("section-$section", $before);
-        $name = $this->site->sections()[$section]['title'] ?? __('The large part at the top');
+        $name = $this->site->part($section);
         if ($changed) {
             Activity::log('changed the home page', "$name: ".implode(', ', $changed));
         }
@@ -237,6 +237,9 @@ class SettingsController extends Controller
         $request->validate($fields->map(fn ($f) => match ($f[1]) {
             'number' => 'required|integer|min:0|max:10000000',
             'count' => 'required|integer|min:1|max:12',
+            'seconds' => 'required|integer|min:3|max:30',
+            'choice' => ['required', Rule::in(array_keys($f['of']))],
+            'check' => 'required|boolean',
             'place' => Panel::PLACE,
             'email' => 'nullable|email|max:200',
             'url' => 'nullable|url:https|max:500',

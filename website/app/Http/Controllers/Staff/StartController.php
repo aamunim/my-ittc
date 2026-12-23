@@ -103,7 +103,7 @@ class StartController extends Controller
             ->map(fn ($f, $key) => ['tune', $f[0], $of, "$url#f-$key"])->values();
 
         return $fields(collect(config('site.settings'))->collapse(), __('Settings'), route('staff.settings'))
-            ->concat(collect(config('site.home'))->flatMap(fn ($f, $section) => $fields($f, __('Home page: :the', ['the' => $site->sections()[$section]['title'] ?? __('The large part at the top')]), route('staff.section', $section))))
+            ->concat(collect(config('site.home'))->flatMap(fn ($f, $section) => $fields($f, __('Home page: :the', ['the' => $site->part($section)]), route('staff.section', $section))))
             ->take(8);
     }
 

@@ -1,8 +1,8 @@
 @extends('staff.layout')
 @php
-    $name = $of['title'] ?? __('The large part at the top');
+    $name = $site->part($section);
     // Where what is listed in the section is written.
-    $more = ['hero' => ['slide' => __('Slides of the large picture'), 'news' => __('News')], 'notices' => ['notice' => __('Notices')], 'gallery' => ['album' => __('Photo gallery')],
+    $more = ['hero' => ['slide' => __('Slides of the large picture'), 'news' => __('News')], 'slider' => ['slide' => __('Slides of the large picture')], 'notices' => ['notice' => __('Notices')], 'gallery' => ['album' => __('Photo gallery')],
         'reviews' => ['review' => __('Reviews')], 'faq' => ['faq' => __('Questions and answers')], 'principal' => ['page' => __('The full message (page text)')]][$section] ?? [];
 @endphp
 @section('title', $name)
@@ -10,7 +10,8 @@
     <p class="crumb"><a href="{{ route('staff.home') }}">{{ __('Home page') }}</a></p>
     <h1>{{ $name }}</h1>
     @if ($more)<p>{{ __('To add or change what is shown here:') }} @foreach ($more as $kind => $label)<a href="{{ route('staff.records.index', $kind) }}">{{ $label }}</a>{{ $loop->last ? '' : ', ' }}@endforeach</p>@endif
-    @include('staff.languages')
+    @if ($section === 'hero')<p class="hint">{{ __('In the Gold design each slide has its own title, text, picture and buttons. The ones here are for the other designs, for a slide without a picture, and for when there are no slides. The admission news is also in the menu.') }}</p>@endif
+    @if ($section !== 'slider')@include('staff.languages')@endif
     @include('staff.draft')
     <form method="post" action="{{ route('staff.section', $section) }}" enctype="multipart/form-data" data-guard data-draft="{{ route('staff.drafts', $subject) }}">
         @csrf @method('PUT')

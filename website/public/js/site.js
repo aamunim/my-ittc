@@ -258,46 +258,62 @@
     document.fonts.ready.then(() => show(0));
   }
 
-  // Its big picture: the next one every seven seconds. The pause button stills all of its movement.
+  // Its big picture: slides that change by themselves, by the buttons, or by a finger. Pause stills all of its movement.
   const stage = document.querySelector('[data-slides]');
   if (stage) {
-    const deck = stage.querySelector('.deck');
-    const cards = [...deck.querySelectorAll('.card')];
-    const pictures = [...stage.querySelectorAll('.shots-behind img')];
-    const ticks = [...deck.querySelectorAll('.ticks i')];
-    const pause = deck.querySelector('[data-pause]');
-    const words = [pause.getAttribute('aria-label'), pause.dataset.play];
+    const frames = [...stage.querySelectorAll('.frame')];
+    const picks = [...stage.querySelectorAll('[data-to]')];
+    const pause = stage.querySelector('[data-pause]');
+    const words = pause && [pause.getAttribute('aria-label'), pause.dataset.play];
+    const pace = stage.dataset.seconds * 1000;
     let at = 0;
     let still = calm;
     let timer;
+    let gone;
     const wait = (ms) => {
       clearTimeout(timer);
-      if (!still && cards.length > 1) timer = setTimeout(() => (held(cards) ? wait(1000) : show(at + 1)), ms);
+      const links = [...frames[at].querySelectorAll('a'), ...picks];
+      if (!still && 'auto' in stage.dataset) timer = setTimeout(() => (held(links) ? wait(1000) : show(at + 1)), ms);
     };
-    const show = (n) => {
-      at = (n + cards.length) % cards.length;
-      cards.forEach((card, i) => (card.hidden = i !== at));
-      ticks.forEach((tick, i) => tick.classList.toggle('on', i === at));
-      const own = pictures.find((p) => p.dataset.for === String(at)) ?? pictures.find((p) => !p.dataset.for);
-      pictures.forEach((p) => p.classList.toggle('on', p === own));
-      wait(7000);
+    const show = (n, way = n < at ? -1 : 1) => {
+      const was = at;
+      at = (n + frames.length) % frames.length;
+      if (at !== was) {
+        stage.style.setProperty('--d', way);
+        stage.classList.add('moved');
+        clearTimeout(gone);
+        frames.forEach((frame, i) => {
+          frame.classList.toggle('on', i === at);
+          frame.classList.toggle('was', i === was);
+          frame.inert = i !== at;
+        });
+        gone = setTimeout(() => frames[was].classList.remove('was'), 1000);
+        picks.forEach((pick) => (Number(pick.dataset.to) === at ? pick.setAttribute('aria-current', 'true') : pick.removeAttribute('aria-current')));
+      }
+      wait(pace);
     };
     const label = () => {
       stage.classList.toggle('still', still);
-      pause.setAttribute('aria-label', words[Number(still)]);
+      pause?.setAttribute('aria-label', words[Number(still)]);
     };
-    deck.addEventListener('click', (e) => {
+    stage.addEventListener('click', (e) => {
       const button = e.target.closest('button');
       if (!button) return;
       if (button === pause) {
         still = !still;
         label();
-        show(at);
-      } else show(at + Number(button.dataset.turn));
+        wait(pace);
+      } else if (button.dataset.to) show(Number(button.dataset.to));
+      else show(at + Number(button.dataset.turn), Number(button.dataset.turn));
+    });
+    let from;
+    stage.addEventListener('pointerdown', (e) => (from = e.pointerType === 'mouse' ? null : e.clientX));
+    stage.addEventListener('pointerup', (e) => {
+      const by = from == null ? 0 : e.clientX - from;
+      if (Math.abs(by) > 50 && frames.length > 1) show(at + (by < 0 ? 1 : -1), by < 0 ? 1 : -1);
     });
     label();
-    wait(7000);
-    deck.querySelectorAll('.ticks, .turn').forEach((el) => (el.hidden = false));
-    pause.hidden = calm && cards.length < 2;
+    wait(pace);
+    stage.querySelector('.knobs').hidden = false;
   }
 })();

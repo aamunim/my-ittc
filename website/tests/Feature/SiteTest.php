@@ -164,7 +164,7 @@ class SiteTest extends TestCase
     {
         app(Site::class)->save('design', 'ga');
         $this->app->forgetScopedInstances();
-        $this->get('/bn')->assertSee('২০০২')->assertSee('৳৩৫,০০০')->assertDontSee('data-turn')->assertDontSee('রেটিং')->assertDontSee('সাধারণ জিজ্ঞাসা');
+        $this->get('/bn')->assertSee('২০০২')->assertSee('৳৩৫,০০০')->assertDontSee('data-turn', false)->assertSee('যাঁরা পড়ান')->assertDontSee('রেটিং')->assertDontSee('সাধারণ জিজ্ঞাসা');
 
         $this->item(['type' => 'slide', 'title' => 'স্লাইড এক', 'link' => '/notices', 'image' => 'images/a.webp']);
         $this->item(['type' => 'slide', 'title' => 'স্লাইড দুই']);
@@ -175,7 +175,7 @@ class SiteTest extends TestCase
         Person::create(['kind' => 'review', 'name' => 'নমুনা', 'rating' => 4]);
         app(Site::class)->save('stat_2', '৯৯%');
         $this->app->forgetScopedInstances();
-        $this->get('/bn')->assertSee('data-turn', false)->assertSee('href="'.url('/bn/notices').'" class="card" hidden', false)->assertDontSee('আগামী স্লাইড')
+        $this->get('/bn')->assertSee('data-turn', false)->assertSee('href="'.url('/bn/notices').'" class="foot"', false)->assertDontSee('আগামী স্লাইড')->assertDontSee('যাঁরা পড়ান')
             ->assertSeeInOrder(['৯৯%', '৪.০ রেটিং', 'সব ১টা প্রশ্ন', 'প্রথম প্রশ্ন', 'দ্বিতীয় প্রশ্ন']);
         $this->get('/faq')->assertSeeInOrder(['প্রথম প্রশ্ন', 'দ্বিতীয় প্রশ্ন']);
     }
@@ -201,9 +201,49 @@ class SiteTest extends TestCase
         $this->app->forgetScopedInstances();
         $album = Album::create(['title' => 'নমুনা অ্যালবাম']);
         $album->photos()->create(['path' => 'images/a.webp']);
-        $this->get('/')->assertSee('href="'.route('album', $album).'" class="card" hidden', false);
+        $this->get('/')->assertSee('href="'.route('album', $album).'" class="foot"', false);
         $this->item(['type' => 'slide', 'title' => 'স্লাইড এক']);
-        $this->get('/')->assertDontSee('href="'.route('album', $album).'" class="card"', false)->assertSee('<div class="card" hidden', false);
+        $this->get('/')->assertDontSee('href="'.route('album', $album).'" class="foot"', false)->assertSee('<div class="foot"', false);
+    }
+
+    public function test_a_slide_shows_what_is_switched_on_and_the_slider_its_settings(): void
+    {
+        $site = app(Site::class);
+        $site->save('design', 'ga');
+        $slide = $this->item(['type' => 'slide', 'title' => 'নাম', 'title_en' => 'Slide name', 'position' => 2, 'heading_en' => 'Big words', 'note_en' => 'Small words', 'side' => 'right', 'dark' => 40,
+            'image' => 'images/a.webp', 'image_small' => 'images/b.webp', 'button_1_en' => 'Press me', 'button_1_url' => '/notices', 'button_1_look' => 'red', 'button_2_en' => 'Goes nowhere']);
+        $this->item(['type' => 'slide', 'title' => '', 'title_en' => 'The first', 'position' => 1, 'show_title' => false]);
+        $this->item(['type' => 'slide', 'title_en' => 'Over now', 'title' => '', 'published_on' => today()->subDays(3), 'ends_on' => today()->subDay()]);
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSee('class="stage s-full mv-fade', false)->assertSee('data-auto', false)->assertSee('data-pause', false)->assertSee('--dark:0.4', false)
+            ->assertSeeInOrder(['bare', 'at-right', 'images/b.webp', 'images/a.webp', '<h1>Big words</h1>', 'Small words', 'btn look-red', 'Press me', 'Slide name'], false)
+            ->assertDontSee('Goes nowhere')->assertDontSee('The first')->assertDontSee('Over now');
+
+        $slide->update(['show_heading' => false, 'show_note' => false, 'show_buttons' => false, 'show_title' => false]);
+        foreach (['slider_design' => 'list', 'slider_move' => 'off', 'slider_auto' => '0', 'slider_seconds' => '4', 'slider_arrows' => '0', 'slider_dots' => '0', 'slider_height' => 'high'] as $key => $value) {
+            $site->save($key, $value);
+        }
+        $this->app->forgetScopedInstances();
+        $page = $this->get('/')->assertSee('class="stage s-list mv-off"', false)->assertSee('--s:4s;--h:680px', false)->assertSee('class="thumbs"', false)
+            ->assertDontSee('Big words')->assertDontSee('Small words')->assertDontSee('Press me')->assertDontSee('class="foot"', false)
+            ->assertDontSee('data-auto', false)->assertDontSee('data-pause', false)->assertDontSee('data-turn', false)->assertDontSee('class="dots"', false)->getContent();
+        $this->assertSame(1, substr_count($page, '<h1'));
+    }
+
+    public function test_the_first_slides_are_what_the_site_showed_before(): void
+    {
+        $migration = require database_path('migrations/2027_01_13_000000_add_looks_to_slides.php');
+        $old = $this->item(['type' => 'slide', 'title' => 'পুরোনো স্লাইড', 'link' => '/faq']);
+        $migration->down();
+        foreach (['design' => 'ga', 'hero_title' => 'নিজের শিরোনাম', 'hero_title_en' => 'Our own title', 'hero_image' => 'images/a.webp', 'hero_button_2' => '', 'hero_button_2_en' => ''] as $key => $value) {
+            app(Site::class)->save($key, $value);
+        }
+        $this->app->forgetScopedInstances();
+        $migration->up();
+        $this->app->forgetScopedInstances();
+        $this->assertSame(['পুরোনো স্লাইড', '/faq', null], [$old->refresh()->title, $old->link, $old->category]);
+        $page = $this->get('/bn')->assertSeeInOrder(['images/a.webp', '<h1>নিজের শিরোনাম</h1>', 'ভর্তির নিয়ম', '২৪তম ব্যাচ', '<h2>নিজের শিরোনাম</h2>', 'পুরোনো স্লাইড'], false)->assertDontSee('ই-প্রসপেক্টাস</a>', false)->getContent();
+        $this->assertSame(2, substr_count($page, 'class="foot"'));
     }
 
     public function test_the_gold_menu_says_what_is_where(): void

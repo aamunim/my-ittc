@@ -4,7 +4,7 @@
         <input type="hidden" name="{{ $name }}" value="0">
         <label class="check"><input type="checkbox" name="{{ $name }}" value="1" @checked($value)> {{ $label }}</label>
     @else
-        <label for="{{ $id }}">{{ $label }}</label>
+        @if ($type === 'choice')<b class="name" id="{{ $id }}">{{ $label }}</b>@else<label for="{{ $id }}">{{ $label }}</label>@endif
         @switch($type)
             @case('area')
                 <textarea id="{{ $id }}" name="{{ $name }}" rows="3">{{ $value }}</textarea>
@@ -30,6 +30,16 @@
                     @if ($type === 'image')<button type="button" class="btn line small" data-crop hidden>{{ __('Crop or rotate') }}</button>@endif
                 </p>
                 @break
+            @case('choice')
+                <div class="choices" role="radiogroup" aria-labelledby="{{ $id }}">
+                    @foreach ($fields[$name]['of'] as $key => $o)
+                        <label><input type="radio" name="{{ $name }}" value="{{ $key }}" @checked((string) $value === (string) $key)>@isset($o[1])<svg viewBox="0 0 60 36" aria-hidden="true"><path d="{{ $o[1] }}"/></svg>@endisset{{ __($o[0]) }}</label>
+                    @endforeach
+                </div>
+                @break
+            @case('range')
+                <input id="{{ $id }}" type="range" min="0" max="100" step="5" name="{{ $name }}" value="{{ $value }}">
+                @break
             @case('menu')
                 <select id="{{ $id }}" name="{{ $name }}">
                     <option value="">{{ __('Not in the menu, opens by link only') }}</option>
@@ -47,7 +57,7 @@
                 <input id="{{ $id }}" type="tel" name="{{ $name }}" value="{{ $value }}">
                 @break
             @default
-                <input id="{{ $id }}" type="{{ ['number' => 'number', 'count' => 'number', 'email' => 'email', 'url' => 'url'][$type] ?? 'text' }}" @if ($type === 'count') min="1" max="12" @endif name="{{ $name }}" value="{{ $value }}">
+                <input id="{{ $id }}" type="{{ ['number' => 'number', 'count' => 'number', 'seconds' => 'number', 'email' => 'email', 'url' => 'url'][$type] ?? 'text' }}" @if ($type === 'count') min="1" max="12" @elseif ($type === 'seconds') min="3" max="30" @endif name="{{ $name }}" value="{{ $value }}">
         @endswitch
     @endif
 </div>

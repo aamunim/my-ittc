@@ -52,7 +52,7 @@ class Draft extends Model
         }
         [$kind, $id] = explode('-', $subject, 2) + [1 => ''];
         if ($kind === 'section' && config("site.home.$id")) {
-            return [__('Home page: :the', ['the' => app(Site::class)->sections()[$id]['title'] ?? __('The large part at the top')]), route('staff.section', $id)];
+            return [__('Home page: :the', ['the' => app(Site::class)->part($id)]), route('staff.section', $id)];
         }
         if (! in_array($kind, Panel::kinds(), true)) {
             return null;

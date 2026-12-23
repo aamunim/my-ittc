@@ -8,6 +8,9 @@
         <div class="sections fixed"><div>
             <b class="grow">{{ __('The large part at the top') }}<small>{{ __('Title, large picture, admission news. Always first.') }}</small></b>
             <a class="edit" href="{{ route('staff.section', 'hero') }}">{{ __('Edit') }}</a>
+        </div><div>
+            <b class="grow">{{ __('How the slides look and move') }}<small>{{ __('Design, movement, seconds, arrows and height (Gold design)') }}</small></b>
+            <a class="edit" href="{{ route('staff.section', 'slider') }}">{{ __('Edit') }}</a>
         </div></div>
         <ol class="sections">
             @foreach ($sections as $key => $s)
