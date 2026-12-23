@@ -11,6 +11,7 @@ use App\Models\Learn\Teacher;
 use App\Support\AppApi;
 use App\Support\Learn;
 use App\Support\LearnSync;
+use App\Support\Usage;
 use App\Support\Visits;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
@@ -66,7 +67,13 @@ class EnsureLearner
             return response()->view('learn.closed', ['title' => __('Closed until the fee is paid')]);
         }
 
-        return $next($request);
+        $answer = $next($request);
+        if (Learn::inApp()) {
+            // The app counts its own use, and tells with this whose it is.
+            $answer->headers->set('X-Usage', Usage::pass($me));
+        }
+
+        return $answer;
     }
 
     /** The teacher of a sign-in, while they may come in and their password is the same. */

@@ -27,28 +27,29 @@ class Usage
      * A sign from a page: opened, or in front for some more seconds.
      *
      * @param  ?string  $person  s12: a trainee, t3: a teacher
+     * @param  ?CarbonInterface  $at  when it was, for the app, which may tell it days later
      */
-    public static function sign(string $place, string $visitor, string $page, int $seconds, bool $opened, string $device, ?string $person = null, ?string $source = null): void
+    public static function sign(string $place, string $visitor, string $page, int $seconds, bool $opened, string $device, ?string $person = null, ?string $source = null, ?CarbonInterface $at = null): void
     {
         $code = self::code($visitor);
-        $trip = DB::table('trips')->where('place', $place)->where('code', $code)->where('seen_at', '>', now()->subMinutes(self::GAP))
+        $at = ($at ?? now())->toImmutable();
+        $trip = DB::table('trips')->where('place', $place)->where('code', $code)->where('seen_at', '>', $at->subMinutes(self::GAP))
             // Someone else signed in on the same computer: another visit.
             ->when($person, fn ($q) => $q->where(fn ($q) => $q->whereNull('person')->orWhere('person', $person)))->latest('id')->first();
         if ($trip) {
             // Never more than the time that has really passed since the visit began.
-            $seconds = max(0, min($seconds, (int) CarbonImmutable::parse($trip->started_at)->diffInSeconds(now()) + 5 - $trip->seconds));
+            $seconds = max(0, min($seconds, (int) CarbonImmutable::parse($trip->started_at)->diffInSeconds($at) + 5 - $trip->seconds));
             DB::table('trips')->where('id', $trip->id)->update([
-                'seen_at' => now(), 'seconds' => DB::raw("seconds + $seconds"), 'views' => DB::raw('views + '.(int) $opened), 'person' => $person ?? $trip->person,
+                'seen_at' => $at->max($trip->seen_at), 'seconds' => DB::raw("seconds + $seconds"), 'views' => DB::raw('views + '.(int) $opened), 'person' => $person ?? $trip->person,
             ]);
         } elseif ($opened) {
-            $seconds = 0;
-            self::begin($place, $code, now(), now(), 0, 1, $device, $person, $source);
+            self::begin($place, $code, $at->subSeconds($seconds = $place === 'app' ? $seconds : 0), $at, $seconds, 1, $device, $person, $source);
         } else {
             // The page was in front again after a long rest.
-            $seconds = min($seconds, 60);
-            self::begin($place, $code, now()->subSeconds($seconds), now(), $seconds, 1, $device, $person, $source);
+            $seconds = min($seconds, $place === 'app' ? 3600 : 60);
+            self::begin($place, $code, $at->subSeconds($seconds), $at, $seconds, 1, $device, $person, $source);
         }
-        self::page(today()->toDateString(), $page, (int) $opened, $seconds);
+        self::page($at->toDateString(), $page, (int) $opened, $seconds);
     }
 
     public static function begin(string $place, string $code, CarbonInterface $from, CarbonInterface $to, int $seconds, int $views, string $device, ?string $person, ?string $source = null): void
@@ -207,7 +208,11 @@ class Usage
     private static function name(string $page): string
     {
         if (str_starts_with($page, 'app:')) {
-            return __('App').': '.str_replace('-', ' ', substr($page, 4));
+            $page = substr($page, 4);
+
+            return __('App').': '.(str_starts_with($page, '/') ? self::name($page) : match ($page) {
+                'home' => __('Home'), 'fees' => __('Fees'), 'pay' => __('Paying a fee'), 'receipts' => __('Receipts'), 'profile' => __('Profile'), 'id-card' => __('ID card'), 'statement' => __('Statement'), 'sign-in' => __('Sign in'), default => $page
+            });
         }
         [$first, $second, $third] = explode('/', trim($page, '/'), 3) + ['', '', ''];
         if ($first === 'teachers') {

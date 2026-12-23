@@ -91,6 +91,8 @@ fun isNight(hour: Int): Boolean = hour >= 22 || hour < 7
 class NewsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as MyIttcApp
+        // The use of the app that is not told yet.
+        app.usage.tell()
         if (isNight(LocalTime.now(ZoneId.of("Asia/Dhaka")).hour)) return Result.success()
         val watch = app.news
         val door = try {

@@ -1,6 +1,7 @@
 package bd.edu.ittc.my.learn
 
 import android.webkit.CookieManager
+import bd.edu.ittc.my.Sending
 import bd.edu.ittc.my.api.ApiException
 import bd.edu.ittc.my.api.NO_NETWORK
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +59,9 @@ class LearnClient(
 ) {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val json = Json { ignoreUnknownKeys = true }
+
+    /** Told whose sign-in answered, sealed (see bd.edu.ittc.my.Usage). */
+    var onPass: (String) -> Unit = {}
 
     /** For the pages the app draws: signed in by [start], with cookies of their own. */
     @Volatile
@@ -187,7 +191,10 @@ class LearnClient(
 
     private suspend fun ask(request: Request.Builder, by: OkHttpClient = pages): Triple<Int, String, String?> = withContext(Dispatchers.IO) {
         try {
-            by.newCall(request.header("Accept", "application/json").header("User-Agent", agent).build()).execute().use { Triple(it.code, it.body.string(), it.header("Location")) }
+            by.newCall(request.header("Accept", "application/json").header("User-Agent", agent).build()).execute().use {
+                it.header("X-Usage")?.let(onPass)
+                Triple(it.code, it.body.string(), it.header("Location"))
+            }
         } catch (_: IOException) {
             throw ApiException(NO_NETWORK)
         }
@@ -204,6 +211,12 @@ class LearnClient(
 
         @Synchronized
         override fun loadForRequest(url: HttpUrl): List<Cookie> = all.filter { it.expiresAt > System.currentTimeMillis() && it.matches(url) }
+    }
+
+    /** Tells how the app was used. True: the website has it, or will never take it. */
+    suspend fun count(what: Sending): Boolean = withContext(Dispatchers.IO) {
+        val body = LearnJson.encodeToString(Sending.serializer(), what).toRequestBody(jsonType)
+        http.newCall(Request.Builder().url("$site/count/app").header("Accept", "application/json").header("User-Agent", agent).post(body).build()).execute().use { it.isSuccessful || it.code == 422 }
     }
 
     private companion object {
