@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Staff\Learn;
 
 use App\Http\Controllers\Controller;
 use App\Models\Learn\Batch;
+use App\Models\Learn\ClassTime;
 use App\Models\Learn\RollCall;
 use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
 use App\Support\AtRisk;
+use App\Support\Overview;
 use App\Support\Sheet;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -36,6 +39,19 @@ class AttendanceController extends Controller
 
         return view('staff.lms.attendance', ['sums' => $sums, 'students' => $students->paginate(60)->withQueryString(), 'subjects' => Subject::orderBy('position')->get(),
             'batches' => Batch::orderBy('course')->orderByDesc('name')->get(), 'of' => $data + ['batch' => null, 'subject' => null, 'from' => null, 'to' => null], 'last' => RollCall::with('subject')->withCount(['students', 'students as absent_count' => fn ($q) => $q->where('state', 'a')])->latest('day')->latest('id')->limit(10)->get()]);
+    }
+
+    /** A class of today, for the panel beside the page: who takes it, and who was there. */
+    public function today(Request $request, int $class): View|RedirectResponse
+    {
+        if (! $request->ajax()) {
+            return redirect()->route('staff.lms.class', [$class, 'day' => today()->toDateString()]);
+        }
+        $class = ClassTime::days(ClassTime::whereKey($class), today(), 1)->first()->first() ?? abort(404);
+        $call = RollCall::where('class_id', $class->id)->whereDate('day', today())->with(['students' => fn ($q) => $q->orderBy('code')])->first();
+
+        return view('staff.lms.pane-class', ['class' => $class, 'call' => $call, 'state' => Overview::state($class, (bool) $call),
+            'count' => $class->subject->students()->when($class->batch_id, fn ($q) => $q->where('batch_id', $class->batch_id))->count()]);
     }
 
     public function risk(): View

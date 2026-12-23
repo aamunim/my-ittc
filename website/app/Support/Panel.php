@@ -121,21 +121,7 @@ class Panel
             ['people', __('Trainees'), array_map($list, array_diff(array_keys(config('site.people')), ['review']))],
             ['picture', ...$list('album')],
             null,
-            ['school', 'LMS', [
-                [__('Overview'), route('staff.lms.home')],
-                [__('Subjects and lessons'), route('staff.lms.subjects')],
-                [__('Course materials'), route('staff.lms.materials')],
-                [__('Trainees'), route('staff.lms.students')],
-                [__('Teachers'), route('staff.lms.teachers')],
-                [__('Assignments'), route('staff.lms.tasks')],
-                [__('Quizzes and question bank'), route('staff.lms.quizzes')],
-                [__('Marks and results'), route('staff.lms.grades')],
-                [__('Questions and answers'), route('staff.lms.questions')],
-                [__('Attendance'), route('staff.lms.attendance')],
-                ['Practice Teaching', route('staff.lms.schools')],
-                [__('Routine'), route('staff.lms.routine')],
-                [__('LMS settings'), route('staff.lms.settings')],
-            ]],
+            ['school', 'LMS', array_map(fn ($page) => [$page['name'], $page['url']], self::lms())],
             null,
             ['folder', __('File library'), route('staff.files')],
             null,
@@ -145,6 +131,41 @@ class Panel
             ['tune', __('Settings'), [[__('Site settings'), route('staff.settings')], $list('link')]],
             ['clock', __('Who changed what'), route('staff.activity')],
             ['bin', __('Trash'), route('staff.trash')],
+        ];
+    }
+
+    /** The pages of the LMS in their order; "group" stands over the first of its kind, "on" are the routes that belong to it. */
+    public static function lms(): array
+    {
+        $page = fn (string $icon, string $name, string $route, array $below = [], string $group = '') => ['icon' => $icon, 'name' => $name, 'route' => $route, 'url' => route("staff.lms.$route"), 'group' => $group, 'on' => array_map(fn ($r) => "staff.lms.$r", [$route, ...$below])];
+
+        return [
+            $page('home', __('Overview'), 'home'),
+            $page('book', __('Subjects and lessons'), 'subjects', ['subject', 'lesson'], __('Content')),
+            $page('folder', __('Course materials'), 'materials', ['material']),
+            $page('people', __('Trainees'), 'students', ['risk'], __('People')),
+            $page('school', __('Teachers'), 'teachers'),
+            $page('pen', __('Assignments'), 'tasks', ['task'], __('Work')),
+            $page('quiz', __('Quizzes and question bank'), 'quizzes', ['quiz', 'bank', 'bank.question']),
+            $page('mark', __('Marks and results'), 'grades'),
+            $page('chat', __('Questions and answers'), 'questions'),
+            $page('done', __('Attendance'), 'attendance', [], __('Classroom')),
+            $page('pulse', __('Practice Teaching'), 'schools', ['school']),
+            $page('calendar', __('Routine'), 'routine', ['class']),
+            $page('tune', __('LMS settings'), 'settings'),
+        ];
+    }
+
+    /** What can be begun in the LMS: [icon, name, address]. */
+    public static function lmsNew(): array
+    {
+        return [
+            ['book', __('Lesson'), route('staff.lms.subjects')],
+            ['folder', __('Material'), route('staff.lms.material')],
+            ['pen', __('Assignment'), route('staff.lms.task')],
+            ['quiz', __('Quiz'), route('staff.lms.quizzes')],
+            ['calendar', __('Class'), route('staff.lms.class')],
+            ['school', __('Teacher'), route('staff.lms.teachers')],
         ];
     }
 

@@ -15,6 +15,7 @@ use App\Support\AtRisk;
 use App\Support\Gradebook;
 use App\Support\Learn;
 use App\Support\Local;
+use App\Support\Overview;
 use App\Support\Visits;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,18 +35,51 @@ class SettingController extends Controller
         $open = Question::doesntHave('answers')->count();
         $away = AtRisk::all();
         $owing = $this->owing();
+        $days = Visits::trainees(14)->chunk(7);
+        $week = (clone $active)->where('seen_at', '>=', now()->subDays(7))->count();
+        $count = (clone $active)->count();
+        $today = Overview::today();
+        $missed = $today->where('state', 'missed')->count();
+        $oldest = $owing->max(3);
+        $old = $owing->firstWhere(3, $oldest);
+        $since = fn (int $n) => trans_choice(':n day|:n days', $n, ['n' => Local::digits($n)]);
 
         return view('staff.lms.home', [
             'steps' => Learn::state() === 'on' ? null : $this->steps(),
-            'days' => Visits::trainees(7), 'count' => (clone $active)->count(), 'week' => (clone $active)->where('seen_at', '>=', now()->subDays(7))->count(),
-            'needs' => [
-                [$papers, trans_choice('paper waits for marks|papers wait for marks', $papers), ($old = $owing->sortByDesc(3)->first()) && $old[1] ? __('The oldest: :days, :name', ['days' => trans_choice(':n day|:n days', $old[3], ['n' => Local::digits($old[3])]), 'name' => $old[0]->t('name')]) : null, route('staff.lms.tasks')],
-                [$away->count(), trans_choice('trainee worth a call|trainees worth a call', $away->count()), __('Away for long, work not handed in, or often absent'), route('staff.lms.risk')],
-                [$open, trans_choice('question without an answer|questions without an answer', $open), null, route('staff.lms.questions', ['open' => 1])],
+            'days' => $days[1], 'before' => $days[0]->values(), 'count' => $count, 'week' => $week,
+            'figures' => [
+                [__('Trainees this week'), Local::digits($week), __('of :count', ['count' => Local::digits($count)]), 0, $days[1]->values()->all(), route('staff.lms.students')],
+                $this->percent(__('Attendance'), Overview::attendance(), __('No roll call this week'), route('staff.lms.attendance')),
+                $this->percent(__('Work handed in'), Overview::handedIn(), __('Nothing was due this week'), route('staff.lms.tasks')),
+                [__('Papers to mark'), Local::digits($papers), $oldest ? __('The oldest has waited :days', ['days' => $since($oldest)]) : __('Nothing is waiting'), $oldest > 7 ? -1 : 0, [], route('staff.lms.tasks')],
             ],
+            'today' => $today,
+            'needs' => array_filter([
+                [$missed, 'done', 'r', trans_choice('class without a roll call|classes without a roll call', $missed), null, '#today'],
+                [$papers, 'pen', $oldest > 7 ? 'r' : 'y', trans_choice('paper waits for marks|papers wait for marks', $papers), $oldest ? __('The oldest: :days, :name', ['days' => $since($oldest), 'name' => $old[0]->t('name')]) : null, route('staff.lms.tasks')],
+                [$open, 'chat', 'b', trans_choice('question without an answer|questions without an answer', $open), null, route('staff.lms.questions', ['open' => 1])],
+                [$away->count(), 'people', 'y', trans_choice('trainee worth a call|trainees worth a call', $away->count()), __('Away for long, work not handed in, or often absent'), route('staff.lms.risk')],
+            ], fn ($row) => $row[0]),
             'owing' => $owing,
             'away' => $away,
         ]);
+    }
+
+    /** A figure in per cent, against the week before: [name, figure, note, up or down, line, address]. */
+    private function percent(string $name, object $of, string $none, string $url): array
+    {
+        if ($of->now === null) {
+            return [$name, '–', $none, 0, $of->line, $url];
+        }
+        $more = $of->before === null ? 0 : $of->now - $of->before;
+        $note = match (true) {
+            $of->before === null => __('This week'),
+            $more === 0 => __('The same as last week'),
+            $more > 0 => trans_choice(':n point more than last week|:n points more than last week', $more, ['n' => Local::digits($more)]),
+            default => trans_choice(':n point less than last week|:n points less than last week', -$more, ['n' => Local::digits(-$more)]),
+        };
+
+        return [$name, Local::digits($of->now).'%', $note, $more <=> 0, $of->line, $url];
     }
 
     /** What is to be ready before the LMS opens, in its order: [name, done, what to do, address, button]. */
