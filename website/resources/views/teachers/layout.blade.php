@@ -37,6 +37,7 @@
     @if ($errors->any())<div class="bad" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
     @yield('content')
 </main>
+@include('parts.bottom')
 <footer class="foot"><a href="{{ route('home') }}">{{ $site->get('name') }}</a>@if ($phone = $site->get('phone'))<a href="tel:+{{ $site::dial($phone) }}">{{ $phone }}</a>@endif</footer>
 @if ($bangla)<script src="{{ $v('js/staff-bn.js') }}" defer></script>@endif
 @foreach (['learn', 'send', 'repo'] as $script)<script src="{{ $v("js/$script.js") }}" defer></script>@endforeach

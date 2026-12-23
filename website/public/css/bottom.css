@@ -1,0 +1,30 @@
+/* The four ways at the foot of every page, and the helpline. Its own file: the site, the LMS and the teachers' pages all have it. */
+.ways4,.helpline{--navy:#0B2440;--gold:#C9A24B;--pale-gold:#EBCF86;font-size:16px;line-height:1.3}
+.ways4 a{color:inherit;text-decoration:none}
+.helpline summary{list-style:none;cursor:pointer;width:60px;height:60px;border-radius:50%;background:var(--gold);color:#071A30;display:grid;place-items:center;box-shadow:0 8px 24px #0005}
+.helpline summary::-webkit-details-marker{display:none}
+.helpline summary .i{width:28px;height:28px;grid-area:1/1}.helpline[open] summary .i:first-child,.helpline:not([open]) summary .i:last-child{display:none}
+.helpline{position:fixed;right:26px;bottom:26px;z-index:30}
+.helpline>div{position:absolute;right:0;bottom:74px;width:350px;max-width:calc(100vw - 28px);max-height:calc(100vh - 190px);overflow-y:auto;background:#fff;color:#0B2440;border-radius:18px;box-shadow:0 18px 54px #0006}
+.helpline p{background:var(--navy);color:#fff;padding:16px 20px;margin:0}.helpline p b{display:block;font-size:20px;color:var(--pale-gold)}
+.helpline ul{list-style:none;margin:0;padding:0}.helpline li{display:flex;gap:10px;align-items:center;padding:13px 16px 13px 20px}.helpline li+li{border-top:1px solid #EEE8D8}
+.helpline li span{flex:1;min-width:0}.helpline li b{display:block;font-size:17px}.helpline li small{display:block;color:#566A7C;font-size:14.5px}
+.helpline li a{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:#E5EFF8;color:#0B5A94}.helpline li .wa{background:#DDF5E5;color:#0E6B36}.helpline li a:hover{filter:brightness(.94)}
+:is(.ways4 a,.helpline a,.helpline summary):focus-visible{outline:3px solid #0F75BD;outline-offset:2px}
+@media(min-width:901px){
+  .ways4{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--navy);color:#fff;border-top:4px solid var(--gold);margin-top:104px}
+  .ways4~footer{margin-top:0!important;border-top:0!important}
+  .home .ways4,.app .ways4,.repo .ways4,.in .ways4{margin-top:0}
+  .ways4 a{display:flex;gap:12px;align-items:center;justify-content:center;padding:22px 16px;font-weight:700;font-size:18px}.ways4 a+a{border-left:1px solid #ffffff24}.ways4 a:hover{background:#12335A}.ways4 .i{color:var(--pale-gold)}.ways4 [aria-current]{color:var(--pale-gold)}
+  .ways4 .short{display:none}
+}
+@media(max-width:900px){
+  .ways4{position:fixed;inset:auto 0 0;z-index:29;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:#fff;border-top:1px solid #E6DFCD;box-shadow:0 -6px 20px #0b244018;padding:5px 4px calc(7px + env(safe-area-inset-bottom,0px))}
+  .ways4 a{display:grid;justify-items:center;gap:2px;padding:5px 2px 2px;font-size:13.5px;font-weight:600;color:#4A5F72;border-radius:12px;white-space:nowrap}
+  .ways4 .i{width:54px;height:32px;padding:5px 14px;border-radius:99px}.ways4 [aria-current]{color:#0B2440}.ways4 [aria-current] .i{background:var(--navy);color:var(--pale-gold)}
+  .ways4 .long{display:none}
+  body:has(.ways4){padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+  .helpline{right:14px;bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  body:has(.ways4) .toast{bottom:88px}
+}
+@media print{.ways4,.helpline{display:none!important}}

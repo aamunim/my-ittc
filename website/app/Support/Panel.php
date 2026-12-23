@@ -15,6 +15,8 @@ use Illuminate\View\View;
 /** What the Staff only panel is made of: the kinds of records and the menu. */
 class Panel
 {
+    public const PHONE = 'regex:/^[0-9০-৯+ -]{6,20}$/u';
+
     // An address on this site or any https one.
     public const PLACE = ['nullable', 'max:500', 'regex:~^(https://\S+|/(?!/)\S*)$~'];
 
@@ -204,6 +206,7 @@ class Panel
             ['star', __('Reviews'), route('staff.records.index', 'review')],
             ['people', __('Trainees'), array_map($list, array_diff(array_keys(config('site.people')), ['review']))],
             ['picture', ...$list('album')],
+            ['phone', __('Helpline'), route('staff.section', 'helpline')],
             null,
             ['school', 'LMS', array_map(fn ($page) => [$page['name'], $page['url']], self::lms())],
             ['stack', __("Teachers' repository"), route('staff.repo.index')],
@@ -273,8 +276,8 @@ class Panel
     {
         $now = url()->current();
 
-        if ($url === route('staff.home') && str_starts_with($now, route('staff.section', 'slider'))) {
-            return false; // It has its own place in the menu.
+        if ($url === route('staff.home') && in_array($now, [route('staff.section', 'slider'), route('staff.section', 'helpline')])) {
+            return false; // They have their own places in the menu.
         }
 
         return $now === $url || (! in_array($url, [route('staff.dashboard'), route('staff.lms.home')]) && str_starts_with($now, "$url/"))

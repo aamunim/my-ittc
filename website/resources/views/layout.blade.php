@@ -58,6 +58,7 @@
     @yield('content')
 @endif
 </main>
+@include('parts.bottom')
 <footer>
     <div class="wrap cols">
         <div>
