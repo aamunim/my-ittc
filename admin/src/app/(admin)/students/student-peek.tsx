@@ -5,6 +5,7 @@ import { STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { photoLinks } from "@/lib/photo";
 import { whatsappLink } from "@/lib/student-list";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 // The quick look beside the list: the student, their money and installments, and the next
 // thing to do, without leaving the list.
@@ -34,9 +35,9 @@ export async function StudentPeek({ id, closeHref, canTake }: { id: string; clos
   if (!s)
     return (
       <aside className={box}>
-        <p className="text-sm text-muted">স্টুডেন্টকে পাওয়া যায়নি।</p>
+        <p className="text-sm text-muted">{say("The student was not found.", "স্টুডেন্টকে পাওয়া যায়নি।")}</p>
         <Link href={closeHref} scroll={false} className="text-sm text-accent">
-          বন্ধ করুন
+          {say("Close", "বন্ধ করুন")}
         </Link>
       </aside>
     );
@@ -46,10 +47,10 @@ export async function StudentPeek({ id, closeHref, canTake }: { id: string; clos
   const wa = whatsappLink(s.phone);
 
   return (
-    <aside aria-label="দ্রুত দেখা" className={box}>
+    <aside aria-label={say("Quick look", "দ্রুত দেখা")} className={box}>
       <div className="flex items-center justify-between text-[12.5px] text-muted">
-        <span>দ্রুত দেখা</span>
-        <Link href={closeHref} scroll={false} aria-label="বন্ধ করুন" className="grid size-7 place-items-center rounded-full hover:bg-page">
+        <span>{say("Quick look", "দ্রুত দেখা")}</span>
+        <Link href={closeHref} scroll={false} aria-label={say("Close", "বন্ধ করুন")} className="grid size-7 place-items-center rounded-full hover:bg-page">
           <Icon name="x" className="size-4" />
         </Link>
       </div>
@@ -64,50 +65,50 @@ export async function StudentPeek({ id, closeHref, canTake }: { id: string; clos
           <b className="block text-[17px]">{s.full_name}</b>
           <span className="font-mono text-[12px] text-muted">{s.student_code}</span>
           <span className="block text-[12.5px] text-muted">
-            {s.courses?.name ?? "কোর্স নেই"}
+            {s.courses?.name ?? say("No course", "কোর্স নেই")}
             {s.batches?.name ? ` › ${s.batches.name}` : ""}
           </span>
           <span className="block text-[12.5px] text-muted">
             {s.status !== "active" ? `${STUDENT_STATUS_NAMES[s.status]} · ` : ""}
-            {s.admitted_on ? `ভর্তি ${bnDate(s.admitted_on)}` : ""}
-            {s.blood_group ? ` · রক্ত ${s.blood_group}` : ""}
+            {s.admitted_on ? say(`Admitted ${bnDate(s.admitted_on)}`, `ভর্তি ${bnDate(s.admitted_on)}`) : ""}
+            {s.blood_group ? say(` · blood ${s.blood_group}`, ` · রক্ত ${s.blood_group}`) : ""}
           </span>
         </div>
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2 text-[12.5px]">
         <div className="rounded-xl bg-page px-2.5 py-1.5">
-          <span className="text-muted">মোট ফি</span>
+          <span className="text-muted">{say("Total fee", "মোট ফি")}</span>
           <b className="block text-[15px]">{taka(m?.fee ?? 0)}</b>
         </div>
         <div className="rounded-xl bg-page px-2.5 py-1.5">
-          <span className="text-muted">জমা</span>
+          <span className="text-muted">{say("Paid", "জমা")}</span>
           <b className="block text-[15px]">{taka(m?.paid ?? 0)}</b>
         </div>
         <div className={`rounded-xl px-2.5 py-1.5 ${balance > 0 ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok"}`}>
-          <span>বাকি</span>
+          <span>{say("Due", "বাকি")}</span>
           <b className="block text-[15px]">{taka(balance)}</b>
         </div>
         <div className="rounded-xl bg-page px-2.5 py-1.5">
-          <span className="text-muted">শেষ জমা</span>
+          <span className="text-muted">{say("Last paid", "শেষ জমা")}</span>
           <b className="block text-[15px]">{last.data ? bnDate(last.data.received_at) : "—"}</b>
         </div>
       </div>
 
       {(installments.data ?? []).length > 0 ? (
         <>
-          <div className="mt-3 text-[12.5px] text-muted">কিস্তি</div>
+          <div className="mt-3 text-[12.5px] text-muted">{say("Instalments", "কিস্তি")}</div>
           <ul className="mt-1 flex flex-wrap gap-1.5 text-[12px]">
             {(installments.data ?? []).map((i) => (
               <li
                 key={i.installment_id}
-                title={`${i.label} · বাকি ${taka(i.balance)}`}
+                title={say(`${i.label} · due ${taka(i.balance)}`, `${i.label} · বাকি ${taka(i.balance)}`)}
                 className={`rounded-lg px-2 py-0.5 ${
                   i.status === "paid" ? "bg-ok-soft text-ok" : i.status === "overdue" ? "bg-warn-soft text-warn" : i.status === "partly_paid" ? "bg-accent-soft text-accent" : "bg-page text-muted"
                 }`}
               >
                 {i.label}
-                {i.status === "paid" ? " ✓" : i.status === "overdue" ? " · পার" : ""}
+                {i.status === "paid" ? " ✓" : i.status === "overdue" ? say(" · late", " · পার") : ""}
               </li>
             ))}
           </ul>
@@ -116,23 +117,22 @@ export async function StudentPeek({ id, closeHref, canTake }: { id: string; clos
 
       {s.guardian_name || s.guardian_phone ? (
         <p className="mt-3 text-[12.5px] text-muted">
-          অভিভাবক: {s.guardian_name ?? "—"}
-          {s.guardian_phone ? ` · ${s.guardian_phone}` : ""}
+          {say(`Guardian: ${s.guardian_name ?? "—"}${s.guardian_phone ? ` · ${s.guardian_phone}` : ""}`, `অভিভাবক: ${s.guardian_name ?? "—"}${s.guardian_phone ? ` · ${s.guardian_phone}` : ""}`)}
         </p>
       ) : null}
 
       <div className="mt-3 grid grid-cols-2 gap-2 text-[13px]">
         {canTake && s.status !== "archived" && balance > 0 ? (
           <Link href={`/counter?id=${s.id}`} className="flex items-center justify-center gap-1.5 rounded-xl bg-[#f47230] py-2 font-semibold text-white hover:bg-[#e2601f]">
-            <Icon name="money" className="size-4" /> টাকা নিন
+            <Icon name="money" className="size-4" />{say(" Take payment", " টাকা নিন")}
           </Link>
         ) : null}
         <Link href={`/students/${s.id}`} className="flex items-center justify-center rounded-xl border border-line py-2 hover:border-accent">
-          পুরো পাতা →
+          {say("Full page →", "পুরো পাতা →")}
         </Link>
         {s.phone ? (
           <a href={`tel:${s.phone}`} className="flex items-center justify-center rounded-xl border border-line py-2 hover:border-accent">
-            ফোন করুন
+            {say("Call", "ফোন করুন")}
           </a>
         ) : null}
         {wa ? (

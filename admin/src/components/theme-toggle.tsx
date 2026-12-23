@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { say } from "@/lib/say";
 
 // Light or dark look, kept in this browser only. The root layout sets it before the page paints.
 const KEY = "theme";
@@ -27,7 +28,7 @@ export function ThemeToggle({ className = "", withLabel = false }: { className?:
       // private mode: the choice lasts until the page is closed
     }
   }
-  const label = dark ? "হালকা রং" : "গাঢ় রং (ডার্ক মোড)";
+  const label = dark ? say("Light colours", "হালকা রং") : say("Dark colours", "গাঢ় রং (ডার্ক মোড)");
   return (
     <button type="button" onClick={flip} title={label} aria-label={withLabel ? undefined : label} aria-pressed={dark} className={className}>
       <svg

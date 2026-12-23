@@ -1,3 +1,5 @@
+import { say } from "@/lib/say";
+
 // While a page loads: grey shapes where its header, numbers and list will be.
 function Bar({ className }: { className: string }) {
   return <span className={`block animate-pulse rounded-lg bg-line/70 motion-reduce:animate-none ${className}`} />;
@@ -5,7 +7,7 @@ function Bar({ className }: { className: string }) {
 
 export default function Loading() {
   return (
-    <div role="status" aria-label="লোড হচ্ছে" className="flex flex-col gap-6">
+    <div role="status" aria-label={say("Loading", "লোড হচ্ছে")} className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
         <Bar className="h-8 w-56" />
         <Bar className="h-4 w-80 max-w-full" />
@@ -30,7 +32,7 @@ export default function Loading() {
           </div>
         ))}
       </div>
-      <span className="sr-only">লোড হচ্ছে…</span>
+      <span className="sr-only">{say("Loading…", "লোড হচ্ছে…")}</span>
     </div>
   );
 }

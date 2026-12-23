@@ -8,6 +8,7 @@ import { addDays } from "@/lib/money";
 import type { Database } from "@/lib/database.types";
 import { METHOD_NAMES } from "@/lib/labels";
 import { createClient } from "@/lib/supabase/server";
+import { say, headLabel } from "@/lib/say";
 
 type Enums = Database["public"]["Enums"];
 
@@ -158,14 +159,14 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
   const heads = headIds.length
     ? await supabase
         .from("fee_heads")
-        .select("id, name_bn")
+        .select("id, name_bn, name_en")
         .in("id", [...new Set(headIds)])
-    : { data: [] as { id: string; name_bn: string }[], error: null };
+    : { data: [] as { id: string; name_bn: string; name_en: string }[], error: null };
   if (heads.error) throw new Error(heads.error.message);
 
   const name = new Map((staff.data ?? []).map((s) => [s.user_id, s.full_name]));
   const label = new Map((installments.data ?? []).map((i) => [i.id, i.label]));
-  const head = new Map((heads.data ?? []).map((h) => [h.id, h.name_bn]));
+  const head = new Map((heads.data ?? []).map((h) => [h.id, headLabel(h)]));
   const money = new Map((balances.data ?? []).map((b) => [b.student_id, b]));
   const direct = new Map<string, number>();
   for (const e of recent.data ?? []) {
@@ -178,19 +179,19 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
     if (r.kind === "discount") {
       const t = discountTarget(r.payload);
       detail = t.installmentId
-        ? `কিস্তি: ${label.get(t.installmentId) ?? "—"}`
+        ? say(`Instalment: ${label.get(t.installmentId) ?? "—"}`, `কিস্তি: ${label.get(t.installmentId) ?? "—"}`)
         : t.feeHeadId
-          ? `ফি হেড: ${head.get(t.feeHeadId) ?? "—"}`
-          : "পুরো বাকি থেকে";
+          ? say(`Fee head: ${head.get(t.feeHeadId) ?? "—"}`, `ফি হেড: ${head.get(t.feeHeadId) ?? "—"}`)
+          : say("From the whole balance", "পুরো বাকি থেকে");
     } else if (r.kind === "refund") {
       const method = (r.payload as Record<string, unknown> | null)?.method;
-      detail = typeof method === "string" && method in METHOD_NAMES ? `ফেরত: ${METHOD_NAMES[method as Enums["payment_method"]]}` : null;
+      detail = typeof method === "string" && method in METHOD_NAMES ? say(`Refund by: ${METHOD_NAMES[method as Enums["payment_method"]]}`, `ফেরত: ${METHOD_NAMES[method as Enums["payment_method"]]}`) : null;
     } else if (r.kind === "reverse_entry" && r.entry_id) {
       const e = entry.get(r.entry_id);
-      if (e) detail = `${e.is_reversal ? "উল্টানো " : ""}${ENTRY_KIND_NAMES[e.kind]}: ${head.get(e.fee_head_id) ?? "—"}`;
+      if (e) detail = `${e.is_reversal ? say("Reversed ", "উল্টানো ") : ""}${ENTRY_KIND_NAMES[e.kind]}: ${head.get(e.fee_head_id) ?? "—"}`;
     } else if (r.kind === "student_plan") {
       const p = planOf(r.payload);
-      detail = p.total !== null && p.baseTotal !== null ? `নিজস্ব প্ল্যান ${taka(p.total)} (মূল প্ল্যান ${taka(p.baseTotal)})` : "নিজস্ব প্ল্যান";
+      detail = p.total !== null && p.baseTotal !== null ? say(`Own plan ${taka(p.total)} (usual plan ${taka(p.baseTotal)})`, `নিজস্ব প্ল্যান ${taka(p.total)} (মূল প্ল্যান ${taka(p.baseTotal)})`) : say("Own plan", "নিজস্ব প্ল্যান");
     }
     const value = Number(r.amount ?? r.receipts?.amount ?? 0);
     const receipt = r.receipts
@@ -221,9 +222,9 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
       reason: r.reason,
       requestedAt: r.requested_at,
       requestedBy: r.requested_by,
-      requesterName: name.get(r.requested_by) ?? "অজানা",
+      requesterName: name.get(r.requested_by) ?? say("Unknown", "অজানা"),
       decidedAt: r.decided_at,
-      deciderName: r.decided_by ? (name.get(r.decided_by) ?? "অজানা") : null,
+      deciderName: r.decided_by ? (name.get(r.decided_by) ?? say("Unknown", "অজানা")) : null,
       decisionNote: r.decision_note,
       student: {
         id: r.student_id,
@@ -345,7 +346,7 @@ export async function loadApprovalDetail(item: ApprovalItem): Promise<ApprovalDe
       kind: m.kind === "answer" ? ("answer" as const) : ("question" as const),
       body: m.body,
       at: m.created_at,
-      author: who.get(m.author) ?? "অজানা",
+      author: who.get(m.author) ?? say("Unknown", "অজানা"),
     })),
     requester: {
       total: (asked.data ?? []).length,

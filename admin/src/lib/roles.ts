@@ -1,12 +1,21 @@
 import type { Database } from "@/lib/database.types";
+import { say } from "@/lib/say";
 
 export type StaffRole = Database["public"]["Enums"]["staff_role"];
 
 export const ROLE_NAMES: Record<StaffRole, string> = {
-  super_admin: "সুপার অ্যাডমিন",
-  accounts: "হিসাব",
-  cashier: "ক্যাশিয়ার",
-  viewer: "শুধু দেখা",
+  get super_admin() {
+    return say("Super admin", "সুপার অ্যাডমিন");
+  },
+  get accounts() {
+    return say("Accounts", "হিসাব");
+  },
+  get cashier() {
+    return say("Cashier", "ক্যাশিয়ার");
+  },
+  get viewer() {
+    return say("View only", "শুধু দেখা");
+  },
 };
 
 // Who may do what in the panel. The database enforces the same rules; these only decide what

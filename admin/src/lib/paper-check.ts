@@ -1,3 +1,5 @@
+import { say } from "@/lib/say";
+
 // Day-end check of the office copies of receipts: which receipts on the list have their paper,
 // and what a scanned paper that is not on the list is. check_receipt_paper in the database
 // records each check.
@@ -56,15 +58,15 @@ export function dhakaDate(iso: string): string {
 /** What a scanned paper is, against the list being checked (one person's receipts of one day). */
 export function classifyHit(hit: PaperHit, rows: readonly PaperRow[], list: { staffId: string; day: string }): PaperVerdict {
   if (!hit.found) {
-    return { tone: "bad", title: "অচেনা রসিদ", detail: "এই QR আমাদের কোনো রসিদের নয়। কাগজটি জাল হতে পারে।", rowId: null, extra: true };
+    return { tone: "bad", title: say("Unknown receipt", "অচেনা রসিদ"), detail: say("This QR is not from any of our receipts. The paper may be forged.", "এই QR আমাদের কোনো রসিদের নয়। কাগজটি জাল হতে পারে।"), rowId: null, extra: true };
   }
   const row = rows.find((r) => r.id === hit.receipt_id);
   if (row) {
     if (row.cancelled) {
       return {
         tone: "warn",
-        title: `${hit.receipt_no}: বাতিল রসিদ`,
-        detail: "তালিকায় আছে, তবে রসিদটি বাতিল। কাগজটি আলাদা করে রাখুন।",
+        title: say(`${hit.receipt_no}: cancelled receipt`, `${hit.receipt_no}: বাতিল রসিদ`),
+        detail: say("It is on the list, but the receipt is cancelled. Keep the paper aside.", "তালিকায় আছে, তবে রসিদটি বাতিল। কাগজটি আলাদা করে রাখুন।"),
         rowId: row.id,
         extra: false,
       };
@@ -72,25 +74,25 @@ export function classifyHit(hit: PaperHit, rows: readonly PaperRow[], list: { st
     if (hit.already) {
       return {
         tone: "warn",
-        title: `${hit.receipt_no}: আগেই মেলানো`,
-        detail: "এই কাগজ আগে একবার স্ক্যান হয়েছে। একই রসিদের দুটো কপি কি না দেখুন।",
+        title: say(`${hit.receipt_no}: already matched`, `${hit.receipt_no}: আগেই মেলানো`),
+        detail: say("This paper has been scanned before. Check whether there are two copies of the same receipt.", "এই কাগজ আগে একবার স্ক্যান হয়েছে। একই রসিদের দুটো কপি কি না দেখুন।"),
         rowId: row.id,
         extra: false,
       };
     }
-    return { tone: "ok", title: `${hit.receipt_no} মিলেছে`, detail: hit.student_name ?? "", rowId: row.id, extra: false };
+    return { tone: "ok", title: say(`${hit.receipt_no} matched`, `${hit.receipt_no} মিলেছে`), detail: hit.student_name ?? "", rowId: row.id, extra: false };
   }
   const reasons: string[] = [];
-  if (hit.cancelled) reasons.push("রসিদটি বাতিল");
-  if (hit.imported) reasons.push("পুরনো হিসাব থেকে ইমপোর্ট করা");
-  if (!hit.received_by) reasons.push("অনলাইনে নেওয়া");
-  else if (hit.received_by !== list.staffId) reasons.push(`নিয়েছেন ${hit.received_by_name ?? "অন্য কেউ"}`);
+  if (hit.cancelled) reasons.push(say("The receipt is cancelled", "রসিদটি বাতিল"));
+  if (hit.imported) reasons.push(say("Imported from the old accounts", "পুরনো হিসাব থেকে ইমপোর্ট করা"));
+  if (!hit.received_by) reasons.push(say("Paid online", "অনলাইনে নেওয়া"));
+  else if (hit.received_by !== list.staffId) reasons.push(say(`Taken by ${hit.received_by_name ?? "Someone else"}`, `নিয়েছেন ${hit.received_by_name ?? "অন্য কেউ"}`));
   const day = dhakaDate(hit.received_at);
-  if (day !== list.day) reasons.push(`অন্য দিনের (${day})`);
+  if (day !== list.day) reasons.push(say(`From another day (${day})`, `অন্য দিনের (${day})`));
   return {
     tone: "bad",
-    title: `${hit.receipt_no}: এই তালিকার নয়`,
-    detail: reasons.length ? reasons.join(" · ") : "এই তালিকায় নেই",
+    title: say(`${hit.receipt_no}: not on this list`, `${hit.receipt_no}: এই তালিকার নয়`),
+    detail: reasons.length ? reasons.join(" · ") : say("Not on this list", "এই তালিকায় নেই"),
     rowId: null,
     extra: true,
   };

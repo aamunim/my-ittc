@@ -1,10 +1,17 @@
 // The approvals page's history: which decided requests to show, a summary per staff member,
 // and the CSV. Dates are Dhaka calendar days on the decision time.
 import { addDays, parseDate } from "@/lib/money";
+import { say } from "@/lib/say";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const HISTORY_STATUSES = { approved: "অনুমোদিত", rejected: "নাকচ", withdrawn: "তুলে নেওয়া" } as const;
+export const HISTORY_STATUSES = { get approved() {
+    return say("Approved", "অনুমোদিত");
+  }, get rejected() {
+    return say("Refused", "নাকচ");
+  }, get withdrawn() {
+    return say("Withdrawn", "তুলে নেওয়া");
+  } } as const;
 export type HistoryStatus = keyof typeof HISTORY_STATUSES;
 
 export type HistoryParams = {

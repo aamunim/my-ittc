@@ -1,9 +1,11 @@
+import { say } from "@/lib/say";
+
 // Sign-in and session safety: pieces shared by the server and the browser.
 
 /** The authenticator code is fresh for risky changes for this long (the database allows five minutes). */
 export const STEP_UP_FRESH_SECONDS = 4 * 60;
 
-export const STEP_UP_MESSAGE = "নিরাপত্তার জন্য আবার অথেনটিকেটর কোড দিতে হবে। কোড দিয়ে আবার চাপুন।";
+export const stepUpMessage = () => say("For safety, enter your authenticator code again. Then press the button again.", "নিরাপত্তার জন্য আবার অথেনটিকেটর কোড দিতে হবে। কোড দিয়ে আবার চাপুন।");
 
 /** True when a database error says the change needs a fresh code. */
 export function isStepUpError(message: string | null | undefined): boolean {
@@ -82,7 +84,7 @@ function ipv4InCidr(ip: string, cidr: string): boolean {
 
 /** A short, readable name for a browser's user agent: "Chrome · Windows". */
 export function deviceName(ua: string | null | undefined): string {
-  if (!ua) return "অজানা";
+  if (!ua) return say("Unknown", "অজানা");
   const browser = /Edg\//.test(ua)
     ? "Edge"
     : /OPR\/|Opera/.test(ua)
@@ -93,7 +95,7 @@ export function deviceName(ua: string | null | undefined): string {
           ? "Chrome"
           : /Safari\//.test(ua)
             ? "Safari"
-            : "ব্রাউজার";
+            : say("Browser", "ব্রাউজার");
   const os = /Windows/.test(ua)
     ? "Windows"
     : /Android/.test(ua)
@@ -109,19 +111,45 @@ export function deviceName(ua: string | null | undefined): string {
 }
 
 export const AUTH_EVENT_NAMES: Record<string, { label: string; tone: "ok" | "bad" | "warn" | "neutral" }> = {
-  login_ok: { label: "পাসওয়ার্ড ঠিক", tone: "neutral" },
-  login_failed: { label: "ভুল পাসওয়ার্ড", tone: "warn" },
-  mfa_ok: { label: "সফল লগইন", tone: "ok" },
-  mfa_failed: { label: "ভুল কোড", tone: "warn" },
-  locked_out: { label: "সাময়িক তালা", tone: "bad" },
-  ip_blocked: { label: "বাইরে থেকে আটকানো", tone: "bad" },
-  idle_locked: { label: "অলস থাকায় লক", tone: "neutral" },
-  unlocked: { label: "লক খোলা", tone: "ok" },
-  unlock_failed: { label: "লক খুলতে ভুল কোড", tone: "warn" },
-  session_expired: { label: "সেশনের মেয়াদ শেষ", tone: "neutral" },
-  signed_out_all: { label: "সব ডিভাইস থেকে বের করা", tone: "bad" },
-  step_up_ok: { label: "ঝুঁকির কাজে কোড", tone: "neutral" },
-  step_up_failed: { label: "ঝুঁকির কাজে ভুল কোড", tone: "warn" },
+  login_ok: { get label() {
+    return say("Password correct", "পাসওয়ার্ড ঠিক");
+  }, tone: "neutral" },
+  login_failed: { get label() {
+    return say("Wrong password", "ভুল পাসওয়ার্ড");
+  }, tone: "warn" },
+  mfa_ok: { get label() {
+    return say("Signed in", "সফল লগইন");
+  }, tone: "ok" },
+  mfa_failed: { get label() {
+    return say("Wrong code", "ভুল কোড");
+  }, tone: "warn" },
+  locked_out: { get label() {
+    return say("Locked for a while", "সাময়িক তালা");
+  }, tone: "bad" },
+  ip_blocked: { get label() {
+    return say("Blocked from outside", "বাইরে থেকে আটকানো");
+  }, tone: "bad" },
+  idle_locked: { get label() {
+    return say("Locked when idle", "অলস থাকায় লক");
+  }, tone: "neutral" },
+  unlocked: { get label() {
+    return say("Unlocked", "লক খোলা");
+  }, tone: "ok" },
+  unlock_failed: { get label() {
+    return say("Wrong code at unlock", "লক খুলতে ভুল কোড");
+  }, tone: "warn" },
+  session_expired: { get label() {
+    return say("Session ended", "সেশনের মেয়াদ শেষ");
+  }, tone: "neutral" },
+  signed_out_all: { get label() {
+    return say("Signed out of all devices", "সব ডিভাইস থেকে বের করা");
+  }, tone: "bad" },
+  step_up_ok: { get label() {
+    return say("Code for a risky action", "ঝুঁকির কাজে কোড");
+  }, tone: "neutral" },
+  step_up_failed: { get label() {
+    return say("Wrong code for a risky action", "ঝুঁকির কাজে ভুল কোড");
+  }, tone: "warn" },
 };
 
 /** Minutes to show in the idle-lock selects. */

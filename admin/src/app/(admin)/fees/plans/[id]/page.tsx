@@ -13,8 +13,11 @@ import { savePlan } from "../../actions";
 import { PlanEditor } from "../plan-editor";
 import { VersionHistory } from "../version-history";
 import { planState } from "@/lib/fee-overview";
+import { plural, say, headLabel } from "@/lib/say";
 
-export const metadata: Metadata = { title: "ফি প্ল্যান" };
+export function generateMetadata(): Metadata {
+  return { title: say("Fee plan", "ফি প্ল্যান") };
+}
 
 // Accounts and super admin edit the plan here; other staff see it read-only.
 export default async function PlanPage({ params }: PageProps<"/fees/plans/[id]">) {
@@ -26,28 +29,28 @@ export default async function PlanPage({ params }: PageProps<"/fees/plans/[id]">
   const loaded = await loadPlan(supabase, id, heads);
   if (!loaded) notFound();
   const { plan, draft, students } = loaded;
-  const headName = new Map(heads.map((h) => [h.id, h.name_bn]));
+  const headName = new Map(heads.map((h) => [h.id, headLabel(h)]));
   const state = planState(plan);
   const history = <VersionHistory planId={plan.id} headName={headName} />;
 
   const header = (
     <PageHeader
-      title={`প্ল্যান: ${plan.name}`}
+      title={say(`Plan: ${plan.name}`, `প্ল্যান: ${plan.name}`)}
       subtitle={
         <>
-          {plan.courses?.name ?? ""} · {bnNumber(students)} জন স্টুডেন্টকে দেওয়া{" "}
-          {state === "draft" ? <Badge tone="warn">খসড়া</Badge> : state === "off" ? <Badge>বন্ধ</Badge> : null}
+          {say(`${plan.courses?.name ?? ""} · given to ${bnNumber(students)} ${plural(bnNumber(students), "student", "students")} `, `${plan.courses?.name ?? ""} · ${bnNumber(students)} জন স্টুডেন্টকে দেওয়া `)}
+          {state === "draft" ? <Badge tone="warn">{say("Draft", "খসড়া")}</Badge> : state === "off" ? <Badge>{say("Off", "বন্ধ")}</Badge> : null}
         </>
       }
       actions={
         <>
           {can(staff.role, "editFees") && plan.active && students > 0 ? (
             <Link href={`/fees/plans/${plan.id}/update`} className={btn.secondary}>
-              পুরনো ছাত্রদের হালনাগাদ
+              {say("Update earlier students", "পুরনো ছাত্রদের হালনাগাদ")}
             </Link>
           ) : null}
           <Link href="/fees?tab=plans" className={btn.secondary}>
-            ← ফি সেটআপ
+            {say("← Fee setup", "← ফি সেটআপ")}
           </Link>
         </>
       }
@@ -62,7 +65,7 @@ export default async function PlanPage({ params }: PageProps<"/fees/plans/[id]">
         <PlanEditor
           action={savePlan.bind(null, plan.id)}
           initial={draft}
-          heads={heads.map((h) => ({ id: h.id, code: h.code, name: h.name_bn, active: h.active && h.code !== "OPENING" }))}
+          heads={heads.map((h) => ({ id: h.id, code: h.code, name: headLabel(h), active: h.active && h.code !== "OPENING" }))}
           today={todayDhaka()}
           courses={courses}
           studentsWithPlan={students}
@@ -81,12 +84,12 @@ export default async function PlanPage({ params }: PageProps<"/fees/plans/[id]">
           <thead>
             <tr>
               <th>#</th>
-              <th>কিস্তি</th>
-              <th>{draft.mode === "offset" ? "ভর্তির পর" : "শেষ তারিখ"}</th>
+              <th>{say("Instalment", "কিস্তি")}</th>
+              <th>{draft.mode === "offset" ? say("After admission", "ভর্তির পর") : say("Due date", "শেষ তারিখ")}</th>
               {draft.heads.map((h) => (
                 <th key={h}>{headName.get(h)}</th>
               ))}
-              <th className="text-right">মোট</th>
+              <th className="text-right">{say("Total", "মোট")}</th>
             </tr>
           </thead>
           <tbody>
@@ -94,7 +97,7 @@ export default async function PlanPage({ params }: PageProps<"/fees/plans/[id]">
               <tr key={i}>
                 <td className="text-muted">{bnNumber(i + 1)}</td>
                 <td>{r.label}</td>
-                <td>{draft.mode === "offset" ? `${bnNumber(Number(r.due))} দিন` : bnDate(r.due)}</td>
+                <td>{draft.mode === "offset" ? say(`${bnNumber(Number(r.due))} ${plural(bnNumber(Number(r.due)), "day", "days")}`, `${bnNumber(Number(r.due))} দিন`) : bnDate(r.due)}</td>
                 {draft.heads.map((h) => (
                   <td key={h}>{r.amounts[h] ? taka(parseAmount(r.amounts[h]) ?? 0) : "—"}</td>
                 ))}
@@ -105,7 +108,7 @@ export default async function PlanPage({ params }: PageProps<"/fees/plans/[id]">
           <tfoot>
             <tr>
               <td colSpan={3 + draft.heads.length} className="text-right font-medium">
-                প্ল্যানের মোট
+                {say("Plan total", "প্ল্যানের মোট")}
               </td>
               <td className="text-right font-bold">{taka(draft.rows.reduce((t, r) => t + rowTotal(r, draft.heads), 0))}</td>
             </tr>

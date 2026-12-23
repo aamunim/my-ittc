@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useStepUp } from "@/components/security/step-up";
 import { bnNumber } from "@/lib/format";
 import { BULK_APPROVE_MAX } from "@/lib/approval-inbox";
+import { plural, say } from "@/lib/say";
 import { type BulkApproveState, bulkApprove } from "./actions";
 
 const boxes = () => [...document.querySelectorAll<HTMLInputElement>("input[data-approve]")];
@@ -37,13 +38,13 @@ export function ApproveBar() {
 
   const stepUp = useStepUp();
   function approve() {
-    if (!window.confirm(`বাছাই করা ${bnNumber(ids.length)}টি অনুরোধ অনুমোদন দেবেন?`)) return;
+    if (!window.confirm(say(`Approve the ${bnNumber(ids.length)} selected ${plural(bnNumber(ids.length), "request", "requests")}?`, `বাছাই করা ${bnNumber(ids.length)}টি অনুরোধ অনুমোদন দেবেন?`))) return;
     start(async () => {
       if (!(await stepUp())) return;
       try {
         setResult(await bulkApprove(ids));
       } catch {
-        setResult({ message: "সার্ভারের উত্তর আসেনি। পাতাটি আবার খুলে দেখুন কোনগুলো হয়েছে।" });
+        setResult({ message: say("The server did not answer. Open the page again to see which ones are done.", "সার্ভারের উত্তর আসেনি। পাতাটি আবার খুলে দেখুন কোনগুলো হয়েছে।") });
       }
       clear();
     });
@@ -51,13 +52,13 @@ export function ApproveBar() {
 
   if (ids.length === 0 && !result) return null;
   return (
-    <div role="region" aria-label="একসাথে অনুমোদন" className="flex flex-col gap-1.5 rounded-xl bg-nav px-3.5 py-2.5 text-sm text-white">
+    <div role="region" aria-label={say("Approve together", "একসাথে অনুমোদন")} className="flex flex-col gap-1.5 rounded-xl bg-nav px-3.5 py-2.5 text-sm text-white">
       {ids.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
-          <span>☑ {bnNumber(ids.length)}টি বাছাই করা</span>
+          <span>{say(`☑ ${bnNumber(ids.length)} selected`, `☑ ${bnNumber(ids.length)}টি বাছাই করা`)}</span>
           <span className="flex-1" />
           {ids.length > BULK_APPROVE_MAX ? (
-            <span className="text-[13px] text-white/80">একবারে {bnNumber(BULK_APPROVE_MAX)}টির বেশি নয়</span>
+            <span className="text-[13px] text-white/80">{say(`No more than ${bnNumber(BULK_APPROVE_MAX)} at a time`, `একবারে ${bnNumber(BULK_APPROVE_MAX)}টির বেশি নয়`)}</span>
           ) : (
             <button
               type="button"
@@ -65,11 +66,11 @@ export function ApproveBar() {
               onClick={approve}
               className="h-9 rounded-lg bg-ok px-3.5 font-semibold text-white hover:opacity-90 disabled:opacity-60"
             >
-              {pending ? "অনুমোদন হচ্ছে…" : "একসাথে অনুমোদন"}
+              {pending ? say("Approving…", "অনুমোদন হচ্ছে…") : say("Approve together", "একসাথে অনুমোদন")}
             </button>
           )}
           <button type="button" onClick={clear} className="h-9 rounded-lg px-2.5 text-white/80 hover:bg-white/10">
-            বাতিল
+            {say("Cancel", "বাতিল")}
           </button>
         </div>
       ) : null}
@@ -87,7 +88,7 @@ export function ApproveBar() {
           ) : null}
         </div>
       ) : null}
-      <span className="text-xs text-white/70">সতর্কতা বা খোলা প্রশ্ন থাকা অনুরোধ একসাথে নেওয়া যায় না, আলাদা করে দেখুন।</span>
+      <span className="text-xs text-white/70">{say("Requests with a warning or an open question cannot be approved together. Look at them one by one.", "সতর্কতা বা খোলা প্রশ্ন থাকা অনুরোধ একসাথে নেওয়া যায় না, আলাদা করে দেখুন।")}</span>
     </div>
   );
 }

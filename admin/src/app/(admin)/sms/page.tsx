@@ -13,9 +13,12 @@ import { bnDateTime, bnNumber } from "@/lib/format";
 import { CAN } from "@/lib/roles";
 import { SMS_STATUS } from "@/lib/sms";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 import { RetryBatch, SmsComposer, type Row } from "./sms-composer";
 
-export const metadata = { title: "বকেয়ার SMS" };
+export function generateMetadata() {
+  return { title: say("Due reminders (SMS)", "বকেয়ার SMS") };
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -150,17 +153,16 @@ export default async function SmsPage({
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title="বকেয়ার SMS"
-        subtitle="যাদের কাছে টাকা বাকি, তাদের অভিভাবককে মনে করিয়ে দিন।"
+        title={say("Due reminders (SMS)", "বকেয়ার SMS")}
+        subtitle={say("Remind the guardians of those who owe money.", "যাদের কাছে টাকা বাকি, তাদের অভিভাবককে মনে করিয়ে দিন।")}
       />
 
       {!s.sms_enabled ? (
         <Notice tone="warn">
-          SMS এখনো চালু হয়নি। সুপার অ্যাডমিন{" "}
+          {say("SMS is not on yet. The super admin can set up a provider in ", "SMS এখনো চালু হয়নি। সুপার অ্যাডমিন ")}
           <Link href="/settings?section=sms" className={btn.link}>
-            সেটিং → SMS
-          </Link>{" "}
-          থেকে প্রোভাইডার বসিয়ে চালু করবেন।
+            {say("Settings → SMS", "সেটিং → SMS")}
+          </Link>{say(" and turn it on.", " থেকে প্রোভাইডার বসিয়ে চালু করবেন।")}
         </Notice>
       ) : null}
 
@@ -168,13 +170,13 @@ export default async function SmsPage({
         <select
           name="g"
           defaultValue={g}
-          aria-label="কোর্স বা ব্যাচ"
+          aria-label={say("Course or batch", "কোর্স বা ব্যাচ")}
           className={`${inputClass} h-9 w-auto!`}
         >
-          <option value="">সব কোর্স ও ব্যাচ</option>
+          <option value="">{say("All courses and batches", "সব কোর্স ও ব্যাচ")}</option>
           {(courses.data ?? []).map((c) => (
             <optgroup key={c.id} label={c.name}>
-              <option value={`c:${c.id}`}>{c.name}: সব ব্যাচ</option>
+              <option value={`c:${c.id}`}>{say(`${c.name}: all batches`, `${c.name}: সব ব্যাচ`)}</option>
               {(batches.data ?? [])
                 .filter((b) => b.course_id === c.id)
                 .map((b) => (
@@ -193,24 +195,24 @@ export default async function SmsPage({
             defaultChecked={overdueOnly}
             className="size-4"
           />
-          শুধু মেয়াদ পার
+          {say("Overdue only", "শুধু মেয়াদ পার")}
         </label>
         <button
           type="submit"
           className={`${btn.secondary} h-9! px-3! text-sm!`}
         >
-          দেখুন
+          {say("Show", "দেখুন")}
         </button>
         {studentId || g || overdueOnly ? (
           <Link href="/sms" className={`${btn.link} text-sm`}>
-            সবাই
+            {say("Everyone", "সবাই")}
           </Link>
         ) : null}
       </form>
 
       {rows.length === 0 ? (
-        <EmptyState art="done" title="কারো কাছে বকেয়া নেই">
-          এই বাছাইয়ে বাকি টাকার কোনো স্টুডেন্ট পাওয়া যায়নি।
+        <EmptyState art="done" title={say("Nobody owes anything", "কারো কাছে বকেয়া নেই")}>
+          {say("No student with dues fits this choice.", "এই বাছাইয়ে বাকি টাকার কোনো স্টুডেন্ট পাওয়া যায়নি।")}
         </EmptyState>
       ) : s.sms_enabled ? (
         <SmsComposer
@@ -222,18 +224,18 @@ export default async function SmsPage({
       ) : null}
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-base font-semibold">সাম্প্রতিক পাঠানো</h2>
+        <h2 className="text-base font-semibold">{say("Sent lately", "সাম্প্রতিক পাঠানো")}</h2>
         {recent.length === 0 ? (
-          <p className="text-sm text-muted">এখনো কোনো SMS পাঠানো হয়নি।</p>
+          <p className="text-sm text-muted">{say("No SMS has been sent yet.", "এখনো কোনো SMS পাঠানো হয়নি।")}</p>
         ) : (
           <Table>
             <thead>
               <tr>
-                <th>সময়</th>
-                <th>কে</th>
-                <th>ধরন</th>
-                <th>অবস্থা</th>
-                <th>SMS খরচ</th>
+                <th>{say("Time", "সময়")}</th>
+                <th>{say("Who", "কে")}</th>
+                <th>{say("Type", "ধরন")}</th>
+                <th>{say("Status", "অবস্থা")}</th>
+                <th>{say("SMS used", "SMS খরচ")}</th>
                 <th />
               </tr>
             </thead>
@@ -248,7 +250,7 @@ export default async function SmsPage({
                   <tr key={b.id}>
                     <td className="whitespace-nowrap">{bnDateTime(b.at)}</td>
                     <td>{staffName.get(b.by) ?? "—"}</td>
-                    <td>{b.kind === "test" ? "পরীক্ষা" : "বকেয়া"}</td>
+                    <td>{b.kind === "test" ? say("Test", "পরীক্ষা") : say("Dues", "বকেয়া")}</td>
                     <td>
                       <span className="flex flex-wrap gap-1">
                         {(["sent", "failed", "queued", "sending"] as const)
@@ -267,8 +269,8 @@ export default async function SmsPage({
                           batchId={b.id}
                           label={
                             left && !b.counts.failed
-                              ? "বাকিগুলো পাঠান"
-                              : "যায়নি এমনগুলো আবার পাঠান"
+                              ? say("Send the rest", "বাকিগুলো পাঠান")
+                              : say("Send again those that failed", "যায়নি এমনগুলো আবার পাঠান")
                           }
                         />
                       ) : null}

@@ -6,6 +6,7 @@ import { todayDhaka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES } from "@/lib/labels";
 import { CAN } from "@/lib/roles";
 import { csvField } from "@/lib/student-list";
+import { say } from "@/lib/say";
 import { loadApprovals } from "../load";
 
 // The approvals history as filtered on the page, as CSV (Excel keeps the Bangla through the
@@ -26,20 +27,20 @@ export async function GET(request: NextRequest) {
       : "";
   const lines = [
     [
-      "সিদ্ধান্তের সময়",
-      "ধরন",
-      "ফলাফল",
+      say("Decided at", "সিদ্ধান্তের সময়"),
+      say("Type", "ধরন"),
+      say("Result", "ফলাফল"),
       "Student ID",
-      "নাম",
-      "চাওয়া অঙ্ক",
-      "অনুমোদিত অঙ্ক",
-      "রসিদ",
-      "কোথায়",
-      "কারণ",
-      "চেয়েছেন",
-      "চাওয়ার সময়",
-      "সিদ্ধান্ত দিয়েছেন",
-      "নোট",
+      say("Name", "নাম"),
+      say("Amount asked", "চাওয়া অঙ্ক"),
+      say("Amount approved", "অনুমোদিত অঙ্ক"),
+      say("Receipt", "রসিদ"),
+      say("Where", "কোথায়"),
+      say("Reason", "কারণ"),
+      say("Asked by", "চেয়েছেন"),
+      say("Asked at", "চাওয়ার সময়"),
+      say("Decided by", "সিদ্ধান্ত দিয়েছেন"),
+      say("Note", "নোট"),
     ]
       .map(csvField)
       .join(","),

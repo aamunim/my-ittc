@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth";
 import { CAN } from "@/lib/roles";
 import { parseStudentForm, studentSaveError, type StudentErrors } from "@/lib/student-form";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 export type StudentFormState =
   | { errors?: StudentErrors; message?: string; values?: Record<string, string> }
@@ -27,10 +28,10 @@ export async function createStudent(_prev: StudentFormState, formData: FormData)
   await requireRole(CAN.editStudents);
   const parsed = parseStudentForm(formData, { upperCaseCode: true });
   const plan = String(formData.get("fee_plan") ?? "");
-  const planErrors = plan && plan !== "own" && !UUID.test(plan) ? { fee_plan: "প্ল্যানটি ঠিক নেই।" } : null;
+  const planErrors = plan && plan !== "own" && !UUID.test(plan) ? { fee_plan: say("The plan is not right.", "প্ল্যানটি ঠিক নেই।") } : null;
   if (planErrors && parsed.ok) return { errors: planErrors, values: typed(formData) };
   if (!parsed.ok) return { errors: { ...parsed.errors, ...planErrors }, values: typed(formData) };
-  if (plan && !parsed.value.course_id) return { errors: { fee_plan: "প্ল্যান দিতে আগে কোর্স বাছুন।" }, values: typed(formData) };
+  if (plan && !parsed.value.course_id) return { errors: { fee_plan: say("Choose the course before giving a plan.", "প্ল্যান দিতে আগে কোর্স বাছুন।") }, values: typed(formData) };
 
   const supabase = await createClient();
   const { data, error } = await supabase.from("students").insert(parsed.value).select("id").single();
@@ -57,7 +58,7 @@ export async function updateStudent(
   formData: FormData,
 ): Promise<StudentFormState> {
   await requireRole(CAN.editStudents);
-  if (!UUID.test(id)) return { message: "এই স্টুডেন্টকে পাওয়া যায়নি।" };
+  if (!UUID.test(id)) return { message: say("This student was not found.", "এই স্টুডেন্টকে পাওয়া যায়নি।") };
   const parsed = parseStudentForm(formData);
   if (!parsed.ok) return { errors: parsed.errors, values: typed(formData) };
 
@@ -70,7 +71,7 @@ export async function updateStudent(
       : { message: e.message, values: typed(formData) };
   }
   if (!data || data.length === 0)
-    return { message: "স্টুডেন্টটি পাওয়া যায়নি বা বদলানোর অনুমতি নেই।", values: typed(formData) };
+    return { message: say("The student was not found, or you are not allowed to change them.", "স্টুডেন্টটি পাওয়া যায়নি বা বদলানোর অনুমতি নেই।"), values: typed(formData) };
   revalidatePath("/students");
   revalidatePath(`/students/${id}`);
   redirect(`/students/${id}`);

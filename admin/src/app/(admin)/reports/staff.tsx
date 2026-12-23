@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui";
 import { bnNumber, taka } from "@/lib/format";
 import type { Preset } from "@/lib/reports";
 import { ROLE_NAMES, type StaffRole } from "@/lib/roles";
+import { plural, say } from "@/lib/say";
 import { loadInsights } from "./insights";
 import { Kpi, Panel, Progress, RangeBar } from "./report-parts";
 import { CsvButton, PrintReportButton } from "./report-tools";
@@ -17,8 +18,8 @@ export async function StaffReport({ range, preset, today }: { range: { from: str
   const cashDays = rows.reduce((t, s) => t + n(s.cash_days), 0);
   const closed = rows.reduce((t, s) => t + n(s.cash_days) - n(s.unclosed_days), 0);
   const cancelled = rows.reduce((t, s) => t + n(s.cancelled_count), 0);
-  const role = (r: string | null) => (r === null ? "অ্যাকাউন্ট নেই" : Object.hasOwn(ROLE_NAMES, r) ? ROLE_NAMES[r as StaffRole] : r);
-  const nameOf = (s: { name: string | null }) => s.name ?? "অজানা";
+  const role = (r: string | null) => (r === null ? say("No account", "অ্যাকাউন্ট নেই") : Object.hasOwn(ROLE_NAMES, r) ? ROLE_NAMES[r as StaffRole] : r);
+  const nameOf = (s: { name: string | null }) => s.name ?? say("Unknown", "অজানা");
 
   return (
     <section className="flex flex-col gap-4">
@@ -33,18 +34,18 @@ export async function StaffReport({ range, preset, today }: { range: { from: str
               fileName={`staff-${range.from}-${range.to}.csv`}
               rows={[
                 [
-                  "স্টাফ",
-                  "ভূমিকা",
-                  "রিসিট",
-                  "জমা",
-                  "ফেরত",
-                  "বাতিল (টি)",
-                  "বাতিল (টাকা)",
-                  "কাগজ মিলেছে",
-                  "কাগজ মোট",
-                  "নগদ নেওয়ার দিন",
-                  "ক্লোজ হয়নি (দিন)",
-                  "ক্লোজিংয়ে পার্থক্য",
+                  say("Staff", "স্টাফ"),
+                  say("Role", "ভূমিকা"),
+                  say("Receipts", "রিসিট"),
+                  say("Paid", "জমা"),
+                  say("Refund", "ফেরত"),
+                  say("Cancelled (number)", "বাতিল (টি)"),
+                  say("Cancelled (amount)", "বাতিল (টাকা)"),
+                  say("Papers matched", "কাগজ মিলেছে"),
+                  say("Papers in all", "কাগজ মোট"),
+                  say("Days with cash", "নগদ নেওয়ার দিন"),
+                  say("Not closed (days)", "ক্লোজ হয়নি (দিন)"),
+                  say("Difference at closing", "ক্লোজিংয়ে পার্থক্য"),
                 ],
                 ...rows.map((s) => [
                   nameOf(s),
@@ -70,52 +71,52 @@ export async function StaffReport({ range, preset, today }: { range: { from: str
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi
           dark
-          label="কাজ করেছেন"
-          value={`${bnNumber(rows.filter((s) => n(s.receipts) > 0).length)} জন`}
-          sub={<span className="text-[12.5px] text-white/75">যাঁরা রিসিট কেটেছেন</span>}
+          label={say("Worked", "কাজ করেছেন")}
+          value={say(`${bnNumber(rows.filter((s) => n(s.receipts) > 0).length)}`, `${bnNumber(rows.filter((s) => n(s.receipts) > 0).length)} জন`)}
+          sub={<span className="text-[12.5px] text-white/75">{say("Those who gave receipts", "যাঁরা রিসিট কেটেছেন")}</span>}
         />
         <Kpi
-          label="কাগজ মিলেছে"
+          label={say("Papers matched", "কাগজ মিলেছে")}
           value={papers > 0 ? `${bnNumber(Math.round((checked / papers) * 100))}%` : "—"}
-          sub={<span className="text-[12.5px] text-muted">{`${bnNumber(checked)} / ${bnNumber(papers)}টি অফিস কপি`}</span>}
+          sub={<span className="text-[12.5px] text-muted">{say(`${bnNumber(checked)} / ${bnNumber(papers)} office copies`, `${bnNumber(checked)} / ${bnNumber(papers)}টি অফিস কপি`)}</span>}
         />
         <Kpi
-          label="ক্যাশ ক্লোজ"
+          label={say("Cash closings", "ক্যাশ ক্লোজ")}
           value={cashDays > 0 ? `${bnNumber(closed)} / ${bnNumber(cashDays)}` : "—"}
           tone={closed < cashDays ? "bad" : undefined}
-          sub={<span className="text-[12.5px] text-muted">নগদ নেওয়ার দিনের মধ্যে</span>}
+          sub={<span className="text-[12.5px] text-muted">{say("Out of the days with cash", "নগদ নেওয়ার দিনের মধ্যে")}</span>}
         />
         <Kpi
-          label="বাতিল রিসিট"
+          label={say("Cancelled receipts", "বাতিল রিসিট")}
           value={bnNumber(cancelled)}
           tone={cancelled > 0 ? "bad" : undefined}
-          sub={<span className="text-[12.5px] text-muted">স্টাফের কাটা রিসিটের মধ্যে</span>}
+          sub={<span className="text-[12.5px] text-muted">{say("Out of the receipts given by staff", "স্টাফের কাটা রিসিটের মধ্যে")}</span>}
         />
       </div>
 
-      <Panel title="স্টাফ অনুযায়ী" aside={<span className="text-[12.5px] text-muted">অনলাইন পেমেন্ট কোনো স্টাফের নামে ধরা হয় না</span>}>
+      <Panel title={say("By staff", "স্টাফ অনুযায়ী")} aside={<span className="text-[12.5px] text-muted">{say("Online payments are not counted for any staff member", "অনলাইন পেমেন্ট কোনো স্টাফের নামে ধরা হয় না")}</span>}>
         {rows.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-180 text-[14px]">
               <thead>
                 <tr className="text-left text-[12.5px] text-muted">
                   <th scope="col" className="pb-2 font-semibold">
-                    স্টাফ
+                    {say("Staff", "স্টাফ")}
                   </th>
                   <th scope="col" className="pb-2 text-right font-semibold">
-                    জমা
+                    {say("Paid", "জমা")}
                   </th>
                   <th scope="col" className="pb-2 text-right font-semibold">
-                    ফেরত
+                    {say("Refund", "ফেরত")}
                   </th>
                   <th scope="col" className="pb-2 text-right font-semibold">
-                    বাতিল
+                    {say("Cancelled", "বাতিল")}
                   </th>
                   <th scope="col" className="pb-2 pl-5 font-semibold">
-                    কাগজ মিলেছে
+                    {say("Papers matched", "কাগজ মিলেছে")}
                   </th>
                   <th scope="col" className="pb-2 font-semibold">
-                    ক্যাশ ক্লোজ
+                    {say("Cash closings", "ক্যাশ ক্লোজ")}
                   </th>
                 </tr>
               </thead>
@@ -134,7 +135,7 @@ export async function StaffReport({ range, preset, today }: { range: { from: str
                           <div>
                             <div className="font-semibold">{nameOf(s)}</div>
                             <div className="text-[12px] text-muted">
-                              {role(s.role)} · {bnNumber(s.receipts)}টি রিসিট
+                              {say(`${role(s.role)} · ${bnNumber(s.receipts)} ${plural(bnNumber(s.receipts), "receipt", "receipts")}`, `${role(s.role)} · ${bnNumber(s.receipts)}টি রিসিট`)}
                             </div>
                           </div>
                         </div>
@@ -144,7 +145,7 @@ export async function StaffReport({ range, preset, today }: { range: { from: str
                       <td className={`py-2.5 text-right whitespace-nowrap ${n(s.cancelled_count) ? "text-bad" : ""}`}>
                         {n(s.cancelled_count) ? (
                           <>
-                            {bnNumber(s.cancelled_count)}টি
+                            {say(`${bnNumber(s.cancelled_count)}`, `${bnNumber(s.cancelled_count)}টি`)}
                             <div className="text-[12px]">{taka(s.cancelled_amount)}</div>
                           </>
                         ) : (
@@ -165,16 +166,15 @@ export async function StaffReport({ range, preset, today }: { range: { from: str
                       </td>
                       <td className="py-2.5">
                         {n(s.cash_days) === 0 && n(s.closed_days) === 0 ? (
-                          <span className="text-muted">নগদ নেননি</span>
+                          <span className="text-muted">{say("Took no cash", "নগদ নেননি")}</span>
                         ) : missing > 0 ? (
-                          <Badge tone="bad">{bnNumber(missing)} দিন বাকি</Badge>
+                          <Badge tone="bad">{say(`${bnNumber(missing)} ${plural(bnNumber(missing), "day", "days")} to close`, `${bnNumber(missing)} দিন বাকি`)}</Badge>
                         ) : (
-                          <Badge tone="ok">সব দিন ক্লোজ</Badge>
+                          <Badge tone="ok">{say("All days closed", "সব দিন ক্লোজ")}</Badge>
                         )}
                         {diff !== 0 ? (
                           <div className={`mt-0.5 text-[12px] ${diff < 0 ? "text-bad" : "text-warn"}`}>
-                            পার্থক্য {diff > 0 ? "+" : ""}
-                            {taka(diff)}
+                            {say(`Difference ${diff > 0 ? "+" : ""}${taka(diff)}`, `পার্থক্য ${diff > 0 ? "+" : ""}${taka(diff)}`)}
                           </div>
                         ) : null}
                       </td>
@@ -185,7 +185,7 @@ export async function StaffReport({ range, preset, today }: { range: { from: str
             </table>
           </div>
         ) : (
-          <p className="text-muted">এই সময়ে কোনো স্টাফ রিসিট কাটেননি বা ক্যাশ ক্লোজ করেননি।</p>
+          <p className="text-muted">{say("No staff member gave a receipt or closed the cash in this time.", "এই সময়ে কোনো স্টাফ রিসিট কাটেননি বা ক্যাশ ক্লোজ করেননি।")}</p>
         )}
       </Panel>
     </section>

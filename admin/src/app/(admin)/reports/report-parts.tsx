@@ -3,14 +3,23 @@ import type { ReactNode } from "react";
 import { btn, inputClass } from "@/components/ui";
 import { bnNumber } from "@/lib/format";
 import { PRESETS, type Preset, presetRange } from "@/lib/reports";
+import { say } from "@/lib/say";
 
 // Shared pieces of the reports page, drawn on the server.
 
 export const REPORT_TABS = [
-  { key: "collection", label: "আদায়" },
-  { key: "dues", label: "বকেয়া" },
-  { key: "money", label: "ছাড় ও ফেরত" },
-  { key: "staff", label: "স্টাফ অনুযায়ী" },
+  { key: "collection", get label() {
+    return say("Collection", "আদায়");
+  } },
+  { key: "dues", get label() {
+    return say("Dues", "বকেয়া");
+  } },
+  { key: "money", get label() {
+    return say("Discounts and refunds", "ছাড় ও ফেরত");
+  } },
+  { key: "staff", get label() {
+    return say("By staff", "স্টাফ অনুযায়ী");
+  } },
 ] as const;
 export type ReportTab = (typeof REPORT_TABS)[number]["key"];
 
@@ -42,7 +51,7 @@ export function ReportTabs({
   counts?: Partial<Record<ReportTab, number>>;
 }) {
   return (
-    <nav aria-label="রিপোর্টের ভাগ" className="flex gap-1 overflow-x-auto rounded-2xl bg-[#e8eef2] p-1 print:hidden">
+    <nav aria-label={say("Parts of the report", "রিপোর্টের ভাগ")} className="flex gap-1 overflow-x-auto rounded-2xl bg-[#e8eef2] p-1 print:hidden">
       {REPORT_TABS.map((t) => {
         const on = t.key === current;
         const n = counts?.[t.key];
@@ -96,7 +105,7 @@ export function RangeBar({
           type="date"
           name="from"
           defaultValue={range.from}
-          aria-label="শুরুর তারিখ"
+          aria-label={say("Start date", "শুরুর তারিখ")}
           className={`${inputClass} h-9 w-auto! ${preset ? "" : "border-accent"}`}
         />
         <span className="text-muted">–</span>
@@ -104,11 +113,11 @@ export function RangeBar({
           type="date"
           name="to"
           defaultValue={range.to}
-          aria-label="শেষ তারিখ"
+          aria-label={say("Due date", "শেষ তারিখ")}
           className={`${inputClass} h-9 w-auto! ${preset ? "" : "border-accent"}`}
         />
         <button type="submit" className={`${btn.secondary} h-9! px-3! text-sm!`}>
-          দেখুন
+          {say("Show", "দেখুন")}
         </button>
       </form>
       <span className="flex-1" />
@@ -153,7 +162,7 @@ export function Sparkline({ values, color = "currentColor" }: { values: number[]
 
 /** Up or down against the period before; `goodUp` says which way is good. */
 export function Change({ pct, goodUp = true, dark = false }: { pct: number | null; goodUp?: boolean; dark?: boolean }) {
-  if (pct === null) return <span className={`text-[12.5px] ${dark ? "text-white/70" : "text-muted"}`}>আগের সময়ে কিছু ছিল না</span>;
+  if (pct === null) return <span className={`text-[12.5px] ${dark ? "text-white/70" : "text-muted"}`}>{say("Nothing in the time before", "আগের সময়ে কিছু ছিল না")}</span>;
   const up = pct >= 0;
   const good = up === goodUp;
   const tone =
@@ -170,7 +179,7 @@ export function Change({ pct, goodUp = true, dark = false }: { pct: number | nul
           : "text-bad";
   return (
     <span className={`text-[12.5px] font-bold ${tone}`}>
-      {pct === 0 ? "●" : up ? "▲" : "▼"} {bnNumber(Math.abs(pct))}% <span className="font-normal opacity-80">আগের সময়ের চেয়ে</span>
+      {pct === 0 ? "●" : up ? "▲" : "▼"} {bnNumber(Math.abs(pct))}% <span className="font-normal opacity-80">{say("against the time before", "আগের সময়ের চেয়ে")}</span>
     </span>
   );
 }

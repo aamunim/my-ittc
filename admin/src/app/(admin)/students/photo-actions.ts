@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth";
 import { PHOTO_BUCKET, PHOTO_MAX_BYTES, isJpeg } from "@/lib/photo";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 export type PhotoResult = { ok: true } | { ok: false; message: string };
 
@@ -16,11 +17,11 @@ export async function uploadStudentPhoto(formData: FormData): Promise<PhotoResul
   await requireRole(CAN.editStudents);
   const studentId = String(formData.get("student_id") ?? "");
   const file = formData.get("photo");
-  if (!UUID.test(studentId)) return { ok: false, message: "স্টুডেন্ট পাওয়া যায়নি।" };
-  if (!(file instanceof Blob) || file.size === 0) return { ok: false, message: "ছবি পাওয়া যায়নি।" };
-  if (file.size > PHOTO_MAX_BYTES) return { ok: false, message: "ছবি খুব বড়।" };
+  if (!UUID.test(studentId)) return { ok: false, message: say("The student was not found.", "স্টুডেন্ট পাওয়া যায়নি।") };
+  if (!(file instanceof Blob) || file.size === 0) return { ok: false, message: say("The photo was not found.", "ছবি পাওয়া যায়নি।") };
+  if (file.size > PHOTO_MAX_BYTES) return { ok: false, message: say("The photo is too large.", "ছবি খুব বড়।") };
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!isJpeg(bytes)) return { ok: false, message: "ছবিটা পড়া গেল না।" };
+  if (!isJpeg(bytes)) return { ok: false, message: say("The photo could not be read.", "ছবিটা পড়া গেল না।") };
 
   const supabase = await createClient();
   const { data: s, error: readError } = await supabase
@@ -28,17 +29,17 @@ export async function uploadStudentPhoto(formData: FormData): Promise<PhotoResul
     .select("photo_path")
     .eq("id", studentId)
     .maybeSingle();
-  if (readError || !s) return { ok: false, message: "স্টুডেন্ট পাওয়া যায়নি।" };
+  if (readError || !s) return { ok: false, message: say("The student was not found.", "স্টুডেন্ট পাওয়া যায়নি।") };
 
   const path = `${studentId.toLowerCase()}/${randomUUID()}.jpg`;
   const bucket = supabase.storage.from(PHOTO_BUCKET);
   const { error: upError } = await bucket.upload(path, bytes, { contentType: "image/jpeg", upsert: false });
-  if (upError) return { ok: false, message: "ছবি রাখা গেল না। আবার চেষ্টা করুন।" };
+  if (upError) return { ok: false, message: say("The photo could not be saved. Please try again.", "ছবি রাখা গেল না। আবার চেষ্টা করুন।") };
 
   const { error: saveError } = await supabase.from("students").update({ photo_path: path }).eq("id", studentId);
   if (saveError) {
     await bucket.remove([path]);
-    return { ok: false, message: "ছবি রাখা গেল না। আবার চেষ্টা করুন।" };
+    return { ok: false, message: say("The photo could not be saved. Please try again.", "ছবি রাখা গেল না। আবার চেষ্টা করুন।") };
   }
   // The old file is no longer used. If removing it fails it is only an orphan, not an error.
   if (s.photo_path) await bucket.remove([s.photo_path]);
@@ -48,13 +49,13 @@ export async function uploadStudentPhoto(formData: FormData): Promise<PhotoResul
 
 export async function removeStudentPhoto(studentId: string): Promise<PhotoResult> {
   await requireRole(CAN.editStudents);
-  if (!UUID.test(studentId)) return { ok: false, message: "স্টুডেন্ট পাওয়া যায়নি।" };
+  if (!UUID.test(studentId)) return { ok: false, message: say("The student was not found.", "স্টুডেন্ট পাওয়া যায়নি।") };
   const supabase = await createClient();
   const { data: s } = await supabase.from("students").select("photo_path").eq("id", studentId).maybeSingle();
-  if (!s) return { ok: false, message: "স্টুডেন্ট পাওয়া যায়নি।" };
+  if (!s) return { ok: false, message: say("The student was not found.", "স্টুডেন্ট পাওয়া যায়নি।") };
   if (!s.photo_path) return { ok: true };
   const { error } = await supabase.from("students").update({ photo_path: null }).eq("id", studentId);
-  if (error) return { ok: false, message: "ছবি সরানো গেল না।" };
+  if (error) return { ok: false, message: say("The photo could not be removed.", "ছবি সরানো গেল না।") };
   await supabase.storage.from(PHOTO_BUCKET).remove([s.photo_path]);
   revalidatePath(`/students/${studentId}`);
   return { ok: true };

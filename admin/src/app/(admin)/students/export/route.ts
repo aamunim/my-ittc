@@ -7,6 +7,7 @@ import { CAN } from "@/lib/roles";
 import { csvField, readListParams } from "@/lib/student-list";
 import { SORT_ORDER, applyListFilters } from "@/lib/student-list-query";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 // The students page's list as it is filtered and sorted, as CSV (opens in Excel; Bangla kept
 // by the byte-order mark). Phone numbers are in it, so only those who manage students.
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest) {
   const ids = (request.nextUrl.searchParams.get("ids") ?? "").split(",").filter((x) => UUID.test(x)).slice(0, 500);
 
   const lines = [
-    ["Student ID", "নাম", "ফোন", "কোর্স", "ব্যাচ", "অবস্থা", "রক্তের গ্রুপ", "ভর্তির তারিখ", "মোট ফি", "জমা", "বাকি", "মেয়াদ পার"].map(csvField).join(","),
+    ["Student ID", say("Name", "নাম"), say("Phone", "ফোন"), say("Course", "কোর্স"), say("Batch", "ব্যাচ"), say("Status", "অবস্থা"), say("Blood group", "রক্তের গ্রুপ"), say("Admission date", "ভর্তির তারিখ"), say("Total fee", "মোট ফি"), say("Paid", "জমা"), say("Due", "বাকি"), say("Overdue", "মেয়াদ পার")].map(csvField).join(","),
   ];
   for (let from = 0; from < MAX; from += CHUNK) {
     const base = supabase.from("student_list").select("student_code, full_name, phone, course_id, batch_id, status, blood_group, admitted_on, fee, paid, balance, overdue");
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest) {
       .order(order.column as "student_code", { ascending: order.ascending, nullsFirst: false })
       .order("student_code")
       .range(from, from + CHUNK - 1);
-    if (error) return new Response("এক্সপোর্ট করা যায়নি।", { status: 500 });
+    if (error) return new Response(say("The export did not work.", "এক্সপোর্ট করা যায়নি।"), { status: 500 });
     for (const s of data ?? []) {
       lines.push(
         [
@@ -49,7 +50,7 @@ export async function GET(request: NextRequest) {
           s.fee,
           s.paid,
           s.balance,
-          s.overdue ? "হ্যাঁ" : "",
+          s.overdue ? say("Yes", "হ্যাঁ") : "",
         ]
           .map(csvField)
           .join(","),

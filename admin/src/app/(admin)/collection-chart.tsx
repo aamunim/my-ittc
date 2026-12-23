@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { type DayTotal, niceStep, shortTaka } from "@/lib/dashboard";
+import { plural, say } from "@/lib/say";
+import { bnNumber, locale } from "@/lib/format";
 
-const bnDay = (iso: string) => new Intl.NumberFormat("bn-BD").format(Number(iso.slice(8, 10)));
+const bnDay = (iso: string) => bnNumber(Number(iso.slice(8, 10)));
 const bnFull = (iso: string) =>
-  new Intl.DateTimeFormat("bn-BD", { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
-const takaText = (n: number) => `৳${new Intl.NumberFormat("bn-BD").format(Math.round(n))}`;
+  new Intl.DateTimeFormat(locale(), { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+const takaText = (n: number) => `৳${bnNumber(Math.round(n))}`;
 
 // One series, one hue; today in the warm accent. Hover (or focus) a bar for its day and amount;
 // a table with the same numbers is there for screen readers.
@@ -57,12 +59,12 @@ export function CollectionChart({ days }: { days: DayTotal[] }) {
       </div>
       {tip ? (
         <div className="pointer-events-none fixed z-30 rounded-lg bg-ink px-2.5 py-1.5 text-[12.5px] text-white shadow-lg" style={{ left: tip.x + 12, top: tip.y - 40 }}>
-          {tip.i === days.length - 1 ? "আজ" : bnFull(days[tip.i].day)}: <b>{takaText(days[tip.i].amount)}</b>
-          {days[tip.i].receipts > 0 ? ` · ${new Intl.NumberFormat("bn-BD").format(days[tip.i].receipts)}টি রসিদ` : ""}
+          {tip.i === days.length - 1 ? say("Today", "আজ") : bnFull(days[tip.i].day)}: <b>{takaText(days[tip.i].amount)}</b>
+          {days[tip.i].receipts > 0 ? say(` · ${bnNumber(days[tip.i].receipts)} ${plural(bnNumber(days[tip.i].receipts), "receipt", "receipts")}`, ` · ${bnNumber(days[tip.i].receipts)}টি রসিদ`) : ""}
         </div>
       ) : null}
       <table className="sr-only">
-        <caption>দিনভিত্তিক আদায়</caption>
+        <caption>{say("Collected day by day", "দিনভিত্তিক আদায়")}</caption>
         <tbody>
           {days.map((d) => (
             <tr key={d.day}>

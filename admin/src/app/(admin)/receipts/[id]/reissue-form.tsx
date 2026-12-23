@@ -7,6 +7,7 @@ import { Field, Notice, btn, inputClass } from "@/components/ui";
 import { METHOD_NAMES } from "@/lib/labels";
 import { useResponseKey } from "@/lib/use-response-key";
 import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
+import { say } from "@/lib/say";
 
 type Action = (prev: MoneyFormState, formData: FormData) => Promise<MoneyFormState>;
 
@@ -38,12 +39,12 @@ export function ReissueForm({
     return (
       <div className="flex flex-col gap-2">
         <button type="button" onClick={() => setOpen(true)} className={btn.secondary}>
-          {needsCancel ? "বাতিল করে নতুন রসিদ দিন" : "সঠিক রসিদ দিন"}
+          {needsCancel ? say("Cancel it and give a new receipt", "বাতিল করে নতুন রসিদ দিন") : say("Give the right receipt", "সঠিক রসিদ দিন")}
         </button>
         <p className="text-[12.5px] text-muted">
           {needsCancel
-            ? "ভুল স্টুডেন্ট, ভুল অঙ্ক বা ভুল মাধ্যমে কাটা হলে। পুরনো রসিদ বাতিল হয়ে নম্বরসহ থেকে যাবে, সঠিকটি পরের নম্বরে কাটা হবে।"
-            : `${receiptNo} বাতিল হয়েছে। সঠিক স্টুডেন্ট বা অঙ্কে পরের নম্বরে নতুন রসিদ দিন; দুটো রসিদ একে অপরের সাথে জোড়া থাকবে।`}
+            ? say("For a receipt with the wrong student, amount or method. The old one is cancelled and stays with its number; the right one gets the next number.", "ভুল স্টুডেন্ট, ভুল অঙ্ক বা ভুল মাধ্যমে কাটা হলে। পুরনো রসিদ বাতিল হয়ে নম্বরসহ থেকে যাবে, সঠিকটি পরের নম্বরে কাটা হবে।")
+            : say(`${receiptNo} is cancelled. Give a new receipt with the right student or amount and the next number; the two receipts stay linked.`, `${receiptNo} বাতিল হয়েছে। সঠিক স্টুডেন্ট বা অঙ্কে পরের নম্বরে নতুন রসিদ দিন; দুটো রসিদ একে অপরের সাথে জোড়া থাকবে।`)}
         </p>
       </div>
     );
@@ -54,11 +55,11 @@ export function ReissueForm({
       <input type="hidden" name="request_id" value={rid} />
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
       {needsCancel ? (
-        <Field label={`${receiptNo}-এ কী ভুল ছিল`} hint="যেমন: ভুল স্টুডেন্টের নামে কাটা" error={e.reason}>
+        <Field label={say(`What was wrong in ${receiptNo}`, `${receiptNo}-এ কী ভুল ছিল`)} hint={say("For example: made in the wrong student's name", "যেমন: ভুল স্টুডেন্টের নামে কাটা")} error={e.reason}>
           <input name="reason" defaultValue={v.reason ?? ""} maxLength={300} className={inputClass} />
         </Field>
       ) : null}
-      <Field label="সঠিক স্টুডেন্টের ID" error={e.student_code}>
+      <Field label={say("ID of the right student", "সঠিক স্টুডেন্টের ID")} error={e.student_code}>
         <input
           name="student_code"
           defaultValue={v.student_code ?? initial.studentCode}
@@ -68,10 +69,10 @@ export function ReissueForm({
         />
       </Field>
       <div className="grid grid-cols-2 gap-2">
-        <Field label="সঠিক অঙ্ক" error={e.amount}>
+        <Field label={say("The right amount", "সঠিক অঙ্ক")} error={e.amount}>
           <input name="amount" defaultValue={v.amount ?? initial.amount} inputMode="decimal" maxLength={14} className={inputClass} />
         </Field>
-        <Field label="মাধ্যম" error={e.method}>
+        <Field label={say("Method", "মাধ্যম")} error={e.method}>
           <select name="method" value={method} onChange={(ev) => setMethod(ev.target.value)} className={inputClass}>
             {METHODS.map((m) => (
               <option key={m} value={m}>
@@ -82,21 +83,20 @@ export function ReissueForm({
         </Field>
       </div>
       {method !== "cash" && method !== "other" ? (
-        <Field label="লেনদেন নম্বর (TrxID)" error={e.reference}>
+        <Field label={say("Transaction number (TrxID)", "লেনদেন নম্বর (TrxID)")} error={e.reference}>
           <input name="reference" defaultValue={v.reference ?? initial.reference} maxLength={80} className={inputClass} />
         </Field>
       ) : null}
-      <Field label="নোট (ঐচ্ছিক)">
+      <Field label={say("Note (optional)", "নোট (ঐচ্ছিক)")}>
         <input name="note" defaultValue={v.note ?? ""} maxLength={300} className={inputClass} />
       </Field>
       <p className="text-[13px] text-muted">
-        {needsCancel ? `${receiptNo} এখনই বাতিল হবে, আর ` : ""}নতুন রসিদ পরের নম্বরে কাটা হবে। নতুনটায় লেখা থাকবে &ldquo;{receiptNo}-এর বদলে&rdquo;।
-        {needsCancel ? " এটা ফেরানো যায় না।" : ""}
+        {say(`${needsCancel ? `${receiptNo} is cancelled right now, and ` : ""}the new receipt gets the next number. It will say “${receiptNo}-এর বদলে”.${needsCancel ? " This cannot be undone." : ""}`, `${needsCancel ? `${receiptNo} এখনই বাতিল হবে, আর ` : ""}নতুন রসিদ পরের নম্বরে কাটা হবে। নতুনটায় লেখা থাকবে “${receiptNo}-এর বদলে”।${needsCancel ? " এটা ফেরানো যায় না।" : ""}`)}
       </p>
       <div className="flex flex-wrap gap-2">
-        <SubmitButton pendingText="রসিদ হচ্ছে…">{needsCancel ? "বাতিল করে নতুন রসিদ দিন" : "সঠিক রসিদ দিন"}</SubmitButton>
+        <SubmitButton pendingText={say("Making the receipt…", "রসিদ হচ্ছে…")}>{needsCancel ? say("Cancel it and give a new receipt", "বাতিল করে নতুন রসিদ দিন") : say("Give the right receipt", "সঠিক রসিদ দিন")}</SubmitButton>
         <button type="button" onClick={() => setOpen(false)} className={btn.secondary}>
-          থাক
+          {say("Leave it", "থাক")}
         </button>
       </div>
     </form>

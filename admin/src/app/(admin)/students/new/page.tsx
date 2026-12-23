@@ -6,8 +6,11 @@ import { requireRole } from "@/lib/auth";
 import { loadCourseOptions } from "@/lib/courses";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
-export const metadata: Metadata = { title: "নতুন স্টুডেন্ট" };
+export function generateMetadata(): Metadata {
+  return { title: say("New student", "নতুন স্টুডেন্ট") };
+}
 
 export default async function NewStudentPage() {
   await requireRole(CAN.editStudents);
@@ -29,7 +32,7 @@ export default async function NewStudentPage() {
     .filter((p) => p.installments > 0);
   return (
     <>
-      <PageHeader title="নতুন স্টুডেন্ট" subtitle="অনেক স্টুডেন্ট একসাথে আনতে পরে Tracker থেকে Import ব্যবহার করুন।" />
+      <PageHeader title={say("New student", "নতুন স্টুডেন্ট")} subtitle={say("To bring in many students at once, use Import from the Tracker.", "অনেক স্টুডেন্ট একসাথে আনতে পরে Tracker থেকে Import ব্যবহার করুন।")} />
       <Card className="p-5 sm:p-6">
         <StudentForm
           action={createStudent}
@@ -37,7 +40,7 @@ export default async function NewStudentPage() {
           batches={batches}
           plans={plans}
           cancelHref="/students"
-          submitLabel="স্টুডেন্ট যোগ করুন"
+          submitLabel={say("Add the student", "স্টুডেন্ট যোগ করুন")}
         />
       </Card>
     </>

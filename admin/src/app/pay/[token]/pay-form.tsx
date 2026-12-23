@@ -5,6 +5,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { Notice, inputClass } from "@/components/ui";
 import { bnDate, taka } from "@/lib/format";
 import { GATEWAY_NAMES, type PayInfo, gatewayCharge } from "@/lib/pay";
+import { say } from "@/lib/say";
 import { type PayState, startOnlinePayment } from "./actions";
 
 const option = "flex cursor-pointer items-start gap-2.5 rounded-xl border border-line p-3 has-[:checked]:border-accent has-[:checked]:bg-accent-soft";
@@ -26,14 +27,14 @@ export function PayForm({ token, info }: { token: string; info: PayInfo }) {
     <form action={formAction} className="flex flex-col gap-2">
       <label className={option}>
         <input type="radio" name="choice" value="all" checked={choice === "all"} onChange={() => setChoice("all")} className="mt-1" />
-        <span>পুরো {taka(info.payable)}</span>
+        <span>{say(`All ${taka(info.payable)}`, `পুরো ${taka(info.payable)}`)}</span>
       </label>
       {info.installments.length > 1
         ? info.installments.map((i) => (
             <label key={i.id} className={option}>
               <input type="radio" name="choice" value={`inst:${i.id}`} checked={choice === `inst:${i.id}`} onChange={() => setChoice(`inst:${i.id}`)} className="mt-1" />
               <span>
-                {i.label} ({bnDate(i.due_on)} পর্যন্ত) {taka(Math.min(i.due, info.payable))}
+                {say(`${i.label} (by ${bnDate(i.due_on)}) ${taka(Math.min(i.due, info.payable))}`, `${i.label} (${bnDate(i.due_on)} পর্যন্ত) ${taka(Math.min(i.due, info.payable))}`)}
               </span>
             </label>
           ))
@@ -42,7 +43,7 @@ export function PayForm({ token, info }: { token: string; info: PayInfo }) {
         <label className={option}>
           <input type="radio" name="choice" value="other" checked={choice === "other"} onChange={() => setChoice("other")} className="mt-1" />
           <span className="flex flex-1 flex-col gap-1.5">
-            অন্য পরিমাণ
+            {say("Another amount", "অন্য পরিমাণ")}
             {choice === "other" ? (
               <input name="other" inputMode="decimal" value={other} onChange={(e) => setOther(e.target.value)} placeholder="৳" className={inputClass} autoFocus />
             ) : null}
@@ -51,14 +52,14 @@ export function PayForm({ token, info }: { token: string; info: PayInfo }) {
       ) : null}
       {charge > 0 ? (
         <p className="text-[14px] text-muted">
-          গেটওয়ে চার্জ {taka(charge)} আপনাকে দিতে হবে। মোট কাটবে <b className="text-ink">{taka(amount + charge)}</b>, বাকি থেকে কমবে {taka(amount)}।
+          {say(`You pay the gateway's charge of ${taka(charge)}. In all you will pay `, `গেটওয়ে চার্জ ${taka(charge)} আপনাকে দিতে হবে। মোট কাটবে `)}<b className="text-ink">{taka(amount + charge)}</b>{say(`, and your dues go down by ${taka(amount)}.`, `, বাকি থেকে কমবে ${taka(amount)}।`)}
         </p>
       ) : null}
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
-      <SubmitButton pendingText="পেমেন্টের পাতা খুলছে…" className="mt-2 inline-flex h-12 items-center justify-center rounded-xl bg-accent px-4 font-semibold text-white hover:bg-accent-dark disabled:opacity-60">
-        {amount > 0 ? `${taka(amount + charge)} দিন →` : "দিন →"}
+      <SubmitButton pendingText={say("Opening the payment page…", "পেমেন্টের পাতা খুলছে…")} className="mt-2 inline-flex h-12 items-center justify-center rounded-xl bg-accent px-4 font-semibold text-white hover:bg-accent-dark disabled:opacity-60">
+        {amount > 0 ? say(`Pay ${taka(amount + charge)} →`, `${taka(amount + charge)} দিন →`) : say("Pay →", "দিন →")}
       </SubmitButton>
-      <p className="text-center text-[13px] text-muted">বিকাশ, নগদ, কার্ড বা ব্যাংক: {GATEWAY_NAMES[info.gateway]}-এর নিরাপদ পাতায়</p>
+      <p className="text-center text-[13px] text-muted">{say(`bKash, Nagad, card or bank: on the secure page of ${GATEWAY_NAMES[info.gateway]}`, `বিকাশ, নগদ, কার্ড বা ব্যাংক: ${GATEWAY_NAMES[info.gateway]}-এর নিরাপদ পাতায়`)}</p>
     </form>
   );
 }

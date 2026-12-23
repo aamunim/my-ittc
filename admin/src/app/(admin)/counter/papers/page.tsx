@@ -6,9 +6,12 @@ import { bnDate, todayDhaka } from "@/lib/format";
 import type { PaperRow } from "@/lib/paper-check";
 import { CAN, can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 import { PaperCheck } from "./paper-check";
 
-export const metadata: Metadata = { title: "রসিদের কাগজ মেলানো" };
+export function generateMetadata(): Metadata {
+  return { title: say("Match receipt papers", "রসিদের কাগজ মেলানো") };
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -63,16 +66,16 @@ export default async function PapersPage({ searchParams }: PageProps<"/counter/p
     <>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[24px] font-bold">রসিদের কাগজ মেলানো</h1>
+          <h1 className="text-[24px] font-bold">{say("Match receipt papers", "রসিদের কাগজ মেলানো")}</h1>
           <p className="text-muted">
-            {bnDate(day)} · {whoName} · অফিস কপিগুলো একে একে স্ক্যান করুন
+            {say(`${bnDate(day)} · ${whoName} · scan the office copies one by one`, `${bnDate(day)} · ${whoName} · অফিস কপিগুলো একে একে স্ক্যান করুন`)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <form className="flex flex-wrap items-center gap-2">
-            <input type="date" name="day" defaultValue={day} max={today} aria-label="দিন" className={`${inputClass} h-10 w-auto!`} />
+            <input type="date" name="day" defaultValue={day} max={today} aria-label={say("Day", "দিন")} className={`${inputClass} h-10 w-auto!`} />
             {everyone ? (
-              <select name="staff" defaultValue={who} aria-label="কার রসিদ" className={`${inputClass} h-10 w-auto!`}>
+              <select name="staff" defaultValue={who} aria-label={say("Whose receipts", "কার রসিদ")} className={`${inputClass} h-10 w-auto!`}>
                 {(people.data ?? []).map((p) => (
                   <option key={p.user_id} value={p.user_id}>
                     {p.full_name}
@@ -81,11 +84,11 @@ export default async function PapersPage({ searchParams }: PageProps<"/counter/p
               </select>
             ) : null}
             <button type="submit" className={`${btn.secondary} h-10`}>
-              দেখুন
+              {say("Show", "দেখুন")}
             </button>
           </form>
           <Link href="/counter/close" className={`${btn.secondary} h-10`}>
-            ক্যাশ মেলানো →
+            {say("Cash closing →", "ক্যাশ মেলানো →")}
           </Link>
         </div>
       </header>

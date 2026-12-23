@@ -9,6 +9,7 @@ import { feeActionError } from "@/lib/fee-errors";
 import { parseDate } from "@/lib/money";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -26,14 +27,14 @@ export async function saveOwnPlan(
   const reason = String(formData.get("reason") ?? "").trim().replace(/\s+/g, " ").slice(0, 300);
   const startRaw = String(formData.get("start_on") ?? "").trim();
   const own = { reason, start: startRaw };
-  if (!draft) return { errors: { form: "ফর্মটি পড়া যায়নি। পাতাটি আবার খুলুন।" }, own };
-  if (!UUID.test(studentId) || !UUID.test(basePlanId)) return { errors: { form: "স্টুডেন্ট বা প্ল্যান পাওয়া যায়নি।" }, draft, own };
+  if (!draft) return { errors: { form: say("The form could not be read. Open the page again.", "ফর্মটি পড়া যায়নি। পাতাটি আবার খুলুন।") }, own };
+  if (!UUID.test(studentId) || !UUID.test(basePlanId)) return { errors: { form: say("The student or the plan was not found.", "স্টুডেন্ট বা প্ল্যান পাওয়া যায়নি।") }, draft, own };
   const checked = checkPlan(draft);
   const start = startRaw ? parseDate(startRaw) : null;
   const errors = checked.ok ? {} : { ...checked.errors };
   const extra: { reason?: string; start?: string } = {};
-  if (!reason) extra.reason = "কারণ লিখুন।";
-  if (startRaw && !start) extra.start = "তারিখটি ঠিক নেই।";
+  if (!reason) extra.reason = say("Write the reason.", "কারণ লিখুন।");
+  if (startRaw && !start) extra.start = say("The date is not right.", "তারিখটি ঠিক নেই।");
   if (!checked.ok || extra.reason || extra.start) return { errors: { ...errors, ...extra }, draft, own };
 
   const supabase = await createClient();

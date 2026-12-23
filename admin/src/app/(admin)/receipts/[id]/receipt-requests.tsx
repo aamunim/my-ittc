@@ -10,6 +10,7 @@ import { METHOD_NAMES } from "@/lib/labels";
 import { parseAmount } from "@/lib/money";
 import { useResponseKey } from "@/lib/use-response-key";
 import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
+import { say } from "@/lib/say";
 
 type Action = (prev: MoneyFormState, formData: FormData) => Promise<MoneyFormState>;
 
@@ -42,7 +43,7 @@ export function ReceiptRequests({
       <div className="flex flex-wrap gap-2">
         {refundAction ? (
           <button type="button" onClick={() => setOpen(open === "refund" ? null : "refund")} aria-expanded={open === "refund"} className={btn.secondary}>
-            ফেরতের অনুরোধ
+            {say("Request for a refund", "ফেরতের অনুরোধ")}
           </button>
         ) : null}
         {canCancel ? (
@@ -52,7 +53,7 @@ export function ReceiptRequests({
             aria-expanded={open === "cancel"}
             className={`${btn.secondary} text-bad`}
           >
-            {direct ? "রসিদ বাতিল করুন" : "বাতিলের অনুরোধ"}
+            {direct ? say("Cancel the receipt", "রসিদ বাতিল করুন") : say("Request to cancel", "বাতিলের অনুরোধ")}
           </button>
         ) : null}
       </div>
@@ -80,23 +81,22 @@ function CancelForm({ action, direct, onClose }: { action: Action; direct: boole
       <form key={key} action={formAction} onChange={() => setRid(newRequestId())} className="flex max-w-xl flex-col gap-3">
         <input type="hidden" name="request_id" value={rid} />
         {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
-        <Field label="কেন বাতিল" hint="যেমন: ভুল স্টুডেন্টের নামে কাটা হয়েছে" error={state?.errors?.reason}>
+        <Field label={say("Why cancel it", "কেন বাতিল")} hint={say("For example: made in the wrong student's name", "যেমন: ভুল স্টুডেন্টের নামে কাটা হয়েছে")} error={state?.errors?.reason}>
           <input name="reason" defaultValue={v.reason ?? ""} maxLength={300} className={inputClass} />
         </Field>
         <p className="text-sm text-muted">
-          {direct ? "এখনই" : "অনুমোদন হলে"} রসিদে &ldquo;বাতিল&rdquo; ছাপ পড়বে, এর টাকা আবার বাকিতে যোগ হবে, আর QR যাচাইয়েও বাতিল
-          দেখাবে।{direct ? " এই রসিদের অপেক্ষায় থাকা বাতিল বা ফেরতের অনুরোধও বন্ধ হবে। এটা ফেরানো যায় না।" : ""}
+          {say(`${direct ? "Right now" : "Once approved"} the receipt is marked “বাতিল”, its money is due again, and the QR check also shows it as cancelled.${direct ? " Requests waiting to cancel or refund this receipt are closed too. This cannot be undone." : ""}`, `${direct ? "এখনই" : "অনুমোদন হলে"} রসিদে “বাতিল” ছাপ পড়বে, এর টাকা আবার বাকিতে যোগ হবে, আর QR যাচাইয়েও বাতিল দেখাবে।${direct ? " এই রসিদের অপেক্ষায় থাকা বাতিল বা ফেরতের অনুরোধও বন্ধ হবে। এটা ফেরানো যায় না।" : ""}`)}
         </p>
         <div className="flex flex-wrap gap-2">
           {direct ? (
-            <SubmitButton className={`${btn.primary} bg-bad! hover:opacity-90`} pendingText="বাতিল হচ্ছে…">
-              এখনই বাতিল করুন
+            <SubmitButton className={`${btn.primary} bg-bad! hover:opacity-90`} pendingText={say("Cancelling…", "বাতিল হচ্ছে…")}>
+              {say("Cancel it now", "এখনই বাতিল করুন")}
             </SubmitButton>
           ) : (
-            <SubmitButton>অনুমোদনে পাঠান</SubmitButton>
+            <SubmitButton>{say("Send for approval", "অনুমোদনে পাঠান")}</SubmitButton>
           )}
           <button type="button" onClick={onClose} className={btn.secondary}>
-            থাক
+            {say("Leave it", "থাক")}
           </button>
         </div>
       </form>
@@ -132,10 +132,10 @@ function RefundForm({
             <Notice tone="bad">{state.message}</Notice>
           </div>
         ) : null}
-        <Field label="ফেরতের টাকা" hint={`সর্বোচ্চ ${taka(refundable)}`} error={e.amount ?? (over ? "এর বেশি ফেরত দেওয়া যায় না।" : undefined)}>
+        <Field label={say("Amount to refund", "ফেরতের টাকা")} hint={say(`At most ${taka(refundable)}`, `সর্বোচ্চ ${taka(refundable)}`)} error={e.amount ?? (over ? say("No more than this can be refunded.", "এর বেশি ফেরত দেওয়া যায় না।") : undefined)}>
           <input name="amount" value={amount} onChange={(ev) => setAmount(ev.target.value)} inputMode="decimal" maxLength={14} className={inputClass} />
         </Field>
-        <Field label="কীভাবে ফেরত" error={e.method}>
+        <Field label={say("How to refund it", "কীভাবে ফেরত")} error={e.method}>
           <select name="method" defaultValue={v.method ?? defaultMethod} className={inputClass}>
             {REFUND_METHODS.map((m) => (
               <option key={m} value={m}>
@@ -145,17 +145,17 @@ function RefundForm({
           </select>
         </Field>
         <div className="sm:col-span-2">
-          <Field label="কেন ফেরত" hint="যেমন: ভুলে বেশি নেওয়া হয়েছে" error={e.reason}>
+          <Field label={say("Why refund it", "কেন ফেরত")} hint={say("For example: too much was taken by mistake", "যেমন: ভুলে বেশি নেওয়া হয়েছে")} error={e.reason}>
             <input name="reason" defaultValue={v.reason ?? ""} maxLength={300} className={inputClass} />
           </Field>
         </div>
         <p className="text-sm text-muted sm:col-span-2">
-          অনুমোদন হলে ফেরতের আলাদা রসিদ তৈরি হবে, আর ফেরতের টাকা স্টুডেন্টের বাকিতে আবার যোগ হবে।
+          {say("Once approved, a separate refund receipt is made, and the refunded amount is due from the student again.", "অনুমোদন হলে ফেরতের আলাদা রসিদ তৈরি হবে, আর ফেরতের টাকা স্টুডেন্টের বাকিতে আবার যোগ হবে।")}
         </p>
         <div className="flex flex-wrap gap-2 sm:col-span-2">
-          <SubmitButton disabled={over}>অনুমোদনে পাঠান</SubmitButton>
+          <SubmitButton disabled={over}>{say("Send for approval", "অনুমোদনে পাঠান")}</SubmitButton>
           <button type="button" onClick={onClose} className={btn.secondary}>
-            থাক
+            {say("Leave it", "থাক")}
           </button>
         </div>
       </form>

@@ -1,3 +1,5 @@
+import { say } from "@/lib/say";
+
 // SMS: provider presets, message parts and the preview on the panel. The database fills in the
 // real messages (queue_due_reminders); the preview here uses the same placeholders.
 
@@ -42,16 +44,34 @@ export const SMS_PROVIDERS = [
 ] as const;
 
 export const SMS_PLACEHOLDERS: { key: string; label: string }[] = [
-  { key: "{name}", label: "স্টুডেন্টের নাম" },
+  { key: "{name}", get label() {
+    return say("The student's name", "স্টুডেন্টের নাম");
+  } },
   { key: "{id}", label: "Student ID" },
-  { key: "{due}", label: "মোট বকেয়া" },
-  { key: "{overdue}", label: "মেয়াদোত্তীর্ণ" },
-  { key: "{next_date}", label: "পরের কিস্তির তারিখ" },
-  { key: "{next_amount}", label: "পরের কিস্তির টাকা" },
-  { key: "{course}", label: "কোর্স" },
-  { key: "{batch}", label: "ব্যাচ" },
-  { key: "{institution}", label: "প্রতিষ্ঠানের নাম" },
-  { key: "{link}", label: "অনলাইনে টাকা দেওয়ার লিংক" },
+  { key: "{due}", get label() {
+    return say("Total dues", "মোট বকেয়া");
+  } },
+  { key: "{overdue}", get label() {
+    return say("Overdue", "মেয়াদোত্তীর্ণ");
+  } },
+  { key: "{next_date}", get label() {
+    return say("Date of the next instalment", "পরের কিস্তির তারিখ");
+  } },
+  { key: "{next_amount}", get label() {
+    return say("Amount of the next instalment", "পরের কিস্তির টাকা");
+  } },
+  { key: "{course}", get label() {
+    return say("Course", "কোর্স");
+  } },
+  { key: "{batch}", get label() {
+    return say("Batch", "ব্যাচ");
+  } },
+  { key: "{institution}", get label() {
+    return say("The college's name", "প্রতিষ্ঠানের নাম");
+  } },
+  { key: "{link}", get label() {
+    return say("Link to pay online", "অনলাইনে টাকা দেওয়ার লিংক");
+  } },
 ];
 
 /** As the database counts: plain English 160 a part (153 when split), Bangla 70 (67). */
@@ -103,17 +123,33 @@ export function fillTemplate(template: string, d: PreviewData): string {
 }
 
 export const SKIP_REASONS: Record<string, string> = {
-  archived: "আর্কাইভ করা",
-  nothing_due: "বকেয়া নেই",
-  no_phone: "ফোন নম্বর নেই",
-  recent: "গত ২০ ঘণ্টায় একবার পাঠানো হয়েছে",
+  get archived() {
+    return say("Archived", "আর্কাইভ করা");
+  },
+  get nothing_due() {
+    return say("Nothing due", "বকেয়া নেই");
+  },
+  get no_phone() {
+    return say("No phone number", "ফোন নম্বর নেই");
+  },
+  get recent() {
+    return say("Already sent one in the last 20 hours", "গত ২০ ঘণ্টায় একবার পাঠানো হয়েছে");
+  },
 };
 
 export const SMS_STATUS: Record<string, { label: string; tone: "ok" | "bad" | "warn" | "neutral" }> = {
-  queued: { label: "পাঠানোর অপেক্ষায়", tone: "warn" },
-  sending: { label: "পাঠানো হচ্ছে", tone: "warn" },
-  sent: { label: "গেছে", tone: "ok" },
-  failed: { label: "যায়নি", tone: "bad" },
+  queued: { get label() {
+    return say("Waiting to be sent", "পাঠানোর অপেক্ষায়");
+  }, tone: "warn" },
+  sending: { get label() {
+    return say("Being sent", "পাঠানো হচ্ছে");
+  }, tone: "warn" },
+  sent: { get label() {
+    return say("Sent", "গেছে");
+  }, tone: "ok" },
+  failed: { get label() {
+    return say("Not sent", "যায়নি");
+  }, tone: "bad" },
 };
 
 /** Whether a send address template is usable: http(s), with the number and the message. */

@@ -4,6 +4,7 @@
 
 import { toAsciiDigits } from "@/lib/money";
 import { normalizeBdPhone } from "@/lib/phone";
+import { say } from "@/lib/say";
 
 export type Cell = string | number | boolean | Date | null | undefined;
 
@@ -25,18 +26,42 @@ export type ImportField = (typeof IMPORT_FIELDS)[number];
 export type Mapping = Record<ImportField, number | null>;
 
 export const FIELD_LABELS: Record<ImportField, string> = {
-  student_code: "স্টুডেন্ট ID",
-  full_name: "নাম",
-  phone: "মোবাইল",
-  course: "কোর্স",
-  batch: "ব্যাচ",
-  admitted_on: "ভর্তির তারিখ",
-  opening_due: "বাকি টাকা",
-  total_fee: "মোট ফি",
-  paid: "জমা",
-  guardian_name: "অভিভাবকের নাম",
-  guardian_phone: "অভিভাবকের ফোন",
-  fee_plan: "ফি প্ল্যান",
+  get student_code() {
+    return say("Student ID", "স্টুডেন্ট ID");
+  },
+  get full_name() {
+    return say("Name", "নাম");
+  },
+  get phone() {
+    return say("Mobile", "মোবাইল");
+  },
+  get course() {
+    return say("Course", "কোর্স");
+  },
+  get batch() {
+    return say("Batch", "ব্যাচ");
+  },
+  get admitted_on() {
+    return say("Admission date", "ভর্তির তারিখ");
+  },
+  get opening_due() {
+    return say("Amount due", "বাকি টাকা");
+  },
+  get total_fee() {
+    return say("Total fee", "মোট ফি");
+  },
+  get paid() {
+    return say("Paid", "জমা");
+  },
+  get guardian_name() {
+    return say("Guardian's name", "অভিভাবকের নাম");
+  },
+  get guardian_phone() {
+    return say("Guardian's phone", "অভিভাবকের ফোন");
+  },
+  get fee_plan() {
+    return say("Fee plan", "ফি প্ল্যান");
+  },
 };
 
 export const REQUIRED_FIELDS: ImportField[] = ["student_code", "full_name"];
@@ -286,33 +311,33 @@ export function checkRows({
     const code = cellText(get("student_code"));
     const name = cellText(get("full_name"));
     const upper = code.toUpperCase();
-    if (!code) problems.push("স্টুডেন্ট ID নেই।");
-    else if (!CODE.test(code)) problems.push(`স্টুডেন্ট ID ঠিক নেই: "${code}" (ইংরেজি অক্ষর, সংখ্যা আর . _ / - চলবে)।`);
-    else if (seen.has(upper)) problems.push(`একই ID ফাইলে দুবার (সারি ${seen.get(upper)})।`);
+    if (!code) problems.push(say("There is no student ID.", "স্টুডেন্ট ID নেই।"));
+    else if (!CODE.test(code)) problems.push(say(`The student ID is not right: "${code}" (English letters, digits and . _ / - are allowed).`, `স্টুডেন্ট ID ঠিক নেই: "${code}" (ইংরেজি অক্ষর, সংখ্যা আর . _ / - চলবে)।`));
+    else if (seen.has(upper)) problems.push(say(`The same ID is twice in the file (row ${seen.get(upper)}).`, `একই ID ফাইলে দুবার (সারি ${seen.get(upper)})।`));
     if (code && !seen.has(upper)) seen.set(upper, rowNo);
     const old = code ? existing.get(upper) : undefined;
-    if (!old && !name) problems.push("নাম নেই।");
-    if (name.length > 100) problems.push("নাম ১০০ অক্ষরের বেশি।");
+    if (!old && !name) problems.push(say("There is no name.", "নাম নেই।"));
+    if (name.length > 100) problems.push(say("The name is longer than 100 characters.", "নাম ১০০ অক্ষরের বেশি।"));
 
     const { text: phoneText, phone } = phoneCell(get("phone"));
-    if (phone === null) problems.push(`মোবাইল নম্বর ঠিক নেই: "${phoneText}"।`);
+    if (phone === null) problems.push(say(`The mobile number is not right: "${phoneText}".`, `মোবাইল নম্বর ঠিক নেই: "${phoneText}"।`));
     const { text: gPhoneText, phone: gPhone } = phoneCell(get("guardian_phone"));
-    if (gPhone === null) problems.push(`অভিভাবকের ফোন নম্বর ঠিক নেই: "${gPhoneText}"।`);
+    if (gPhone === null) problems.push(say(`The guardian's phone number is not right: "${gPhoneText}".`, `অভিভাবকের ফোন নম্বর ঠিক নেই: "${gPhoneText}"।`));
     const gName = cellText(get("guardian_name"));
 
     const courseText = cellText(get("course"));
     const course = courseText ? courseBy.get(key(courseText)) : undefined;
-    if (courseText && !course) problems.push(`কোর্স "${courseText}" প্যানেলে নেই। কোর্স ও ব্যাচ পাতায় আগে বানান।`);
+    if (courseText && !course) problems.push(say(`The course "${courseText}" is not in the panel. Make it first on the Courses and batches page.`, `কোর্স "${courseText}" প্যানেলে নেই। কোর্স ও ব্যাচ পাতায় আগে বানান।`));
     const batchText = cellText(get("batch"));
     const courseForBatch = course?.id ?? (courseText ? undefined : old?.course_id ?? undefined);
     let batchId = "";
     if (batchText) {
       if (!courseForBatch) {
-        if (!courseText) problems.push(`ব্যাচ "${batchText}" আছে, কিন্তু কোর্স নেই।`);
+        if (!courseText) problems.push(say(`There is a batch "${batchText}" but no course.`, `ব্যাচ "${batchText}" আছে, কিন্তু কোর্স নেই।`));
       } else {
         const b = batches.find((x) => x.course_id === courseForBatch && key(x.name) === key(batchText));
         if (b) batchId = b.id;
-        else problems.push(`ব্যাচ "${batchText}" এই কোর্সে নেই। কোর্স ও ব্যাচ পাতায় আগে বানান।`);
+        else problems.push(say(`The batch "${batchText}" is not in this course. Make it first on the Courses and batches page.`, `ব্যাচ "${batchText}" এই কোর্সে নেই। কোর্স ও ব্যাচ পাতায় আগে বানান।`));
       }
     }
 
@@ -321,39 +346,39 @@ export function checkRows({
     let plan: PlanRef | undefined;
     if (planText) {
       if (!courseForBatch) {
-        if (!courseText) problems.push(`প্ল্যান "${planText}" আছে, কিন্তু কোর্স নেই।`);
+        if (!courseText) problems.push(say(`There is a plan "${planText}" but no course.`, `প্ল্যান "${planText}" আছে, কিন্তু কোর্স নেই।`));
       } else {
         plan = plans.find((x) => x.course_id === courseForBatch && key(x.name) === key(planText));
-        if (!plan) problems.push(`প্ল্যান "${planText}" এই কোর্সে নেই (বা বন্ধ)। ফি পাতায় নাম মিলিয়ে দেখুন।`);
+        if (!plan) problems.push(say(`The plan "${planText}" is not in this course (or is turned off). Check the name on the Fees page.`, `প্ল্যান "${planText}" এই কোর্সে নেই (বা বন্ধ)। ফি পাতায় নাম মিলিয়ে দেখুন।`));
       }
     }
 
     const admitted = parseDateCell(get("admitted_on"));
-    if (admitted === null) problems.push(`ভর্তির তারিখ পড়া যায়নি: "${cellText(get("admitted_on"))}"।`);
+    if (admitted === null) problems.push(say(`The admission date could not be read: "${cellText(get("admitted_on"))}".`, `ভর্তির তারিখ পড়া যায়নি: "${cellText(get("admitted_on"))}"।`));
 
     // The old balance: the due column, or total fee minus paid.
     let due: number | null = null;
     if (mapping.opening_due !== null) {
       const d = parseMoneyCell(get("opening_due"));
-      if (d === null) problems.push(`বাকি টাকা পড়া যায়নি: "${cellText(get("opening_due"))}"।`);
+      if (d === null) problems.push(say(`The amount due could not be read: "${cellText(get("opening_due"))}".`, `বাকি টাকা পড়া যায়নি: "${cellText(get("opening_due"))}"।`));
       else if (d !== "") due = d;
     } else if (mapping.total_fee !== null && mapping.paid !== null) {
       const t = parseMoneyCell(get("total_fee"));
       const p = parseMoneyCell(get("paid"));
-      if (t === null) problems.push(`মোট ফি পড়া যায়নি: "${cellText(get("total_fee"))}"।`);
-      if (p === null) problems.push(`জমা পড়া যায়নি: "${cellText(get("paid"))}"।`);
+      if (t === null) problems.push(say(`The total fee could not be read: "${cellText(get("total_fee"))}".`, `মোট ফি পড়া যায়নি: "${cellText(get("total_fee"))}"।`));
+      if (p === null) problems.push(say(`The amount paid could not be read: "${cellText(get("paid"))}".`, `জমা পড়া যায়নি: "${cellText(get("paid"))}"।`));
       if (t !== null && p !== null && (t !== "" || p !== "")) due = Math.round(((t || 0) - (p || 0)) * 100) / 100;
     }
     if (due !== null && due < 0) {
-      notes.push(`বাকি ঋণাত্মক (${due}, অগ্রিম দেওয়া)। ছাত্রটি আসবে, টাকা পরে হাতে ঠিক করুন।`);
+      notes.push(say(`The amount due is negative (${due}, paid in advance). The student will come in; correct the money by hand later.`, `বাকি ঋণাত্মক (${due}, অগ্রিম দেওয়া)। ছাত্রটি আসবে, টাকা পরে হাতে ঠিক করুন।`));
       due = null;
     } else if (due === 0) due = null;
     if (due !== null && due >= 10_000_000_000) {
-      problems.push("বাকি টাকা অনেক বড়।");
+      problems.push(say("The amount due is far too large.", "বাকি টাকা অনেক বড়।"));
       due = null;
     }
     if (due !== null && old?.hasOpening) {
-      notes.push("পুরনো বাকি আগেই বসানো, আবার বসবে না।");
+      notes.push(say("The old dues were entered before and will not be entered again.", "পুরনো বাকি আগেই বসানো, আবার বসবে না।"));
       due = null;
     }
 
@@ -382,7 +407,7 @@ export function checkRows({
       opening_due: due,
       fee_plan_id: plan?.id ?? "",
     };
-    if (plan) notes.push(`প্ল্যান: ${plan.name} (আগে থেকে থাকলে আবার বসবে না)`);
+    if (plan) notes.push(say(`Plan: ${plan.name} (not given again if they already have it)`, `প্ল্যান: ${plan.name} (আগে থেকে থাকলে আবার বসবে না)`));
 
     let status: RowStatus = "new";
     if (old) {
@@ -392,21 +417,21 @@ export function checkRows({
       const diff = (label: string, before: string | null, after: string) => {
         if (after && after !== (before ?? "")) changes.push(`${label}: ${before || "—"} → ${after}`);
       };
-      diff("নাম", old.full_name, name);
-      diff("মোবাইল", old.phone, payload.phone);
+      diff(say("Name", "নাম"), old.full_name, name);
+      diff(say("Mobile", "মোবাইল"), old.phone, payload.phone);
       diff("অভিভাবক", old.guardian_name, gName);
-      diff("অভিভাবকের ফোন", old.guardian_phone, payload.guardian_phone);
+      diff(say("Guardian's phone", "অভিভাবকের ফোন"), old.guardian_phone, payload.guardian_phone);
       diff("ভর্তি", old.admitted_on, payload.admitted_on);
       if (course && course.id !== old.course_id) {
-        changes.push(`কোর্স: ${(old.course_id && courseName.get(old.course_id)) || "—"} → ${course.name}`);
+        changes.push(say(`Course: ${(old.course_id && courseName.get(old.course_id)) || "—"} → ${course.name}`, `কোর্স: ${(old.course_id && courseName.get(old.course_id)) || "—"} → ${course.name}`));
         if ((old.batch_id ?? "") !== batchId)
-          changes.push(`ব্যাচ: ${(old.batch_id && batchName.get(old.batch_id)) || "—"} → ${batchName.get(batchId) || "—"}`);
+          changes.push(say(`Batch: ${(old.batch_id && batchName.get(old.batch_id)) || "—"} → ${batchName.get(batchId) || "—"}`, `ব্যাচ: ${(old.batch_id && batchName.get(old.batch_id)) || "—"} → ${batchName.get(batchId) || "—"}`));
       } else if (batchId && batchId !== old.batch_id) {
-        changes.push(`ব্যাচ: ${(old.batch_id && batchName.get(old.batch_id)) || "—"} → ${batchName.get(batchId)}`);
+        changes.push(say(`Batch: ${(old.batch_id && batchName.get(old.batch_id)) || "—"} → ${batchName.get(batchId)}`, `ব্যাচ: ${(old.batch_id && batchName.get(old.batch_id)) || "—"} → ${batchName.get(batchId)}`));
       }
       notes.unshift(...changes);
       status = changes.length || due !== null || plan ? "update" : "same";
-      if (!changes.length && due !== null) notes.unshift("শুধু পুরনো বাকি বসবে।");
+      if (!changes.length && due !== null) notes.unshift(say("Only the old dues will be entered.", "শুধু পুরনো বাকি বসবে।"));
     }
     out.push({ rowNo, ...shown, due, status, problems, notes, payload, raw });
   });

@@ -7,9 +7,12 @@ import { DENOMINATIONS, verdict } from "@/lib/cash-close";
 import { bnDate, bnNumber, bnTime, taka, todayDhaka } from "@/lib/format";
 import { CAN, can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { plural, say } from "@/lib/say";
 import { CloseForm } from "./close-form";
 
-export const metadata: Metadata = { title: "দিন শেষে ক্যাশ মেলানো" };
+export function generateMetadata(): Metadata {
+  return { title: say("Close the day's cash", "দিন শেষে ক্যাশ মেলানো") };
+}
 
 export default async function CashClosePage() {
   const staff = await requireRole(CAN.takePayment);
@@ -58,18 +61,18 @@ export default async function CashClosePage() {
     <>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[24px] font-bold">দিন শেষে ক্যাশ মেলানো</h1>
+          <h1 className="text-[24px] font-bold">{say("Close the day's cash", "দিন শেষে ক্যাশ মেলানো")}</h1>
           <p className="text-muted">
             {bnDate(todayDhaka())} · {staff.fullName}
-            {mine ? ` · আজ ${bnTime(mine.closed_at)}-এ একবার জমা দেওয়া হয়েছে` : ""}
+            {mine ? say(` · Sent once today at ${bnTime(mine.closed_at)}`, ` · আজ ${bnTime(mine.closed_at)}-এ একবার জমা দেওয়া হয়েছে`) : ""}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href="/bank" className={btn.secondary}>
-            ব্যাংকে জমা
+            {say("Bank deposits", "ব্যাংকে জমা")}
           </Link>
           <Link href="/counter" className={btn.secondary}>
-            ← কাউন্টারে ফিরুন
+            {say("← Back to the counter", "← কাউন্টারে ফিরুন")}
           </Link>
         </div>
       </header>
@@ -84,13 +87,13 @@ export default async function CashClosePage() {
           <Icon name="scan" className="size-6" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[16px] font-semibold">রসিদের অফিস কপি মেলান</span>
+          <span className="block text-[16px] font-semibold">{say("Match the office copies of receipts", "রসিদের অফিস কপি মেলান")}</span>
           <span className="text-[13.5px] text-muted">
             {paperTotal === 0
-              ? "আজ এখনো কোনো রসিদ নেই।"
+              ? say("No receipts yet today.", "আজ এখনো কোনো রসিদ নেই।")
               : paperDone === paperTotal
-                ? `আজকের ${bnNumber(paperTotal)}টি রসিদের সব কাগজ মিলেছে ✓`
-                : `আজকের ${bnNumber(paperTotal)}টি রসিদের ${bnNumber(paperDone)}টির কাগজ মিলেছে, ${bnNumber(paperTotal - paperDone)}টি বাকি। স্ক্যানার দিয়ে মিলিয়ে নিন।`}
+                ? say(`All the papers of today's ${bnNumber(paperTotal)} ${plural(bnNumber(paperTotal), "receipt", "receipts")} match ✓`, `আজকের ${bnNumber(paperTotal)}টি রসিদের সব কাগজ মিলেছে ✓`)
+                : say(`Papers of ${bnNumber(paperDone)} of today's ${bnNumber(paperTotal)} ${plural(bnNumber(paperTotal), "receipt", "receipts")} match, ${bnNumber(paperTotal - paperDone)} to go. Match them with the scanner.`, `আজকের ${bnNumber(paperTotal)}টি রসিদের ${bnNumber(paperDone)}টির কাগজ মিলেছে, ${bnNumber(paperTotal - paperDone)}টি বাকি। স্ক্যানার দিয়ে মিলিয়ে নিন।`)}
           </span>
         </span>
         {paperTotal > 0 ? (
@@ -98,26 +101,26 @@ export default async function CashClosePage() {
             <span className="block h-full rounded-full bg-ok" style={{ width: `${Math.round((paperDone / paperTotal) * 100)}%` }} />
           </span>
         ) : null}
-        <span className="text-[14px] font-semibold text-accent">মেলান →</span>
+        <span className="text-[14px] font-semibold text-accent">{say("Match →", "মেলান →")}</span>
       </Link>
 
       <CloseForm today={{ cashIn: Number(t.cash_in), cashOut: Number(t.cash_out), receipts: Number(t.receipts) }} start={start} />
 
       <section className="rounded-[20px] border border-line bg-card p-5">
-        <h2 className="text-[16px] font-semibold">{everyone ? "সবার ক্যাশ মেলানো" : "আমার আগের ক্যাশ মেলানো"}</h2>
-        <p className="mb-2 text-[13px] text-muted">শেষ ৬০টি</p>
+        <h2 className="text-[16px] font-semibold">{everyone ? say("Everyone's closings", "সবার ক্যাশ মেলানো") : say("My earlier closings", "আমার আগের ক্যাশ মেলানো")}</h2>
+        <p className="mb-2 text-[13px] text-muted">{say("The last 60", "শেষ ৬০টি")}</p>
         {rows.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-[14px]">
               <thead className="text-left text-[12.5px] text-muted">
                 <tr className="border-b border-line">
-                  <th className="py-2 pr-3 font-normal">দিন</th>
-                  {everyone ? <th className="py-2 pr-3 font-normal">কে</th> : null}
-                  <th className="py-2 pr-3 text-right font-normal">থাকার কথা</th>
-                  <th className="py-2 pr-3 text-right font-normal">গোনা</th>
-                  <th className="py-2 pr-3 text-right font-normal">পার্থক্য</th>
-                  <th className="py-2 pr-3 text-right font-normal">কাগজ</th>
-                  <th className="py-2 font-normal">নোট</th>
+                  <th className="py-2 pr-3 font-normal">{say("Day", "দিন")}</th>
+                  {everyone ? <th className="py-2 pr-3 font-normal">{say("Who", "কে")}</th> : null}
+                  <th className="py-2 pr-3 text-right font-normal">{say("Should be", "থাকার কথা")}</th>
+                  <th className="py-2 pr-3 text-right font-normal">{say("Counted", "গোনা")}</th>
+                  <th className="py-2 pr-3 text-right font-normal">{say("Difference", "পার্থক্য")}</th>
+                  <th className="py-2 pr-3 text-right font-normal">{say("Paper", "কাগজ")}</th>
+                  <th className="py-2 font-normal">{say("Note", "নোট")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -138,7 +141,7 @@ export default async function CashClosePage() {
                             v.tone === "ok" ? "bg-ok-soft text-ok" : v.tone === "short" ? "bg-bad-soft text-bad" : "bg-warn-soft text-warn"
                           }`}
                         >
-                          {v.tone === "ok" ? "মিলেছে" : `${taka(v.amount)} ${v.tone === "short" ? "কম" : "বেশি"}`}
+                          {v.tone === "ok" ? say("Matched", "মিলেছে") : `${taka(v.amount)} ${v.tone === "short" ? say("less", "কম") : say("more", "বেশি")}`}
                         </span>
                       </td>
                       <td className="py-2 pr-3 text-right text-[13px] whitespace-nowrap">
@@ -158,7 +161,7 @@ export default async function CashClosePage() {
             </table>
           </div>
         ) : (
-          <p className="text-sm text-muted">এখনো কেউ ক্যাশ মেলায়নি।</p>
+          <p className="text-sm text-muted">{say("Nobody has closed the cash yet.", "এখনো কেউ ক্যাশ মেলায়নি।")}</p>
         )}
       </section>
     </>

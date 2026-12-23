@@ -9,6 +9,7 @@ import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
 import type { BulkState } from "../students/bulk-actions";
 import { assignChosen } from "./actions";
 import { SuccessNotice } from "@/components/toast";
+import { plural, say } from "@/lib/say";
 
 export type AssignStudent = {
   id: string;
@@ -78,7 +79,7 @@ export function AssignList({
           {state.done}
           {state.skipped?.length ? (
             <span className="mt-1 block text-sm">
-              বাদ গেছে {bnNumber(state.skipped.length)} জন: {state.skipped.map((s) => `${s.name} (${s.reason})`).join(", ")}
+              {say(`${bnNumber(state.skipped.length)} left out: ${state.skipped.map((s) => `${s.name} (${s.reason})`).join(", ")}`, `বাদ গেছে ${bnNumber(state.skipped.length)} জন: ${state.skipped.map((s) => `${s.name} (${s.reason})`).join(", ")}`)}
             </span>
           ) : null}
         </SuccessNotice>
@@ -87,25 +88,25 @@ export function AssignList({
 
       <label className="flex items-center gap-2 text-sm text-muted">
         <input type="checkbox" checked={onlyWithout} onChange={(e) => setOnlyWithout(e.target.checked)} className="size-4" />
-        শুধু প্ল্যান ছাড়া স্টুডেন্ট দেখান
+        {say("Show only students without a plan", "শুধু প্ল্যান ছাড়া স্টুডেন্ট দেখান")}
       </label>
 
       {shown.length === 0 ? (
-        <p className="text-sm text-muted">{onlyWithout ? "সবার প্ল্যান আছে।" : "এই কোর্সে (বা ব্যাচে) কোনো চালু স্টুডেন্ট নেই।"}</p>
+        <p className="text-sm text-muted">{onlyWithout ? say("Everyone has a plan.", "সবার প্ল্যান আছে।") : say("There are no active students in this course (or batch).", "এই কোর্সে (বা ব্যাচে) কোনো চালু স্টুডেন্ট নেই।")}</p>
       ) : (
         <Table>
           <thead>
             <tr>
               {editable ? (
                 <th className="w-10">
-                  <input type="checkbox" checked={allShown} onChange={toggleAll} aria-label="দেখানো সবাইকে বাছুন" className="size-4" />
+                  <input type="checkbox" checked={allShown} onChange={toggleAll} aria-label={say("Select everyone shown", "দেখানো সবাইকে বাছুন")} className="size-4" />
                 </th>
               ) : null}
-              <th>স্টুডেন্ট</th>
-              <th>ব্যাচ</th>
-              <th>ভর্তি</th>
-              <th>এখনকার প্ল্যান</th>
-              <th className="text-right">বাকি</th>
+              <th>{say("Student", "স্টুডেন্ট")}</th>
+              <th>{say("Batch", "ব্যাচ")}</th>
+              <th>{say("Admitted", "ভর্তি")}</th>
+              <th>{say("Present plan", "এখনকার প্ল্যান")}</th>
+              <th className="text-right">{say("Due", "বাকি")}</th>
             </tr>
           </thead>
           <tbody>
@@ -117,7 +118,7 @@ export function AssignList({
                       type="checkbox"
                       checked={picked.has(s.id)}
                       onChange={() => toggle(s.id)}
-                      aria-label={`${s.name} বাছুন`}
+                      aria-label={say(`Select ${s.name}`, `${s.name} বাছুন`)}
                       className="size-4"
                     />
                   </td>
@@ -137,8 +138,8 @@ export function AssignList({
                         {p}
                       </Badge>
                     ))}
-                    {s.otherCourse ? <Badge tone="bad">অন্য কোর্সের প্ল্যান</Badge> : null}
-                    {s.plans.length === 0 && !s.otherCourse ? <Badge tone="warn">নেই</Badge> : null}
+                    {s.otherCourse ? <Badge tone="bad">{say("A plan of another course", "অন্য কোর্সের প্ল্যান")}</Badge> : null}
+                    {s.plans.length === 0 && !s.otherCourse ? <Badge tone="warn">{say("None", "নেই")}</Badge> : null}
                   </span>
                 </td>
                 <td className="text-right whitespace-nowrap">{taka(s.balance)}</td>
@@ -151,8 +152,7 @@ export function AssignList({
       {editable ? (
         plans.length === 0 ? (
           <Notice tone="warn">
-            এই কোর্সের কোনো চালু প্ল্যান নেই{drafts ? ` (খসড়া আছে ${bnNumber(drafts)}টি; চালু করলে এখানে আসবে)` : ""}। আগে প্ল্যান ট্যাবে
-            একটা প্ল্যান চালু করুন।
+            {say(`This course has no active plan${drafts ? ` (${bnNumber(drafts)} ${plural(bnNumber(drafts), "draft", "drafts")}; turn one on to see it here)` : ""}. First turn one on in the Plans tab.`, `এই কোর্সের কোনো চালু প্ল্যান নেই${drafts ? ` (খসড়া আছে ${bnNumber(drafts)}টি; চালু করলে এখানে আসবে)` : ""}। আগে প্ল্যান ট্যাবে একটা প্ল্যান চালু করুন।`)}
           </Notice>
         ) : (
           <form
@@ -165,7 +165,7 @@ export function AssignList({
               const rule = rules.find((r) => r.id === ruleId);
               if (
                 !window.confirm(
-                  `${bnNumber(picked.size)} জনকে "${planName}" প্ল্যান দেওয়া হবে${rule ? `, সাথে "${rule.name}" ছাড়` : ""}। যাঁদের আগে থেকেই আছে, তাঁরা বাদ যাবেন। চালিয়ে যাবেন?`,
+                  say(`${bnNumber(picked.size)} ${plural(bnNumber(picked.size), "student", "students")} will get the plan "${planName}"${rule ? `, with the discount "${rule.name}"` : ""}. Those who already have it are left out. Go on?`, `${bnNumber(picked.size)} জনকে "${planName}" প্ল্যান দেওয়া হবে${rule ? `, সাথে "${rule.name}" ছাড়` : ""}। যাঁদের আগে থেকেই আছে, তাঁরা বাদ যাবেন। চালিয়ে যাবেন?`),
                 )
               )
                 e.preventDefault();
@@ -175,15 +175,15 @@ export function AssignList({
             <input type="hidden" name="ids" value={[...picked].join(",")} />
             <input type="hidden" name="request_id" value={rid} />
             <input type="hidden" name="rule_request_id" value={ruleRid} />
-            <b className="text-sm">{bnNumber(picked.size)} জন বাছা</b>
+            <b className="text-sm">{say(`${bnNumber(picked.size)} selected`, `${bnNumber(picked.size)} জন বাছা`)}</b>
             <select
               name="fee_plan_id"
               value={planId}
               onChange={(e) => setPlanId(e.target.value)}
-              aria-label="প্ল্যান"
+              aria-label={say("Plan", "প্ল্যান")}
               className={`${inputClass} h-10 w-auto!`}
             >
-              <option value="">— প্ল্যান বাছুন —</option>
+              <option value="">{say("— Choose a plan —", "— প্ল্যান বাছুন —")}</option>
               {plans.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -193,33 +193,33 @@ export function AssignList({
             <select
               value={mode}
               onChange={(e) => setMode(e.target.value as "own" | "one")}
-              aria-label="কিস্তি শুরু"
+              aria-label={say("Instalments start", "কিস্তি শুরু")}
               className={`${inputClass} h-10 w-auto!`}
             >
-              <option value="own">শুরু: প্রত্যেকের ভর্তির দিন</option>
-              <option value="one">শুরু: একটা তারিখ থেকে</option>
+              <option value="own">{say("Start: each one's admission day", "শুরু: প্রত্যেকের ভর্তির দিন")}</option>
+              <option value="one">{say("Start: from one date", "শুরু: একটা তারিখ থেকে")}</option>
             </select>
             {mode === "one" ? (
-              <input type="date" name="start_on" required aria-label="শুরুর তারিখ" className={`${inputClass} h-10 w-auto!`} />
+              <input type="date" name="start_on" required aria-label={say("Start date", "শুরুর তারিখ")} className={`${inputClass} h-10 w-auto!`} />
             ) : null}
             {rules.length > 0 ? (
               <select
                 name="rule_id"
                 value={ruleId}
                 onChange={(e) => setRuleId(e.target.value)}
-                aria-label="ছাড়"
+                aria-label={say("Discount", "ছাড়")}
                 className={`${inputClass} h-10 w-auto!`}
               >
-                <option value="">ছাড়: নেই</option>
+                <option value="">{say("Discount: none", "ছাড়: নেই")}</option>
                 {rules.map((r) => (
                   <option key={r.id} value={r.id}>
-                    ছাড়: {r.name}
+                    {say(`Discount: ${r.name}`, `ছাড়: ${r.name}`)}
                   </option>
                 ))}
               </select>
             ) : null}
             <span className="flex-1" />
-            <SubmitButton disabled={picked.size === 0 || !planId}>{bnNumber(picked.size)} জনকে দিন</SubmitButton>
+            <SubmitButton disabled={picked.size === 0 || !planId}>{say(`Give to ${bnNumber(picked.size)}`, `${bnNumber(picked.size)} জনকে দিন`)}</SubmitButton>
           </form>
         )
       ) : null}

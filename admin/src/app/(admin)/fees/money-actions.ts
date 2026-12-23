@@ -11,6 +11,7 @@ import { METHOD_NAMES } from "@/lib/labels";
 import { CAN } from "@/lib/roles";
 import { exactLike } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 type Method = Database["public"]["Enums"]["payment_method"];
 
@@ -38,15 +39,15 @@ function field(formData: FormData, key: string): string {
 // Charge fields shared by one student and a whole batch.
 function readCharge(formData: FormData, errors: Record<string, string>, newLine: boolean) {
   const headId = field(formData, "fee_head_id");
-  if (!UUID.test(headId)) errors.fee_head_id = "ফি হেড বাছুন।";
+  if (!UUID.test(headId)) errors.fee_head_id = say("Choose a fee head.", "ফি হেড বাছুন।");
   const amount = parseAmount(field(formData, "amount"));
-  if (amount === null) errors.amount = "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।";
+  if (amount === null) errors.amount = say("Enter the amount (digits only, up to two decimals).", "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।");
   const label = field(formData, "label").replace(/\s+/g, " ");
   const dueOn = parseDate(field(formData, "due_on"));
   if (newLine) {
-    if (!label) errors.label = "কিস্তির নাম লিখুন।";
-    else if (label.length > 80) errors.label = "৮০ অক্ষরের মধ্যে রাখুন।";
-    if (!dueOn) errors.due_on = "শেষ তারিখ দিন।";
+    if (!label) errors.label = say("Write the instalment's name.", "কিস্তির নাম লিখুন।");
+    else if (label.length > 80) errors.label = say("Keep it within 80 characters.", "৮০ অক্ষরের মধ্যে রাখুন।");
+    if (!dueOn) errors.due_on = say("Enter the due date.", "শেষ তারিখ দিন।");
   }
   const note = field(formData, "note").slice(0, 300);
   const requestId = field(formData, "request_id");
@@ -60,13 +61,13 @@ function readCharge(formData: FormData, errors: Record<string, string>, newLine:
 export async function assignPlanToStudent(studentId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
   await requireRole(CAN.editFees);
   const values = typed(formData);
-  if (!UUID.test(studentId)) return { message: "স্টুডেন্টকে পাওয়া যায়নি।", values };
+  if (!UUID.test(studentId)) return { message: say("The student was not found.", "স্টুডেন্টকে পাওয়া যায়নি।"), values };
   const planId = field(formData, "plan_id");
   const startRaw = field(formData, "start_on");
   const startOn = parseDate(startRaw);
   const errors: Record<string, string> = {};
-  if (!UUID.test(planId)) errors.plan_id = "প্ল্যান বাছুন।";
-  if (startRaw && !startOn) errors.start_on = "সঠিক তারিখ দিন।";
+  if (!UUID.test(planId)) errors.plan_id = say("Choose a plan.", "প্ল্যান বাছুন।");
+  if (startRaw && !startOn) errors.start_on = say("Enter a correct date.", "সঠিক তারিখ দিন।");
   if (Object.keys(errors).length) return { errors, values };
 
   const supabase = await createClient();
@@ -83,12 +84,12 @@ export async function assignPlanToStudent(studentId: string, _prev: MoneyFormSta
 export async function addStudentCharge(studentId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
   await requireRole(CAN.editFees);
   const values = typed(formData);
-  if (!UUID.test(studentId)) return { message: "স্টুডেন্টকে পাওয়া যায়নি।", values };
+  if (!UUID.test(studentId)) return { message: say("The student was not found.", "স্টুডেন্টকে পাওয়া যায়নি।"), values };
   const existing = field(formData, "where") === "existing";
   const errors: Record<string, string> = {};
   const c = readCharge(formData, errors, !existing);
   const installmentId = field(formData, "installment_id");
-  if (existing && !UUID.test(installmentId)) errors.installment_id = "কোন কিস্তির সাথে যোগ হবে বাছুন।";
+  if (existing && !UUID.test(installmentId)) errors.installment_id = say("Choose the instalment to add it to.", "কোন কিস্তির সাথে যোগ হবে বাছুন।");
   if (Object.keys(errors).length) return { errors, values };
 
   const supabase = await createClient();
@@ -114,14 +115,14 @@ export async function addStudentCharge(studentId: string, _prev: MoneyFormState,
 export async function assignPlanToBatch(batchId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
   await requireRole(CAN.editFees);
   const values = typed(formData);
-  if (!UUID.test(batchId)) return { message: "ব্যাচটি পাওয়া যায়নি।", values };
+  if (!UUID.test(batchId)) return { message: say("The batch was not found.", "ব্যাচটি পাওয়া যায়নি।"), values };
   const planId = field(formData, "plan_id");
   const oneDate = field(formData, "start_mode") === "one";
   const startOn = parseDate(field(formData, "start_on"));
   const requestId = field(formData, "request_id");
   const errors: Record<string, string> = {};
-  if (!UUID.test(planId)) errors.plan_id = "প্ল্যান বাছুন।";
-  if (oneDate && !startOn) errors.start_on = "তারিখ দিন।";
+  if (!UUID.test(planId)) errors.plan_id = say("Choose a plan.", "প্ল্যান বাছুন।");
+  if (oneDate && !startOn) errors.start_on = say("Enter the date.", "তারিখ দিন।");
   if (Object.keys(errors).length) return { errors, values };
 
   const supabase = await createClient();
@@ -142,7 +143,7 @@ export async function assignPlanToBatch(batchId: string, _prev: MoneyFormState, 
 export async function addBatchCharge(batchId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
   await requireRole(CAN.editFees);
   const values = typed(formData);
-  if (!UUID.test(batchId)) return { message: "ব্যাচটি পাওয়া যায়নি।", values };
+  if (!UUID.test(batchId)) return { message: say("The batch was not found.", "ব্যাচটি পাওয়া যায়নি।"), values };
   const errors: Record<string, string> = {};
   const c = readCharge(formData, errors, true);
   if (Object.keys(errors).length) return { errors, values };
@@ -171,7 +172,7 @@ export async function addBatchCharge(batchId: string, _prev: MoneyFormState, for
 export async function giveStudentDiscount(studentId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
   await requireRole(CAN.approve);
   const values = typed(formData);
-  if (!UUID.test(studentId)) return { message: "স্টুডেন্টকে পাওয়া যায়নি।", values };
+  if (!UUID.test(studentId)) return { message: say("The student was not found.", "স্টুডেন্টকে পাওয়া যায়নি।"), values };
   const where = field(formData, "where");
   const installmentId = field(formData, "installment_id");
   const headId = field(formData, "fee_head_id");
@@ -183,7 +184,7 @@ export async function giveStudentDiscount(studentId: string, _prev: MoneyFormSta
 
   // Under a rule: the rule gives the head and the reason; what was typed is a note.
   if (UUID.test(ruleId)) {
-    if (amount === null) return { errors: { amount: "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।" }, values };
+    if (amount === null) return { errors: { amount: say("Enter the amount (digits only, up to two decimals).", "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।") }, values };
     const supabase = await createClient();
     const { data, error } = await supabase.rpc("give_rule_discount", {
       p_student_id: studentId,
@@ -200,10 +201,10 @@ export async function giveStudentDiscount(studentId: string, _prev: MoneyFormSta
     redirect(`/students/${studentId}?done=${pending ? "discount_pending" : "discount"}`);
   }
 
-  if (where === "installment" && !UUID.test(installmentId)) errors.installment_id = "কোন কিস্তিতে বাছুন।";
-  if (where === "head" && !UUID.test(headId)) errors.fee_head_id = "কোন ফি হেডে বাছুন।";
-  if (amount === null) errors.amount = "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।";
-  if (!reason) errors.reason = "কারণ লিখুন।";
+  if (where === "installment" && !UUID.test(installmentId)) errors.installment_id = say("Choose an instalment.", "কোন কিস্তিতে বাছুন।");
+  if (where === "head" && !UUID.test(headId)) errors.fee_head_id = say("Choose a fee head.", "কোন ফি হেডে বাছুন।");
+  if (amount === null) errors.amount = say("Enter the amount (digits only, up to two decimals).", "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।");
+  if (!reason) errors.reason = say("Write the reason.", "কারণ লিখুন।");
   if (Object.keys(errors).length) return { errors, values };
 
   const supabase = await createClient();
@@ -230,10 +231,10 @@ export async function giveStudentDiscount(studentId: string, _prev: MoneyFormSta
 export async function requestReceiptCancel(receiptId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
   await requireRole(CAN.approve);
   const values = typed(formData);
-  if (!UUID.test(receiptId)) return { message: "রসিদটি পাওয়া যায়নি।", values };
+  if (!UUID.test(receiptId)) return { message: say("The receipt was not found.", "রসিদটি পাওয়া যায়নি।"), values };
   const reason = field(formData, "reason").replace(/\s+/g, " ").slice(0, 300);
   const requestId = field(formData, "request_id");
-  if (!reason) return { errors: { reason: "কেন বাতিল, লিখুন।" }, values };
+  if (!reason) return { errors: { reason: say("Write why it is cancelled.", "কেন বাতিল, লিখুন।") }, values };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("request_receipt_cancel", {
@@ -252,10 +253,10 @@ export async function requestReceiptCancel(receiptId: string, _prev: MoneyFormSt
 export async function cancelReceiptNow(receiptId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
   await requireRole(CAN.cancelReceiptNow);
   const values = typed(formData);
-  if (!UUID.test(receiptId)) return { message: "রসিদটি পাওয়া যায়নি।", values };
+  if (!UUID.test(receiptId)) return { message: say("The receipt was not found.", "রসিদটি পাওয়া যায়নি।"), values };
   const reason = field(formData, "reason").replace(/\s+/g, " ").slice(0, 300);
   const requestId = field(formData, "request_id");
-  if (!reason) return { errors: { reason: "কেন বাতিল, লিখুন।" }, values };
+  if (!reason) return { errors: { reason: say("Write why it is cancelled.", "কেন বাতিল, লিখুন।") }, values };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("cancel_receipt_now", {
@@ -280,19 +281,19 @@ export async function reissueReceipt(
 ): Promise<MoneyFormState> {
   await requireRole(needsCancel ? CAN.cancelReceiptNow : CAN.takePayment);
   const values = typed(formData);
-  if (!UUID.test(receiptId)) return { message: "রসিদটি পাওয়া যায়নি।", values };
+  if (!UUID.test(receiptId)) return { message: say("The receipt was not found.", "রসিদটি পাওয়া যায়নি।"), values };
   const errors: Record<string, string> = {};
   const reason = field(formData, "reason").replace(/\s+/g, " ").slice(0, 300);
-  if (needsCancel && !reason) errors.reason = "আগের রসিদে কী ভুল ছিল, লিখুন।";
+  if (needsCancel && !reason) errors.reason = say("Write what was wrong in the earlier receipt.", "আগের রসিদে কী ভুল ছিল, লিখুন।");
   const code = field(formData, "student_code").slice(0, 40);
-  if (!code) errors.student_code = "স্টুডেন্টের ID লিখুন।";
+  if (!code) errors.student_code = say("Enter the student's ID.", "স্টুডেন্টের ID লিখুন।");
   const amount = parseAmount(field(formData, "amount"));
-  if (amount === null) errors.amount = "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।";
+  if (amount === null) errors.amount = say("Enter the amount (digits only, up to two decimals).", "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।");
   const method = field(formData, "method") as Method;
-  if (!Object.hasOwn(METHOD_NAMES, method) || method === "online") errors.method = "মাধ্যম বাছুন।";
+  if (!Object.hasOwn(METHOD_NAMES, method) || method === "online") errors.method = say("Choose a method.", "মাধ্যম বাছুন।");
   const reference = field(formData, "reference").slice(0, 80);
   if (method !== "cash" && method !== "other" && !reference && !errors.method)
-    errors.reference = "বিকাশ/ব্যাংকের লেনদেন নম্বর (TrxID) লিখুন।";
+    errors.reference = say("Enter the bKash or bank transaction number (TrxID).", "বিকাশ/ব্যাংকের লেনদেন নম্বর (TrxID) লিখুন।");
   const note = field(formData, "note").slice(0, 300);
   const requestId = field(formData, "request_id");
   if (Object.keys(errors).length) return { errors, values };
@@ -303,8 +304,8 @@ export async function reissueReceipt(
     .select("id")
     .ilike("student_code", exactLike(code)) // IDs are unique whatever their case
     .maybeSingle();
-  if (findError) return { message: "স্টুডেন্টকে খোঁজা যায়নি। আবার চেষ্টা করুন।", values };
-  if (!student) return { errors: { student_code: "এই ID-র কোনো স্টুডেন্ট নেই।" }, values };
+  if (findError) return { message: say("The student could not be looked up. Please try again.", "স্টুডেন্টকে খোঁজা যায়নি। আবার চেষ্টা করুন।"), values };
+  if (!student) return { errors: { student_code: say("No student has this ID.", "এই ID-র কোনো স্টুডেন্ট নেই।") }, values };
 
   const { data, error } = await supabase.rpc("reissue_receipt", {
     p_receipt_id: receiptId,
@@ -328,15 +329,15 @@ export async function reissueReceipt(
 export async function requestRefund(receiptId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
   await requireRole(CAN.approve);
   const values = typed(formData);
-  if (!UUID.test(receiptId)) return { message: "রসিদটি পাওয়া যায়নি।", values };
+  if (!UUID.test(receiptId)) return { message: say("The receipt was not found.", "রসিদটি পাওয়া যায়নি।"), values };
   const amount = parseAmount(field(formData, "amount"));
   const method = field(formData, "method");
   const reason = field(formData, "reason").replace(/\s+/g, " ").slice(0, 300);
   const requestId = field(formData, "request_id");
   const errors: Record<string, string> = {};
-  if (amount === null) errors.amount = "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।";
-  if (!isRefundMethod(method)) errors.method = "কীভাবে ফেরত দেবেন বাছুন।";
-  if (!reason) errors.reason = "কেন ফেরত, লিখুন।";
+  if (amount === null) errors.amount = say("Enter the amount (digits only, up to two decimals).", "টাকার পরিমাণ লিখুন (শুধু সংখ্যা, দুই দশমিক পর্যন্ত)।");
+  if (!isRefundMethod(method)) errors.method = say("Choose how you will refund it.", "কীভাবে ফেরত দেবেন বাছুন।");
+  if (!reason) errors.reason = say("Write why it is refunded.", "কেন ফেরত, লিখুন।");
   if (Object.keys(errors).length || !isRefundMethod(method)) return { errors, values };
 
   const supabase = await createClient();

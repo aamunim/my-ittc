@@ -3,6 +3,7 @@ import { Card, btn } from "@/components/ui";
 import { collectedPercent, courseCollection, coursesWithoutPlan, groupGaps, staleFixedPlans } from "@/lib/fee-overview";
 import { bnDate, bnNumber, taka, todayDhaka } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { plural, say } from "@/lib/say";
 
 const GAP_LIMIT = 1000;
 const SHOW_STUDENTS = 12;
@@ -51,40 +52,39 @@ export async function OverviewTab() {
 
   return (
     <>
-      <section aria-label="সারসংক্ষেপ" className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      <section aria-label={say("Overview", "সারসংক্ষেপ")} className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <Card className="px-4 py-3">
-          <div className="text-[13px] text-muted">চালু প্ল্যান</div>
-          <div className="text-[22px] font-bold">{bnNumber(activePlans.length)}টি</div>
-          <div className="text-xs text-muted">{bnNumber(new Set(activePlans.map((p) => p.course_id)).size)}টি কোর্সে</div>
+          <div className="text-[13px] text-muted">{say("Active plans", "চালু প্ল্যান")}</div>
+          <div className="text-[22px] font-bold">{say(`${bnNumber(activePlans.length)}`, `${bnNumber(activePlans.length)}টি`)}</div>
+          <div className="text-xs text-muted">{say(`in ${bnNumber(new Set(activePlans.map((p) => p.course_id)).size)} ${plural(bnNumber(new Set(activePlans.map((p) => p.course_id)).size), "course", "courses")}`, `${bnNumber(new Set(activePlans.map((p) => p.course_id)).size)}টি কোর্সে`)}</div>
         </Card>
         <Card className="px-4 py-3">
-          <div className="text-[13px] text-muted">প্ল্যান থেকে মোট বিল</div>
+          <div className="text-[13px] text-muted">{say("Total billed from plans", "প্ল্যান থেকে মোট বিল")}</div>
           <div className="text-[22px] font-bold">{taka(billed)}</div>
           <div className="text-xs text-muted">
-            বাকি {taka(balance)} · মেয়াদ পার {taka(overdue)}
+            {say(`Due ${taka(balance)} · overdue ${taka(overdue)}`, `বাকি ${taka(balance)} · মেয়াদ পার ${taka(overdue)}`)}
           </div>
         </Card>
         <Card className="px-4 py-3">
-          <div className="text-[13px] text-muted">আদায় হয়েছে</div>
+          <div className="text-[13px] text-muted">{say("Collected", "আদায় হয়েছে")}</div>
           <div className="text-[22px] font-bold">{pct === null ? "—" : `${bnNumber(pct)}%`}</div>
-          <Meter pct={pct ?? 0} label="মোট আদায়" />
+          <Meter pct={pct ?? 0} label={say("Total collected", "মোট আদায়")} />
         </Card>
         <Card className={`px-4 py-3 ${gapCount > 0 ? "border-warn-line! bg-warn-soft!" : ""}`}>
-          <div className="text-[13px] text-muted">ফি-তে গোলমাল</div>
+          <div className="text-[13px] text-muted">{say("Fee problems", "ফি-তে গোলমাল")}</div>
           <div className={`text-[22px] font-bold ${gapCount > 0 ? "text-warn" : ""}`}>
-            {bnNumber(gapCount)}
-            {gapCount >= GAP_LIMIT ? "+" : ""} জন
+            {say(`${bnNumber(gapCount)}${gapCount >= GAP_LIMIT ? "+" : ""}`, `${bnNumber(gapCount)}${gapCount >= GAP_LIMIT ? "+" : ""} জন`)}
           </div>
-          <div className="text-xs text-muted">প্ল্যান নেই বা অন্য কোর্সের প্ল্যান</div>
+          <div className="text-xs text-muted">{say("No plan, or a plan of another course", "প্ল্যান নেই বা অন্য কোর্সের প্ল্যান")}</div>
         </Card>
       </section>
 
       <div className="grid items-start gap-3 lg:grid-cols-[1.4fr_1fr]">
         <Card className="flex flex-col p-5">
-          <h2 className="text-lg font-semibold">যা দেখা দরকার</h2>
+          <h2 className="text-lg font-semibold">{say("What needs a look", "যা দেখা দরকার")}</h2>
           {issues === 0 ? (
             <p className="mt-2 rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">
-              সব ঠিক আছে: প্রত্যেক চালু স্টুডেন্টের নিজের কোর্সের প্ল্যান আছে।
+              {say("All is well: every active student has a plan of their own course.", "সব ঠিক আছে: প্রত্যেক চালু স্টুডেন্টের নিজের কোর্সের প্ল্যান আছে।")}
             </p>
           ) : (
             <ul className="mt-1 divide-y divide-line">
@@ -92,11 +92,11 @@ export async function OverviewTab() {
                 <Issue key={g.courseId} tone="warn">
                   <details>
                     <summary className="cursor-pointer">
-                      <b>{g.course}</b>: {bnNumber(g.students.length)} জন চালু স্টুডেন্টকে কোনো প্ল্যান দেওয়া হয়নি
+                      <b>{g.course}</b>{say(`: ${bnNumber(g.students.length)} active ${plural(bnNumber(g.students.length), "student has", "students have")} no plan`, `: ${bnNumber(g.students.length)} জন চালু স্টুডেন্টকে কোনো প্ল্যান দেওয়া হয়নি`)}
                     </summary>
                     <StudentLinks students={g.students} plan />
                     <Link href={`/fees?tab=assign&course=${g.courseId}`} className={`${btn.link} mt-2 inline-block text-sm`}>
-                      একসাথে প্ল্যান দিন →
+                      {say("Give plans together →", "একসাথে প্ল্যান দিন →")}
                     </Link>
                   </details>
                 </Issue>
@@ -105,7 +105,7 @@ export async function OverviewTab() {
                 <Issue tone="bad">
                   <details>
                     <summary className="cursor-pointer">
-                      {bnNumber(otherCourse.length)} জনের প্ল্যান অন্য কোর্সের (সম্ভবত পরে কোর্স বদলানো হয়েছে)
+                      {say(`${bnNumber(otherCourse.length)} ${plural(bnNumber(otherCourse.length), "student has", "students have")} a plan of another course (the course was probably changed later)`, `${bnNumber(otherCourse.length)} জনের প্ল্যান অন্য কোর্সের (সম্ভবত পরে কোর্স বদলানো হয়েছে)`)}
                     </summary>
                     <StudentLinks students={otherCourse} />
                   </details>
@@ -114,25 +114,24 @@ export async function OverviewTab() {
               {stale.map((p) => (
                 <Issue key={p.id} tone="warn">
                   <Link href={`/fees/plans/${p.id}`} className="hover:text-accent">
-                    <b>{p.name}</b>: কিস্তি &ldquo;{p.label}&rdquo;-এর তারিখ ({bnDate(p.due_on)}) পার হয়ে গেছে
-                    {p.count > 1 ? `, মোট ${bnNumber(p.count)}টি কিস্তির` : ""}। এখন কাউকে দিলে সেটা শুরু থেকেই মেয়াদোত্তীর্ণ হবে →
+                    <b>{p.name}</b>{say(`: the date of instalment “${p.label}” (${bnDate(p.due_on)}) has passed${p.count > 1 ? `, ${bnNumber(p.count)} instalments in all` : ""}. Anyone given it now would be overdue from the start →`, `: কিস্তি “${p.label}”-এর তারিখ (${bnDate(p.due_on)}) পার হয়ে গেছে${p.count > 1 ? `, মোট ${bnNumber(p.count)}টি কিস্তির` : ""}। এখন কাউকে দিলে সেটা শুরু থেকেই মেয়াদোত্তীর্ণ হবে →`)}
                   </Link>
                 </Issue>
               ))}
               {bare.map((c) => (
                 <Issue key={c.id} tone="warn">
-                  <b>{c.name}</b> কোর্সের কোনো চালু প্ল্যান নেই
+                  <b>{c.name}</b>{say(" The course has no active plan", " কোর্সের কোনো চালু প্ল্যান নেই")}
                 </Issue>
               ))}
             </ul>
           )}
-          <p className="mt-3 text-xs text-muted">ইমপোর্ট করে আনা স্টুডেন্টদের পুরনো হিসাব প্ল্যান ছাড়া আসে, তাই তাঁরা এখানে গোনা হন না।</p>
+          <p className="mt-3 text-xs text-muted">{say("Students brought in by import have their old accounts without a plan, so they are not counted here.", "ইমপোর্ট করে আনা স্টুডেন্টদের পুরনো হিসাব প্ল্যান ছাড়া আসে, তাই তাঁরা এখানে গোনা হন না।")}</p>
         </Card>
 
         <Card className="p-5">
-          <h2 className="text-lg font-semibold">কোর্স অনুযায়ী আদায়</h2>
+          <h2 className="text-lg font-semibold">{say("Collected by course", "কোর্স অনুযায়ী আদায়")}</h2>
           {byCourse.length === 0 ? (
-            <p className="mt-2 text-sm text-muted">এখনো কাউকে প্ল্যান দেওয়া হয়নি।</p>
+            <p className="mt-2 text-sm text-muted">{say("No plan has been given to anyone yet.", "এখনো কাউকে প্ল্যান দেওয়া হয়নি।")}</p>
           ) : (
             <ul className="mt-2 flex flex-col gap-3">
               {byCourse.map((c) => {
@@ -147,7 +146,7 @@ export async function OverviewTab() {
                         {taka(c.paid)} / {taka(c.billed)} · <b className="text-ink">{bnNumber(p)}%</b>
                       </span>
                     </div>
-                    <Meter pct={p} label={`${c.course}: আদায়`} />
+                    <Meter pct={p} label={say(`${c.course}: collected`, `${c.course}: আদায়`)} />
                   </li>
                 );
               })}
@@ -203,9 +202,9 @@ function StudentLinks({
         </Link>
       ))}
       {students.length > shown.length ? (
-        <span className="px-1 py-0.5 text-[13px] text-muted">আরো {bnNumber(students.length - shown.length)} জন</span>
+        <span className="px-1 py-0.5 text-[13px] text-muted">{say(`${bnNumber(students.length - shown.length)} more`, `আরো ${bnNumber(students.length - shown.length)} জন`)}</span>
       ) : null}
-      {plan ? <p className="w-full text-xs text-muted">নামে ক্লিক করলে সেই স্টুডেন্টকে প্ল্যান দেওয়ার পাতা খুলবে।</p> : null}
+      {plan ? <p className="w-full text-xs text-muted">{say("Click a name to open the page for giving that student a plan.", "নামে ক্লিক করলে সেই স্টুডেন্টকে প্ল্যান দেওয়ার পাতা খুলবে।")}</p> : null}
     </div>
   );
 }

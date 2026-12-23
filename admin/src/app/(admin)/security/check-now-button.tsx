@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "@/components/toast";
 import { btn } from "@/components/ui";
+import { say } from "@/lib/say";
 import { checkIntegrityNow } from "./actions";
 
 export function CheckNowButton() {
@@ -21,14 +22,14 @@ export function CheckNowButton() {
           router.refresh();
         }
       } catch {
-        setError("সার্ভারের উত্তর আসেনি। আবার চেষ্টা করুন।");
+        setError(say("The server did not answer. Please try again.", "সার্ভারের উত্তর আসেনি। আবার চেষ্টা করুন।"));
       }
     });
   }
   return (
     <span className="flex flex-col items-start gap-1">
       <button type="button" disabled={pending} onClick={run} className={btn.secondary}>
-        {pending ? "যাচাই হচ্ছে…" : "এখনই যাচাই করুন"}
+        {pending ? say("Checking…", "যাচাই হচ্ছে…") : say("Check now", "এখনই যাচাই করুন")}
       </button>
       {error ? <span className="text-[12px] text-bad">{error}</span> : null}
     </span>

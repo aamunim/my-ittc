@@ -1,5 +1,6 @@
 import type { IconName } from "@/components/icons";
 import type { StaffRole } from "@/lib/roles";
+import { say } from "@/lib/say";
 
 export type NavItem = { href: string; label: string; icon: IconName; roles?: readonly StaffRole[] };
 export type NavGroup = { label: string; items: NavItem[] };
@@ -8,41 +9,85 @@ export type NavGroup = { label: string; items: NavItem[] };
 // again on their own.
 export const NAV_GROUPS: NavGroup[] = [
   {
-    label: "প্রতিদিনের কাজ",
+    get label() {
+    return say("Daily work", "প্রতিদিনের কাজ");
+  },
     items: [
-      { href: "/", label: "ড্যাশবোর্ড", icon: "home" },
-      { href: "/counter", label: "কাউন্টার মোড", icon: "cash", roles: ["super_admin", "accounts", "cashier"] },
-      { href: "/students", label: "স্টুডেন্ট", icon: "users" },
-      { href: "/receipts", label: "রসিদ", icon: "receipt" },
-      { href: "/approvals", label: "অনুমোদন", icon: "check" },
-      { href: "/scan", label: "স্ক্যানার", icon: "scan" },
+      { href: "/", get label() {
+    return say("Dashboard", "ড্যাশবোর্ড");
+  }, icon: "home" },
+      { href: "/counter", get label() {
+    return say("Counter mode", "কাউন্টার মোড");
+  }, icon: "cash", roles: ["super_admin", "accounts", "cashier"] },
+      { href: "/students", get label() {
+    return say("Students", "স্টুডেন্ট");
+  }, icon: "users" },
+      { href: "/receipts", get label() {
+    return say("Receipts", "রসিদ");
+  }, icon: "receipt" },
+      { href: "/approvals", get label() {
+    return say("Approvals", "অনুমোদন");
+  }, icon: "check" },
+      { href: "/scan", get label() {
+    return say("Scanner", "স্ক্যানার");
+  }, icon: "scan" },
     ],
   },
   {
-    label: "হিসাব",
+    get label() {
+    return say("Accounts", "হিসাব");
+  },
     items: [
-      { href: "/reports", label: "রিপোর্ট", icon: "chart" },
-      { href: "/bank", label: "ব্যাংকে জমা", icon: "money", roles: ["super_admin", "accounts", "cashier"] },
-      { href: "/sms", label: "বকেয়ার SMS", icon: "message", roles: ["super_admin", "accounts"] },
-      { href: "/fees", label: "ফি সেটআপ", icon: "fee" },
-      { href: "/courses", label: "কোর্স ও ব্যাচ", icon: "book" },
+      { href: "/reports", get label() {
+    return say("Reports", "রিপোর্ট");
+  }, icon: "chart" },
+      { href: "/bank", get label() {
+    return say("Bank deposits", "ব্যাংকে জমা");
+  }, icon: "money", roles: ["super_admin", "accounts", "cashier"] },
+      { href: "/sms", get label() {
+    return say("Due reminders (SMS)", "বকেয়ার SMS");
+  }, icon: "message", roles: ["super_admin", "accounts"] },
+      { href: "/fees", get label() {
+    return say("Fee setup", "ফি সেটআপ");
+  }, icon: "fee" },
+      { href: "/courses", get label() {
+    return say("Courses and batches", "কোর্স ও ব্যাচ");
+  }, icon: "book" },
     ],
   },
   {
-    label: "ছাপা ও তথ্য",
+    get label() {
+    return say("Printing and data", "ছাপা ও তথ্য");
+  },
     items: [
-      { href: "/receipt-designer", label: "রিসিট ডিজাইনার", icon: "pen", roles: ["super_admin", "accounts"] },
-      { href: "/id-cards", label: "আইডি কার্ড", icon: "card", roles: ["super_admin", "accounts"] },
-      { href: "/import", label: "ছাত্র ইমপোর্ট", icon: "upload", roles: ["super_admin", "accounts"] },
+      { href: "/receipt-designer", get label() {
+    return say("Receipt designer", "রিসিট ডিজাইনার");
+  }, icon: "pen", roles: ["super_admin", "accounts"] },
+      { href: "/id-cards", get label() {
+    return say("ID cards", "আইডি কার্ড");
+  }, icon: "card", roles: ["super_admin", "accounts"] },
+      { href: "/import", get label() {
+    return say("Import students", "ছাত্র ইমপোর্ট");
+  }, icon: "upload", roles: ["super_admin", "accounts"] },
     ],
   },
   {
-    label: "নিয়ন্ত্রণ",
+    get label() {
+    return say("Control", "নিয়ন্ত্রণ");
+  },
     items: [
-      { href: "/audit", label: "অডিট লগ", icon: "eye", roles: ["super_admin", "accounts"] },
-      { href: "/staff", label: "স্টাফ", icon: "shield", roles: ["super_admin"] },
-      { href: "/security", label: "নিরাপত্তা", icon: "lock", roles: ["super_admin"] },
-      { href: "/settings", label: "সেটিং", icon: "gear", roles: ["super_admin"] },
+      { href: "/audit", get label() {
+    return say("Audit log", "অডিট লগ");
+  }, icon: "eye", roles: ["super_admin", "accounts"] },
+      { href: "/staff", get label() {
+    return say("Staff", "স্টাফ");
+  }, icon: "shield", roles: ["super_admin"] },
+      { href: "/security", get label() {
+    return say("Security", "নিরাপত্তা");
+  }, icon: "lock", roles: ["super_admin"] },
+      { href: "/settings", get label() {
+    return say("Settings", "সেটিং");
+  }, icon: "gear", roles: ["super_admin"] },
     ],
   },
 ];

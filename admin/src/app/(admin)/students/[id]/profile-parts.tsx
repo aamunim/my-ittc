@@ -2,19 +2,32 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { Badge } from "@/components/ui";
-import { bnDate, bnNumber, bnTime, taka } from "@/lib/format";
+import { bnDate, bnNumber, bnTime, taka, bnShortDay } from "@/lib/format";
 import { INSTALLMENT_STATUS } from "@/lib/labels";
 import { type Money, type TimelineEvent, groupByDay, paidPercent, paidShare } from "@/lib/student-profile";
+import { say } from "@/lib/say";
 
 // The pieces of the student page, all drawn on the server.
 
 export const TABS = [
-  { key: "summary", label: "সারাংশ" },
-  { key: "installments", label: "কিস্তি" },
-  { key: "receipts", label: "রিসিট" },
-  { key: "ledger", label: "হিসাবের খাতা" },
-  { key: "card", label: "কার্ড ও ছবি" },
-  { key: "history", label: "ইতিহাস" },
+  { key: "summary", get label() {
+    return say("Summary", "সারাংশ");
+  } },
+  { key: "installments", get label() {
+    return say("Instalments", "কিস্তি");
+  } },
+  { key: "receipts", get label() {
+    return say("Receipts", "রিসিট");
+  } },
+  { key: "ledger", get label() {
+    return say("Ledger", "হিসাবের খাতা");
+  } },
+  { key: "card", get label() {
+    return say("Card and photo", "কার্ড ও ছবি");
+  } },
+  { key: "history", get label() {
+    return say("History", "ইতিহাস");
+  } },
 ] as const;
 export type TabKey = (typeof TABS)[number]["key"];
 
@@ -71,7 +84,7 @@ export function Donut({ money, size = 164 }: { money: Money; size?: number }) {
       </svg>
       <div className="absolute inset-0 grid place-content-center text-center leading-tight">
         <b className="text-[28px]">{bnNumber(paidPercent(money))}%</b>
-        <span className="text-[12px] text-[#bfe3f2]">পরিশোধিত</span>
+        <span className="text-[12px] text-[#bfe3f2]">{say("Paid", "পরিশোধিত")}</span>
       </div>
     </div>
   );
@@ -103,7 +116,7 @@ export function Hero({
       {photoUrl ? (
         // A signed link to a private file: next/image would fetch and cache it on the server.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={photoUrl} alt="স্টুডেন্টের ছবি" className="size-full rounded-[17px] object-cover" />
+        <img src={photoUrl} alt={say("Photo of the student", "স্টুডেন্টের ছবি")} className="size-full rounded-[17px] object-cover" />
       ) : (
         <span className="grid size-full place-items-center text-[44px] font-bold text-white max-sm:text-[36px]">
           {[...name.trim()][0] ?? "?"}
@@ -123,7 +136,7 @@ export function Hero({
         <span className="absolute -top-20 -right-16 size-72 rounded-full bg-white/5" />
       </span>
       {photoHref ? (
-        <Link href={photoHref} title="ছবি বদলান" className="w-fit rounded-[20px]">
+        <Link href={photoHref} title={say("Change the photo", "ছবি বদলান")} className="w-fit rounded-[20px]">
           {avatar}
         </Link>
       ) : (
@@ -147,19 +160,19 @@ export function Hero({
         <Donut money={money} />
         <dl className="grid grid-cols-2 gap-x-5 gap-y-2 text-[13px] text-[#cfe6f0]">
           <div>
-            <dt>মোট ফি</dt>
+            <dt>{say("Total fee", "মোট ফি")}</dt>
             <dd className="text-[16px] font-bold text-white">{taka(money.charged)}</dd>
           </div>
           <div>
-            <dt>দেওয়া</dt>
+            <dt>{say("Given", "দেওয়া")}</dt>
             <dd className="text-[16px] font-bold text-white">{taka(net)}</dd>
           </div>
           <div>
-            <dt>ছাড়</dt>
+            <dt>{say("Discount", "ছাড়")}</dt>
             <dd className="text-[16px] font-bold text-white">{taka(money.discounted)}</dd>
           </div>
           <div>
-            <dt>বাকি</dt>
+            <dt>{say("Due", "বাকি")}</dt>
             <dd className="text-[16px] font-bold text-[#ffd166]">{taka(money.balance)}</dd>
           </div>
         </dl>
@@ -198,7 +211,7 @@ export function Tabs({
   counts: Partial<Record<TabKey, { n: number; alert?: boolean }>>;
 }) {
   return (
-    <nav aria-label="স্টুডেন্টের তথ্য" className="flex gap-1 overflow-x-auto rounded-2xl bg-[#e8eef2] p-1">
+    <nav aria-label={say("Student's details", "স্টুডেন্টের তথ্য")} className="flex gap-1 overflow-x-auto rounded-2xl bg-[#e8eef2] p-1">
       {TABS.map((t) => {
         const on = t.key === current;
         const c = counts[t.key];
@@ -281,10 +294,10 @@ export function InstallmentRail({ steps }: { steps: RailStep[] }) {
             <div className="mt-1.5 text-[13.5px] font-semibold">{s.label}</div>
             <div className={`text-[12px] ${late ? "text-bad" : "text-muted"}`}>
               {s.due ? shortDate(s.due) : "—"}
-              {late ? " · পেরিয়েছে" : ""}
+              {late ? say(" · late", " · পেরিয়েছে") : ""}
             </div>
             <div className={`text-[13px] ${late ? "font-bold text-bad" : part ? "text-warn" : "text-muted"}`}>
-              {paid ? taka(s.amount) : `${taka(s.balance)} বাকি`}
+              {paid ? taka(s.amount) : say(`${taka(s.balance)} to go`, `${taka(s.balance)} বাকি`)}
             </div>
           </li>
         );
@@ -298,7 +311,7 @@ function Tick({ className }: { className: string }) {
     <svg
       viewBox="0 0 24 24"
       className={className}
-      aria-label="পরিশোধ"
+      aria-label={say("Paid", "পরিশোধ")}
       fill="none"
       stroke="currentColor"
       strokeWidth="3"
@@ -310,10 +323,9 @@ function Tick({ className }: { className: string }) {
   );
 }
 
-const MONTH = new Intl.DateTimeFormat("bn-BD", { day: "numeric", month: "short", timeZone: "Asia/Dhaka" });
 export function shortDate(d: string): string {
   const t = /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T12:00:00+06:00`) : new Date(d);
-  return Number.isNaN(t.getTime()) ? "—" : MONTH.format(t);
+  return bnShortDay(t);
 }
 
 export function Stat({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "bad" | "ok" }) {
@@ -364,28 +376,27 @@ export function InstallmentCards({ items }: { items: InstallmentCardData[] }) {
                   <b className="text-[15.5px]">{i.label}</b>
                   <Badge tone={st.tone}>{st.label}</Badge>
                 </div>
-                <div className="text-[13px] text-muted">শেষ তারিখ {bnDate(i.due)}</div>
+                <div className="text-[13px] text-muted">{say(`Due date ${bnDate(i.due)}`, `শেষ তারিখ ${bnDate(i.due)}`)}</div>
               </div>
               <div className="text-right">
                 <div className={`text-[17px] font-bold ${i.balance > 0 ? (i.status === "overdue" ? "text-bad" : "") : "text-ok"}`}>
                   {taka(i.balance)}
                 </div>
-                <div className="text-[12px] text-muted">বাকি</div>
+                <div className="text-[12px] text-muted">{say("Due", "বাকি")}</div>
               </div>
             </div>
             <div
               className="mt-3 h-1.75 overflow-hidden rounded-full bg-line"
               role="img"
-              aria-label={`${bnNumber(Math.round(pct))}% দেওয়া`}
+              aria-label={say(`${bnNumber(Math.round(pct))}% paid`, `${bnNumber(Math.round(pct))}% দেওয়া`)}
             >
               <i className={`block h-full rounded-full ${bar}`} style={{ width: `${pct}%` }} />
             </div>
             <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-[12.5px] text-muted">
               <span>
-                ফি {taka(i.charged)}
-                {i.discounted > 0 ? ` · ছাড় ${taka(i.discounted)}` : ""}
+                {say(`Fee ${taka(i.charged)}${i.discounted > 0 ? ` · discount ${taka(i.discounted)}` : ""}`, `ফি ${taka(i.charged)}${i.discounted > 0 ? ` · ছাড় ${taka(i.discounted)}` : ""}`)}
               </span>
-              <span>দেওয়া {taka(i.paidNet)}</span>
+              <span>{say(`Paid ${taka(i.paidNet)}`, `দেওয়া ${taka(i.paidNet)}`)}</span>
             </div>
             {i.heads.length > 0 || i.lateFee > 0 ? (
               <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -395,7 +406,7 @@ export function InstallmentCards({ items }: { items: InstallmentCardData[] }) {
                   </span>
                 ))}
                 {i.lateFee > 0 ? (
-                  <span className="rounded-full bg-bad-soft px-2.5 py-0.5 text-[12.5px] text-bad">বিলম্ব ফি {taka(i.lateFee)}</span>
+                  <span className="rounded-full bg-bad-soft px-2.5 py-0.5 text-[12.5px] text-bad">{say(`Late fee ${taka(i.lateFee)}`, `বিলম্ব ফি ${taka(i.lateFee)}`)}</span>
                 ) : null}
               </div>
             ) : null}
@@ -438,9 +449,9 @@ export function ReceiptList({ items }: { items: ReceiptItem[] }) {
               >
                 {r.no}
               </Link>
-              {r.oldNo ? <span className="text-[12.5px] text-muted">(আগের {r.oldNo})</span> : null}
-              {r.cancelled ? <Badge tone="bad">বাতিল</Badge> : r.kind === "refund" ? <Badge tone="warn">রিফান্ড</Badge> : null}
-              {r.checked ? <Badge tone="ok">কাগজ মিলেছে</Badge> : null}
+              {r.oldNo ? <span className="text-[12.5px] text-muted">{say(`(before ${r.oldNo})`, `(আগের ${r.oldNo})`)}</span> : null}
+              {r.cancelled ? <Badge tone="bad">{say("Cancelled", "বাতিল")}</Badge> : r.kind === "refund" ? <Badge tone="warn">{say("Refund", "রিফান্ড")}</Badge> : null}
+              {r.checked ? <Badge tone="ok">{say("Papers matched", "কাগজ মিলেছে")}</Badge> : null}
             </div>
             <div className="text-[12.5px] text-muted">
               {shortDate(r.at)} · {bnTime(r.at)} · {r.method}

@@ -11,6 +11,7 @@ import {
   smsParts,
 } from "@/lib/sms";
 import { newRequestId } from "@/lib/use-safe-action";
+import { plural, say } from "@/lib/say";
 import { queueReminders, retryBatch, sendChunk } from "./actions";
 
 export type Row = {
@@ -75,7 +76,7 @@ async function drain(
           ...extra,
           done: true,
           error:
-            "কিছু বার্তা এখনো যায়নি। একটু পরে নিচের তালিকা থেকে আবার পাঠান।",
+            say("Some messages have not gone yet. Send them again from the list below in a moment.", "কিছু বার্তা এখনো যায়নি। একটু পরে নিচের তালিকা থেকে আবার পাঠান।"),
         });
       return;
     }
@@ -134,7 +135,7 @@ export function SmsComposer({
     if (!chosen.length) return;
     if (
       !window.confirm(
-        `${bnNumber(chosen.length)} জনকে SMS পাঠাবেন? প্রতিটি প্রায় ${bnNumber(parts)}টি SMS-এর সমান।`,
+        say(`Send an SMS to ${bnNumber(chosen.length)} ${plural(bnNumber(chosen.length), "person", "people")}? Each is about as long as ${bnNumber(parts)} SMS.`, `${bnNumber(chosen.length)} জনকে SMS পাঠাবেন? প্রতিটি প্রায় ${bnNumber(parts)}টি SMS-এর সমান।`),
       )
     )
       return;
@@ -178,7 +179,7 @@ export function SmsComposer({
       await drain(q.batchId, q.queued, setProgress, { skipped });
     } catch {
       setError(
-        "সার্ভারের উত্তর আসেনি। নিচের তালিকায় দেখুন কী গেছে; বাকি থাকলে সেখান থেকে আবার পাঠান।",
+        say("The server did not answer. See in the list below what has gone; send the rest from there.", "সার্ভারের উত্তর আসেনি। নিচের তালিকায় দেখুন কী গেছে; বাকি থাকলে সেখান থেকে আবার পাঠান।"),
       );
     } finally {
       setBusy(false);
@@ -193,7 +194,7 @@ export function SmsComposer({
       <section className="flex min-w-0 flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <span>
-            {bnNumber(chosen.length)} / {bnNumber(rows.length)} জন বাছা
+            {say(`${bnNumber(chosen.length)} / ${bnNumber(rows.length)} selected`, `${bnNumber(chosen.length)} / ${bnNumber(rows.length)} জন বাছা`)}
           </span>
           <span className="flex gap-2">
             <button
@@ -204,14 +205,14 @@ export function SmsComposer({
                 setPicked(new Set(all.map((r) => r.id)))
               )}
             >
-              সবাই
+              {say("Everyone", "সবাই")}
             </button>
             <button
               type="button"
               className={btn.link}
               onClick={() => (setRid(newRequestId()), setPicked(new Set()))}
             >
-              কেউ না
+              {say("Nobody", "কেউ না")}
             </button>
           </span>
         </div>
@@ -232,15 +233,15 @@ export function SmsComposer({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{r.name}</span>
                     <span className="block text-[12px] text-muted">
-                      {r.code} · {r.phone ?? "ফোন নেই"}
-                      {r.lastSms ? ` · শেষ SMS ${r.lastSms}` : ""}
+                      {r.code} · {r.phone ?? say("No phone", "ফোন নেই")}
+                      {r.lastSms ? say(` · last SMS ${r.lastSms}`, ` · শেষ SMS ${r.lastSms}`) : ""}
                     </span>
                   </span>
                   <span className="text-right whitespace-nowrap">
                     <span className="block font-semibold">{taka(r.due)}</span>
                     {r.overdue > 0 ? (
                       <span className="block text-[12px] text-bad">
-                        মেয়াদোত্তীর্ণ {taka(r.overdue)}
+                        {say(`Overdue ${taka(r.overdue)}`, `মেয়াদোত্তীর্ণ ${taka(r.overdue)}`)}
                       </span>
                     ) : null}
                   </span>
@@ -253,7 +254,7 @@ export function SmsComposer({
 
       <section className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4">
         <label className="flex flex-col gap-1.5 text-sm">
-          <span className="font-medium">বার্তা</span>
+          <span className="font-medium">{say("Message", "বার্তা")}</span>
           <textarea
             value={template}
             onChange={(e) => (
@@ -288,8 +289,7 @@ export function SmsComposer({
         {first ? (
           <div className="rounded-xl bg-page p-3 text-sm">
             <div className="mb-1 text-[12px] text-muted">
-              {first.name}-এর কাছে যাবে (পরের কিস্তি আর লিংক পাঠানোর সময় বসবে)
-              · {bnNumber([...preview].length)} অক্ষর · {bnNumber(parts)}টি SMS
+              {say(`Goes to ${first.name} (the next instalment and link are filled in when sending) · ${bnNumber([...preview].length)} ${plural(bnNumber([...preview].length), "character", "characters")} · ${bnNumber(parts)} SMS`, `${first.name}-এর কাছে যাবে (পরের কিস্তি আর লিংক পাঠানোর সময় বসবে) · ${bnNumber([...preview].length)} অক্ষর · ${bnNumber(parts)}টি SMS`)}
             </div>
             <p className="whitespace-pre-wrap">{preview}</p>
           </div>
@@ -302,11 +302,10 @@ export function SmsComposer({
           onClick={send}
           className={btn.primary}
         >
-          {busy ? "পাঠানো হচ্ছে…" : `${bnNumber(chosen.length)} জনকে SMS পাঠান`}
+          {busy ? say("Sending…", "পাঠানো হচ্ছে…") : say(`Send an SMS to ${bnNumber(chosen.length)} ${plural(bnNumber(chosen.length), "person", "people")}`, `${bnNumber(chosen.length)} জনকে SMS পাঠান`)}
         </button>
         <p className="text-[12.5px] text-muted">
-          অভিভাবকের নম্বর থাকলে সেখানে, না থাকলে স্টুডেন্টের নম্বরে যাবে। গত ২০
-          ঘণ্টায় যাকে পাঠানো হয়েছে, তাকে আবার যাবে না।
+          {say("It goes to the guardian's number if there is one, or else to the student's. Nobody gets another within 20 hours.", "অভিভাবকের নম্বর থাকলে সেখানে, না থাকলে স্টুডেন্টের নম্বরে যাবে। গত ২০ ঘণ্টায় যাকে পাঠানো হয়েছে, তাকে আবার যাবে না।")}
         </p>
       </section>
     </div>
@@ -327,16 +326,13 @@ function ProgressView({ p }: { p: Progress }) {
         />
       </span>
       <span>
-        {bnNumber(p.total)}টির মধ্যে গেছে {bnNumber(p.sent)}
-        {p.failed ? `, যায়নি ${bnNumber(p.failed)}` : ""}
-        {p.queued && !p.done ? `, বাকি ${bnNumber(p.queued)}` : ""}
-        {p.done && !p.error ? " · শেষ" : ""}
+        {say(`Of ${bnNumber(p.total)}, ${bnNumber(p.sent)} sent${p.failed ? `, ${bnNumber(p.failed)} not sent` : ""}${p.queued && !p.done ? `, ${bnNumber(p.queued)} to go` : ""}${p.done && !p.error ? " · finished" : ""}`, `${bnNumber(p.total)}টির মধ্যে গেছে ${bnNumber(p.sent)}${p.failed ? `, যায়নি ${bnNumber(p.failed)}` : ""}${p.queued && !p.done ? `, বাকি ${bnNumber(p.queued)}` : ""}${p.done && !p.error ? " · শেষ" : ""}`)}
       </span>
       {p.error ? <span className="text-bad">{p.error}</span> : null}
       {p.skipped?.length ? (
         <details>
           <summary className="cursor-pointer text-muted">
-            {bnNumber(p.skipped.length)} জনকে পাঠানো হয়নি
+            {say(`Not sent to ${bnNumber(p.skipped.length)} ${plural(bnNumber(p.skipped.length), "person", "people")}`, `${bnNumber(p.skipped.length)} জনকে পাঠানো হয়নি`)}
           </summary>
           <ul className="mt-1 list-disc pl-5 text-[13px]">
             {p.skipped.map((s, i) => (
@@ -385,7 +381,7 @@ export function RetryBatch({
         failed: 0,
         queued: 0,
         done: true,
-        error: "সার্ভারের উত্তর আসেনি। আবার চেষ্টা করুন।",
+        error: say("The server did not answer. Please try again.", "সার্ভারের উত্তর আসেনি। আবার চেষ্টা করুন।"),
       });
     } finally {
       setBusy(false);
@@ -400,7 +396,7 @@ export function RetryBatch({
         onClick={run}
         className={`${btn.link} text-[13px]`}
       >
-        {busy ? "পাঠানো হচ্ছে…" : label}
+        {busy ? say("Sending…", "পাঠানো হচ্ছে…") : label}
       </button>
       {state?.error ? (
         <span className="text-[12px] text-bad">{state.error}</span>

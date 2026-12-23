@@ -20,6 +20,7 @@ import {
 } from "@/lib/id-card";
 import type { Institution } from "@/lib/institution";
 import { loadImage, releaseImage } from "@/lib/photo-canvas";
+import { say } from "@/lib/say";
 import { type DesignState, saveDesign } from "./actions";
 
 const SAMPLE: CardStudent = {
@@ -79,7 +80,7 @@ export function DesignEditor({
       setSignature(await signatureDataUrl(file));
       setSigError(null);
     } catch {
-      setSigError("ছবিটা নেওয়া গেল না। PNG বা JPG দিন।");
+      setSigError(say("The picture could not be used. Give a PNG or JPG.", "ছবিটা নেওয়া গেল না। PNG বা JPG দিন।"));
     }
   }
 
@@ -87,8 +88,8 @@ export function DesignEditor({
     <div className="flex flex-col gap-4">
       <section className="flex flex-col gap-2 print:hidden">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold">তৈরি নকশা</h2>
-          <span className="text-[13px] text-muted">একটায় ক্লিক করলেই বসবে; শিরোনাম, নিয়মাবলি আর সই যেমন আছে থাকবে।</span>
+          <h2 className="font-semibold">{say("Ready designs", "তৈরি নকশা")}</h2>
+          <span className="text-[13px] text-muted">{say("Click one to use it; the title, rules and signature stay as they are.", "একটায় ক্লিক করলেই বসবে; শিরোনাম, নিয়মাবলি আর সই যেমন আছে থাকবে।")}</span>
         </div>
         <div className="flex gap-3 overflow-x-auto pb-1">
           {CARD_PRESETS.map((p) => {
@@ -122,7 +123,7 @@ export function DesignEditor({
         <style>{"@media print { @page { size: A4; margin: 10mm; } }"}</style>
         <form action={formAction} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 print:hidden">
           <div className="grid grid-cols-[1fr_auto] gap-3">
-            <Field label="দিক" error={e.orientation}>
+            <Field label={say("Direction", "দিক")} error={e.orientation}>
               <select
                 name="orientation"
                 value={d.orientation}
@@ -136,7 +137,7 @@ export function DesignEditor({
                 ))}
               </select>
             </Field>
-            <Field label="রং" error={e.color}>
+            <Field label={say("Colour", "রং")} error={e.color}>
               <input
                 type="color"
                 name="color"
@@ -146,7 +147,7 @@ export function DesignEditor({
               />
             </Field>
           </div>
-          <Field label="শিরোনাম" error={e.title}>
+          <Field label={say("Title", "শিরোনাম")} error={e.title}>
             <input
               name="title"
               value={d.title}
@@ -155,7 +156,7 @@ export function DesignEditor({
               className={inputClass}
             />
           </Field>
-          <Field label="মেয়াদ (ফাঁকা রাখলে দেখাবে না)" hint="যেমন: ৩১ ডিসেম্বর ২০২৭" error={e.valid_until}>
+          <Field label={say("Valid until (not shown if empty)", "মেয়াদ (ফাঁকা রাখলে দেখাবে না)")} hint={say("For example: 31 December 2027", "যেমন: ৩১ ডিসেম্বর ২০২৭")} error={e.valid_until}>
             <input
               name="valid_until"
               value={d.valid_until}
@@ -165,7 +166,7 @@ export function DesignEditor({
             />
           </Field>
           <fieldset className="flex flex-col gap-1 border-t border-line pt-3 text-sm">
-            <legend className="mb-1 font-medium">কী কী থাকবে</legend>
+            <legend className="mb-1 font-medium">{say("What to show", "কী কী থাকবে")}</legend>
             {(Object.keys(CARD_SHOW) as CardShowKey[]).map((k) => (
               <label
                 key={k}
@@ -182,7 +183,7 @@ export function DesignEditor({
               </label>
             ))}
           </fieldset>
-          <Field label="নিয়মাবলি (প্রতি লাইনে একটা)" error={e.rules}>
+          <Field label={say("Rules (one on each line)", "নিয়মাবলি (প্রতি লাইনে একটা)")} error={e.rules}>
             <textarea
               name="rules"
               value={d.rules}
@@ -192,7 +193,7 @@ export function DesignEditor({
               className={`${inputClass} h-auto py-2`}
             />
           </Field>
-          <Field label="সইয়ের নিচের লেখা" error={e.signature_label}>
+          <Field label={say("Text under the signature", "সইয়ের নিচের লেখা")} error={e.signature_label}>
             <input
               name="signature_label"
               value={d.signature_label}
@@ -201,15 +202,15 @@ export function DesignEditor({
               className={inputClass}
             />
           </Field>
-          <Field label="সইয়ের ছবি" hint="সাদা কাগজে সই করে ছবি তুলুন বা স্ক্যান করুন" error={e.signature ?? sigError ?? undefined}>
+          <Field label={say("Picture of the signature", "সইয়ের ছবি")} hint={say("Sign on white paper and take a photo or scan it", "সাদা কাগজে সই করে ছবি তুলুন বা স্ক্যান করুন")} error={e.signature ?? sigError ?? undefined}>
             <div className="flex flex-wrap items-center gap-2">
               <label className={`${btn.secondary} cursor-pointer`}>
-                {signature ? "বদলান" : "ছবি দিন"}
+                {signature ? say("Change", "বদলান") : say("Choose a picture", "ছবি দিন")}
                 <input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={pickSignature} />
               </label>
               {signature ? (
                 <button type="button" className={`${btn.secondary} text-bad`} onClick={() => setSignature(null)}>
-                  সরান
+                  {say("Remove", "সরান")}
                 </button>
               ) : null}
             </div>
@@ -217,27 +218,27 @@ export function DesignEditor({
           <input type="hidden" name="signature" value={signature ?? ""} />
           {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
           <div className="flex flex-wrap gap-2">
-            <SubmitButton>সেভ করুন</SubmitButton>
+            <SubmitButton>{say("Save", "সেভ করুন")}</SubmitButton>
             <button type="button" className={btn.secondary} onClick={() => window.print()}>
-              পরীক্ষার প্রিন্ট
+              {say("Test print", "পরীক্ষার প্রিন্ট")}
             </button>
           </div>
         </form>
         <div className="flex flex-col gap-3">
-          <span className="text-sm font-medium print:hidden">নমুনা (আসল মাপে)</span>
+          <span className="text-sm font-medium print:hidden">{say("Sample (real size)", "নমুনা (আসল মাপে)")}</span>
           <div className="flex flex-wrap items-start gap-6">
             <div className="grid justify-items-center gap-1">
               <div className="shadow-md print:shadow-none print:outline print:outline-dashed print:outline-neutral-400">
                 <IdCardFront design={d} student={sample} institution={institution} />
               </div>
-              <span className="text-[13px] text-muted print:hidden">সামনে</span>
+              <span className="text-[13px] text-muted print:hidden">{say("Front", "সামনে")}</span>
             </div>
             {d.show.back ? (
               <div className="grid justify-items-center gap-1">
                 <div className="shadow-md print:shadow-none print:outline print:outline-dashed print:outline-neutral-400">
                   <IdCardBack design={d} student={sample} institution={institution} signature={signature} />
                 </div>
-                <span className="text-[13px] text-muted print:hidden">পেছনে</span>
+                <span className="text-[13px] text-muted print:hidden">{say("Back", "পেছনে")}</span>
               </div>
             ) : null}
           </div>

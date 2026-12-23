@@ -8,10 +8,13 @@ import { shortTaka } from "@/lib/dashboard";
 import { bnNumber, taka } from "@/lib/format";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { plural, say } from "@/lib/say";
 import { setActive } from "./actions";
 import { AddBatchForm, AddCourseForm } from "./forms";
 
-export const metadata: Metadata = { title: "কোর্স ও ব্যাচ" };
+export function generateMetadata(): Metadata {
+  return { title: say("Courses and batches", "কোর্স ও ব্যাচ") };
+}
 
 function ActiveToggle({ table, id, active }: { table: "courses" | "batches"; id: string; active: boolean }) {
   return (
@@ -20,7 +23,7 @@ function ActiveToggle({ table, id, active }: { table: "courses" | "batches"; id:
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="active" value={String(!active)} />
       <button type="submit" className={`${btn.link} text-sm`}>
-        {active ? "বন্ধ করুন" : "আবার চালু করুন"}
+        {active ? say("Close", "বন্ধ করুন") : say("Open again", "আবার চালু করুন")}
       </button>
     </form>
   );
@@ -56,11 +59,11 @@ function BatchLine({ t }: { t: Totals }) {
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs text-muted">
         <span>
-          {bnNumber(t.students)} জন · {t.fee > 0 ? `আদায় ${bnNumber(Math.round(pct))}%` : "ফি বসানো হয়নি"}
+          {say(`${bnNumber(t.students)} ${plural(bnNumber(t.students), "student", "students")} · ${t.fee > 0 ? `Collected ${bnNumber(Math.round(pct))}%` : "No fees set"}`, `${bnNumber(t.students)} জন · ${t.fee > 0 ? `আদায় ${bnNumber(Math.round(pct))}%` : "ফি বসানো হয়নি"}`)}
         </span>
         <span className="tabular-nums">
-          {t.due > 0 ? <span className="text-ink">বাকি {taka(t.due)}</span> : <span className="text-ok">বাকি নেই</span>}
-          {t.overdue > 0 ? <span className="text-bad"> · মেয়াদোত্তীর্ণ {taka(t.overdue)}</span> : null}
+          {t.due > 0 ? <span className="text-ink">{say(`Due ${taka(t.due)}`, `বাকি ${taka(t.due)}`)}</span> : <span className="text-ok">{say("Nothing due", "বাকি নেই")}</span>}
+          {t.overdue > 0 ? <span className="text-bad">{say(` · overdue ${taka(t.overdue)}`, ` · মেয়াদোত্তীর্ণ ${taka(t.overdue)}`)}</span> : null}
         </span>
       </div>
       <Progress pct={pct} tone={batchTone(t)} />
@@ -95,11 +98,11 @@ export default async function CoursesPage() {
   return (
     <>
       <PageHeader
-        title="কোর্স ও ব্যাচ"
-        subtitle="বন্ধ করা কোর্স বা ব্যাচ নতুন স্টুডেন্টের জন্য আর দেখাবে না; পুরোনো হিসাব থাকে।"
+        title={say("Courses and batches", "কোর্স ও ব্যাচ")}
+        subtitle={say("A closed course or batch is no longer shown for new students; its old accounts stay.", "বন্ধ করা কোর্স বা ব্যাচ নতুন স্টুডেন্টের জন্য আর দেখাবে না; পুরোনো হিসাব থাকে।")}
         actions={
           <Link href="/courses/setup" className={btn.secondary}>
-            সেশন, ক্যাম্পাস ও নাম বদল
+            {say("Sessions, campuses and names", "সেশন, ক্যাম্পাস ও নাম বদল")}
           </Link>
         }
       />
@@ -108,22 +111,22 @@ export default async function CoursesPage() {
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat
             card
-            label="কোর্স"
+            label={say("Courses", "কোর্স")}
             value={bnNumber(courseList.filter((c) => c.active).length)}
-            sub={`মোট ${bnNumber(courseList.length)}টি`}
+            sub={say(`${bnNumber(courseList.length)} in all`, `মোট ${bnNumber(courseList.length)}টি`)}
           />
           <Stat
             card
-            label="চালু ব্যাচ"
+            label={say("Open batches", "চালু ব্যাচ")}
             value={bnNumber(batchList.filter((b) => b.active).length)}
-            sub={`মোট ${bnNumber(batchList.length)}টি`}
+            sub={say(`${bnNumber(batchList.length)} in all`, `মোট ${bnNumber(batchList.length)}টি`)}
           />
-          <Stat card label="এ মাসে আদায়" value={shortTaka(ix.all.collected_month)} tone="ok" />
+          <Stat card label={say("Collected this month", "এ মাসে আদায়")} value={shortTaka(ix.all.collected_month)} tone="ok" />
           <Stat
             card
-            label="মোট বাকি"
+            label={say("Total due", "মোট বাকি")}
             value={shortTaka(ix.all.due)}
-            sub={ix.all.overdue > 0 ? `মেয়াদোত্তীর্ণ ${shortTaka(ix.all.overdue)}` : undefined}
+            sub={ix.all.overdue > 0 ? say(`Overdue ${shortTaka(ix.all.overdue)}`, `মেয়াদোত্তীর্ণ ${shortTaka(ix.all.overdue)}`) : undefined}
             tone={ix.all.overdue > 0 ? "bad" : undefined}
           />
         </div>
@@ -136,8 +139,8 @@ export default async function CoursesPage() {
       ) : null}
 
       {courseList.length === 0 ? (
-        <EmptyState title="এখনো কোনো কোর্স নেই">
-          {editable ? "ওপরের ঘরে কোর্সের নাম লিখে প্রথম কোর্সটি যোগ করুন।" : "কোর্স যোগ হলে এখানে দেখাবে।"}
+        <EmptyState title={say("No courses yet", "এখনো কোনো কোর্স নেই")}>
+          {editable ? say("Write a course name in the box above to add the first course.", "ওপরের ঘরে কোর্সের নাম লিখে প্রথম কোর্সটি যোগ করুন।") : say("Courses will show here once they are added.", "কোর্স যোগ হলে এখানে দেখাবে।")}
         </EmptyState>
       ) : null}
 
@@ -153,31 +156,31 @@ export default async function CoursesPage() {
                 <div className="flex min-w-0 flex-col gap-1">
                   <h2 className="text-lg font-semibold">{c.name}</h2>
                   <div className="flex flex-wrap gap-1.5">
-                    {c.active ? null : <Badge>বন্ধ</Badge>}
-                    <Badge tone={hasPlan ? "ok" : "warn"}>{hasPlan ? "✓ ফি প্ল্যান আছে" : "! ফি প্ল্যান নেই"}</Badge>
+                    {c.active ? null : <Badge>{say("Off", "বন্ধ")}</Badge>}
+                    <Badge tone={hasPlan ? "ok" : "warn"}>{hasPlan ? say("✓ Has a fee plan", "✓ ফি প্ল্যান আছে") : say("! No fee plan", "! ফি প্ল্যান নেই")}</Badge>
                   </div>
                 </div>
                 <div className="flex items-center gap-4">
                   <Link href={`/students?course=${c.id}`} className={`${btn.link} text-sm`}>
-                    স্টুডেন্ট দেখুন
+                    {say("See the students", "স্টুডেন্ট দেখুন")}
                   </Link>
                   {editable ? <ActiveToggle table="courses" id={c.id} active={c.active} /> : null}
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <Stat label="ব্যাচ" value={bnNumber(list.length)} sub={`চালু ${bnNumber(list.filter((b) => b.active).length)}টি`} />
-                <Stat label="স্টুডেন্ট" value={bnNumber(t.students)} sub={`সক্রিয় ${bnNumber(t.active)} জন`} />
-                <Stat label="এ মাসে আদায়" value={shortTaka(t.collected_month)} />
-                <Stat label="বাকি" value={shortTaka(t.due)} tone={t.overdue > 0 ? "bad" : undefined} />
+                <Stat label={say("Batches", "ব্যাচ")} value={bnNumber(list.length)} sub={say(`${bnNumber(list.filter((b) => b.active).length)} open`, `চালু ${bnNumber(list.filter((b) => b.active).length)}টি`)} />
+                <Stat label={say("Students", "স্টুডেন্ট")} value={bnNumber(t.students)} sub={say(`${bnNumber(t.active)} active`, `সক্রিয় ${bnNumber(t.active)} জন`)} />
+                <Stat label={say("Collected this month", "এ মাসে আদায়")} value={shortTaka(t.collected_month)} />
+                <Stat label={say("Due", "বাকি")} value={shortTaka(t.due)} tone={t.overdue > 0 ? "bad" : undefined} />
               </div>
 
               {t.fee > 0 ? (
                 <div className="flex flex-col gap-1.5">
                   <div className="flex flex-wrap justify-between gap-2 text-xs text-muted">
-                    <span>মোট ফি {taka(t.fee)}</span>
+                    <span>{say(`Total fee ${taka(t.fee)}`, `মোট ফি ${taka(t.fee)}`)}</span>
                     <span>
-                      আদায় {taka(t.paid)} ({bnNumber(Math.round(paidPct(t)))}%)
+                      {say(`Collected ${taka(t.paid)} (${bnNumber(Math.round(paidPct(t)))}%)`, `আদায় ${taka(t.paid)} (${bnNumber(Math.round(paidPct(t)))}%)`)}
                     </span>
                   </div>
                   <Progress pct={paidPct(t)} tone="accent" />
@@ -193,16 +196,16 @@ export default async function CoursesPage() {
                           <Link href={`/courses/batches/${b.id}`} className={`${btn.link} font-medium`}>
                             {b.name}
                           </Link>
-                          {b.active ? null : <Badge>বন্ধ</Badge>}
+                          {b.active ? null : <Badge>{say("Off", "বন্ধ")}</Badge>}
                         </span>
                         <span className="flex flex-wrap items-center gap-3">
                           {fees ? (
                             <>
                               <Link href={`/courses/batches/${b.id}/plan`} className={`${btn.link} text-sm`}>
-                                প্ল্যান দিন
+                                {say("Give a plan", "প্ল্যান দিন")}
                               </Link>
                               <Link href={`/courses/batches/${b.id}/charge`} className={`${btn.link} text-sm`}>
-                                চার্জ
+                                {say("Charge", "চার্জ")}
                               </Link>
                             </>
                           ) : null}
@@ -215,7 +218,7 @@ export default async function CoursesPage() {
                   {loose ? (
                     <li className="flex flex-col gap-2 px-4 py-3">
                       <Link href={`/students?course=${c.id}`} className={`${btn.link} font-medium text-muted`}>
-                        ব্যাচ দেওয়া হয়নি
+                        {say("No batch given", "ব্যাচ দেওয়া হয়নি")}
                       </Link>
                       <BatchLine t={loose} />
                     </li>
@@ -223,7 +226,7 @@ export default async function CoursesPage() {
                 </ul>
               ) : (
                 <p className="rounded-xl border border-dashed border-line px-4 py-3 text-sm text-muted">
-                  কোনো ব্যাচ নেই{editable && c.active ? " — নিচে প্রথম ব্যাচটি যোগ করুন।" : "।"}
+                  {say(`No batches${editable && c.active ? " — add the first batch below." : "."}`, `কোনো ব্যাচ নেই${editable && c.active ? " — নিচে প্রথম ব্যাচটি যোগ করুন।" : "।"}`)}
                 </p>
               )}
               {editable && c.active ? <AddBatchForm courseId={c.id} courseName={c.name} /> : null}
@@ -234,7 +237,7 @@ export default async function CoursesPage() {
 
       {noCourse && noCourse.students > 0 ? (
         <Card className="flex flex-col gap-2 p-5">
-          <h2 className="font-semibold">কোর্স দেওয়া হয়নি</h2>
+          <h2 className="font-semibold">{say("No course given", "কোর্স দেওয়া হয়নি")}</h2>
           <BatchLine t={noCourse} />
         </Card>
       ) : null}

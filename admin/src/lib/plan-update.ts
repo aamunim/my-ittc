@@ -2,10 +2,15 @@
 // installment is left alone, and the preview's figures. Pure functions, tested without a database.
 
 import { bnNumber, taka } from "./format";
+import { plural, say } from "@/lib/say";
 
 export const UPDATE_MODES = {
-  untouched: "শুধু ভবিষ্যতের কিস্তি, যেখানে এখনো কিছুই দেওয়া হয়নি",
-  partial: "আংশিক দেওয়া কিস্তিও (যা দেওয়া হয়েছে তার নিচে নামবে না)",
+  get untouched() {
+    return say("Only future instalments on which nothing has been paid yet", "শুধু ভবিষ্যতের কিস্তি, যেখানে এখনো কিছুই দেওয়া হয়নি");
+  },
+  get partial() {
+    return say("Partly paid instalments too (never below what has been paid)", "আংশিক দেওয়া কিস্তিও (যা দেওয়া হয়েছে তার নিচে নামবে না)");
+  },
 } as const;
 export type UpdateMode = keyof typeof UPDATE_MODES;
 
@@ -15,11 +20,21 @@ export function updateMode(v: string): UpdateMode {
 
 // Why an installment (or a whole student) is left alone.
 export const SKIP_REASONS: Record<string, string> = {
-  past_due: "শেষ তারিখ পার হয়ে গেছে",
-  paid: "টাকা বা ছাড় দেওয়া হয়েছে",
-  late_fee: "বিলম্ব ফি বসেছে",
-  settled: "যা দেওয়া হয়েছে তার চেয়ে কমে যেত",
-  inactive: "চলমান স্টুডেন্ট নন",
+  get past_due() {
+    return say("The due date has passed", "শেষ তারিখ পার হয়ে গেছে");
+  },
+  get paid() {
+    return say("Something has been paid or discounted", "টাকা বা ছাড় দেওয়া হয়েছে");
+  },
+  get late_fee() {
+    return say("A late fee has been added", "বিলম্ব ফি বসেছে");
+  },
+  get settled() {
+    return say("It would fall below what has been paid", "যা দেওয়া হয়েছে তার চেয়ে কমে যেত");
+  },
+  get inactive() {
+    return say("Not an active student", "চলমান স্টুডেন্ট নন");
+  },
 };
 
 export function skipReason(v: string | null): string {
@@ -56,6 +71,6 @@ export function changeText(n: number): string {
 // The answer after an update, in one line.
 export function updateDoneText(r: { students?: number; installments?: number; amount_change?: number | string }): string {
   const students = r.students ?? 0;
-  if (students === 0) return "কিছু বদলানোর ছিল না।";
-  return `${bnNumber(students)} জনের ${bnNumber(r.installments ?? 0)}টি কিস্তি হালনাগাদ হয়েছে; মোট বাকি ${changeText(Number(r.amount_change ?? 0))}।`;
+  if (students === 0) return say("There was nothing to change.", "কিছু বদলানোর ছিল না।");
+  return say(`${bnNumber(r.installments ?? 0)} ${plural(bnNumber(r.installments ?? 0), "instalment", "instalments")} of ${bnNumber(students)} ${plural(bnNumber(students), "student", "students")} updated; total due ${changeText(Number(r.amount_change ?? 0))}.`, `${bnNumber(students)} জনের ${bnNumber(r.installments ?? 0)}টি কিস্তি হালনাগাদ হয়েছে; মোট বাকি ${changeText(Number(r.amount_change ?? 0))}।`);
 }

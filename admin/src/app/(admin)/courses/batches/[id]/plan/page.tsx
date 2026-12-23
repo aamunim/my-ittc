@@ -7,9 +7,12 @@ import { requireRole } from "@/lib/auth";
 import { loadPlanOptions } from "@/lib/fee-plan-load";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 import { loadBatch } from "../../load-batch";
 
-export const metadata: Metadata = { title: "ব্যাচকে প্ল্যান দিন" };
+export function generateMetadata(): Metadata {
+  return { title: say("Give a plan to a batch", "ব্যাচকে প্ল্যান দিন") };
+}
 
 const PAGE = 1000;
 
@@ -49,18 +52,18 @@ export default async function BatchPlanPage({ params }: PageProps<"/courses/batc
   return (
     <>
       <PageHeader
-        title="পুরো ব্যাচকে প্ল্যান দিন"
+        title={say("Give a plan to the whole batch", "পুরো ব্যাচকে প্ল্যান দিন")}
         subtitle={`${b.courses?.name ?? ""} › ${b.name}`}
         actions={
           <Link href="/courses" className={btn.secondary}>
-            ← কোর্স ও ব্যাচ
+            {say("← Courses and batches", "← কোর্স ও ব্যাচ")}
           </Link>
         }
       />
       {plans.length === 0 ? (
-        <Notice tone="warn">এই কোর্সের কোনো চালু প্ল্যান নেই। আগে ফি সেটআপে প্ল্যান বানান।</Notice>
+        <Notice tone="warn">{say("This course has no active plan. Make one in Fee setup first.", "এই কোর্সের কোনো চালু প্ল্যান নেই। আগে ফি সেটআপে প্ল্যান বানান।")}</Notice>
       ) : (students.data ?? []).length === 0 ? (
-        <Notice tone="warn">এই ব্যাচে কোনো স্টুডেন্ট নেই।</Notice>
+        <Notice tone="warn">{say("This batch has no students.", "এই ব্যাচে কোনো স্টুডেন্ট নেই।")}</Notice>
       ) : (
         <Card className="p-5">
           <BatchPlanForm

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
+import { say } from "@/lib/say";
 
 export type PaletteItem = { href: string; label: string; icon: IconName };
 
@@ -17,9 +18,9 @@ export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClo
     const t = q.trim().toLowerCase();
     const pages = t ? items.filter((i) => i.label.toLowerCase().includes(t)) : items;
     const list: { key: string; label: string; icon: IconName; href: string }[] = [];
-    if (t) list.push({ key: "search", label: `স্টুডেন্ট খুঁজুন: “${q.trim()}”`, icon: "search", href: `/students?q=${encodeURIComponent(q.trim())}` });
+    if (t) list.push({ key: "search", label: say(`Find students: “${q.trim()}”`, `স্টুডেন্ট খুঁজুন: “${q.trim()}”`), icon: "search", href: `/students?q=${encodeURIComponent(q.trim())}` });
     // Text with a digit may be a receipt number.
-    if (/[0-9০-৯]/.test(t)) list.push({ key: "receipt", label: `রসিদ খুঁজুন: “${q.trim()}”`, icon: "receipt", href: `/receipts?q=${encodeURIComponent(q.trim())}` });
+    if (/[0-9০-৯]/.test(t)) list.push({ key: "receipt", label: say(`Find receipt: “${q.trim()}”`, `রসিদ খুঁজুন: “${q.trim()}”`), icon: "receipt", href: `/receipts?q=${encodeURIComponent(q.trim())}` });
     for (const p of pages) list.push({ key: p.href, label: p.label, icon: p.icon, href: p.href });
     return list;
   }, [q, items]);
@@ -36,7 +37,7 @@ export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClo
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="দ্রুত খোঁজা"
+        aria-label={say("Quick search", "দ্রুত খোঁজা")}
         className="w-full max-w-lg overflow-hidden rounded-2xl border border-line bg-card shadow-2xl"
         onMouseDown={(e) => e.stopPropagation()}
       >
@@ -62,8 +63,8 @@ export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClo
                 go(results[at].href);
               }
             }}
-            placeholder="পাতার নাম, স্টুডেন্টের ID, নাম, ফোন বা রসিদ নং"
-            aria-label="খুঁজুন"
+            placeholder={say("Page name, student ID, name, phone or receipt no.", "পাতার নাম, স্টুডেন্টের ID, নাম, ফোন বা রসিদ নং")}
+            aria-label={say("Search", "খুঁজুন")}
             className="h-13 w-full bg-transparent text-[15px] placeholder:text-muted"
             // The box itself is the focus mark here; the page-wide focus ring would cut it in half.
             style={{ outline: "none" }}
@@ -84,7 +85,7 @@ export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClo
               </button>
             </li>
           ))}
-          {results.length === 0 ? <li className="px-3 py-3 text-sm text-muted">কিছু পাওয়া যায়নি।</li> : null}
+          {results.length === 0 ? <li className="px-3 py-3 text-sm text-muted">{say("Nothing found.", "কিছু পাওয়া যায়নি।")}</li> : null}
         </ul>
       </div>
     </div>

@@ -1,10 +1,20 @@
 import { rowTotal, type DueMode, type PlanDraft, type PlanRow } from "@/lib/fee-plan";
 import { addDays, parseAmount, parseDate, parseDays } from "@/lib/money";
+import { plural, say } from "@/lib/say";
+import { bnNumber } from "@/lib/format";
 
 // Helpers for the plan editor: fill a plan from a total ("quick build"), show the dates a
 // student admitted today would get, and warn about likely mistakes before saving.
 
-export const EVERY = { "15d": "১৫ দিন পর পর", "1m": "১ মাস পর পর", "2m": "২ মাস পর পর", "3m": "৩ মাস পর পর" } as const;
+export const EVERY = { get "15d"() {
+    return say("Every 15 days", "১৫ দিন পর পর");
+  }, get "1m"() {
+    return say("Every month", "১ মাস পর পর");
+  }, get "2m"() {
+    return say("Every 2 months", "২ মাস পর পর");
+  }, get "3m"() {
+    return say("Every 3 months", "৩ মাস পর পর");
+  } } as const;
 export type Every = keyof typeof EVERY;
 export const ROUNDS = [100, 10, 1] as const;
 export type Round = (typeof ROUNDS)[number];
@@ -64,7 +74,7 @@ export function buildRows(x: BuildInput): PlanRow[] | null {
     const amounts: Record<string, string> = {};
     if (extra && i === 0 && x.firstHead !== x.totalHead) amounts[x.firstHead] = amountText(extra);
     amounts[x.totalHead] = amountText(i === 0 && x.firstHead === x.totalHead ? amount + extra : amount);
-    return { label: x.mode === "offset" && i === 0 ? "ভর্তির সময়" : `কিস্তি ${toBn(i + 1)}`, due: dueFor(x, i), amounts };
+    return { label: x.mode === "offset" && i === 0 ? AT_ADMISSION : instalmentName(i + 1), due: dueFor(x, i), amounts };
   });
 }
 
@@ -77,8 +87,14 @@ function dueFor(x: BuildInput, i: number): string {
   return addMonths(x.start, { "1m": 1, "2m": 2, "3m": 3 }[x.every] * i);
 }
 
-function toBn(n: number): string {
-  return String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+const toBn = bnNumber;
+
+/** Saved with the plan and printed on receipts, like instalmentName(). */
+export const AT_ADMISSION = "ভর্তির সময়";
+
+/** The name an instalment starts with. It is saved and printed on receipts, so it is in Bangla. */
+export function instalmentName(n: number): string {
+  return `কিস্তি ${String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)])}`;
 }
 
 // Each installment's date for a student admitted (or given the plan) on `start`, and its total.
@@ -101,20 +117,20 @@ export function planWarnings(draft: PlanDraft, today: string): string[] {
   for (let i = 1; i < dates.length; i++) {
     const a = dates[i - 1].date;
     const b = dates[i].date;
-    if (a && b && b < a) out.push(`কিস্তি ${toBn(i + 1)}-এর তারিখ আগের কিস্তির আগে পড়েছে।`);
-    else if (a && b && a === b) out.push(`কিস্তি ${toBn(i)} আর ${toBn(i + 1)}-এর তারিখ একই।`);
+    if (a && b && b < a) out.push(say(`The date of instalment ${toBn(i + 1)} is before the one ahead of it.`, `কিস্তি ${toBn(i + 1)}-এর তারিখ আগের কিস্তির আগে পড়েছে।`));
+    else if (a && b && a === b) out.push(say(`Instalments ${toBn(i)} and ${toBn(i + 1)} have the same date.`, `কিস্তি ${toBn(i)} আর ${toBn(i + 1)}-এর তারিখ একই।`));
   }
   if (draft.mode === "date") {
     const past = dates.filter((d) => d.date && d.date < today).length;
-    if (past > 0) out.push(`${toBn(past)}টি কিস্তির তারিখ পার হয়ে গেছে: এখন কাউকে দিলে শুরু থেকেই মেয়াদোত্তীর্ণ হবে।`);
+    if (past > 0) out.push(say(`The date of ${toBn(past)} ${plural(toBn(past), "instalment", "instalments")} has passed: anyone given the plan now would be overdue from the start.`, `${toBn(past)}টি কিস্তির তারিখ পার হয়ে গেছে: এখন কাউকে দিলে শুরু থেকেই মেয়াদোত্তীর্ণ হবে।`));
   }
   draft.rows.forEach((r, i) => {
     if (dates[i].date === null)
-      out.push(draft.mode === "offset" ? `কিস্তি ${toBn(i + 1)}: ভর্তির কত দিন পর, তা লিখুন।` : `কিস্তি ${toBn(i + 1)}-এর তারিখ দিন।`);
+      out.push(draft.mode === "offset" ? say(`Instalment ${toBn(i + 1)}: enter how many days after admission.`, `কিস্তি ${toBn(i + 1)}: ভর্তির কত দিন পর, তা লিখুন।`) : say(`Enter the date of instalment ${toBn(i + 1)}.`, `কিস্তি ${toBn(i + 1)}-এর তারিখ দিন।`));
     const typed = draft.heads.some((h) => (r.amounts[h] ?? "").trim() !== "");
-    if (!typed) out.push(`কিস্তি ${toBn(i + 1)}-এ কোনো টাকা নেই।`);
+    if (!typed) out.push(say(`Instalment ${toBn(i + 1)} has no amount.`, `কিস্তি ${toBn(i + 1)}-এ কোনো টাকা নেই।`));
     else if (draft.heads.some((h) => (r.amounts[h] ?? "").trim() !== "" && parseAmount(r.amounts[h]) === null))
-      out.push(`কিস্তি ${toBn(i + 1)}-এ টাকার ঘরে ভুল লেখা আছে।`);
+      out.push(say(`An amount in instalment ${toBn(i + 1)} is not right.`, `কিস্তি ${toBn(i + 1)}-এ টাকার ঘরে ভুল লেখা আছে।`));
   });
   return out;
 }

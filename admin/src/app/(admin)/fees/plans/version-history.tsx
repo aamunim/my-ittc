@@ -2,6 +2,7 @@ import { Card } from "@/components/ui";
 import { readInstallments, versionChanges, dueText, type PlanVersion } from "@/lib/fee-plan-versions";
 import { bnDateTime, bnNumber, taka } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 const SHOW = 30;
 
@@ -40,9 +41,9 @@ export async function VersionHistory({ planId, headName }: { planId: string; hea
 
   return (
     <Card className="p-5">
-      <h2 className="text-lg font-semibold">সংস্করণের ইতিহাস</h2>
+      <h2 className="text-lg font-semibold">{say("History of versions", "সংস্করণের ইতিহাস")}</h2>
       <p className="text-sm text-muted">
-        প্রতিবার সেভ করলে প্ল্যানের একটা কপি থাকে। আগে যাদের প্ল্যান দেওয়া হয়েছে, তাদের কিস্তি সেই সময়ের সংস্করণ অনুযায়ী।
+        {say("A copy of the plan is kept each time it is saved. Those who were given the plan earlier have the instalments of the version of that time.", "প্রতিবার সেভ করলে প্ল্যানের একটা কপি থাকে। আগে যাদের প্ল্যান দেওয়া হয়েছে, তাদের কিস্তি সেই সময়ের সংস্করণ অনুযায়ী।")}
       </p>
       <ol className="mt-3 flex flex-col">
         {shown.map((v, i) => {
@@ -51,10 +52,10 @@ export async function VersionHistory({ planId, headName }: { planId: string; hea
           return (
             <li key={v.version} className="border-t border-line py-3 first:border-0">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <b>সংস্করণ {bnNumber(v.version)}</b>
-                {i === 0 ? <span className="rounded-full bg-ok-soft px-2 text-xs text-ok">এখনকার</span> : null}
+                <b>{say(`Version ${bnNumber(v.version)}`, `সংস্করণ ${bnNumber(v.version)}`)}</b>
+                {i === 0 ? <span className="rounded-full bg-ok-soft px-2 text-xs text-ok">{say("Present", "এখনকার")}</span> : null}
                 <span className="text-sm text-muted">
-                  {bnDateTime(v.saved_at)} · {v.saved_by ? (who.get(v.saved_by) ?? "অজানা স্টাফ") : "সিস্টেম"}
+                  {bnDateTime(v.saved_at)} · {v.saved_by ? (who.get(v.saved_by) ?? say("Unknown staff", "অজানা স্টাফ")) : say("System", "সিস্টেম")}
                 </span>
                 <span className="ml-auto text-sm font-semibold">{taka(v.total)}</span>
               </div>
@@ -64,7 +65,7 @@ export async function VersionHistory({ planId, headName }: { planId: string; hea
                 ))}
               </ul>
               <details className="mt-1 text-sm">
-                <summary className="cursor-pointer text-accent">এই সংস্করণের কিস্তি</summary>
+                <summary className="cursor-pointer text-accent">{say("Instalments of this version", "এই সংস্করণের কিস্তি")}</summary>
                 <table className="mt-2 w-full max-w-2xl text-[13px] [&_td]:border-b [&_td]:border-line [&_td]:px-2 [&_td]:py-1">
                   <tbody>
                     {v.installments.map((x) => (
@@ -83,7 +84,7 @@ export async function VersionHistory({ planId, headName }: { planId: string; hea
           );
         })}
       </ol>
-      {parsed.length > SHOW ? <p className="text-xs text-muted">শুধু শেষ {bnNumber(SHOW)}টি সংস্করণ দেখানো হচ্ছে।</p> : null}
+      {parsed.length > SHOW ? <p className="text-xs text-muted">{say(`Only the last ${bnNumber(SHOW)} versions are shown.`, `শুধু শেষ ${bnNumber(SHOW)}টি সংস্করণ দেখানো হচ্ছে।`)}</p> : null}
     </Card>
   );
 }

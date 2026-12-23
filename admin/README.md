@@ -99,12 +99,27 @@ Users → the user → delete the MFA factor); they set up 2FA again at the next
 | `src/app/login/…`, `auth/confirm`, `forgot-password`, `account/password` | Sign-in, 2FA set-up and check, email links, password reset |
 | `src/app/(admin)/…` | The panel: dashboard, students, courses and batches, fee set-up |
 | `src/app/(admin)/fees/…` | Fee heads, fee plans (the plan editor), and the money actions: a plan or an extra charge for one student or a whole batch |
-| `src/lib/fee-plan.ts`, `money.ts` | Checks a plan and amounts the same way the database does; maps database errors to Bangla |
+| `src/lib/fee-plan.ts`, `money.ts` | Checks a plan and amounts the same way the database does; turns database errors into messages |
 | `src/lib/student-form.ts` | Checks a student form the same way the database does, so errors show next to the field |
-| `src/lib/format.ts` | Taka, Bangla digits, dates and times in Asia/Dhaka |
+| `src/lib/say.ts` | The panel's two languages: `say("English", "বাংলা")` (see below) |
+| `src/lib/format.ts` | Taka, digits, dates and times in Asia/Dhaka, in the reader's language; `printed` is always Bangla |
 
 The database is the real gatekeeper: the panel's role checks only decide what to show, and
 a request it lets through is still refused by row level security if the role may not do it.
+
+## The two languages
+
+The panel is in English unless the reader presses "বাংলা" (top bar, account menu on phones,
+sign-in page, payment page). The choice is kept in the `panel_language` cookie for a year.
+
+- Write every text as `say("English", "বাংলা")`, on the server and in the browser alike.
+- Never call `say()` while a module loads (`const X = say(…)` at the top of a file): the
+  language is known only while a page is being made. Use a function or a getter, and
+  `generateMetadata()` for titles. `language.test.ts` fails on both this and Bangla left alone.
+- What is printed or saved stays Bangla in either language: receipts, ID cards, SMS and the
+  names of instalments. Use `printed`, `PRINTED_METHOD_NAMES`, `instalmentName()`.
+- On the server `say.ts` reads the cookie through an internal Next.js import
+  (`workUnitAsyncStorage`). Check it after every Next.js upgrade.
 
 ## Known trade-offs
 

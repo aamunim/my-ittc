@@ -8,6 +8,7 @@ import { bnNumber, taka } from "@/lib/format";
 import { parseAmount } from "@/lib/money";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 import { loadApprovals } from "./load";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,15 +33,15 @@ export async function decideApproval(
   const note = String(formData.get("note") ?? "").trim().replace(/\s+/g, " ").slice(0, 300);
   const values = { note };
   const decision = String(formData.get("decision") ?? "");
-  if (!UUID.test(approvalId)) return { message: "অনুরোধটি পাওয়া যায়নি।", values };
-  if (decision !== "approve" && decision !== "reject" && decision !== "partial") return { message: "অনুমোদন না নাকচ, বাছুন।", values };
+  if (!UUID.test(approvalId)) return { message: say("The request was not found.", "অনুরোধটি পাওয়া যায়নি।"), values };
+  if (decision !== "approve" && decision !== "reject" && decision !== "partial") return { message: say("Choose approve or refuse.", "অনুমোদন না নাকচ, বাছুন।"), values };
   const approve = decision !== "reject";
-  if (!approve && !note) return { message: "নাকচ করলে কারণ লিখুন।", values };
+  if (!approve && !note) return { message: say("Write the reason when you refuse.", "নাকচ করলে কারণ লিখুন।"), values };
   // "Approve less": a smaller amount for a discount or refund.
   let amount: number | null = null;
   if (decision === "partial") {
     amount = parseAmount(String(formData.get("amount") ?? ""));
-    if (amount === null || amount <= 0) return { message: "কত টাকা অনুমোদন দেবেন, লিখুন।", values: { ...values, amount: String(formData.get("amount") ?? "") } };
+    if (amount === null || amount <= 0) return { message: say("Write how much you approve.", "কত টাকা অনুমোদন দেবেন, লিখুন।"), values: { ...values, amount: String(formData.get("amount") ?? "") } };
   }
 
   const supabase = await createClient();
@@ -52,18 +53,18 @@ export async function decideApproval(
   });
   if (error) return { message: feeActionError(error, "discount"), values };
   refresh(studentId);
-  return { done: amount !== null ? `${taka(amount)} অনুমোদন দেওয়া হয়েছে।` : approve ? "অনুমোদন দেওয়া হয়েছে।" : "নাকচ করা হয়েছে।" };
+  return { done: amount !== null ? say(`${taka(amount)} approved.`, `${taka(amount)} অনুমোদন দেওয়া হয়েছে।`) : approve ? say("Approved.", "অনুমোদন দেওয়া হয়েছে।") : say("Refused.", "নাকচ করা হয়েছে।") };
 }
 
 // Take back one's own pending request. Any staff member may, for their own.
 export async function withdrawApproval(approvalId: string, studentId: string | null): Promise<DecisionState> {
   await requireStaff();
-  if (!UUID.test(approvalId)) return { message: "অনুরোধটি পাওয়া যায়নি।" };
+  if (!UUID.test(approvalId)) return { message: say("The request was not found.", "অনুরোধটি পাওয়া যায়নি।") };
   const supabase = await createClient();
   const { error } = await supabase.rpc("withdraw_approval", { p_approval_id: approvalId });
   if (error) return { message: feeActionError(error) };
   refresh(studentId);
-  return { done: "অনুরোধ তুলে নেওয়া হয়েছে।" };
+  return { done: say("The request has been withdrawn.", "অনুরোধ তুলে নেওয়া হয়েছে।") };
 }
 
 function message(formData: FormData, field: string): string {
@@ -77,14 +78,14 @@ export async function askApproval(approvalId: string, studentId: string | null, 
   await requireRole(CAN.approve);
   const question = message(formData, "question");
   const values = { question };
-  if (!UUID.test(approvalId)) return { message: "অনুরোধটি পাওয়া যায়নি।", values };
-  if (!question) return { message: "প্রশ্নটা লিখুন।", values };
-  if (question.length > 500) return { message: "৫০০ অক্ষরের মধ্যে রাখুন।", values };
+  if (!UUID.test(approvalId)) return { message: say("The request was not found.", "অনুরোধটি পাওয়া যায়নি।"), values };
+  if (!question) return { message: say("Write the question.", "প্রশ্নটা লিখুন।"), values };
+  if (question.length > 500) return { message: say("Keep it within 500 characters.", "৫০০ অক্ষরের মধ্যে রাখুন।"), values };
   const supabase = await createClient();
   const { error } = await supabase.rpc("ask_approval", { p_approval_id: approvalId, p_question: question });
   if (error) return { message: feeActionError(error), values };
   refresh(studentId);
-  return { done: "প্রশ্ন পাঠানো হয়েছে। উত্তর এলে অনুরোধটা আবার দেখা যাবে।" };
+  return { done: say("The question has been sent. The request will show again when it is answered.", "প্রশ্ন পাঠানো হয়েছে। উত্তর এলে অনুরোধটা আবার দেখা যাবে।") };
 }
 
 // The person who asked answers; the request goes back to the deciders.
@@ -92,14 +93,14 @@ export async function answerApproval(approvalId: string, studentId: string | nul
   await requireStaff();
   const answer = message(formData, "answer");
   const values = { answer };
-  if (!UUID.test(approvalId)) return { message: "অনুরোধটি পাওয়া যায়নি।", values };
-  if (!answer) return { message: "উত্তরটা লিখুন।", values };
-  if (answer.length > 500) return { message: "৫০০ অক্ষরের মধ্যে রাখুন।", values };
+  if (!UUID.test(approvalId)) return { message: say("The request was not found.", "অনুরোধটি পাওয়া যায়নি।"), values };
+  if (!answer) return { message: say("Write the answer.", "উত্তরটা লিখুন।"), values };
+  if (answer.length > 500) return { message: say("Keep it within 500 characters.", "৫০০ অক্ষরের মধ্যে রাখুন।"), values };
   const supabase = await createClient();
   const { error } = await supabase.rpc("answer_approval", { p_approval_id: approvalId, p_answer: answer });
   if (error) return { message: feeActionError(error), values };
   refresh(studentId);
-  return { done: "উত্তর পাঠানো হয়েছে।" };
+  return { done: say("The answer has been sent.", "উত্তর পাঠানো হয়েছে।") };
 }
 
 export type BulkApproveState = { done?: string; message?: string; failed?: { name: string; why: string }[] } | undefined;
@@ -110,8 +111,8 @@ export type BulkApproveState = { done?: string; message?: string; failed?: { nam
 export async function bulkApprove(ids: string[]): Promise<BulkApproveState> {
   const me = await requireRole(CAN.approve);
   const wanted = [...new Set(ids)].filter((id) => UUID.test(id));
-  if (wanted.length === 0) return { message: "কিছু বাছাই করা হয়নি।" };
-  if (wanted.length > BULK_APPROVE_MAX) return { message: `একবারে ${bnNumber(BULK_APPROVE_MAX)}টির বেশি নয়।` };
+  if (wanted.length === 0) return { message: say("Nothing is selected.", "কিছু বাছাই করা হয়নি।") };
+  if (wanted.length > BULK_APPROVE_MAX) return { message: say(`No more than ${bnNumber(BULK_APPROVE_MAX)} at a time.`, `একবারে ${bnNumber(BULK_APPROVE_MAX)}টির বেশি নয়।`) };
   const items = (await loadApprovals({ tab: "pending" }, 500)).filter((i) => wanted.includes(i.id));
   const failed: { name: string; why: string }[] = [];
   let done = 0;
@@ -119,18 +120,18 @@ export async function bulkApprove(ids: string[]): Promise<BulkApproveState> {
   for (const id of wanted) {
     const item = items.find((i) => i.id === id);
     if (!item) {
-      failed.push({ name: "—", why: "আর অপেক্ষায় নেই" });
+      failed.push({ name: "—", why: say("No longer waiting", "আর অপেক্ষায় নেই") });
       continue;
     }
     const why =
       item.requestedBy === me.id
-        ? "নিজের অনুরোধ"
+        ? say("Your own request", "নিজের অনুরোধ")
         : isOwnReceipt(item, me.id)
-          ? "নিজের কাটা রসিদ"
+          ? say("A receipt you issued", "নিজের কাটা রসিদ")
           : item.questionOpen
-          ? "প্রশ্নের উত্তর বাকি"
+          ? say("A question is unanswered", "প্রশ্নের উত্তর বাকি")
           : item.flags.length > 0
-            ? "সতর্কতা আছে, আলাদা করে দেখুন"
+            ? say("Has a warning, look at it separately", "সতর্কতা আছে, আলাদা করে দেখুন")
             : null;
     if (why) {
       failed.push({ name: item.student.name, why });
@@ -142,8 +143,8 @@ export async function bulkApprove(ids: string[]): Promise<BulkApproveState> {
   }
   refresh(null);
   return {
-    done: done ? `${bnNumber(done)}টি অনুমোদন দেওয়া হয়েছে।` : undefined,
-    message: done ? undefined : "কোনোটিই অনুমোদন হয়নি।",
+    done: done ? say(`${bnNumber(done)} approved.`, `${bnNumber(done)}টি অনুমোদন দেওয়া হয়েছে।`) : undefined,
+    message: done ? undefined : say("None were approved.", "কোনোটিই অনুমোদন হয়নি।"),
     failed,
   };
 }

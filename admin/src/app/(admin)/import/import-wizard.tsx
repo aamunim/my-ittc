@@ -27,15 +27,28 @@ import {
 import { newRequestId } from "@/lib/use-safe-action";
 import { type ImportResult, commitImport } from "./actions";
 import { SuccessNotice } from "@/components/toast";
+import { plural, say } from "@/lib/say";
 
 type Sheet = { fileName: string; headers: string[]; rows: Cell[][]; firstRowNo: number };
 type Filter = "problem" | "new" | "update" | "same" | "all";
 type Step = 1 | 2 | 3;
 
 const STEPS: { n: Step; label: string; hint: string }[] = [
-  { n: 1, label: "ফাইল", hint: ".xlsx বা .csv বাছুন" },
-  { n: 2, label: "কলাম মেলানো", hint: "কোন কলামে কী আছে" },
-  { n: 3, label: "যাচাই ও ইমপোর্ট", hint: "ভুল সারি ঠিক করুন" },
+  { n: 1, get label() {
+    return say("File", "ফাইল");
+  }, get hint() {
+    return say("Choose .xlsx or .csv", ".xlsx বা .csv বাছুন");
+  } },
+  { n: 2, get label() {
+    return say("Match the columns", "কলাম মেলানো");
+  }, get hint() {
+    return say("What is in which column", "কোন কলামে কী আছে");
+  } },
+  { n: 3, get label() {
+    return say("Check and import", "যাচাই ও ইমপোর্ট");
+  }, get hint() {
+    return say("Correct the wrong rows", "ভুল সারি ঠিক করুন");
+  } },
 ];
 
 function Stepper({ step, can, go }: { step: Step; can: (n: Step) => boolean; go: (n: Step) => void }) {
@@ -74,17 +87,35 @@ function Stepper({ step, can, go }: { step: Step; can: (n: Step) => boolean; go:
 }
 
 const FILTERS: { key: Filter; label: string; tone: "bad" | "ok" | "accent" | "neutral" }[] = [
-  { key: "problem", label: "সমস্যা", tone: "bad" },
-  { key: "new", label: "নতুন", tone: "ok" },
-  { key: "update", label: "বদলাবে", tone: "accent" },
-  { key: "same", label: "একই", tone: "neutral" },
-  { key: "all", label: "সব", tone: "neutral" },
+  { key: "problem", get label() {
+    return say("Problems", "সমস্যা");
+  }, tone: "bad" },
+  { key: "new", get label() {
+    return say("New", "নতুন");
+  }, tone: "ok" },
+  { key: "update", get label() {
+    return say("Will change", "বদলাবে");
+  }, tone: "accent" },
+  { key: "same", get label() {
+    return say("The same", "একই");
+  }, tone: "neutral" },
+  { key: "all", get label() {
+    return say("All", "সব");
+  }, tone: "neutral" },
 ];
 const STATUS_BADGE = {
-  problem: { label: "সমস্যা", tone: "bad" },
-  new: { label: "নতুন", tone: "ok" },
-  update: { label: "বদলাবে", tone: "accent" },
-  same: { label: "একই", tone: "neutral" },
+  problem: { get label() {
+    return say("Problems", "সমস্যা");
+  }, tone: "bad" },
+  new: { get label() {
+    return say("New", "নতুন");
+  }, tone: "ok" },
+  update: { get label() {
+    return say("Will change", "বদলাবে");
+  }, tone: "accent" },
+  same: { get label() {
+    return say("The same", "একই");
+  }, tone: "neutral" },
 } as const;
 
 async function readFile(file: File): Promise<Sheet> {
@@ -95,11 +126,11 @@ async function readFile(file: File): Promise<Sheet> {
     const { readSheet } = await import("read-excel-file/browser");
     data = (await readSheet(file)) as Cell[][];
   } else {
-    throw new Error("শুধু .xlsx বা .csv ফাইল নেওয়া যায়। পুরনো .xls হলে Excel-এ খুলে .xlsx হিসেবে সেভ করুন।");
+    throw new Error(say("Only .xlsx or .csv files can be used. Open an old .xls in Excel and save it as .xlsx.", "শুধু .xlsx বা .csv ফাইল নেওয়া যায়। পুরনো .xls হলে Excel-এ খুলে .xlsx হিসেবে সেভ করুন।"));
   }
   // The first row with anything in it holds the column names.
   const start = data.findIndex((r) => r.some((c) => cellText(c) !== ""));
-  if (start < 0) throw new Error("ফাইলটি খালি।");
+  if (start < 0) throw new Error(say("The file is empty.", "ফাইলটি খালি।"));
   const headers = data[start].map((c) => cellText(c));
   // Row numbers as Excel shows them: the header is row start + 1.
   return { fileName: file.name, headers, rows: data.slice(start + 1), firstRowNo: start + 2 };
@@ -145,7 +176,7 @@ export function ImportWizard({
     readFile(file).then(
       (s) => {
         if (s.rows.length > MAX_IMPORT_ROWS) {
-          setReadError(`ফাইলে ${bnNumber(s.rows.length)}টি সারি। একবারে ${bnNumber(MAX_IMPORT_ROWS)}টির বেশি নেওয়া যায় না; ভাগ করে দিন।`);
+          setReadError(say(`The file has ${bnNumber(s.rows.length)} rows. At most ${bnNumber(MAX_IMPORT_ROWS)} can be taken at a time; please split it.`, `ফাইলে ${bnNumber(s.rows.length)}টি সারি। একবারে ${bnNumber(MAX_IMPORT_ROWS)}টির বেশি নেওয়া যায় না; ভাগ করে দিন।`));
           return;
         }
         setSheet(s);
@@ -156,7 +187,7 @@ export function ImportWizard({
         setRid(newRequestId());
         setStep(2);
       },
-      (e: unknown) => setReadError(e instanceof Error && e.message ? e.message : "ফাইলটি পড়া যায়নি। Excel-এ খুলে আবার সেভ করে দেখুন।"),
+      (e: unknown) => setReadError(e instanceof Error && e.message ? e.message : say("The file could not be read. Open it in Excel, save it again and retry.", "ফাইলটি পড়া যায়নি। Excel-এ খুলে আবার সেভ করে দেখুন।")),
     );
   }
 
@@ -185,13 +216,13 @@ export function ImportWizard({
   function downloadProblems() {
     if (!sheet) return;
     const csv = toCsv([
-      ["সারি", ...sheet.headers, "সমস্যা"],
+      [say("Row", "সারি"), ...sheet.headers, say("Problems", "সমস্যা")],
       ...problems.map((r) => [r.rowNo, ...sheet.headers.map((_, i) => r.raw[i] ?? ""), r.problems.join(" ")]),
     ]);
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${sheet.fileName.replace(/\.[^.]+$/, "")}-সমস্যা.csv`;
+    a.download = say(`${sheet.fileName.replace(/\.[^.]+$/, "")}-problems.csv`, `${sheet.fileName.replace(/\.[^.]+$/, "")}-সমস্যা.csv`);
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -199,10 +230,10 @@ export function ImportWizard({
   function commit() {
     if (!sheet || !sum || toSend.length === 0) return;
     const msg =
-      `${bnNumber(toSend.length)}টি সারি ইমপোর্ট হবে: নতুন ${bnNumber(sum.new)}, বদল ${bnNumber(sum.update)}, একই ${bnNumber(sum.same)}।` +
-      (sum.dueCount ? ` ${bnNumber(sum.dueCount)} জনের মোট ${taka(sum.dueTotal)} বাকি বসবে।` : "") +
-      (sum.problem ? ` সমস্যার ${bnNumber(sum.problem)}টি সারি বাদ যাবে।` : "") +
-      " নিশ্চিত?";
+      say(`${bnNumber(toSend.length)} ${plural(bnNumber(toSend.length), "row", "rows")} will be imported: ${bnNumber(sum.new)} new, ${bnNumber(sum.update)} changed, ${bnNumber(sum.same)} the same.`, `${bnNumber(toSend.length)}টি সারি ইমপোর্ট হবে: নতুন ${bnNumber(sum.new)}, বদল ${bnNumber(sum.update)}, একই ${bnNumber(sum.same)}।`) +
+      (sum.dueCount ? say(` Dues of ${taka(sum.dueTotal)} in all will be set for ${bnNumber(sum.dueCount)} ${plural(bnNumber(sum.dueCount), "student", "students")}.`, ` ${bnNumber(sum.dueCount)} জনের মোট ${taka(sum.dueTotal)} বাকি বসবে।`) : "") +
+      (sum.problem ? say(` ${bnNumber(sum.problem)} ${plural(bnNumber(sum.problem), "row", "rows")} with problems will be left out.`, ` সমস্যার ${bnNumber(sum.problem)}টি সারি বাদ যাবে।`) : "") +
+      say(" Are you sure?", " নিশ্চিত?");
     if (!window.confirm(msg)) return;
     start(async () => {
       try {
@@ -215,7 +246,7 @@ export function ImportWizard({
         setResult(r);
       } catch {
         // Same request id: pressing the button again is the same import and cannot happen twice.
-        setResult({ ok: false, message: 'সার্ভারের উত্তর আসেনি। কিছু না বদলে আবার "ইমপোর্ট করুন" চাপুন: আগেরটা হয়ে থাকলে দুবার হবে না।' });
+        setResult({ ok: false, message: say("The server did not answer. Press \"Import\" again without changing anything: if it was done, it will not be done twice.", 'সার্ভারের উত্তর আসেনি। কিছু না বদলে আবার "ইমপোর্ট করুন" চাপুন: আগেরটা হয়ে থাকলে দুবার হবে না।') });
       }
     });
   }
@@ -223,23 +254,22 @@ export function ImportWizard({
   if (result?.ok) {
     return (
       <Card className="flex flex-col gap-3 p-5">
-        <h2 className="text-lg font-semibold">ইমপোর্ট শেষ</h2>
+        <h2 className="text-lg font-semibold">{say("Import finished", "ইমপোর্ট শেষ")}</h2>
         <SuccessNotice>
-          নতুন {bnNumber(result.created)} জন, বদলানো {bnNumber(result.updated)} জন, একই {bnNumber(result.unchanged)} জন।
-          {result.openingCount
+          {say(`${bnNumber(result.created)} new, ${bnNumber(result.updated)} changed, ${bnNumber(result.unchanged)} the same.${result.openingCount
+            ? ` Dues of ${taka(result.openingTotal)} in all have been set for ${bnNumber(result.openingCount)} ${plural(bnNumber(result.openingCount), "student", "students")} in the instalment "পূর্বের হিসাব" (due today).`
+            : ""}${result.plansGiven ? ` The fee plan has been given to ${bnNumber(result.plansGiven)} ${plural(bnNumber(result.plansGiven), "student", "students")}.` : ""}${result.skipped ? ` ${bnNumber(result.skipped)} ${plural(bnNumber(result.skipped), "row", "rows")} with problems left out.` : ""}`, `নতুন ${bnNumber(result.created)} জন, বদলানো ${bnNumber(result.updated)} জন, একই ${bnNumber(result.unchanged)} জন।${result.openingCount
             ? ` ${bnNumber(result.openingCount)} জনের মোট ${taka(result.openingTotal)} বাকি "পূর্বের হিসাব" কিস্তিতে বসেছে (শেষ তারিখ আজ)।`
-            : ""}
-          {result.plansGiven ? ` ${bnNumber(result.plansGiven)} জনকে ফি প্ল্যান দেওয়া হয়েছে।` : ""}
-          {result.skipped ? ` সমস্যার ${bnNumber(result.skipped)}টি সারি বাদ গেছে।` : ""}
+            : ""}${result.plansGiven ? ` ${bnNumber(result.plansGiven)} জনকে ফি প্ল্যান দেওয়া হয়েছে।` : ""}${result.skipped ? ` সমস্যার ${bnNumber(result.skipped)}টি সারি বাদ গেছে।` : ""}`)}
         </SuccessNotice>
         <div className="flex flex-wrap gap-2">
           {problems.length ? (
             <button type="button" onClick={downloadProblems} className={btn.secondary}>
-              বাদ পড়া সারিগুলো CSV-তে নামান
+              {say("Get the rows left out as CSV", "বাদ পড়া সারিগুলো CSV-তে নামান")}
             </button>
           ) : null}
           <Link href="/students" className={btn.secondary}>
-            স্টুডেন্টদের দেখুন
+            {say("See the students", "স্টুডেন্টদের দেখুন")}
           </Link>
           <button
             type="button"
@@ -252,7 +282,7 @@ export function ImportWizard({
               setRid(newRequestId());
             }}
           >
-            আরেকটি ফাইল
+            {say("Another file", "আরেকটি ফাইল")}
           </button>
         </div>
       </Card>
@@ -264,7 +294,7 @@ export function ImportWizard({
       <Stepper step={step} can={canGo} go={setStep} />
       {step === 1 ? (
         <Card className="flex flex-col gap-3 p-5">
-          <h2 className="text-lg font-semibold">১ · ফাইল</h2>
+          <h2 className="text-lg font-semibold">{say("1 · File", "১ · ফাইল")}</h2>
           <input
             type="file"
             accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
@@ -272,17 +302,16 @@ export function ImportWizard({
             className="text-sm file:mr-3 file:h-10 file:rounded-lg file:border file:border-field file:bg-card file:px-4 file:text-[15px]"
           />
           <p className="text-[13px] text-muted">
-            .xlsx বা .csv। প্রথম sheet-এর প্রথম সারিতে কলামের নাম থাকবে। ফাইল আপনার ব্রাউজারেই পড়া হয়; ইমপোর্ট না চাপা পর্যন্ত কিছুই
-            পাঠানো হয় না।
+            {say(".xlsx or .csv. The first row of the first sheet must have the column names. The file is read in your browser; nothing is sent until you press Import.", ".xlsx বা .csv। প্রথম sheet-এর প্রথম সারিতে কলামের নাম থাকবে। ফাইল আপনার ব্রাউজারেই পড়া হয়; ইমপোর্ট না চাপা পর্যন্ত কিছুই পাঠানো হয় না।")}
           </p>
           {readError ? <Notice tone="bad">{readError}</Notice> : null}
           {sheet ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm">
-                {sheet.fileName} · {bnNumber(sheet.rows.length)}টি সারি পড়া হয়েছে
+                {say(`${sheet.fileName} · ${bnNumber(sheet.rows.length)} ${plural(bnNumber(sheet.rows.length), "row", "rows")} read`, `${sheet.fileName} · ${bnNumber(sheet.rows.length)}টি সারি পড়া হয়েছে`)}
               </p>
               <button type="button" className={btn.primary} onClick={() => setStep(2)}>
-                পরের ধাপ →
+                {say("Next step →", "পরের ধাপ →")}
               </button>
             </div>
           ) : null}
@@ -291,9 +320,9 @@ export function ImportWizard({
 
       {step === 2 && sheet && mapping ? (
         <Card className="flex flex-col gap-3 p-5">
-          <h2 className="text-lg font-semibold">২ · কলাম মেলানো</h2>
+          <h2 className="text-lg font-semibold">{say("2 · Match the columns", "২ · কলাম মেলানো")}</h2>
           <p className="text-[13px] text-muted">
-            নাম দেখে নিজে থেকেই মেলানো হয়েছে; ভুল হলে বদলান। ID আর নাম লাগবেই। বাকির কলাম না থাকলে মোট ফি − জমা ধরা হবে।
+            {say("They are matched by name; change any that are wrong. The ID and name are needed. Without a column for dues, total fee − paid is used.", "নাম দেখে নিজে থেকেই মেলানো হয়েছে; ভুল হলে বদলান। ID আর নাম লাগবেই। বাকির কলাম না থাকলে মোট ফি − জমা ধরা হবে।")}
           </p>
           <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
             {IMPORT_FIELDS.map((f) => {
@@ -313,26 +342,26 @@ export function ImportWizard({
                       onChange={(e) => setField(f, e.target.value)}
                       className={`${inputClass} h-9`}
                     >
-                      <option value="">— নেই —</option>
+                      <option value="">{say("— None —", "— নেই —")}</option>
                       {sheet.headers.map((h, i) => (
                         <option key={i} value={i}>
-                          {h || `কলাম ${i + 1}`}
+                          {h || say(`Column ${i + 1}`, `কলাম ${i + 1}`)}
                         </option>
                       ))}
                     </select>
-                    {sample ? <span className="truncate text-[12px] text-muted">যেমন: {sample}</span> : null}
+                    {sample ? <span className="truncate text-[12px] text-muted">{say(`For example: ${sample}`, `যেমন: ${sample}`)}</span> : null}
                   </span>
                 </label>
               );
             })}
           </div>
-          {REQUIRED_FIELDS.some((f) => mapping[f] === null) ? <Notice tone="warn">স্টুডেন্ট ID আর নামের কলাম বাছুন।</Notice> : null}
+          {REQUIRED_FIELDS.some((f) => mapping[f] === null) ? <Notice tone="warn">{say("Choose the columns for the student ID and name.", "স্টুডেন্ট ID আর নামের কলাম বাছুন।")}</Notice> : null}
           <div className="flex flex-wrap justify-between gap-2">
             <button type="button" className={btn.secondary} onClick={() => setStep(1)}>
-              ← ফাইল বদলান
+              {say("← Change the file", "← ফাইল বদলান")}
             </button>
             <button type="button" className={btn.primary} disabled={!mappedReady} onClick={() => setStep(3)}>
-              যাচাই করুন →
+              {say("Check →", "যাচাই করুন →")}
             </button>
           </div>
         </Card>
@@ -340,17 +369,17 @@ export function ImportWizard({
 
       {step === 3 && sheet && mapping && preview && sum ? (
         <Card className="flex flex-col gap-3 p-5">
-          <h2 className="text-lg font-semibold">৩ · যাচাই</h2>
+          <h2 className="text-lg font-semibold">{say("3 · Check", "৩ · যাচাই")}</h2>
           <p className="text-[13px] text-muted">
-            এখনো কিছুই ডাটাবেসে যায়নি। লাল সারিতে &quot;ঠিক করুন&quot; চেপে এখানেই ভুল শুধরে নিন; যা ঠিক হবে না, সেই সারি বাদ যাবে।
+            {say("Nothing is in the database yet. Press \"Correct\" on a red row to fix it here; rows that stay wrong are left out.", "এখনো কিছুই ডাটাবেসে যায়নি। লাল সারিতে \"ঠিক করুন\" চেপে এখানেই ভুল শুধরে নিন; যা ঠিক হবে না, সেই সারি বাদ যাবে।")}
           </p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {[
-              { label: "নতুন", value: bnNumber(sum.new), cls: "text-ok" },
-              { label: "বদলাবে", value: bnNumber(sum.update), cls: "text-accent" },
-              { label: "একই আছে", value: bnNumber(sum.same), cls: "" },
-              { label: "সমস্যা (বাদ)", value: bnNumber(sum.problem), cls: "text-bad" },
-              { label: `বাকি বসবে (${bnNumber(sum.dueCount)} জন)`, value: taka(sum.dueTotal), cls: "" },
+              { label: say("New", "নতুন"), value: bnNumber(sum.new), cls: "text-ok" },
+              { label: say("Will change", "বদলাবে"), value: bnNumber(sum.update), cls: "text-accent" },
+              { label: say("The same as before", "একই আছে"), value: bnNumber(sum.same), cls: "" },
+              { label: say("Problems (left out)", "সমস্যা (বাদ)"), value: bnNumber(sum.problem), cls: "text-bad" },
+              { label: say(`Dues to set (${bnNumber(sum.dueCount)} ${plural(bnNumber(sum.dueCount), "student", "students")})`, `বাকি বসবে (${bnNumber(sum.dueCount)} জন)`), value: taka(sum.dueTotal), cls: "" },
             ].map((t) => (
               <div key={t.label} className="rounded-xl border border-line p-3">
                 <div className="text-[13px] text-muted">{t.label}</div>
@@ -375,7 +404,7 @@ export function ImportWizard({
             })}
             {problems.length ? (
               <button type="button" onClick={downloadProblems} className={`${btn.link} ml-2 text-sm`}>
-                সমস্যার সারিগুলো CSV-তে নামান
+                {say("Get the rows with problems as CSV", "সমস্যার সারিগুলো CSV-তে নামান")}
               </button>
             ) : null}
           </div>
@@ -383,11 +412,11 @@ export function ImportWizard({
             <table className="w-full border-collapse text-sm [&_td]:border-b [&_td]:border-line [&_td]:px-3 [&_td]:py-2 [&_td]:align-top [&_th]:sticky [&_th]:top-0 [&_th]:border-b [&_th]:border-line [&_th]:bg-page [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:text-[13px] [&_th]:text-muted">
               <thead>
                 <tr>
-                  <th>সারি</th>
-                  <th>ID · নাম</th>
-                  <th>কোর্স › ব্যাচ</th>
-                  <th className="text-right!">বাকি বসবে</th>
-                  <th>ফল</th>
+                  <th>{say("Row", "সারি")}</th>
+                  <th>{say("ID · Name", "ID · নাম")}</th>
+                  <th>{say("Course › Batch", "কোর্স › ব্যাচ")}</th>
+                  <th className="text-right!">{say("Dues to set", "বাকি বসবে")}</th>
+                  <th>{say("Result", "ফল")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -422,7 +451,7 @@ export function ImportWizard({
                             aria-expanded={editing === r.rowNo}
                             onClick={() => setEditing(editing === r.rowNo ? null : r.rowNo)}
                           >
-                            {editing === r.rowNo ? "বন্ধ করুন" : "ঠিক করুন"}
+                            {editing === r.rowNo ? say("Close", "বন্ধ করুন") : say("Correct", "ঠিক করুন")}
                           </button>
                         ) : null}
                       </td>
@@ -449,7 +478,7 @@ export function ImportWizard({
                             })}
                           </div>
                           <p className="text-[12px] text-muted">
-                            ঘর থেকে বের হলেই আবার যাচাই হবে। ঠিক হয়ে গেলে সারিটি &quot;সমস্যা&quot; ভাগ থেকে সরে যাবে।
+                            {say("It is checked again when you leave the box. Once correct, the row leaves \"Problems\".", "ঘর থেকে বের হলেই আবার যাচাই হবে। ঠিক হয়ে গেলে সারিটি \"সমস্যা\" ভাগ থেকে সরে যাবে।")}
                           </p>
                         </td>
                       </tr>
@@ -459,14 +488,14 @@ export function ImportWizard({
                 {shown.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="text-muted">
-                      এই ভাগে কোনো সারি নেই।
+                      {say("There are no rows in this part.", "এই ভাগে কোনো সারি নেই।")}
                     </td>
                   </tr>
                 ) : null}
               </tbody>
             </table>
           </div>
-          {shown.length > 500 ? <p className="text-[13px] text-muted">প্রথম ৫০০টি দেখানো হচ্ছে।</p> : null}
+          {shown.length > 500 ? <p className="text-[13px] text-muted">{say("The first 500 are shown.", "প্রথম ৫০০টি দেখানো হচ্ছে।")}</p> : null}
           <datalist id="import-courses">
             {courses.map((c) => (
               <option key={c.id} value={c.name} />
@@ -485,12 +514,12 @@ export function ImportWizard({
           {result && !result.ok ? <Notice tone="bad">{result.message}</Notice> : null}
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className={btn.secondary} onClick={() => setStep(2)}>
-              ← কলাম
+              {say("← Columns", "← কলাম")}
             </button>
             <button type="button" onClick={commit} disabled={pending || toSend.length === 0} className={btn.primary}>
-              {pending ? "ইমপোর্ট হচ্ছে…" : `${bnNumber(toSend.length)}টি সারি ইমপোর্ট করুন`}
+              {pending ? say("Importing…", "ইমপোর্ট হচ্ছে…") : say(`Import ${bnNumber(toSend.length)} ${plural(bnNumber(toSend.length), "row", "rows")}`, `${bnNumber(toSend.length)}টি সারি ইমপোর্ট করুন`)}
             </button>
-            <span className="text-sm text-muted">একবারে সব হয়, না হলে কিছুই হয় না। একই ফাইল দুবার দিলেও বাকি দুবার বসবে না।</span>
+            <span className="text-sm text-muted">{say("Everything is done at once, or nothing is. Giving the same file twice does not set dues twice.", "একবারে সব হয়, না হলে কিছুই হয় না। একই ফাইল দুবার দিলেও বাকি দুবার বসবে না।")}</span>
           </div>
         </Card>
       ) : null}

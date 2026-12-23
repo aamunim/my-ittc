@@ -6,6 +6,7 @@ import { lookupScan } from "@/app/(admin)/scan/actions";
 import { ScanDetector, SCAN_GAP_MS, usKey } from "@/lib/scan";
 import { type Scan, addScanHistory, beep, dispatchScan, scanPref } from "@/lib/scan-bus";
 import type { ScanReply } from "@/lib/scan-types";
+import { say } from "@/lib/say";
 import { ScanPopup, scanTone, scanLabel } from "./scan-popup";
 
 const REPLAYED = new WeakSet<Event>();
@@ -213,7 +214,7 @@ export function ScanListener() {
           role="status"
           className="fixed bottom-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full bg-nav px-4 py-2 text-[14px] text-white shadow-xl md:bottom-28 print:hidden"
         >
-          <span className="size-2 rounded-full bg-[#3ddc84]" /> স্ক্যান: {toast}
+          <span className="size-2 rounded-full bg-[#3ddc84]" />{say(` Scan: ${toast}`, ` স্ক্যান: ${toast}`)}
         </div>
       ) : null}
     </>

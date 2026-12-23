@@ -2,6 +2,7 @@
 // the balance after a yes, how long a request has waited and the numbers at the top. The
 // database still decides what is allowed; nothing here blocks a decision.
 import { bnNumber, taka } from "@/lib/format";
+import { plural, say } from "@/lib/say";
 
 export type ApprovalKind = "discount" | "refund" | "cancel_receipt" | "reverse_entry" | "student_plan";
 
@@ -35,51 +36,51 @@ export function approvalFlags(i: FlagInput): Flag[] {
     const total = i.discounted + i.value;
     if (i.charged > 0 && total / i.charged >= DISCOUNT_SHARE_ALERT) {
       const pct = Math.round((total / i.charged) * 100);
-      const before = i.discounted > 0 ? `, আগের ${taka(i.discounted)} সহ` : "";
+      const before = i.discounted > 0 ? say(`, with ${taka(i.discounted)} from before`, `, আগের ${taka(i.discounted)} সহ`) : "";
       flags.push({
         tone: "bad",
-        text: `মোট ফি-র ${bnNumber(pct)}% ছাড় হয়ে যাবে (${taka(i.charged)}-এর মধ্যে ${taka(total)}${before})।`,
+        text: say(`The discount will reach ${bnNumber(pct)}% of the total fee (${taka(total)} of ${taka(i.charged)}${before}).`, `মোট ফি-র ${bnNumber(pct)}% ছাড় হয়ে যাবে (${taka(i.charged)}-এর মধ্যে ${taka(total)}${before})।`),
       });
     }
     if (i.value > i.balance) {
       flags.push({
         tone: "bad",
-        text: `ছাত্রের বাকি ${taka(i.balance)}, চাওয়া ছাড় তার চেয়ে বেশি।`,
+        text: say(`The student owes ${taka(i.balance)}; the discount asked for is more than that.`, `ছাত্রের বাকি ${taka(i.balance)}, চাওয়া ছাড় তার চেয়ে বেশি।`),
       });
     }
     if (i.recentDirect > 0) {
       flags.push({
         tone: "warn",
-        text: `গত ৩০ দিনে অনুমোদন ছাড়াই আগে ${taka(i.recentDirect)} ছাড় বা চার্জ বাতিল হয়েছে।`,
+        text: say(`In the last 30 days, ${taka(i.recentDirect)} was already taken off as discount or cancelled charges without approval.`, `গত ৩০ দিনে অনুমোদন ছাড়াই আগে ${taka(i.recentDirect)} ছাড় বা চার্জ বাতিল হয়েছে।`),
       });
     }
   }
   if (i.kind === "student_plan" && i.recentDirect > 0) {
     flags.push({
       tone: "warn",
-      text: `গত ৩০ দিনে অনুমোদন ছাড়াই আগে ${taka(i.recentDirect)} ছাড় বা চার্জ বাতিল হয়েছে।`,
+      text: say(`In the last 30 days, ${taka(i.recentDirect)} was already taken off as discount or cancelled charges without approval.`, `গত ৩০ দিনে অনুমোদন ছাড়াই আগে ${taka(i.recentDirect)} ছাড় বা চার্জ বাতিল হয়েছে।`),
     });
   }
   if (i.kind === "refund" && i.value > i.paid) {
     flags.push({
       tone: "bad",
-      text: `ছাত্র মোট জমা দিয়েছে ${taka(i.paid)}, ফেরত চাওয়া হচ্ছে তার চেয়ে বেশি।`,
+      text: say(`The student has paid ${taka(i.paid)} in all; the refund asked for is more than that.`, `ছাত্র মোট জমা দিয়েছে ${taka(i.paid)}, ফেরত চাওয়া হচ্ছে তার চেয়ে বেশি।`),
     });
   }
   if (i.kind === "cancel_receipt" && i.receipt?.receivedBy && i.receipt.receivedBy === i.requestedBy) {
     flags.push({
       tone: "warn",
-      text: "যিনি রিসিটটি কেটেছিলেন, তিনিই বাতিল চাইছেন।",
+      text: say("The person who issued the receipt is the one asking to cancel it.", "যিনি রিসিটটি কেটেছিলেন, তিনিই বাতিল চাইছেন।"),
     });
   }
   if ((i.kind === "cancel_receipt" || i.kind === "refund") && i.receipt) {
     const days = Math.floor((i.now.getTime() - new Date(i.receipt.receivedAt).getTime()) / DAY);
-    if (days >= OLD_RECEIPT_DAYS) flags.push({ tone: "warn", text: `রিসিটটি ${bnNumber(days)} দিন আগের।` });
+    if (days >= OLD_RECEIPT_DAYS) flags.push({ tone: "warn", text: say(`The receipt is ${bnNumber(days)} ${plural(bnNumber(days), "day", "days")} old.`, `রিসিটটি ${bnNumber(days)} দিন আগের।`) });
   }
   if (i.otherPending > 0) {
     flags.push({
       tone: "warn",
-      text: `এই ছাত্রের আরও ${bnNumber(i.otherPending)}টি অনুরোধ অপেক্ষায় আছে।`,
+      text: say(`This student has ${bnNumber(i.otherPending)} more ${plural(bnNumber(i.otherPending), "request", "requests")} waiting.`, `এই ছাত্রের আরও ${bnNumber(i.otherPending)}টি অনুরোধ অপেক্ষায় আছে।`),
     });
   }
   return flags;
@@ -112,9 +113,9 @@ export function waitTone(requestedAt: string, now: Date): WaitTone {
 // "৪০ মিনিট", "৫ ঘণ্টা", "২ দিন".
 export function waitText(requestedAt: string, now: Date): string {
   const ms = Math.max(0, now.getTime() - new Date(requestedAt).getTime());
-  if (ms < HOUR) return `${bnNumber(Math.max(1, Math.floor(ms / 60_000)))} মিনিট`;
-  if (ms < DAY) return `${bnNumber(Math.floor(ms / HOUR))} ঘণ্টা`;
-  return `${bnNumber(Math.floor(ms / DAY))} দিন`;
+  if (ms < HOUR) return say(`${bnNumber(Math.max(1, Math.floor(ms / 60_000)))} min`, `${bnNumber(Math.max(1, Math.floor(ms / 60_000)))} মিনিট`);
+  if (ms < DAY) return say(`${bnNumber(Math.floor(ms / HOUR))} ${plural(bnNumber(Math.floor(ms / HOUR)), "hour", "hours")}`, `${bnNumber(Math.floor(ms / HOUR))} ঘণ্টা`);
+  return say(`${bnNumber(Math.floor(ms / DAY))} ${plural(bnNumber(Math.floor(ms / DAY)), "day", "days")}`, `${bnNumber(Math.floor(ms / DAY))} দিন`);
 }
 
 // The first moment of this month in Dhaka, for "this month" counts.
@@ -172,13 +173,13 @@ export function neighbours(ids: string[], current: string | null): { prev: strin
 }
 
 // Short notes a decider adds with one click.
-export const NOTE_CHIPS = ["কাগজপত্র দেখে নিয়েছি", "প্রধানের সাথে কথা হয়েছে", "নিয়মের বাইরে", "প্রমাণ নিয়ে আবার চান"] as const;
+export const noteChips = () => [say("I have seen the papers", "কাগজপত্র দেখে নিয়েছি"), say("The principal has been told", "প্রধানের সাথে কথা হয়েছে"), say("Outside the rules", "নিয়মের বাইরে"), say("Ask again with proof", "প্রমাণ নিয়ে আবার চান")] as const;
 
 export function addNote(current: string, chip: string): string {
   const t = current.trim();
   if (!t) return chip;
   if (t.includes(chip)) return t;
-  return `${t.replace(/[।.]$/, "")}। ${chip}`;
+  return say(`${t.replace(/[।.]$/, "")}. ${chip}`, `${t.replace(/[।.]$/, "")}। ${chip}`);
 }
 
 export const KIND_FILTERS = ["discount", "refund", "cancel_receipt", "reverse_entry", "student_plan"] as const;
@@ -199,5 +200,5 @@ export function isOwnReceipt(
   return (item.kind === "refund" || item.kind === "cancel_receipt") && !!item.receipt?.receivedBy && item.receipt.receivedBy === userId;
 }
 
-export const OWN_RECEIPT_NOTE =
-  "এই রসিদ আপনি নিজে কেটেছেন, তাই এর বাতিল বা ফেরতের অনুমোদন আপনি দিতে পারবেন না। অন্য একজন অনুমোদন দেবেন।";
+export const ownReceiptNote = () =>
+  say("You issued this receipt yourself, so you cannot approve cancelling or refunding it. Someone else must approve.", "এই রসিদ আপনি নিজে কেটেছেন, তাই এর বাতিল বা ফেরতের অনুমোদন আপনি দিতে পারবেন না। অন্য একজন অনুমোদন দেবেন।");

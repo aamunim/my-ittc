@@ -8,6 +8,7 @@ import { bnNumber } from "@/lib/format";
 import { type MoneyLimits, OFFICE_TIMES, timeLabel } from "@/lib/money-safety";
 import { IDLE_CHOICES, SESSION_HOUR_CHOICES } from "@/lib/security";
 import { useResponseKey } from "@/lib/use-response-key";
+import { plural, say } from "@/lib/say";
 import {
   type SecurityState,
   addAllowedIp,
@@ -41,7 +42,7 @@ export function SessionSettingsForm({
     <form key={key} action={action} className="flex flex-col gap-3">
       <Answer state={state} />
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="অলস থাকলে লক: ক্যাশিয়ার" error={e.idle}>
+        <Field label={say("Lock when idle: cashiers", "অলস থাকলে লক: ক্যাশিয়ার")} error={e.idle}>
           <select
             name="idle_cashier"
             defaultValue={s.idleCashier}
@@ -49,12 +50,12 @@ export function SessionSettingsForm({
           >
             {withCurrent(IDLE_CHOICES, s.idleCashier).map((m) => (
               <option key={m} value={m}>
-                {bnNumber(m)} মিনিট
+                {say(`${bnNumber(m)} min`, `${bnNumber(m)} মিনিট`)}
               </option>
             ))}
           </select>
         </Field>
-        <Field label="অলস থাকলে লক: অন্যরা">
+        <Field label={say("Lock when idle: others", "অলস থাকলে লক: অন্যরা")}>
           <select
             name="idle_other"
             defaultValue={s.idleOther}
@@ -62,16 +63,16 @@ export function SessionSettingsForm({
           >
             {withCurrent(IDLE_CHOICES, s.idleOther).map((m) => (
               <option key={m} value={m}>
-                {bnNumber(m)} মিনিট
+                {say(`${bnNumber(m)} min`, `${bnNumber(m)} মিনিট`)}
               </option>
             ))}
           </select>
         </Field>
-        <Field label="সর্বোচ্চ সেশন" error={e.hours}>
+        <Field label={say("Longest session", "সর্বোচ্চ সেশন")} error={e.hours}>
           <select name="hours" defaultValue={s.hours} className={inputClass}>
             {withCurrent(SESSION_HOUR_CHOICES, s.hours).map((h) => (
               <option key={h} value={h}>
-                {bnNumber(h)} ঘণ্টা
+                {say(`${bnNumber(h)} ${plural(bnNumber(h), "hour", "hours")}`, `${bnNumber(h)} ঘণ্টা`)}
               </option>
             ))}
           </select>
@@ -85,19 +86,17 @@ export function SessionSettingsForm({
           className="mt-0.5 size-4"
         />
         <span>
-          <b className="font-medium">ঝুঁকির কাজে আবার কোড</b>
+          <b className="font-medium">{say("Code again for risky actions", "ঝুঁকির কাজে আবার কোড")}</b>
           <span className="block text-muted">
-            টাকা ফেরত, রসিদ বাতিল, স্টাফের ভূমিকা বা প্রবেশ বদল আর সেটিং বদলের
-            আগে অথেনটিকেটর কোড চাইবে।
+            {say("Asks for the authenticator code before refunds, cancelling receipts, changing a staff member's role or access, and changing settings.", "টাকা ফেরত, রসিদ বাতিল, স্টাফের ভূমিকা বা প্রবেশ বদল আর সেটিং বদলের আগে অথেনটিকেটর কোড চাইবে।")}
           </span>
         </span>
       </label>
       <p className="text-[13px] text-muted">
-        ভুল পাসওয়ার্ড বা কোড পরপর ৫ বার দিলে সেই অ্যাকাউন্ট ১৫ মিনিট আটকে থাকে।
-        এটা সবসময় চালু।
+        {say("After 5 wrong passwords or codes in a row, the account is locked for 15 minutes. This is always on.", "ভুল পাসওয়ার্ড বা কোড পরপর ৫ বার দিলে সেই অ্যাকাউন্ট ১৫ মিনিট আটকে থাকে। এটা সবসময় চালু।")}
       </p>
       <div>
-        <SubmitButton pendingText="সেভ হচ্ছে…">সেভ করুন</SubmitButton>
+        <SubmitButton pendingText={say("Saving…", "সেভ হচ্ছে…")}>{say("Save", "সেভ করুন")}</SubmitButton>
       </div>
     </form>
   );
@@ -118,34 +117,34 @@ export function MoneyLimitsForm({ s }: { s: MoneyLimits }) {
     <form key={key} action={action} className="flex flex-col gap-3">
       <Answer state={state} />
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="একজন দিনে সর্বোচ্চ ফেরত অনুমোদন (৳)" error={e.refund}>
+        <Field label={say("Most one person can approve in refunds in a day (৳)", "একজন দিনে সর্বোচ্চ ফেরত অনুমোদন (৳)")} error={e.refund}>
           <input
             name="refund"
             inputMode="decimal"
-            placeholder="সীমা নেই"
+            placeholder={say("No limit", "সীমা নেই")}
             defaultValue={v?.refund ?? plain(s.refundLimit)}
             className={inputClass}
           />
         </Field>
-        <Field label="একজন দিনে সর্বোচ্চ রসিদ বাতিল অনুমোদন" error={e.cancel}>
+        <Field label={say("Most receipts one person can approve cancelling in a day", "একজন দিনে সর্বোচ্চ রসিদ বাতিল অনুমোদন")} error={e.cancel}>
           <input
             name="cancel"
             inputMode="numeric"
-            placeholder="সীমা নেই"
+            placeholder={say("No limit", "সীমা নেই")}
             defaultValue={v?.cancel ?? plain(s.cancelLimit)}
             className={inputClass}
           />
         </Field>
-        <Field label="বড় ছাড় ধরা হবে, যদি এর বেশি (৳)" error={e.discount}>
+        <Field label={say("Call a discount large when it is more than (৳)", "বড় ছাড় ধরা হবে, যদি এর বেশি (৳)")} error={e.discount}>
           <input
             name="discount"
             inputMode="decimal"
-            placeholder="ধরা হবে না"
+            placeholder={say("Never", "ধরা হবে না")}
             defaultValue={v?.discount ?? plain(s.largeDiscount)}
             className={inputClass}
           />
         </Field>
-        <Field label="অফিস শুরু" error={e.hours}>
+        <Field label={say("Office opens", "অফিস শুরু")} error={e.hours}>
           <select name="start" defaultValue={v?.start ?? s.officeStart} className={inputClass}>
             {times(s.officeStart).map((t) => (
               <option key={t} value={t}>
@@ -154,7 +153,7 @@ export function MoneyLimitsForm({ s }: { s: MoneyLimits }) {
             ))}
           </select>
         </Field>
-        <Field label="অফিস শেষ">
+        <Field label={say("Office closes", "অফিস শেষ")}>
           <select name="end" defaultValue={v?.end ?? s.officeEnd} className={inputClass}>
             {times(s.officeEnd).map((t) => (
               <option key={t} value={t}>
@@ -165,13 +164,10 @@ export function MoneyLimitsForm({ s }: { s: MoneyLimits }) {
         </Field>
       </div>
       <p className="text-[13px] text-muted">
-        সীমা পার হলে হিসাবরক্ষক আর অনুমোদন দিতে পারবেন না, শুধু সুপার অ্যাডমিন
-        পারবেন। খালি রাখলে সীমা নেই। নিজের কাটা রসিদের বাতিল বা ফেরত কেউ নিজে
-        অনুমোদন দিতে পারেন না, এটা সবসময় চালু। অফিস সময়ের বাইরে কাটা রসিদ আর
-        বড় ছাড় ড্যাশবোর্ডে লাল দাগে দেখাবে।
+        {say("Past the limit the accountant cannot approve any more that day; only the super admin can. Empty means no limit. Nobody can approve cancelling or refunding a receipt they gave; this is always on. Receipts given outside office hours and large discounts show with a red mark on the dashboard.", "সীমা পার হলে হিসাবরক্ষক আর অনুমোদন দিতে পারবেন না, শুধু সুপার অ্যাডমিন পারবেন। খালি রাখলে সীমা নেই। নিজের কাটা রসিদের বাতিল বা ফেরত কেউ নিজে অনুমোদন দিতে পারেন না, এটা সবসময় চালু। অফিস সময়ের বাইরে কাটা রসিদ আর বড় ছাড় ড্যাশবোর্ডে লাল দাগে দেখাবে।")}
       </p>
       <div>
-        <SubmitButton pendingText="সেভ হচ্ছে…">সেভ করুন</SubmitButton>
+        <SubmitButton pendingText={say("Saving…", "সেভ হচ্ছে…")}>{say("Save", "সেভ করুন")}</SubmitButton>
       </div>
     </form>
   );
@@ -224,13 +220,13 @@ export function IpListForm({
         <input type="hidden" name="enabled" value={enabled ? "0" : "1"} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 font-medium">
-            শুধু তালিকার জায়গা থেকে{" "}
-            {enabled ? <Badge tone="ok">চালু</Badge> : <Badge>বন্ধ</Badge>}
+            {say("Only from places on the list ", "শুধু তালিকার জায়গা থেকে ")}
+            {enabled ? <Badge tone="ok">{say("Active", "চালু")}</Badge> : <Badge>{say("Off", "বন্ধ")}</Badge>}
           </div>
           <p className="text-[13px] text-muted">
             {enabled
-              ? "তালিকার বাইরে থেকে লগইন পাতাও খুলবে না। রসিদ যাচাই আর অনলাইন পেমেন্টের পাতা সবার জন্য খোলা।"
-              : "বন্ধ থাকলে যেকোনো জায়গা থেকে প্যানেল খোলে (এখনকার মতো)।"}
+              ? say("From elsewhere even the sign-in page does not open. The receipt check and online payment pages are open to everyone.", "তালিকার বাইরে থেকে লগইন পাতাও খুলবে না। রসিদ যাচাই আর অনলাইন পেমেন্টের পাতা সবার জন্য খোলা।")
+              : say("When off, the panel opens from anywhere (as now).", "বন্ধ থাকলে যেকোনো জায়গা থেকে প্যানেল খোলে (এখনকার মতো)।")}
           </p>
         </div>
         <SubmitButton
@@ -238,26 +234,25 @@ export function IpListForm({
           className={enabled ? btn.secondary : btn.primary}
           disabled={!enabled && (!currentListed || !hasKey)}
         >
-          {enabled ? "বন্ধ করুন" : "চালু করুন"}
+          {enabled ? say("Turn off", "বন্ধ করুন") : say("Turn on", "চালু করুন")}
         </SubmitButton>
       </form>
       <p className="text-[13px]">
-        আপনার এখনকার IP:{" "}
-        <b className="font-mono">{currentIp ?? "জানা যায়নি"}</b>{" "}
+        {say("Your present IP: ", "আপনার এখনকার IP: ")}
+        <b className="font-mono">{currentIp ?? say("not known", "জানা যায়নি")}</b>{" "}
         {currentListed ? (
-          <Badge tone="ok">তালিকায় আছে</Badge>
+          <Badge tone="ok">{say("on the list", "তালিকায় আছে")}</Badge>
         ) : (
-          <Badge tone="warn">তালিকায় নেই</Badge>
+          <Badge tone="warn">{say("not on the list", "তালিকায় নেই")}</Badge>
         )}
         {!enabled && !currentListed ? (
           <span className="block text-muted">
-            চালু করার আগে নিজের IP তালিকায় যোগ করুন, নইলে নিজেই আটকে যাবেন।
+            {say("Add your own IP to the list before turning it on, or you will lock yourself out.", "চালু করার আগে নিজের IP তালিকায় যোগ করুন, নইলে নিজেই আটকে যাবেন।")}
           </span>
         ) : null}
         {!hasKey ? (
           <span className="block text-bad">
-            সার্ভারের গোপন key (SUPABASE_SERVICE_ROLE_KEY) বসানো নেই, তাই IP
-            তালিকা চালু করা যাবে না।
+            {say("The server's secret key (SUPABASE_SERVICE_ROLE_KEY) is not set, so the IP list cannot be turned on.", "সার্ভারের গোপন key (SUPABASE_SERVICE_ROLE_KEY) বসানো নেই, তাই IP তালিকা চালু করা যাবে না।")}
           </span>
         ) : null}
       </p>
@@ -274,7 +269,7 @@ export function IpListForm({
                 <b className="font-medium">{ip.label}</b>
                 <span className="block font-mono text-[13px] text-muted">
                   {ip.cidr}
-                  {ip.createdBy ? ` · যোগ করেছেন: ${ip.createdBy}` : ""}
+                  {ip.createdBy ? say(` · added by ${ip.createdBy}`, ` · যোগ করেছেন: ${ip.createdBy}`) : ""}
                 </span>
               </span>
               <form action={removeAction}>
@@ -283,14 +278,14 @@ export function IpListForm({
                   pendingText="…"
                   className={`${btn.secondary} h-9! px-3! text-sm!`}
                 >
-                  মুছুন
+                  {say("Delete", "মুছুন")}
                 </SubmitButton>
               </form>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted">তালিকা খালি।</p>
+        <p className="text-sm text-muted">{say("The list is empty.", "তালিকা খালি।")}</p>
       )}
 
       <Answer
@@ -301,12 +296,12 @@ export function IpListForm({
         action={addAction}
         className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-start"
       >
-        <Field label="নাম" error={e.label}>
+        <Field label={say("Name", "নাম")} error={e.label}>
           <input
             name="label"
             defaultValue={v.label ?? ""}
             maxLength={60}
-            placeholder="যেমন: অফিসের ইন্টারনেট"
+            placeholder={say("For example: Office internet", "যেমন: অফিসের ইন্টারনেট")}
             className={inputClass}
           />
         </Field>
@@ -319,15 +314,15 @@ export function IpListForm({
           />
         </Field>
         <div className="sm:pt-6">
-          <SubmitButton pendingText="যোগ হচ্ছে…">যোগ করুন</SubmitButton>
+          <SubmitButton pendingText={say("Adding…", "যোগ হচ্ছে…")}>{say("Add", "যোগ করুন")}</SubmitButton>
         </div>
       </form>
       <p className="text-[13px] text-muted">
-        কলেজের ইন্টারনেটের স্থায়ী IP ইন্টারনেট সংযোগদাতার (ISP) কাছ থেকে জেনে
-        নিন। জরুরি প্রবেশ পথ:{" "}
-        {emergencySet
+        {say(`Ask your internet provider (ISP) for the college's fixed IP. The way in for emergencies: ${emergencySet
+          ? "EMERGENCY_ALLOWED_IPS is set in Vercel; you can always enter from that IP."
+          : "In Vercel → Settings → Environment Variables, set EMERGENCY_ALLOWED_IPS to a safe IP, so that you can enter from there even if the list is cleared by mistake."}`, `কলেজের ইন্টারনেটের স্থায়ী IP ইন্টারনেট সংযোগদাতার (ISP) কাছ থেকে জেনে নিন। জরুরি প্রবেশ পথ: ${emergencySet
           ? "Vercel-এ EMERGENCY_ALLOWED_IPS বসানো আছে; সেই IP থেকে সবসময় ঢোকা যাবে।"
-          : "Vercel → Settings → Environment Variables-এ EMERGENCY_ALLOWED_IPS নামে একটা নিরাপদ IP বসিয়ে রাখুন, ভুল করে তালিকা মুছলেও সেখান থেকে ঢোকা যাবে।"}
+          : "Vercel → Settings → Environment Variables-এ EMERGENCY_ALLOWED_IPS নামে একটা নিরাপদ IP বসিয়ে রাখুন, ভুল করে তালিকা মুছলেও সেখান থেকে ঢোকা যাবে।"}`)}
       </p>
     </div>
   );

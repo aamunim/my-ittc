@@ -1,4 +1,5 @@
 import { toAsciiDigits } from "@/lib/money";
+import { say } from "@/lib/say";
 
 // Receipt number series: how a number looks, and the form that starts a new series.
 // The database (public._format_receipt_no, start_receipt_series) applies the same rules.
@@ -20,12 +21,12 @@ export function checkSeries(input: SeriesInput):
   | { ok: false; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
   const prefix = input.prefix.trim().toUpperCase();
-  if (!SERIES_PREFIX.test(prefix)) errors.prefix = "শুধু ইংরেজি অক্ষর আর সংখ্যা, ১২টা পর্যন্ত। ফাঁকা রাখলে শুধু সংখ্যা।";
+  if (!SERIES_PREFIX.test(prefix)) errors.prefix = say("Only English letters and digits, up to 12. Leave it empty for a number alone.", "শুধু ইংরেজি অক্ষর আর সংখ্যা, ১২টা পর্যন্ত। ফাঁকা রাখলে শুধু সংখ্যা।");
   const raw = toAsciiDigits(input.start).replace(/[,\s]/g, "");
   const start = /^\d{1,9}$/.test(raw) ? Number(raw) : NaN;
-  if (!(start >= 1 && start <= MAX_START)) errors.start = "১ থেকে ৯৯৯৯৯৯৯৯৯-এর মধ্যে একটা সংখ্যা লিখুন।";
+  if (!(start >= 1 && start <= MAX_START)) errors.start = say("Enter a number from 1 to 999999999.", "১ থেকে ৯৯৯৯৯৯৯৯৯-এর মধ্যে একটা সংখ্যা লিখুন।");
   const note = input.note.trim().replace(/\s+/g, " ").slice(0, 200);
-  if (!note) errors.note = "কেন নতুন সিরিজ, তা লিখুন। যেমন: নতুন রসিদ বই শুরু।";
+  if (!note) errors.note = say("Write why there is a new series, such as: a new receipt book.", "কেন নতুন সিরিজ, তা লিখুন। যেমন: নতুন রসিদ বই শুরু।");
   if (Object.keys(errors).length) return { ok: false, errors };
   return { ok: true, value: { prefix, start, yearly: input.yearly, note } };
 }
@@ -89,7 +90,7 @@ export function nextReceiptNo(s: Series, year: number): string {
 
 /** "ITTC · প্রতি বছর নতুন" — a short name for a series. */
 export function seriesLabel(prefix: string, yearly: boolean): string {
-  return `${prefix || "শুধু সংখ্যা"} · ${yearly ? "প্রতি বছর নতুন" : "চলতে থাকবে"}`;
+  return `${prefix || say("Number only", "শুধু সংখ্যা")} · ${yearly ? say("New every year", "প্রতি বছর নতুন") : say("Goes on", "চলতে থাকবে")}`;
 }
 
 export const REGISTER_PAGE = 100;

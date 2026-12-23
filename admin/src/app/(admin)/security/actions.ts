@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 export type SignOutState = { message?: string; done?: string } | undefined;
 
@@ -13,12 +14,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // again with their password and code; to keep them out, switch their access off on the staff page.
 export async function signOutEverywhere(userId: string, name: string): Promise<SignOutState> {
   await requireRole(CAN.manageStaff);
-  if (!UUID.test(userId)) return { message: "স্টাফকে পাওয়া যায়নি।" };
+  if (!UUID.test(userId)) return { message: say("The staff member was not found.", "স্টাফকে পাওয়া যায়নি।") };
   const supabase = await createClient();
   const { error } = await supabase.rpc("sign_out_staff", { p_user: userId });
-  if (error) return { message: "বের করা যায়নি। আবার চেষ্টা করুন।" };
+  if (error) return { message: say("They could not be signed out. Please try again.", "বের করা যায়নি। আবার চেষ্টা করুন।") };
   revalidatePath("/security");
-  return { done: `${name}-কে সব ডিভাইস থেকে বের করা হয়েছে।` };
+  return { done: say(`${name} has been signed out of all devices.`, `${name}-কে সব ডিভাইস থেকে বের করা হয়েছে।`) };
 }
 
 export type CheckState = { message?: string; done?: string } | undefined;
@@ -29,11 +30,11 @@ export async function checkIntegrityNow(): Promise<CheckState> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("check_integrity_now");
   if (error) {
-    if (error.message.includes("too_soon")) return { message: "এক মিনিটের মধ্যে আবার যাচাই করা যায় না। একটু পরে চাপুন।" };
-    return { message: "যাচাই করা যায়নি। আবার চেষ্টা করুন।" };
+    if (error.message.includes("too_soon")) return { message: say("It cannot be checked again within a minute. Press again in a moment.", "এক মিনিটের মধ্যে আবার যাচাই করা যায় না। একটু পরে চাপুন।") };
+    return { message: say("The check did not work. Please try again.", "যাচাই করা যায়নি। আবার চেষ্টা করুন।") };
   }
   revalidatePath("/security");
   revalidatePath("/");
   const ok = (data as { ok?: boolean } | null)?.ok;
-  return { done: ok ? "যাচাই শেষ: সব মিলেছে।" : "যাচাই শেষ: গরমিল পাওয়া গেছে। নিচে দেখুন।" };
+  return { done: ok ? say("Check finished: everything matches.", "যাচাই শেষ: সব মিলেছে।") : say("Check finished: something does not match. See below.", "যাচাই শেষ: গরমিল পাওয়া গেছে। নিচে দেখুন।") };
 }

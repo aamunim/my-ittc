@@ -6,6 +6,7 @@ import { removeStudentPhoto, uploadStudentPhoto } from "@/app/(admin)/students/p
 import { btn } from "@/components/ui";
 import { PHOTO_HEIGHT, PHOTO_WIDTH, cropBox } from "@/lib/photo";
 import { cropToJpeg, loadImage, releaseImage } from "@/lib/photo-canvas";
+import { say } from "@/lib/say";
 
 const BOX_W = 200;
 const BOX_H = (BOX_W * PHOTO_HEIGHT) / PHOTO_WIDTH;
@@ -31,7 +32,7 @@ export function StudentPhoto({ studentId, url, canEdit }: { studentId: string; u
       if (editing) releaseImage(editing.img);
       setEditing({ img, url: img.src, zoom: 1, dx: 0, dy: 0 });
     } catch {
-      setMessage("এই ফাইলটা ছবি হিসেবে খোলা গেল না। JPG বা PNG দিন।");
+      setMessage(say("This file could not be opened as a photo. Give a JPG or PNG.", "এই ফাইলটা ছবি হিসেবে খোলা গেল না। JPG বা PNG দিন।"));
     }
   }
 
@@ -59,13 +60,13 @@ export function StudentPhoto({ studentId, url, canEdit }: { studentId: string; u
         setMessage(null);
         router.refresh();
       } catch {
-        setMessage("ছবি তৈরি করা গেল না। অন্য ছবি দিয়ে চেষ্টা করুন।");
+        setMessage(say("The photo could not be made. Try another one.", "ছবি তৈরি করা গেল না। অন্য ছবি দিয়ে চেষ্টা করুন।"));
       }
     });
   }
 
   function remove() {
-    if (!confirm("ছবিটা মুছে ফেলবেন?")) return;
+    if (!confirm(say("Delete the photo?", "ছবিটা মুছে ফেলবেন?"))) return;
     start(async () => {
       const r = await removeStudentPhoto(studentId);
       if (!r.ok) setMessage(r.message);
@@ -102,7 +103,7 @@ export function StudentPhoto({ studentId, url, canEdit }: { studentId: string; u
         {editing && crop ? (
           <div
             role="img"
-            aria-label="ছবির যে অংশ থাকবে"
+            aria-label={say("The part of the photo to keep", "ছবির যে অংশ থাকবে")}
             className="shrink-0 cursor-move touch-none overflow-hidden rounded-lg border border-field bg-page"
             style={{
               width: BOX_W,
@@ -120,19 +121,19 @@ export function StudentPhoto({ studentId, url, canEdit }: { studentId: string; u
         ) : url ? (
           // A signed link to a private file: next/image would fetch and cache it on the server.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={url} alt="স্টুডেন্টের ছবি" width={100} height={120} className="h-30 w-25 shrink-0 rounded-lg border border-line object-cover" />
+          <img src={url} alt={say("Photo of the student", "স্টুডেন্টের ছবি")} width={100} height={120} className="h-30 w-25 shrink-0 rounded-lg border border-line object-cover" />
         ) : (
           <div className="flex h-30 w-25 shrink-0 items-center justify-center rounded-lg border border-dashed border-field text-[13px] text-muted">
-            ছবি নেই
+            {say("No photo", "ছবি নেই")}
           </div>
         )}
 
         {canEdit ? (
           editing ? (
             <div className="grid gap-3 text-[14px]">
-              <p className="text-muted">ছবি টেনে সরান, নিচে বড়-ছোট করুন। বাক্সে যা দেখছেন, তা-ই থাকবে।</p>
+              <p className="text-muted">{say("Drag the photo to move it and change its size below. What you see in the box is what is kept.", "ছবি টেনে সরান, নিচে বড়-ছোট করুন। বাক্সে যা দেখছেন, তা-ই থাকবে।")}</p>
               <label className="grid gap-1">
-                <span className="text-[13px] text-muted">বড় করুন</span>
+                <span className="text-[13px] text-muted">{say("Make it larger", "বড় করুন")}</span>
                 <input
                   type="range"
                   min={1}
@@ -144,24 +145,24 @@ export function StudentPhoto({ studentId, url, canEdit }: { studentId: string; u
               </label>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={btn.primary} onClick={save} disabled={pending}>
-                  {pending ? "রাখা হচ্ছে…" : "সেভ"}
+                  {pending ? say("Saving…", "রাখা হচ্ছে…") : say("Save", "সেভ")}
                 </button>
                 <button type="button" className={btn.secondary} onClick={close} disabled={pending}>
-                  বাতিল
+                  {say("Cancel", "বাতিল")}
                 </button>
               </div>
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
               <button type="button" className={btn.secondary} onClick={() => fileInput.current?.click()} disabled={pending}>
-                {url ? "বদলান" : "ছবি দিন"}
+                {url ? say("Change", "বদলান") : say("Choose a picture", "ছবি দিন")}
               </button>
               <button type="button" className={`${btn.secondary} sm:hidden`} onClick={() => cameraInput.current?.click()} disabled={pending}>
-                ক্যামেরা
+                {say("Camera", "ক্যামেরা")}
               </button>
               {url ? (
                 <button type="button" className={`${btn.secondary} text-bad`} onClick={remove} disabled={pending}>
-                  মুছুন
+                  {say("Delete", "মুছুন")}
                 </button>
               ) : null}
             </div>

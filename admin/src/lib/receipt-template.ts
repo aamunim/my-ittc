@@ -1,41 +1,97 @@
+import { say } from "@/lib/say";
+
 // Receipt designs. A design is a small set of choices (paper, title, colour, what to show);
 // every save is a new version in the database and each receipt keeps the version it was issued
 // with. Receipts with none (from before the designer, or when no design is saved) use DEFAULT.
 
 export const PAPERS = {
-  a5: "A5 (এক কপি)",
-  a4l: "A4 আড়াআড়ি, দুই কলাম (অফিস + স্টুডেন্ট কপি)",
-  a4: "A4 লম্বালম্বি (দুই কপি উপরে-নিচে)",
-  thermal80: "থার্মাল ৮০ মিমি",
+  get a5() {
+    return say("A5 (one copy)", "A5 (এক কপি)");
+  },
+  get a4l() {
+    return say("A4 landscape, two columns (office + student copy)", "A4 আড়াআড়ি, দুই কলাম (অফিস + স্টুডেন্ট কপি)");
+  },
+  get a4() {
+    return say("A4 portrait (two copies, one above the other)", "A4 লম্বালম্বি (দুই কপি উপরে-নিচে)");
+  },
+  get thermal80() {
+    return say("Thermal 80 mm", "থার্মাল ৮০ মিমি");
+  },
 } as const;
 export type Paper = keyof typeof PAPERS;
-export const SIZES = { sm: "ছোট", md: "মাঝারি", lg: "বড়" } as const;
+export const SIZES = { get sm() {
+    return say("Small", "ছোট");
+  }, get md() {
+    return say("Medium", "মাঝারি");
+  }, get lg() {
+    return say("Large", "বড়");
+  } } as const;
 export type Size = keyof typeof SIZES;
 
 export const SHOW = {
-  logo: "লোগো",
-  name_en: "ইংরেজি নাম",
-  contact: "ঠিকানা, ফোন, ওয়েবসাইট",
-  course: "কোর্স আর ব্যাচ",
-  split: "খাত অনুযায়ী ভাগ (কিস্তি · খাত)",
-  balance: "এখন মোট বাকি",
-  receiver: "গ্রহণকারীর নাম",
-  qr: "যাচাইয়ের QR",
-  words: "টাকার অঙ্ক কথায়",
-  footer: "রসিদের নিচের লেখা (সেটিং থেকে)",
-  signature: "স্বাক্ষরের দাগ",
-  payer_signature: "জমাদাতার স্বাক্ষরের দাগ",
+  get logo() {
+    return say("Logo", "লোগো");
+  },
+  get name_en() {
+    return say("English name", "ইংরেজি নাম");
+  },
+  get contact() {
+    return say("Address, phone, website", "ঠিকানা, ফোন, ওয়েবসাইট");
+  },
+  get course() {
+    return say("Course and batch", "কোর্স আর ব্যাচ");
+  },
+  get split() {
+    return say("Split by head (instalment · head)", "খাত অনুযায়ী ভাগ (কিস্তি · খাত)");
+  },
+  get balance() {
+    return say("Total still due", "এখন মোট বাকি");
+  },
+  get receiver() {
+    return say("Name of the receiver", "গ্রহণকারীর নাম");
+  },
+  get qr() {
+    return say("QR for checking", "যাচাইয়ের QR");
+  },
+  get words() {
+    return say("The amount in words", "টাকার অঙ্ক কথায়");
+  },
+  get footer() {
+    return say("Text at the foot of the receipt (from Settings)", "রসিদের নিচের লেখা (সেটিং থেকে)");
+  },
+  get signature() {
+    return say("Line for a signature", "স্বাক্ষরের দাগ");
+  },
+  get payer_signature() {
+    return say("Line for the payer's signature", "জমাদাতার স্বাক্ষরের দাগ");
+  },
 } as const;
 export type ShowKey = keyof typeof SHOW;
 
 // The two copies of a receipt, and where a shown item appears when there are two.
 export type CopyKind = "office" | "student";
-export const COPY_NAMES: Record<CopyKind, string> = { office: "অফিস কপি", student: "স্টুডেন্ট কপি" };
-export const WHERE = { both: "দুই কপিতে", office: "শুধু অফিস কপিতে", student: "শুধু স্টুডেন্ট কপিতে" } as const;
+/** As printed on the receipt itself, which is in Bangla. */
+export const PRINTED_COPY_NAMES: Record<CopyKind, string> = { office: "অফিস কপি", student: "স্টুডেন্ট কপি" };
+export const COPY_NAMES: Record<CopyKind, string> = { get office() {
+    return say("Office copy", "অফিস কপি");
+  }, get student() {
+    return say("Student copy", "স্টুডেন্ট কপি");
+  } };
+export const WHERE = { get both() {
+    return say("On both copies", "দুই কপিতে");
+  }, get office() {
+    return say("Only on the office copy", "শুধু অফিস কপিতে");
+  }, get student() {
+    return say("Only on the student copy", "শুধু স্টুডেন্ট কপিতে");
+  } } as const;
 export type Where = keyof typeof WHERE;
 const isWhere = (v: unknown): v is Where => typeof v === "string" && Object.hasOwn(WHERE, v);
 
-export const THERMAL_CUTS = { page: "প্রিন্টার নিজে কাটবে (অটো-কাট)", line: "শুধু ✂ দাগ, হাতে ছিঁড়বেন" } as const;
+export const THERMAL_CUTS = { get page() {
+    return say("The printer cuts by itself (auto-cut)", "প্রিন্টার নিজে কাটবে (অটো-কাট)");
+  }, get line() {
+    return say("Only a ✂ line, torn by hand", "শুধু ✂ দাগ, হাতে ছিঁড়বেন");
+  } } as const;
 export type ThermalCut = keyof typeof THERMAL_CUTS;
 
 export type ReceiptTemplate = {
@@ -157,17 +213,17 @@ export function checkTemplate(input: {
 }): { ok: true; name: string; config: ReceiptTemplate } | { ok: false; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
   const name = input.name.trim().replace(/\s+/g, " ");
-  if (!name) errors.name = "নকশার একটা নাম দিন।";
-  else if (name.length > 80) errors.name = "নাম ৮০ অক্ষরের মধ্যে।";
-  if (!isPaper(input.paper)) errors.paper = "কাগজ বেছে নিন।";
-  if (!isSize(input.size)) errors.size = "লেখার আকার বেছে নিন।";
-  if (!COLOR.test(input.color)) errors.color = "রং ঠিক নেই।";
+  if (!name) errors.name = say("Give the design a name.", "নকশার একটা নাম দিন।");
+  else if (name.length > 80) errors.name = say("Keep the name within 80 characters.", "নাম ৮০ অক্ষরের মধ্যে।");
+  if (!isPaper(input.paper)) errors.paper = say("Choose the paper.", "কাগজ বেছে নিন।");
+  if (!isSize(input.size)) errors.size = say("Choose the size of the text.", "লেখার আকার বেছে নিন।");
+  if (!COLOR.test(input.color)) errors.color = say("The colour is not right.", "রং ঠিক নেই।");
   for (const k of ["title", "refund_title"] as const) {
     const v = input[k].trim();
-    if (!v) errors[k] = "লিখুন।";
-    else if (v.length > LIMITS.title) errors[k] = `সর্বোচ্চ ${LIMITS.title} অক্ষর।`;
+    if (!v) errors[k] = say("Please fill this in.", "লিখুন।");
+    else if (v.length > LIMITS.title) errors[k] = say(`At most ${LIMITS.title} characters.`, `সর্বোচ্চ ${LIMITS.title} অক্ষর।`);
   }
-  if (input.signature_label.trim().length > LIMITS.signature_label) errors.signature_label = `সর্বোচ্চ ${LIMITS.signature_label} অক্ষর।`;
+  if (input.signature_label.trim().length > LIMITS.signature_label) errors.signature_label = say(`At most ${LIMITS.signature_label} characters.`, `সর্বোচ্চ ${LIMITS.signature_label} অক্ষর।`);
   if (Object.keys(errors).length) return { ok: false, errors };
   const config = toTemplate({
     paper: input.paper,
@@ -192,17 +248,29 @@ export const PAGE_MARGIN: Record<Paper, string> = { a5: "10mm", a4: "10mm", a4l:
 // Ready-made designs to start from in one click; each can still be changed before saving.
 const allShown = (over: Partial<Record<ShowKey, boolean>>): Record<ShowKey, boolean> => ({ ...DEFAULT_TEMPLATE.show, ...over });
 export const RECEIPT_PRESETS = [
-  { key: "classic", name: "সাধারণ", note: "A5, সাদা-কালো, দরকারি সব তথ্য", config: DEFAULT_TEMPLATE },
+  { key: "classic", get name() {
+    return say("Plain", "সাধারণ");
+  }, get note() {
+    return say("A5, black and white, all the needed details", "A5, সাদা-কালো, দরকারি সব তথ্য");
+  }, config: DEFAULT_TEMPLATE },
   {
     key: "blue",
-    name: "নীল আধুনিক",
-    note: "A5, প্রতিষ্ঠানের রঙে, টাকার অঙ্ক কথায়",
+    get name() {
+    return say("Modern blue", "নীল আধুনিক");
+  },
+    get note() {
+    return say("A5, in the college's colour, with the amount in words", "A5, প্রতিষ্ঠানের রঙে, টাকার অঙ্ক কথায়");
+  },
     config: { ...DEFAULT_TEMPLATE, color: "#0b6e99", size: "lg", show: allShown({ words: true, signature: true }) },
   },
   {
     key: "columns",
-    name: "দুই কলাম (A4 আড়াআড়ি)",
-    note: "বাঁয়ে অফিস কপি, ডানে স্টুডেন্ট কপি; জমাদাতার স্বাক্ষর শুধু অফিস কপিতে",
+    get name() {
+    return say("Two columns (A4 landscape)", "দুই কলাম (A4 আড়াআড়ি)");
+  },
+    get note() {
+    return say("Office copy on the left, student copy on the right; the payer signs only the office copy", "বাঁয়ে অফিস কপি, ডানে স্টুডেন্ট কপি; জমাদাতার স্বাক্ষর শুধু অফিস কপিতে");
+  },
     config: {
       ...DEFAULT_TEMPLATE,
       paper: "a4l",
@@ -213,20 +281,32 @@ export const RECEIPT_PRESETS = [
   },
   {
     key: "office",
-    name: "অফিস কপিসহ A4",
-    note: "এক পাতায় স্টুডেন্ট কপি আর অফিস কপি, উপরে-নিচে",
+    get name() {
+    return say("A4 with office copy", "অফিস কপিসহ A4");
+  },
+    get note() {
+    return say("Student copy and office copy on one page, one above the other", "এক পাতায় স্টুডেন্ট কপি আর অফিস কপি, উপরে-নিচে");
+  },
     config: { ...DEFAULT_TEMPLATE, paper: "a4", color: "#1f3a5f", show: allShown({ words: true, signature: true, payer_signature: true }) },
   },
   {
     key: "short",
-    name: "সংক্ষিপ্ত",
-    note: "A5, ছোট লেখা, খাতের ভাগ ছাড়া",
+    get name() {
+    return say("Short", "সংক্ষিপ্ত");
+  },
+    get note() {
+    return say("A5, small text, without the split by head", "A5, ছোট লেখা, খাতের ভাগ ছাড়া");
+  },
     config: { ...DEFAULT_TEMPLATE, size: "sm", show: allShown({ split: false, contact: false, name_en: false }) },
   },
   {
     key: "thermal",
-    name: "থার্মাল প্রিন্টার",
-    note: "৮০ মিমি রোল, সাদা-কালো; অফিস কপি আর স্টুডেন্ট কপি পরপর",
+    get name() {
+    return say("Thermal printer", "থার্মাল প্রিন্টার");
+  },
+    get note() {
+    return say("80 mm roll, black and white; office copy and student copy one after the other", "৮০ মিমি রোল, সাদা-কালো; অফিস কপি আর স্টুডেন্ট কপি পরপর");
+  },
     config: {
       ...DEFAULT_TEMPLATE,
       paper: "thermal80",

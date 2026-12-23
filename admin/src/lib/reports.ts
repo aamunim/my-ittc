@@ -1,16 +1,27 @@
 // Date ranges for the collection report, in Asia/Dhaka days (YYYY-MM-DD).
 
 import { addDays, parseDate } from "@/lib/money";
+import { say } from "@/lib/say";
 
 export const MAX_RANGE_DAYS = 400;
 
 export type Preset = "today" | "yesterday" | "week" | "month" | "last_month";
 export const PRESETS: Record<Preset, string> = {
-  today: "আজ",
-  yesterday: "গতকাল",
-  week: "গত ৭ দিন",
-  month: "এই মাস",
-  last_month: "গত মাস",
+  get today() {
+    return say("Today", "আজ");
+  },
+  get yesterday() {
+    return say("Yesterday", "গতকাল");
+  },
+  get week() {
+    return say("Last 7 days", "গত ৭ দিন");
+  },
+  get month() {
+    return say("This month", "এই মাস");
+  },
+  get last_month() {
+    return say("Last month", "গত মাস");
+  },
 };
 
 export function presetRange(p: Preset, today: string): { from: string; to: string } {

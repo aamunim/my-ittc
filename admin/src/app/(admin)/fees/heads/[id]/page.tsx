@@ -4,10 +4,13 @@ import { Card, PageHeader } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 import { saveHead } from "../../actions";
 import { HeadForm } from "../head-form";
 
-export const metadata: Metadata = { title: "ফি হেড এডিট" };
+export function generateMetadata(): Metadata {
+  return { title: say("Edit fee head", "ফি হেড এডিট") };
+}
 
 export default async function EditHeadPage({ params }: PageProps<"/fees/heads/[id]">) {
   await requireRole(CAN.editFees);
@@ -24,7 +27,7 @@ export default async function EditHeadPage({ params }: PageProps<"/fees/heads/[i
   if (h.code === "OPENING") redirect("/fees?tab=heads");
   return (
     <>
-      <PageHeader title={`ফি হেড: ${h.name_bn}`} subtitle="কোড বদলায় না; নাম আর ক্রম বদলানো যায়।" />
+      <PageHeader title={say(`Fee head: ${h.name_en}`, `ফি হেড: ${h.name_bn}`)} subtitle={say("The code does not change; the name and order can.", "কোড বদলায় না; নাম আর ক্রম বদলানো যায়।")} />
       <Card className="p-5">
         <HeadForm
           action={saveHead.bind(null, h.id)}

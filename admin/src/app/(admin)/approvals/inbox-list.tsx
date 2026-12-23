@@ -3,6 +3,7 @@ import { isOwnReceipt, waitText, waitTone } from "@/lib/approval-inbox";
 import { APPROVAL_STATUS } from "@/lib/approvals";
 import { taka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES } from "@/lib/labels";
+import { say } from "@/lib/say";
 import type { ApprovalItem } from "./load";
 
 export const KIND_LOOK = {
@@ -35,7 +36,7 @@ export function InboxList({
 }) {
   const now = new Date();
   return (
-    <ul aria-label="অনুরোধের তালিকা" className="overflow-hidden rounded-2xl border border-line bg-card">
+    <ul aria-label={say("List of requests", "অনুরোধের তালিকা")} className="overflow-hidden rounded-2xl border border-line bg-card">
       {items.map((i) => {
         const look = KIND_LOOK[i.kind];
         const pending = i.status === "pending";
@@ -44,7 +45,7 @@ export function InboxList({
           <li key={i.id} className="flex border-b border-line last:border-b-0">
             {canDecide && pending && i.requestedBy !== userId && !isOwnReceipt(i, userId) && !i.questionOpen && i.flags.length === 0 ? (
               <label className="flex items-center pl-3">
-                <input type="checkbox" data-approve value={i.id} aria-label={`${i.student.name}-এর অনুরোধ বাছাই`} className="size-4" />
+                <input type="checkbox" data-approve value={i.id} aria-label={say(`Select the request of ${i.student.name}`, `${i.student.name}-এর অনুরোধ বাছাই`)} className="size-4" />
               </label>
             ) : null}
             <Link
@@ -59,8 +60,8 @@ export function InboxList({
                 <span className="block font-semibold">
                   {APPROVAL_KIND_NAMES[i.kind]}
                   {i.flags.length > 0 ? (
-                    <span title="সতর্কতা আছে" className="ml-1.5 inline-block size-2 rounded-full bg-bad align-middle">
-                      <span className="sr-only">সতর্কতা আছে</span>
+                    <span title={say("Has a warning", "সতর্কতা আছে")} className="ml-1.5 inline-block size-2 rounded-full bg-bad align-middle">
+                      <span className="sr-only">{say("Has a warning", "সতর্কতা আছে")}</span>
                     </span>
                   ) : null}
                 </span>
@@ -70,15 +71,15 @@ export function InboxList({
                 </span>
                 {i.questionOpen ? (
                   <span className="mt-1 mr-1 inline-block rounded-full bg-accent-soft px-2 text-xs text-accent">
-                    {i.requestedBy === userId ? "উত্তর দিন" : "প্রশ্ন পাঠানো হয়েছে"}
+                    {i.requestedBy === userId ? say("Answer it", "উত্তর দিন") : say("Question sent", "প্রশ্ন পাঠানো হয়েছে")}
                   </span>
                 ) : null}
                 {typeof i.approvedAmount === "number" ? (
-                  <span className="mt-1 mr-1 inline-block rounded-full bg-ok-soft px-2 text-xs text-ok">কম অঙ্কে অনুমোদিত</span>
+                  <span className="mt-1 mr-1 inline-block rounded-full bg-ok-soft px-2 text-xs text-ok">{say("Approved for less", "কম অঙ্কে অনুমোদিত")}</span>
                 ) : null}
                 {pending ? (
                   <span className={`mt-1 inline-block rounded-full px-2 text-xs ${WAIT_CLS[waitTone(i.requestedAt, now)]}`}>
-                    {waitText(i.requestedAt, now)} অপেক্ষায়
+                    {say(`Waiting ${waitText(i.requestedAt, now)}`, `${waitText(i.requestedAt, now)} অপেক্ষায়`)}
                   </span>
                 ) : (
                   <span

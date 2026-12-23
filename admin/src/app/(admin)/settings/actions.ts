@@ -1,12 +1,13 @@
 "use server";
 
-import { STEP_UP_MESSAGE, isStepUpError } from "@/lib/security";
+import { stepUpMessage, isStepUpError } from "@/lib/security";
 import { revalidatePath, updateTag } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { type InstitutionInput, checkInstitution } from "@/lib/institution";
 import { INSTITUTION_TAG } from "@/lib/institution-load";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 export type InstitutionState = { errors?: Record<string, string>; message?: string; saved?: boolean } | undefined;
 
@@ -42,7 +43,7 @@ export async function saveInstitution(_prev: InstitutionState, formData: FormDat
     .eq("id", true)
     .select("id");
   // RLS lets only a super admin change the row; anyone else updates nothing.
-  if (error || !data?.length) return { message: isStepUpError(error?.message) ? STEP_UP_MESSAGE : "সেভ করা যায়নি। আবার চেষ্টা করুন।" };
+  if (error || !data?.length) return { message: isStepUpError(error?.message) ? stepUpMessage() : say("It could not be saved. Please try again.", "সেভ করা যায়নি। আবার চেষ্টা করুন।") };
 
   updateTag(INSTITUTION_TAG);
   revalidatePath("/settings");

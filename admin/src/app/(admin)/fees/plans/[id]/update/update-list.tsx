@@ -9,6 +9,7 @@ import { changeText, skipReason, type UpdateMode } from "@/lib/plan-update";
 import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
 import type { PlanUpdateState } from "../../../actions";
 import { SuccessNotice } from "@/components/toast";
+import { plural, say } from "@/lib/say";
 
 type Row = {
   student_id: string;
@@ -69,18 +70,18 @@ export function UpdateList({
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
       <label className="flex items-center gap-2 text-sm text-muted">
         <input type="checkbox" checked={onlyLeft} onChange={(e) => setOnlyLeft(e.target.checked)} className="size-4" />
-        শুধু বাদ পড়াদের দেখান
+        {say("Show only those left out", "শুধু বাদ পড়াদের দেখান")}
       </label>
       <Table>
         <thead>
           <tr>
             <th className="w-10">
-              <input type="checkbox" checked={all} onChange={toggleAll} aria-label="সবাইকে বাছুন" className="size-4" />
+              <input type="checkbox" checked={all} onChange={toggleAll} aria-label={say("Select everyone", "সবাইকে বাছুন")} className="size-4" />
             </th>
-            <th>স্টুডেন্ট</th>
-            <th className="text-right">বদলাবে</th>
-            <th className="text-right">বাকিতে পার্থক্য</th>
-            <th>বাদ</th>
+            <th>{say("Student", "স্টুডেন্ট")}</th>
+            <th className="text-right">{say("Will change", "বদলাবে")}</th>
+            <th className="text-right">{say("Change in dues", "বাকিতে পার্থক্য")}</th>
+            <th>{say("Left out", "বাদ")}</th>
           </tr>
         </thead>
         <tbody>
@@ -92,7 +93,7 @@ export function UpdateList({
                   checked={picked.has(r.student_id)}
                   disabled={r.changes === 0}
                   onChange={() => toggle(r.student_id)}
-                  aria-label={`${r.full_name} বাছুন`}
+                  aria-label={say(`Select ${r.full_name}`, `${r.full_name} বাছুন`)}
                   className="size-4"
                 />
               </td>
@@ -102,12 +103,12 @@ export function UpdateList({
                 </Link>{" "}
                 <span className="text-xs text-muted">{r.student_code}</span>
               </td>
-              <td className="text-right">{r.changes > 0 ? `${bnNumber(r.changes)}টি কিস্তি` : "—"}</td>
+              <td className="text-right">{r.changes > 0 ? say(`${bnNumber(r.changes)} ${plural(bnNumber(r.changes), "instalment", "instalments")}`, `${bnNumber(r.changes)}টি কিস্তি`) : "—"}</td>
               <td className="text-right whitespace-nowrap">{r.changes > 0 ? changeText(r.amount_change) : "—"}</td>
               <td>
                 {r.skipped > 0 ? (
                   <Badge tone="warn">
-                    {r.changes > 0 ? `${bnNumber(r.skipped)}টি কিস্তি: ` : ""}
+                    {r.changes > 0 ? say(`${bnNumber(r.skipped)} ${plural(bnNumber(r.skipped), "instalment", "instalments")}: `, `${bnNumber(r.skipped)}টি কিস্তি: `) : ""}
                     {skipReason(r.reason)}
                   </Badge>
                 ) : null}
@@ -119,7 +120,7 @@ export function UpdateList({
       <form
         action={formAction}
         onSubmit={(e) => {
-          if (!window.confirm(`${bnNumber(picked.size)} জনের কিস্তি নতুন হিসাবে বদলাবে (মোট বাকি ${changeText(total)})। চালিয়ে যাবেন?`))
+          if (!window.confirm(say(`The instalments of ${bnNumber(picked.size)} ${plural(bnNumber(picked.size), "student", "students")} will change (total due ${changeText(total)}). Go on?`, `${bnNumber(picked.size)} জনের কিস্তি নতুন হিসাবে বদলাবে (মোট বাকি ${changeText(total)})। চালিয়ে যাবেন?`)))
             e.preventDefault();
         }}
         className="sticky bottom-20 md:bottom-28 flex flex-col gap-2 rounded-xl border border-line bg-warn-soft px-4 py-3 shadow-sm"
@@ -129,15 +130,14 @@ export function UpdateList({
         <input type="hidden" name="dates" value={dates ? "1" : "0"} />
         <input type="hidden" name="request_id" value={rid} />
         <p className="text-sm text-warn">
-          বাড়লে নতুন চার্জ যোগ হবে; কমলে নতুন টাকায় চার্জ বসে পুরনো চার্জ বাতিল হবে। খাতায় &quot;প্ল্যান হালনাগাদ&quot; লেখা থাকবে, অডিট
-          লগেও থাকবে। এটা ছাড় নয়, তাই অনুমোদনের সীমায় গোনা হয় না।
+          {say("If the amount goes up, a new charge is added; if it goes down, a charge of the new amount is made and the old one is cancelled. The ledger and the audit log will say \"প্ল্যান হালনাগাদ\". This is not a discount, so it does not count towards approval limits.", "বাড়লে নতুন চার্জ যোগ হবে; কমলে নতুন টাকায় চার্জ বসে পুরনো চার্জ বাতিল হবে। খাতায় \"প্ল্যান হালনাগাদ\" লেখা থাকবে, অডিট লগেও থাকবে। এটা ছাড় নয়, তাই অনুমোদনের সীমায় গোনা হয় না।")}
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <b className="text-sm">
-            {bnNumber(picked.size)} জন বাছা · মোট বাকি {changeText(total)}
+            {say(`${bnNumber(picked.size)} selected · total due ${changeText(total)}`, `${bnNumber(picked.size)} জন বাছা · মোট বাকি ${changeText(total)}`)}
           </b>
           <span className="flex-1" />
-          <SubmitButton disabled={disabled || picked.size === 0}>{bnNumber(picked.size)} জনের হালনাগাদ করুন</SubmitButton>
+          <SubmitButton disabled={disabled || picked.size === 0}>{say(`Update ${bnNumber(picked.size)} ${plural(bnNumber(picked.size), "student", "students")}`, `${bnNumber(picked.size)} জনের হালনাগাদ করুন`)}</SubmitButton>
         </div>
       </form>
     </div>

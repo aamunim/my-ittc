@@ -4,12 +4,12 @@ import type { createClient } from "@/lib/supabase/server";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
-export type HeadRow = { id: string; code: string; name_bn: string; active: boolean; sort_order: number };
+export type HeadRow = { id: string; code: string; name_bn: string; name_en: string; active: boolean; sort_order: number };
 
 export async function loadHeads(supabase: Client): Promise<HeadRow[]> {
   const { data, error } = await supabase
     .from("fee_heads")
-    .select("id, code, name_bn, active, sort_order")
+    .select("id, code, name_bn, name_en, active, sort_order")
     .order("sort_order")
     .order("name_bn");
   if (error) throw new Error(error.message);

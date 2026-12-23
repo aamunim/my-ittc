@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui";
+import { say } from "@/lib/say";
 import { setTemplateActive } from "./actions";
 
 export function ActiveToggle({ id, active }: { id: string; active: boolean }) {
@@ -9,7 +10,7 @@ export function ActiveToggle({ id, active }: { id: string; active: boolean }) {
   const [message, setMessage] = useState<string>();
   return (
     <span className="flex flex-wrap items-center gap-2">
-      {active ? <Badge tone="ok">চালু</Badge> : <Badge>বন্ধ</Badge>}
+      {active ? <Badge tone="ok">{say("Active", "চালু")}</Badge> : <Badge>{say("Off", "বন্ধ")}</Badge>}
       <button
         type="button"
         disabled={pending}
@@ -20,7 +21,7 @@ export function ActiveToggle({ id, active }: { id: string; active: boolean }) {
           })
         }
       >
-        {active ? "বন্ধ করুন" : "চালু করুন"}
+        {active ? say("Turn off", "বন্ধ করুন") : say("Turn on", "চালু করুন")}
       </button>
       {message ? <span className="text-[13px] text-bad">{message}</span> : null}
     </span>

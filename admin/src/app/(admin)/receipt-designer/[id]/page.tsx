@@ -11,8 +11,11 @@ import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { TemplateEditor } from "./template-editor";
 import { SuccessNotice } from "@/components/toast";
+import { say } from "@/lib/say";
 
-export const metadata: Metadata = { title: "রসিদের নকশা" };
+export function generateMetadata(): Metadata {
+  return { title: say("Receipt design", "রসিদের নকশা") };
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -54,22 +57,22 @@ export default async function TemplatePage({ params, searchParams }: PageProps<"
     <>
       <div className="print:hidden">
         <PageHeader
-          title={isNew ? "নতুন নকশা" : (tpl.data?.name ?? "")}
+          title={isNew ? say("New design", "নতুন নকশা") : (tpl.data?.name ?? "")}
           subtitle={
             <Link href="/receipt-designer" className={btn.link}>
-              ← সব নকশা
+              {say("← All designs", "← সব নকশা")}
             </Link>
           }
         />
       </div>
       {saved ? (
         <div className="print:hidden">
-          <SuccessNotice>সংস্করণ {saved} সেভ হয়েছে। এখন থেকে নতুন রসিদ এই নকশায় কাটা হবে। আগের রসিদ আগের মতোই থাকবে।</SuccessNotice>
+          <SuccessNotice>{say(`Version ${saved} is saved. New receipts use this design from now on. Older ones stay as they were.`, `সংস্করণ ${saved} সেভ হয়েছে। এখন থেকে নতুন রসিদ এই নকশায় কাটা হবে। আগের রসিদ আগের মতোই থাকবে।`)}</SuccessNotice>
         </div>
       ) : null}
       {wanted && base && base.version === wanted && versions[0] && base.version !== versions[0].version ? (
         <div className="print:hidden">
-          <Notice tone="warn">সংস্করণ {wanted} থেকে শুরু করেছেন। সেভ করলে এটা নতুন সংস্করণ {versions[0].version + 1} হিসেবে চালু হবে।</Notice>
+          <Notice tone="warn">{say(`You started from version ${wanted}. Saving it makes it the new version ${versions[0].version + 1}.`, `সংস্করণ ${wanted} থেকে শুরু করেছেন। সেভ করলে এটা নতুন সংস্করণ ${versions[0].version + 1} হিসেবে চালু হবে।`)}</Notice>
         </div>
       ) : null}
       <TemplateEditor
@@ -87,19 +90,18 @@ export default async function TemplatePage({ params, searchParams }: PageProps<"
       />
       {versions.length > 0 ? (
         <section className="flex flex-col gap-2 print:hidden">
-          <h2 className="text-lg font-semibold">সংস্করণ</h2>
+          <h2 className="text-lg font-semibold">{say("Version", "সংস্করণ")}</h2>
           <ul className="flex flex-col divide-y divide-line rounded-2xl border border-line bg-card text-sm">
             {versions.map((v, i) => (
               <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
                 <span>
-                  সংস্করণ {v.version} · {bnDateTime(v.created_at)}
-                  {v.created_by ? ` · ${authorName.get(v.created_by) ?? "—"}` : ""}
+                  {say(`Version ${v.version} · ${bnDateTime(v.created_at)}${v.created_by ? ` · ${authorName.get(v.created_by) ?? "—"}` : ""}`, `সংস্করণ ${v.version} · ${bnDateTime(v.created_at)}${v.created_by ? ` · ${authorName.get(v.created_by) ?? "—"}` : ""}`)}
                 </span>
                 {i === 0 ? (
-                  <span className="text-ok">চলছে</span>
+                  <span className="text-ok">{say("In use", "চলছে")}</span>
                 ) : (
                   <Link href={`/receipt-designer/${id}?v=${v.version}`} className={btn.link}>
-                    এটা থেকে শুরু করুন
+                    {say("Start from this", "এটা থেকে শুরু করুন")}
                   </Link>
                 )}
               </li>

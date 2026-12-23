@@ -11,8 +11,11 @@ import { todayDhaka } from "@/lib/format";
 import { addDays } from "@/lib/money";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say, headLabel } from "@/lib/say";
 
-export const metadata: Metadata = { title: "ডিসকাউন্ট" };
+export function generateMetadata(): Metadata {
+  return { title: say("Discount", "ডিসকাউন্ট") };
+}
 
 export default async function StudentDiscountPage({ params }: PageProps<"/students/[id]/discount">) {
   await requireRole(CAN.approve);
@@ -27,14 +30,14 @@ export default async function StudentDiscountPage({ params }: PageProps<"/studen
   if (error) throw new Error(error.message);
   if (!s) notFound();
   const back = `/students/${s.id}`;
-  const header = <PageHeader title="ডিসকাউন্ট" subtitle={`${s.student_code} · ${s.full_name}`} />;
+  const header = <PageHeader title={say("Discount", "ডিসকাউন্ট")} subtitle={`${s.student_code} · ${s.full_name}`} />;
   if (s.status === "archived")
     return (
       <>
         {header}
-        <Notice tone="warn">আর্কাইভ করা স্টুডেন্টকে ডিসকাউন্ট দেওয়া যায় না।</Notice>
+        <Notice tone="warn">{say("Discounts cannot be given to an archived student.", "আর্কাইভ করা স্টুডেন্টকে ডিসকাউন্ট দেওয়া যায় না।")}</Notice>
         <Link href={back} className={btn.secondary}>
-          ← স্টুডেন্টের পাতা
+          {say("← Student's page", "← স্টুডেন্টের পাতা")}
         </Link>
       </>
     );
@@ -44,7 +47,7 @@ export default async function StudentDiscountPage({ params }: PageProps<"/studen
   const [balance, installments, heads, settings, recent, rules, lines] = await Promise.all([
     supabase.from("student_balances").select("balance").eq("student_id", s.id).maybeSingle(),
     supabase.from("installment_balances").select("installment_id, label, due_on, balance, seq").eq("student_id", s.id).order("seq"),
-    supabase.from("fee_heads").select("id, name_bn").order("sort_order").order("name_bn"),
+    supabase.from("fee_heads").select("id, name_bn, name_en").order("sort_order").order("name_bn"),
     supabase.from("app_settings").select("discount_approval_threshold").maybeSingle(),
     supabase
       .from("ledger_entries")
@@ -70,9 +73,9 @@ export default async function StudentDiscountPage({ params }: PageProps<"/studen
       {header}
       {owed <= 0 ? (
         <>
-          <Notice tone="info">এই স্টুডেন্টের কোনো বাকি নেই, তাই ডিসকাউন্ট দেওয়ার কিছু নেই।</Notice>
+          <Notice tone="info">{say("This student owes nothing, so there is nothing to discount.", "এই স্টুডেন্টের কোনো বাকি নেই, তাই ডিসকাউন্ট দেওয়ার কিছু নেই।")}</Notice>
           <Link href={back} className={btn.secondary}>
-            ← স্টুডেন্টের পাতা
+            {say("← Student's page", "← স্টুডেন্টের পাতা")}
           </Link>
         </>
       ) : (
@@ -84,7 +87,7 @@ export default async function StudentDiscountPage({ params }: PageProps<"/studen
                 ? [{ id: i.installment_id, label: i.label, due_on: i.due_on, balance: Number(i.balance ?? 0) }]
                 : [],
             )}
-            heads={(heads.data ?? []).map((h) => ({ id: h.id, name: h.name_bn }))}
+            heads={(heads.data ?? []).map((h) => ({ id: h.id, name: headLabel(h) }))}
             rules={(rules.data ?? []).map((r) => ({ ...r, kind: ruleKind(r.kind), value: Number(r.value) }))}
             dues={headDues(lines.data ?? [], owed)}
             balance={owed}

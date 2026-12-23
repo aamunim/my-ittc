@@ -1,25 +1,59 @@
+import { say } from "@/lib/say";
+
 // The student ID card design: one for the institute (id_card_design). A design is a few
 // choices; anything missing or wrong in what is stored falls back to the default, so a card
 // always draws.
 
-export const ORIENTATIONS = { portrait: "খাড়া (৫৪ × ৮৬ মিমি)", landscape: "আড়াআড়ি (৮৬ × ৫৪ মিমি)" } as const;
+export const ORIENTATIONS = { get portrait() {
+    return say("Portrait (54 × 86 mm)", "খাড়া (৫৪ × ৮৬ মিমি)");
+  }, get landscape() {
+    return say("Landscape (86 × 54 mm)", "আড়াআড়ি (৮৬ × ৫৪ মিমি)");
+  } } as const;
 export type Orientation = keyof typeof ORIENTATIONS;
 
 export const CARD_SHOW = {
-  logo: "লোগো",
-  name_en: "প্রতিষ্ঠানের ইংরেজি নাম",
-  photo: "ছবি",
-  course: "কোর্স",
-  batch: "ব্যাচ",
-  blood: "রক্তের গ্রুপ (থাকলে)",
-  phone: "ছাত্রের ফোন",
-  barcode: "বারকোড (Student ID)",
-  qr: "নিরাপদ QR (কার্ড আসল কি না যাচাই)",
-  back: "পেছনের দিক প্রিন্ট হবে",
-  rules: "পেছনে নিয়মাবলি",
-  guardian: "পেছনে অভিভাবকের ফোন",
-  address: "পেছনে প্রতিষ্ঠানের ঠিকানা ও ফোন",
-  signature: "পেছনে সই",
+  get logo() {
+    return say("Logo", "লোগো");
+  },
+  get name_en() {
+    return say("The college's English name", "প্রতিষ্ঠানের ইংরেজি নাম");
+  },
+  get photo() {
+    return say("Photo", "ছবি");
+  },
+  get course() {
+    return say("Course", "কোর্স");
+  },
+  get batch() {
+    return say("Batch", "ব্যাচ");
+  },
+  get blood() {
+    return say("Blood group (if known)", "রক্তের গ্রুপ (থাকলে)");
+  },
+  get phone() {
+    return say("The student's phone", "ছাত্রের ফোন");
+  },
+  get barcode() {
+    return say("Barcode (Student ID)", "বারকোড (Student ID)");
+  },
+  get qr() {
+    return say("Secure QR (to check the card is genuine)", "নিরাপদ QR (কার্ড আসল কি না যাচাই)");
+  },
+  get back() {
+    return say("Print the back side", "পেছনের দিক প্রিন্ট হবে");
+  },
+  get rules() {
+    return say("Rules on the back", "পেছনে নিয়মাবলি");
+  },
+  get guardian() {
+    return say("The guardian's phone on the back", "পেছনে অভিভাবকের ফোন");
+  },
+  get address() {
+    return say("The college's address and phone on the back", "পেছনে প্রতিষ্ঠানের ঠিকানা ও ফোন");
+  },
+  get signature() {
+    return say("Signature on the back", "পেছনে সই");
+  },
 } as const;
 export type CardShowKey = keyof typeof CARD_SHOW;
 
@@ -96,16 +130,16 @@ export type DesignInput = {
 
 export function checkDesign(input: DesignInput): { ok: true; design: IdCardDesign } | { ok: false; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
-  if (!isOrientation(input.orientation)) errors.orientation = "দিক বেছে নিন।";
-  if (!COLOR.test(input.color)) errors.color = "রং ঠিক নেই।";
+  if (!isOrientation(input.orientation)) errors.orientation = say("Choose the direction.", "দিক বেছে নিন।");
+  if (!COLOR.test(input.color)) errors.color = say("The colour is not right.", "রং ঠিক নেই।");
   const title = input.title.trim();
-  if (!title) errors.title = "শিরোনাম দিন।";
-  else if (title.length > CARD_LIMITS.title) errors.title = `${CARD_LIMITS.title} অক্ষরের মধ্যে লিখুন।`;
-  if (input.valid_until.trim().length > CARD_LIMITS.valid_until) errors.valid_until = `${CARD_LIMITS.valid_until} অক্ষরের মধ্যে লিখুন।`;
+  if (!title) errors.title = say("Enter a title.", "শিরোনাম দিন।");
+  else if (title.length > CARD_LIMITS.title) errors.title = say(`Write within ${CARD_LIMITS.title} characters.`, `${CARD_LIMITS.title} অক্ষরের মধ্যে লিখুন।`);
+  if (input.valid_until.trim().length > CARD_LIMITS.valid_until) errors.valid_until = say(`Write within ${CARD_LIMITS.valid_until} characters.`, `${CARD_LIMITS.valid_until} অক্ষরের মধ্যে লিখুন।`);
   const rules = input.rules.replace(/\r\n/g, "\n").trim();
-  if (rules.length > CARD_LIMITS.rules) errors.rules = `${CARD_LIMITS.rules} অক্ষরের মধ্যে লিখুন।`;
+  if (rules.length > CARD_LIMITS.rules) errors.rules = say(`Write within ${CARD_LIMITS.rules} characters.`, `${CARD_LIMITS.rules} অক্ষরের মধ্যে লিখুন।`);
   if (input.signature_label.trim().length > CARD_LIMITS.signature_label)
-    errors.signature_label = `${CARD_LIMITS.signature_label} অক্ষরের মধ্যে লিখুন।`;
+    errors.signature_label = say(`Write within ${CARD_LIMITS.signature_label} characters.`, `${CARD_LIMITS.signature_label} অক্ষরের মধ্যে লিখুন।`);
   if (Object.keys(errors).length) return { ok: false, errors };
   const shown = new Set(input.show);
   return {
@@ -167,26 +201,42 @@ const shows = (over: Partial<Record<CardShowKey, boolean>>): Record<CardShowKey,
 export const CARD_PRESETS = [
   {
     key: "classic",
-    name: "ক্লাসিক নীল",
-    note: "খাড়া, ছবি, বারকোড আর QR",
+    get name() {
+    return say("Classic blue", "ক্লাসিক নীল");
+  },
+    get note() {
+    return say("Portrait, with photo, barcode and QR", "খাড়া, ছবি, বারকোড আর QR");
+  },
     look: { orientation: "portrait", color: "#0f4c81", show: DEFAULT_DESIGN.show },
   },
   {
     key: "green",
-    name: "সবুজ আড়াআড়ি",
-    note: "আড়াআড়ি, ছাত্রের ফোনসহ",
+    get name() {
+    return say("Green landscape", "সবুজ আড়াআড়ি");
+  },
+    get note() {
+    return say("Landscape, with the student's phone", "আড়াআড়ি, ছাত্রের ফোনসহ");
+  },
     look: { orientation: "landscape", color: "#0f7a4a", show: shows({ phone: true }) },
   },
   {
     key: "maroon",
-    name: "মেরুন",
-    note: "খাড়া, বারকোড ছাড়া",
+    get name() {
+    return say("Maroon", "মেরুন");
+  },
+    get note() {
+    return say("Portrait, without a barcode", "খাড়া, বারকোড ছাড়া");
+  },
     look: { orientation: "portrait", color: "#8a1c2b", show: shows({ barcode: false }) },
   },
   {
     key: "simple",
-    name: "সাধারণ এক পাতা",
-    note: "আড়াআড়ি, শুধু সামনের দিক",
+    get name() {
+    return say("Simple, one side", "সাধারণ এক পাতা");
+  },
+    get note() {
+    return say("Landscape, front side only", "আড়াআড়ি, শুধু সামনের দিক");
+  },
     look: { orientation: "landscape", color: "#333333", show: shows({ name_en: false, blood: false, back: false }) },
   },
 ] as const satisfies readonly { key: string; name: string; note: string; look: CardLook }[];

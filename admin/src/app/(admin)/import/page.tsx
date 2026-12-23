@@ -5,9 +5,12 @@ import { bnDateTime, bnNumber, taka } from "@/lib/format";
 import type { BatchRef, CourseRef, ExistingStudent, PlanRef } from "@/lib/import";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 import { ImportWizard } from "./import-wizard";
 
-export const metadata: Metadata = { title: "ছাত্র ইমপোর্ট" };
+export function generateMetadata(): Metadata {
+  return { title: say("Import students", "ছাত্র ইমপোর্ট") };
+}
 
 const PAGE = 1000; // PostgREST returns at most this many rows per request
 
@@ -69,8 +72,8 @@ export default async function ImportPage() {
   return (
     <>
       <PageHeader
-        title="ছাত্র ইমপোর্ট"
-        subtitle="Tracker-এর Excel থেকে একবারে ছাত্র আর তাদের বর্তমান বাকি আনুন। আগে যাচাই, তারপর একবারে সব।"
+        title={say("Import students", "ছাত্র ইমপোর্ট")}
+        subtitle={say("Bring students and their present dues from the Tracker's Excel file. Check first, then everything at once.", "Tracker-এর Excel থেকে একবারে ছাত্র আর তাদের বর্তমান বাকি আনুন। আগে যাচাই, তারপর একবারে সব।")}
       />
       <ImportWizard
         courses={(courses.data ?? []) as CourseRef[]}
@@ -81,15 +84,15 @@ export default async function ImportPage() {
       />
 
       <section className="flex flex-col gap-2.5">
-        <h2 className="text-lg font-semibold">আগের ইমপোর্ট</h2>
+        <h2 className="text-lg font-semibold">{say("Earlier imports", "আগের ইমপোর্ট")}</h2>
         {history.data && history.data.length > 0 ? (
           <Table>
             <thead>
               <tr>
-                <th scope="col">কখন</th>
-                <th scope="col">ফাইল</th>
-                <th scope="col">কে</th>
-                <th scope="col">ফল</th>
+                <th scope="col">{say("When", "কখন")}</th>
+                <th scope="col">{say("File", "ফাইল")}</th>
+                <th scope="col">{say("Who", "কে")}</th>
+                <th scope="col">{say("Result", "ফল")}</th>
               </tr>
             </thead>
             <tbody>
@@ -101,10 +104,7 @@ export default async function ImportPage() {
                     <td>{h.file_name}</td>
                     <td>{(h.created_by && who.get(h.created_by)) ?? "—"}</td>
                     <td className="text-[13px]">
-                      নতুন {bnNumber(c.created ?? 0)} · বদল {bnNumber(c.updated ?? 0)} · একই {bnNumber(c.unchanged ?? 0)} · বাদ{" "}
-                      {bnNumber(c.skipped ?? 0)}
-                      {c.opening_count ? ` · ${bnNumber(c.opening_count)} জনের বাকি ${taka(c.opening_total ?? 0)}` : ""}
-                      {c.plans_given ? ` · ${bnNumber(c.plans_given)} জনকে প্ল্যান` : ""}
+                      {say(`New ${bnNumber(c.created ?? 0)} · changed ${bnNumber(c.updated ?? 0)} · same ${bnNumber(c.unchanged ?? 0)} · left out ${bnNumber(c.skipped ?? 0)}${c.opening_count ? ` · dues of ${bnNumber(c.opening_count)}: ${taka(c.opening_total ?? 0)}` : ""}${c.plans_given ? ` · plan for ${bnNumber(c.plans_given)}` : ""}`, `নতুন ${bnNumber(c.created ?? 0)} · বদল ${bnNumber(c.updated ?? 0)} · একই ${bnNumber(c.unchanged ?? 0)} · বাদ ${bnNumber(c.skipped ?? 0)}${c.opening_count ? ` · ${bnNumber(c.opening_count)} জনের বাকি ${taka(c.opening_total ?? 0)}` : ""}${c.plans_given ? ` · ${bnNumber(c.plans_given)} জনকে প্ল্যান` : ""}`)}
                     </td>
                   </tr>
                 );
@@ -112,7 +112,7 @@ export default async function ImportPage() {
             </tbody>
           </Table>
         ) : (
-          <EmptyState title="এখনো কোনো ইমপোর্ট হয়নি">ওপরে ফাইল দিলে প্রতিটা ইমপোর্টের হিসাব এখানে থাকবে।</EmptyState>
+          <EmptyState title={say("No imports yet", "এখনো কোনো ইমপোর্ট হয়নি")}>{say("Give a file above; the record of each import will be kept here.", "ওপরে ফাইল দিলে প্রতিটা ইমপোর্টের হিসাব এখানে থাকবে।")}</EmptyState>
         )}
       </section>
     </>

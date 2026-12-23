@@ -1,10 +1,20 @@
+import { say } from "@/lib/say";
+
 // What a scan turned out to be, as the scan popup shows it. Plain data, safe for the browser.
 
 export const CARD_REVOKE_REASONS = {
-  lost: "হারিয়ে গেছে",
-  damaged: "নষ্ট হয়ে গেছে",
-  changed: "তথ্য বদলেছে (নাম, ছবি, কোর্স)",
-  other: "অন্য কারণ",
+  get lost() {
+    return say("Lost", "হারিয়ে গেছে");
+  },
+  get damaged() {
+    return say("Damaged", "নষ্ট হয়ে গেছে");
+  },
+  get changed() {
+    return say("Details changed (name, photo, course)", "তথ্য বদলেছে (নাম, ছবি, কোর্স)");
+  },
+  get other() {
+    return say("Another reason", "অন্য কারণ");
+  },
 } as const;
 export type CardRevokeReason = keyof typeof CARD_REVOKE_REASONS;
 

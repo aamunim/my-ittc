@@ -11,8 +11,11 @@ import { createClient } from "@/lib/supabase/server";
 import { applyPlanUpdate } from "../../../actions";
 import { UpdateList } from "./update-list";
 import { SuccessNotice } from "@/components/toast";
+import { plural, say, headLabel } from "@/lib/say";
 
-export const metadata: Metadata = { title: "পুরনো ছাত্রদের হালনাগাদ" };
+export function generateMetadata(): Metadata {
+  return { title: say("Update earlier students", "পুরনো ছাত্রদের হালনাগাদ") };
+}
 
 function one(v: string | string[] | undefined): string {
   return typeof v === "string" ? v : "";
@@ -38,7 +41,7 @@ export default async function PlanUpdatePage({ params, searchParams }: PageProps
       .eq("fee_plan_id", id)
       .order("version", { ascending: false })
       .limit(2),
-    supabase.from("fee_heads").select("id, name_bn"),
+    supabase.from("fee_heads").select("id, name_bn, name_en"),
     supabase.from("courses").select("id, name"),
     supabase.from("student_fee_plans").select("student_id", { count: "exact", head: true }).eq("fee_plan_id", id),
     supabase.rpc("plan_update_preview", { p_fee_plan_id: id, p_mode: mode, p_dates: dates }),
@@ -47,7 +50,7 @@ export default async function PlanUpdatePage({ params, searchParams }: PageProps
   const p = plan.data;
   if (!p) notFound();
 
-  const headName = new Map((heads.data ?? []).map((h) => [h.id, h.name_bn]));
+  const headName = new Map((heads.data ?? []).map((h) => [h.id, headLabel(h)]));
   const courseName = new Map((courses.data ?? []).map((c) => [c.id, c.name]));
   const [cur, prev] = (versions.data ?? []).map(
     (v): PlanVersion => ({
@@ -68,26 +71,25 @@ export default async function PlanUpdatePage({ params, searchParams }: PageProps
   return (
     <>
       <PageHeader
-        title={`পুরনো ছাত্রদের হালনাগাদ: ${p.name}`}
-        subtitle={`${courseName.get(p.course_id) ?? ""} · এই প্ল্যানে ${bnNumber(total)} জন · সর্বশেষ সংস্করণ ${bnNumber(cur?.version ?? 1)}`}
+        title={say(`Update earlier students: ${p.name}`, `পুরনো ছাত্রদের হালনাগাদ: ${p.name}`)}
+        subtitle={say(`${courseName.get(p.course_id) ?? ""} · ${bnNumber(total)} ${plural(bnNumber(total), "student", "students")} on this plan · latest version ${bnNumber(cur?.version ?? 1)}`, `${courseName.get(p.course_id) ?? ""} · এই প্ল্যানে ${bnNumber(total)} জন · সর্বশেষ সংস্করণ ${bnNumber(cur?.version ?? 1)}`)}
         actions={
           <Link href={`/fees/plans/${p.id}`} className={btn.secondary}>
-            ← প্ল্যান
+            {say("← Plan", "← প্ল্যান")}
           </Link>
         }
       />
       {saved ? (
         <SuccessNotice>
-          প্ল্যানের নতুন সংস্করণ সেভ হয়েছে। নতুন যাঁদের দেবেন তাঁরা নতুন হিসাবে পাবেন। আগে থেকে যাঁরা আছেন তাঁদের কিস্তি পুরনো টাকাতেই আছে;
-          নিচে দেখে চাইলে তাঁদেরও হালনাগাদ করুন। না করলেও চলে।
+          {say("A new version of the plan is saved. Those you give it to from now on get the new amounts. Those who already have it keep their old instalments; look below and update them too if you wish. You do not have to.", "প্ল্যানের নতুন সংস্করণ সেভ হয়েছে। নতুন যাঁদের দেবেন তাঁরা নতুন হিসাবে পাবেন। আগে থেকে যাঁরা আছেন তাঁদের কিস্তি পুরনো টাকাতেই আছে; নিচে দেখে চাইলে তাঁদেরও হালনাগাদ করুন। না করলেও চলে।")}
         </SuccessNotice>
       ) : null}
-      {!p.active ? <Notice tone="warn">প্ল্যানটি বন্ধ। হালনাগাদ করতে আগে চালু করুন।</Notice> : null}
+      {!p.active ? <Notice tone="warn">{say("The plan is off. Turn it on first to update.", "প্ল্যানটি বন্ধ। হালনাগাদ করতে আগে চালু করুন।")}</Notice> : null}
 
       <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
         <Card className="flex flex-col gap-3 p-5">
           <h2 className="text-lg font-semibold">
-            {prev ? `সংস্করণ ${bnNumber(prev.version)} → ${bnNumber(cur?.version)}: কী বদলেছে` : "প্ল্যানের কিস্তি"}
+            {prev ? say(`Version ${bnNumber(prev.version)} → ${bnNumber(cur?.version)}: what changed`, `সংস্করণ ${bnNumber(prev.version)} → ${bnNumber(cur?.version)}: কী বদলেছে`) : say("Instalment in the plan", "প্ল্যানের কিস্তি")}
           </h2>
           {prev ? (
             <ul className="list-disc pl-5 text-[15px]">
@@ -111,48 +113,47 @@ export default async function PlanUpdatePage({ params, searchParams }: PageProps
             </div>
           ) : null}
           <p className="text-xs text-muted">
-            ছাত্রের কিস্তি মেলানো হয় ক্রম ধরে: প্ল্যানের ১ম কিস্তি ↔ ছাত্রের এই প্ল্যানের ১ম কিস্তি। একজনের হাতে বদলানো তারিখ, আর হাতে যোগ
-            করা আলাদা চার্জ যেমন আছে তেমন থাকে।
+            {say("A student's instalments are matched in order: the plan's 1st ↔ the student's 1st instalment of this plan. Dates changed by hand and separate charges stay as they are.", "ছাত্রের কিস্তি মেলানো হয় ক্রম ধরে: প্ল্যানের ১ম কিস্তি ↔ ছাত্রের এই প্ল্যানের ১ম কিস্তি। একজনের হাতে বদলানো তারিখ, আর হাতে যোগ করা আলাদা চার্জ যেমন আছে তেমন থাকে।")}
           </p>
         </Card>
 
         <Card className="flex flex-col gap-3 p-5">
-          <h2 className="text-lg font-semibold">কী হবে</h2>
+          <h2 className="text-lg font-semibold">{say("What will happen", "কী হবে")}</h2>
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <div className="text-xl font-bold">{bnNumber(t.students)} জন</div>
-              <div className="text-xs text-muted">বদলাবে ({bnNumber(t.installments)}টি কিস্তি)</div>
+              <div className="text-xl font-bold">{say(`${bnNumber(t.students)}`, `${bnNumber(t.students)} জন`)}</div>
+              <div className="text-xs text-muted">{say(`Will change (${bnNumber(t.installments)} ${plural(bnNumber(t.installments), "instalment", "instalments")})`, `বদলাবে (${bnNumber(t.installments)}টি কিস্তি)`)}</div>
             </div>
             <div>
               <div className="text-xl font-bold">{changeText(t.change)}</div>
-              <div className="text-xs text-muted">মোট বাকি</div>
+              <div className="text-xs text-muted">{say("Total due", "মোট বাকি")}</div>
             </div>
             <div>
-              <div className="text-xl font-bold">{bnNumber(t.left)} জন</div>
-              <div className="text-xs text-muted">পুরো বা আংশিক বাদ</div>
+              <div className="text-xl font-bold">{say(`${bnNumber(t.left)}`, `${bnNumber(t.left)} জন`)}</div>
+              <div className="text-xs text-muted">{say("Left out fully or partly", "পুরো বা আংশিক বাদ")}</div>
             </div>
           </div>
-          {upToDate > 0 ? <p className="text-sm text-muted">{bnNumber(upToDate)} জনের কিছু বদলানোর নেই।</p> : null}
+          {upToDate > 0 ? <p className="text-sm text-muted">{say(`${bnNumber(upToDate)} ${plural(bnNumber(upToDate), "student has", "students have")} nothing to change.`, `${bnNumber(upToDate)} জনের কিছু বদলানোর নেই।`)}</p> : null}
           <form action={base} className="flex flex-col gap-2 border-t border-line pt-3 text-sm">
-            <div className="font-medium">কোন কিস্তি বদলাবে</div>
+            <div className="font-medium">{say("Which instalments to change", "কোন কিস্তি বদলাবে")}</div>
             {(Object.keys(UPDATE_MODES) as UpdateMode[]).map((m) => (
               <label key={m} className="flex items-start gap-2">
                 <input type="radio" name="mode" value={m} defaultChecked={mode === m} className="mt-1 size-4" />
                 <span>{UPDATE_MODES[m]}</span>
               </label>
             ))}
-            <div className="mt-1 font-medium">তারিখ</div>
+            <div className="mt-1 font-medium">{say("Date", "তারিখ")}</div>
             <label className="flex items-start gap-2">
               <input type="radio" name="dates" value="1" defaultChecked={dates} className="mt-1 size-4" />
-              <span>প্ল্যানে শেষ তারিখ বদলালে সেটাও বসান</span>
+              <span>{say("If a due date changed in the plan, set that too", "প্ল্যানে শেষ তারিখ বদলালে সেটাও বসান")}</span>
             </label>
             <label className="flex items-start gap-2">
               <input type="radio" name="dates" value="0" defaultChecked={!dates} className="mt-1 size-4" />
-              <span>শুধু টাকা বদলান, তারিখ যেমন আছে</span>
+              <span>{say("Change only the amounts, keep the dates", "শুধু টাকা বদলান, তারিখ যেমন আছে")}</span>
             </label>
             <div>
               <button type="submit" className={btn.secondary}>
-                আবার হিসাব করুন
+                {say("Work it out again", "আবার হিসাব করুন")}
               </button>
             </div>
           </form>
@@ -160,9 +161,9 @@ export default async function PlanUpdatePage({ params, searchParams }: PageProps
       </div>
 
       <Card className="flex flex-col gap-3 p-5">
-        <h2 className="text-lg font-semibold">ছাত্রভিত্তিক তালিকা</h2>
+        <h2 className="text-lg font-semibold">{say("List by student", "ছাত্রভিত্তিক তালিকা")}</h2>
         {rows.length === 0 ? (
-          <p className="text-sm text-muted">সবাই এই প্ল্যানের সর্বশেষ হিসাবে আছেন; কিছু বদলানোর নেই।</p>
+          <p className="text-sm text-muted">{say("Everyone has the latest amounts of this plan; there is nothing to change.", "সবাই এই প্ল্যানের সর্বশেষ হিসাবে আছেন; কিছু বদলানোর নেই।")}</p>
         ) : (
           <UpdateList
             key={`${mode}:${dates}`}

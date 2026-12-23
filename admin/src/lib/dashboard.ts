@@ -1,3 +1,6 @@
+import { say } from "@/lib/say";
+import { bnNumber } from "@/lib/format";
+
 // Small calculations for the dashboard and the sidebar's "today's till".
 
 export type DayTotal = { day: string; amount: number; online: number; receipts: number };
@@ -25,10 +28,10 @@ export function tillSummary(days: DayTotal[]): { today: number; yesterday: numbe
 
 /** A greeting for the hour in Dhaka. */
 export function greeting(hour: number): string {
-  if (hour >= 5 && hour < 12) return "শুভ সকাল";
-  if (hour >= 12 && hour < 17) return "শুভ দুপুর";
-  if (hour >= 17 && hour < 21) return "শুভ সন্ধ্যা";
-  return "শুভ রাত্রি";
+  if (hour >= 5 && hour < 12) return say("Good morning", "শুভ সকাল");
+  if (hour >= 12 && hour < 17) return say("Good afternoon", "শুভ দুপুর");
+  if (hour >= 17 && hour < 21) return say("Good evening", "শুভ সন্ধ্যা");
+  return say("Good night", "শুভ রাত্রি");
 }
 
 /** The current hour in Dhaka (UTC+6, no daylight saving). */
@@ -45,10 +48,9 @@ export function niceStep(max: number): number {
   return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * p;
 }
 
-/** ৳ in short form for chart labels: 1250 → "১.২৫ হা.", 142000 → "১.৪২ লা.". */
+/** ৳ in short form for chart labels: 1250 → "1.25K" or "১.২৫ হা.", 142000 → "1.42 lakh". */
 export function shortTaka(n: number): string {
-  const bn = (x: number) => x.toLocaleString("bn-BD", { maximumFractionDigits: 2 });
-  if (n >= 100000) return `৳${bn(Math.round(n / 1000) / 100)} লা.`;
-  if (n >= 1000) return `৳${bn(Math.round(n / 10) / 100)} হা.`;
-  return `৳${bn(n)}`;
+  if (n >= 100000) return say(`৳${bnNumber(Math.round(n / 1000) / 100)} lakh`, `৳${bnNumber(Math.round(n / 1000) / 100)} লা.`);
+  if (n >= 1000) return say(`৳${bnNumber(Math.round(n / 10) / 100)}K`, `৳${bnNumber(Math.round(n / 10) / 100)} হা.`);
+  return `৳${bnNumber(n)}`;
 }

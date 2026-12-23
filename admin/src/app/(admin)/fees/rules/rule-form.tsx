@@ -7,6 +7,7 @@ import { Field, Notice, btn, inputClass } from "@/components/ui";
 import { ruleKind, ruleValueText, suggestedAmount, type RuleValues } from "@/lib/discount-rules";
 import { taka } from "@/lib/format";
 import { parseAmount } from "@/lib/money";
+import { say } from "@/lib/say";
 import type { RuleState } from "../actions";
 
 export function RuleForm({
@@ -31,14 +32,14 @@ export function RuleForm({
           <Notice tone="bad">{state.message}</Notice>
         </div>
       ) : null}
-      <Field label="নাম" hint="ডিসকাউন্টের কারণে এই নাম বসবে; যেমন ভাই-বোন ছাড়" error={e.name}>
+      <Field label={say("Name", "নাম")} hint={say("This name goes in the reason for the discount; such as Sibling discount", "ডিসকাউন্টের কারণে এই নাম বসবে; যেমন ভাই-বোন ছাড়")} error={e.name}>
         <input name="name" defaultValue={v.name} required maxLength={60} className={inputClass} />
       </Field>
-      <Field label="ক্রম" hint="তালিকায় কোনটা আগে (ছোট সংখ্যা আগে)" error={e.sort_order}>
+      <Field label={say("Order", "ক্রম")} hint={say("Which comes first in the list (smaller numbers first)", "তালিকায় কোনটা আগে (ছোট সংখ্যা আগে)")} error={e.sort_order}>
         <input name="sort_order" defaultValue={v.sort_order} inputMode="numeric" maxLength={5} className={inputClass} />
       </Field>
       <fieldset className="flex flex-col gap-1.5 text-sm">
-        <legend className="pb-1.5 font-medium">ছাড়ের ধরন</legend>
+        <legend className="pb-1.5 font-medium">{say("Kind of discount", "ছাড়ের ধরন")}</legend>
         <label className="flex min-h-8 items-center gap-2 text-[15px]">
           <input
             type="radio"
@@ -48,22 +49,22 @@ export function RuleForm({
             onChange={() => setKind("percent")}
             className="size-4"
           />
-          শতাংশ (%)
+          {say("Percentage (%)", "শতাংশ (%)")}
         </label>
         <label className="flex min-h-8 items-center gap-2 text-[15px]">
           <input type="radio" name="kind" value="fixed" checked={kind === "fixed"} onChange={() => setKind("fixed")} className="size-4" />
-          নির্দিষ্ট টাকা
+          {say("Fixed amount", "নির্দিষ্ট টাকা")}
         </label>
         {e.kind ? <span className="text-sm text-bad">{e.kind}</span> : null}
       </fieldset>
       <Field
-        label={kind === "percent" ? "কত শতাংশ" : "কত টাকা"}
+        label={kind === "percent" ? say("How many per cent", "কত শতাংশ") : say("How much", "কত টাকা")}
         hint={
           n !== null && (kind === "fixed" || n <= 100)
-            ? `${ruleValueText(kind, n)}: ৳১০,০০০ বাকি থাকলে ছাড় ${taka(suggestedAmount({ kind, value: n }, 10000))}`
+            ? say(`${ruleValueText(kind, n)}: with ৳10,000 due, the discount is ${taka(suggestedAmount({ kind, value: n }, 10000))}`, `${ruleValueText(kind, n)}: ৳১০,০০০ বাকি থাকলে ছাড় ${taka(suggestedAmount({ kind, value: n }, 10000))}`)
             : kind === "percent"
-              ? "১ থেকে ১০০"
-              : "যেমন ২০০০"
+              ? say("1 to 100", "১ থেকে ১০০")
+              : say("For example 2000", "যেমন ২০০০")
         }
         error={e.value}
       >
@@ -77,9 +78,9 @@ export function RuleForm({
           className={inputClass}
         />
       </Field>
-      <Field label="কোথা থেকে কমবে" hint="একটি হেড বাছলে শুধু সেই হেডের বাকি থেকে কমবে" error={e.fee_head_id}>
+      <Field label={say("Where to take it off", "কোথা থেকে কমবে")} hint={say("If you choose a head, only the dues of that head go down", "একটি হেড বাছলে শুধু সেই হেডের বাকি থেকে কমবে")} error={e.fee_head_id}>
         <select name="fee_head_id" defaultValue={v.fee_head_id} className={inputClass}>
-          <option value="">পুরো বাকি থেকে</option>
+          <option value="">{say("From the whole balance", "পুরো বাকি থেকে")}</option>
           {heads.map((h) => (
             <option key={h.id} value={h.id}>
               {h.name}
@@ -90,19 +91,19 @@ export function RuleForm({
       <label className="flex items-start gap-2 self-end pb-2 text-[15px]">
         <input type="checkbox" name="always_approve" defaultChecked={v.always_approve === "on"} className="mt-1 size-4" />
         <span>
-          সবসময় অনুমোদনে পাঠান
-          <span className="block text-xs text-muted">না দিলে স্বাভাবিক সীমার বেশি হলেই শুধু অনুমোদন লাগবে।</span>
+          {say("Always send for approval", "সবসময় অনুমোদনে পাঠান")}
+          <span className="block text-xs text-muted">{say("If not, approval is needed only above the usual limit.", "না দিলে স্বাভাবিক সীমার বেশি হলেই শুধু অনুমোদন লাগবে।")}</span>
         </span>
       </label>
       <div className="sm:col-span-2">
-        <Field label="নোট (ঐচ্ছিক)" hint="কারা পাবে, কী কাগজ লাগবে; শুধু এই তালিকায় দেখায়" error={e.note}>
+        <Field label={say("Note (optional)", "নোট (ঐচ্ছিক)")} hint={say("Who gets it and which papers are needed; shown only in this list", "কারা পাবে, কী কাগজ লাগবে; শুধু এই তালিকায় দেখায়")} error={e.note}>
           <input name="note" defaultValue={v.note} maxLength={200} className={inputClass} />
         </Field>
       </div>
       <div className="flex flex-wrap gap-2 sm:col-span-2">
-        <SubmitButton>সেভ করুন</SubmitButton>
+        <SubmitButton>{say("Save", "সেভ করুন")}</SubmitButton>
         <Link href="/fees?tab=rules" className={btn.secondary}>
-          বাতিল
+          {say("Cancel", "বাতিল")}
         </Link>
       </div>
     </form>

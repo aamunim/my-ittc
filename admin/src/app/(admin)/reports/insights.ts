@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { say } from "@/lib/say";
 
 // What report_insights() returns. Amounts come as numbers or numeric text; read them with Number().
 export type Insights = {
@@ -56,4 +57,10 @@ export async function loadInsights(from: string, to: string): Promise<Insights> 
   return data as unknown as Insights;
 }
 
-export const AGING_LABEL = { d30: "১–৩০ দিন পেরিয়েছে", d60: "৩১–৬০ দিন", older: "৬০ দিনের বেশি" } as const;
+export const AGING_LABEL = { get d30() {
+    return say("1–30 days late", "১–৩০ দিন পেরিয়েছে");
+  }, get d60() {
+    return say("31–60 days", "৩১–৬০ দিন");
+  }, get older() {
+    return say("More than 60 days", "৬০ দিনের বেশি");
+  } } as const;

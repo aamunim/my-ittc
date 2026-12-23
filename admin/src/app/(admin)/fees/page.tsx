@@ -11,17 +11,30 @@ import { OverviewTab } from "./overview-tab";
 import { PlansTab } from "./plans-tab";
 import { RulesTab } from "./rules-tab";
 import { SuccessNotice } from "@/components/toast";
+import { say } from "@/lib/say";
 
-export const metadata: Metadata = { title: "ফি সেটআপ" };
+export function generateMetadata(): Metadata {
+  return { title: say("Fee setup", "ফি সেটআপ") };
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const DONE: Record<string, string> = {
-  head: "ফি হেড সেভ হয়েছে।",
-  order: "ফি হেডের নতুন ক্রম সেভ হয়েছে। রসিদে এই ক্রমে দেখাবে।",
-  plan: "প্ল্যান সেভ হয়েছে।",
-  rule: "ছাড়ের নিয়ম সেভ হয়েছে।",
-  draft: 'খসড়া সেভ হয়েছে। তৈরি হলে কার্ড থেকে "চালু করুন" চাপুন; তার আগে কাউকে দেওয়া যাবে না।',
+  get head() {
+    return say("The fee head is saved.", "ফি হেড সেভ হয়েছে।");
+  },
+  get order() {
+    return say("The new order of fee heads is saved. Receipts will show this order.", "ফি হেডের নতুন ক্রম সেভ হয়েছে। রসিদে এই ক্রমে দেখাবে।");
+  },
+  get plan() {
+    return say("The plan is saved.", "প্ল্যান সেভ হয়েছে।");
+  },
+  get rule() {
+    return say("The discount rule is saved.", "ছাড়ের নিয়ম সেভ হয়েছে।");
+  },
+  get draft() {
+    return say("The draft is saved. When it is ready, press \"Turn on\" on its card; it cannot be given to anyone before that.", 'খসড়া সেভ হয়েছে। তৈরি হলে কার্ড থেকে "চালু করুন" চাপুন; তার আগে কাউকে দেওয়া যাবে না।');
+  },
 };
 
 function one(v: string | string[] | undefined): string {
@@ -40,17 +53,17 @@ export default async function FeesPage({ searchParams }: PageProps<"/fees">) {
   return (
     <>
       <PageHeader
-        title="ফি সেটআপ"
-        subtitle="প্ল্যান, ফি হেড, ছাড়ের নিয়ম, বিলম্ব ফি আর কার ফি-তে কী দেখা দরকার, এক জায়গায়। শুধু সুপার অ্যাডমিন ও হিসাব বদলাতে পারেন।"
+        title={say("Fee setup", "ফি সেটআপ")}
+        subtitle={say("Plans, fee heads, discount rules, late fees, and whose fees need a look, all in one place. Only the super admin and accounts can change them.", "প্ল্যান, ফি হেড, ছাড়ের নিয়ম, বিলম্ব ফি আর কার ফি-তে কী দেখা দরকার, এক জায়গায়। শুধু সুপার অ্যাডমিন ও হিসাব বদলাতে পারেন।")}
         actions={
           editable ? (
             <Link href="/fees/plans/new" className={btn.primary}>
-              + নতুন প্ল্যান
+              {say("+ New plan", "+ নতুন প্ল্যান")}
             </Link>
           ) : null
         }
       />
-      <nav aria-label="ফি সেটআপের ভাগ" className="flex w-fit max-w-full overflow-x-auto rounded-xl border border-line bg-card p-1">
+      <nav aria-label={say("Parts of fee setup", "ফি সেটআপের ভাগ")} className="flex w-fit max-w-full overflow-x-auto rounded-xl border border-line bg-card p-1">
         {(Object.keys(FEE_TABS) as FeeTab[]).map((t) => (
           <Link
             key={t}
