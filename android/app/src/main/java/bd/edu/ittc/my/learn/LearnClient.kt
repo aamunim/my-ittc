@@ -43,7 +43,7 @@ data class Door(
 data class News(val id: Long, val text: String, val url: String, val page: String = "")
 
 /**
- * The LMS is part of the college's website ([site], e.g. https://ittc.edu.bd/ittc-web). The app shows
+ * The LMS is part of the college's website ([site], e.g. https://ittc.edu.bd). The app shows
  * its pages, and opens them with the student's sign-in to the app.
  */
 class LearnClient(

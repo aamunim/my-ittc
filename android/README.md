@@ -16,7 +16,7 @@ Needs JDK 17 or newer and the Android SDK (platform 36).
 The API address comes from `MY_ITTC_API_URL` in the environment (CI), or from
 `my.ittc.api.url=https://<project-ref>.supabase.co/functions/v1/app-api` in `local.properties`
 (git-ignored). Without either, the app is built against a placeholder that answers nothing.
-The college's website, whose LMS the app shows, is `https://ittc.edu.bd/ittc-web`; `MY_ITTC_SITE_URL`
+The college's website, whose LMS the app shows, is `https://ittc.edu.bd`; `MY_ITTC_SITE_URL`
 (or `my.ittc.site.url`) names another. **Change the default in `app/build.gradle.kts` if the website moves.**
 Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 
