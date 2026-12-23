@@ -8,7 +8,7 @@ import { say } from "@/lib/say";
 import { LoginForm } from "./login-form";
 
 export function generateMetadata(): Metadata {
-  return { title: say("Sign-ins", "লগইন") };
+  return { title: say("Sign in", "লগইন") };
 }
 
 // Why the panel sent someone back here.
