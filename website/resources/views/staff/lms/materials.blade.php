@@ -2,7 +2,7 @@
 @section('title', __('LMS: course materials'))
 @php use App\Support\Local; $here = fn (array $with = []) => route('staff.lms.materials', array_filter($with + ['subject' => $of, 'q' => $words, 'view' => $view === 'list' ? 'list' : null])); $new = route('staff.lms.material', array_filter(['subject' => $of])); @endphp
 @section('content')
-    <div class="title"><div><h1>{{ __('Course materials') }}</h1><p>{{ trans_choice(':n material|:n materials', $materials->total(), ['n' => Local::digits($materials->total())]) }}</p></div>@if ($subjects->isNotEmpty())<a class="btn" href="{{ $new }}" data-pane><x-icon name="plus"/>{{ __('New material') }}</a>@endif</div>
+    <div class="title"><div><h1>{{ __('Course materials') }}</h1><p>{{ trans_choice(':n material|:n materials', $materials->total(), ['n' => Local::digits($materials->total())]) }}</p></div>@if ($subjects->isNotEmpty())<a class="btn line" href="{{ route('staff.lms.space') }}"><x-icon name="folder"/>{{ __('Space the files take') }}</a><a class="btn" href="{{ $new }}" data-pane><x-icon name="plus"/>{{ __('New material') }}</a>@endif</div>
     @if ($subjects->isEmpty())<p>{{ __('First add a subject:') }} <a href="{{ route('staff.lms.subjects') }}">{{ __('Subjects and lessons') }}</a></p>@else
         <div class="tools">
             <form class="find" role="search">@if ($of)<input type="hidden" name="subject" value="{{ $of }}">@endif @if ($view === 'list')<input type="hidden" name="view" value="list">@endif<input type="search" name="q" value="{{ $words }}" placeholder="{{ __('Search the materials') }}" aria-label="{{ __('Search') }}"><button class="btn line">{{ __('Search') }}</button></form>

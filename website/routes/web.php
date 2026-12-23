@@ -35,6 +35,7 @@ use App\Http\Controllers\Staff\Learn\ResultController as StaffResultController;
 use App\Http\Controllers\Staff\Learn\RoutineController;
 use App\Http\Controllers\Staff\Learn\SearchController as LearnSearchController;
 use App\Http\Controllers\Staff\Learn\SettingController as LearnSettingController;
+use App\Http\Controllers\Staff\Learn\StudyController;
 use App\Http\Controllers\Staff\Learn\TaskController;
 use App\Http\Controllers\Staff\Learn\TeachingController as StaffTeachingController;
 use App\Http\Controllers\Staff\LoginController;
@@ -248,6 +249,14 @@ Route::middleware('web')->prefix('staff')->group(function () {
                 Route::post('routine/class/{class}/off', 'off')->name('class.off');
                 Route::post('routine/class/{class}/cover', 'cover')->name('class.cover');
                 Route::put('routine/class/{class}/move', 'move')->name('class.move');
+            });
+            Route::controller(StudyController::class)->group(function () {
+                Route::get('subjects/{subject}/copy', 'copy')->name('subject.copy');
+                Route::post('subjects/{subject}/copy', 'saveCopy');
+                Route::get('subjects/{subject}/shown', 'shown')->name('subject.shown');
+                Route::post('subjects/{subject}/shown', 'saveShown');
+                Route::get('subjects/{subject}/progress', 'progress')->name('subject.progress');
+                Route::get('materials/space', 'space')->name('space');
             });
             Route::controller(LearnContentController::class)->group(function () {
                 Route::get('subjects', 'subjects')->name('subjects');

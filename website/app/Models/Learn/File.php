@@ -98,7 +98,27 @@ class File extends Model
 
     protected static function booted(): void
     {
-        static::deleted(fn (self $file) => Storage::disk('local')->delete($file->path));
+        static::deleted(fn (self $file) => $file->drop());
+    }
+
+    /** Takes it from the disk. */
+    public function drop(): void
+    {
+        Storage::disk('local')->delete($this->path);
+    }
+
+    /** The same file once more, to be deleted without the other. It takes no more room where the server can give one file two names. */
+    public function twin(): self
+    {
+        $disk = Storage::disk('local');
+        $path = 'learn/'.Str::lower(Str::random(28)).".$this->ext";
+        $linked = fn () => function_exists('link') && @link($disk->path($this->path), $disk->path($path));
+        // One that is missing from the disk stays missing in the copy.
+        if ($disk->exists($this->path) && ! $linked() && ! $disk->copy($this->path, $path)) {
+            throw new RuntimeException("$this->path could not be copied");
+        }
+
+        return self::create(['path' => $path] + $this->only('name', 'ext', 'size'));
     }
 
     public function isPicture(): bool

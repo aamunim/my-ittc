@@ -3,7 +3,7 @@
 @php use App\Support\{Learn, Local, Video}; @endphp
 @section('content')
     <p class="crumb"><a href="{{ route('staff.lms.subjects') }}">{{ __('Subjects and lessons') }}</a></p>
-    <div class="title"><h1>{{ $subject->t('name') }}</h1><span class="saved" data-said role="status"></span><a class="btn line" href="{{ route('staff.lms.subject.about', $subject) }}" data-pane><x-icon name="tune"/>{{ __('About the subject') }}</a>
+    <div class="title"><h1>{{ $subject->t('name') }}</h1><span class="saved" data-said role="status"></span>@if ($lesson)<a class="btn line" href="{{ route('staff.lms.subject.progress', $subject) }}"><x-icon name="pulse"/>{{ __('Where they stop') }}</a>@endif<a class="btn line" href="{{ route('staff.lms.subject.about', $subject) }}" data-pane><x-icon name="tune"/>{{ __('About the subject') }}</a>
         <form method="post" action="{{ route('staff.lms.subject.add', $subject) }}">@csrf<input type="hidden" name="chapter" value="{{ $lesson?->chapter_id }}"><button class="btn"><x-icon name="plus"/>{{ __('Add a lesson') }}</button></form></div>
     <div @class(['build', 'open' => $chosen, $subject->colour()])>
         <section class="outline" data-order="{{ route('staff.lms.subject.order', $subject) }}" aria-label="{{ __('List of lessons') }}">
@@ -25,6 +25,7 @@
                 @endforeach
             </div>
             <form method="post" action="{{ route('staff.lms.subject.add', $subject) }}">@csrf<input type="hidden" name="what" value="chapter"><button class="btn line small"><x-icon name="plus"/>{{ __('Add a chapter') }}</button></form>
+            @if ($lesson)<a class="btn line small" href="{{ route('staff.lms.subject.shown', $subject) }}" data-pane><x-icon name="eye"/>{{ __('Show or hide many') }}</a>@endif
             @if ($chapters->isNotEmpty())<p class="muted">{{ __('Drag a lesson to move it, also to another chapter. The trainees see the new order at once.') }}</p>@endif
         </section>
         @if ($lesson)

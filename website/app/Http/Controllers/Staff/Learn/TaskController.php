@@ -15,6 +15,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use ZipArchive;
@@ -60,17 +61,27 @@ class TaskController extends Controller
         ], $task->t('title'), [__('Assignments'), route('staff.lms.tasks')]);
     }
 
-    public function edit(?Task $task = null): View
+    /** A new one may begin as another was: "from" is its number. */
+    public function edit(Request $request, ?Task $task = null): View
     {
+        $from = $task ? null : Task::with('file')->find($request->integer('from'));
+
         return Panel::beside('staff.lms.pane-task-form', [
-            'task' => $task ?? new Task(['rubric' => Task::rubric(), 'counts' => true, 'is_published' => true]), 'subjects' => Subject::orderBy('position')->get(), 'batches' => Batch::orderBy('course')->orderByDesc('name')->get(),
+            'like' => $from, 'task' => $task ?? $from?->replicate(['due_on'])->fill(['is_published' => true]) ?? new Task(['rubric' => Task::rubric(), 'counts' => true, 'is_published' => true]), 'subjects' => Subject::orderBy('position')->get(), 'batches' => Batch::orderBy('course')->orderByDesc('name')->get(),
         ], $task?->t('title') ?? __('New assignment'), [__('Assignments'), route('staff.lms.tasks')]);
     }
 
     public function save(Request $request, ?Task $task = null): RedirectResponse
     {
         $new = ! $task?->exists;
-        $task = $this->saveTask($request, $task ?? new Task, Subject::query());
+        // The file of the one it began as goes along, unless another is given.
+        $file = $new && ! $request->hasFile('file') ? Task::find($request->integer('from'))?->file?->twin() : null;
+        try {
+            $task = $this->saveTask($request, $task ?? new Task(['file_id' => $file?->id]), Subject::query());
+        } catch (ValidationException $e) {
+            $file?->delete();
+            throw $e;
+        }
         Activity::log($new ? 'added' : 'changed', __('LMS assignment: :title', ['title' => $task->t('title')]));
 
         return redirect()->route('staff.lms.tasks')->with('ok', __('Saved.'));

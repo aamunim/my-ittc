@@ -129,6 +129,8 @@
   const auto = (e) => e.target.closest?.('form[data-auto]');
   document.addEventListener('input', (e) => auto(e) && e.target.type !== 'file' && wait(auto(e), 900));
   document.addEventListener('change', (e) => auto(e) && wait(auto(e), 50));
+  // One tick for all those under it.
+  document.addEventListener('change', (e) => e.target.matches('[data-whole]') && e.target.closest('fieldset').querySelectorAll('[type=checkbox]').forEach((b) => (b.checked = e.target.checked)));
   addEventListener('beforeunload', (e) => due.size && e.preventDefault());
   /** Saves what is not saved yet, then goes on. */
   const settle = () => Promise.all([...new Set([...due.keys(), ...going.keys()])].map((form) => (due.has(form) ? save(form) : going.get(form))));

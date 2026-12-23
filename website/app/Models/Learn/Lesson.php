@@ -4,6 +4,7 @@ namespace App\Models\Learn;
 
 use App\Models\Bilingual;
 use App\Support\Local;
+use App\Support\Video;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -53,6 +54,16 @@ class Lesson extends Model
     public function isOpen(): bool
     {
         return $this->is_published && ! $this->opens_on?->isFuture();
+    }
+
+    /** Has it what it needs to be shown? */
+    public function isWhole(): bool
+    {
+        return (bool) match ($this->kind) {
+            'video' => Video::id((string) $this->link),
+            'file' => $this->file_id,
+            default => filled($this->body),
+        };
     }
 
     public function icon(): string

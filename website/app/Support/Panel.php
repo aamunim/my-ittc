@@ -233,8 +233,8 @@ class Panel
         return [
             $page('home', __('Overview'), 'home'),
             $page('bell', __('Notices'), 'notices', ['notice', 'notice.show']),
-            $page('book', __('Subjects and lessons'), 'subjects', ['subject', 'lesson'], __('Content')),
-            $page('folder', __('Course materials'), 'materials', ['material']),
+            $page('book', __('Subjects and lessons'), 'subjects', ['subject', 'lesson', 'subject.progress', 'subject.shown', 'subject.copy'], __('Content')),
+            $page('folder', __('Course materials'), 'materials', ['material', 'space']),
             $page('people', __('Trainees'), 'students', ['risk'], __('People')),
             $page('school', __('Teachers'), 'teachers', ['teachers.report', 'teachers.import', 'teacher', 'teacher.new', 'teacher.away', 'teacher.hand']),
             $page('pen', __('Assignments'), 'tasks', ['task', 'task.show'], __('Work')),
