@@ -172,6 +172,7 @@ class LearnJsonTest extends LearnTestCase
         Taught::sole()->update(['observed_at' => now(), 'points' => [8, 7, 9, 8, 9], 'score' => 41, 'teacher_id' => 1]);
         $this->getJson("/$to")->assertJson(['can_delete' => false, 'seen' => ['score' => '41', 'most' => '50', 'lines' => [['got' => '8', 'part' => 80]]]]);
         $this->deleteJson('/learn/teaching/'.Taught::sole()->id)->assertJson(['ok' => null, 'notice' => 'It was observed, so it stays.']);
+        $this->getJson('/learn/teaching/portfolio')->assertJson(['college' => "Ideal Teachers' Training College", 'file' => 'Practice Teaching, Test Trainee, ITTC-0001', 'classes' => [['title' => 'Nouns', 'plan' => [['text' => 'One']], 'seen' => ['score' => '41']]]])->assertJsonFragment(['name' => 'Classes taught', 'text' => '1 / 40'])->assertJsonFragment(['name' => 'Average of 1 observations', 'text' => '41 / 50']);
         $this->getJson('/learn/teaching')->assertJson(['count' => '1', 'goal' => '40', 'rows' => [['tag' => '41 / 50', 'tone' => 'g']]]);
     }
 
@@ -186,7 +187,5 @@ class LearnJsonTest extends LearnTestCase
         $this->postJson("/learn/work/$task->id")->assertForbidden();
         $this->flushSession();
         $this->getJson('/learn')->assertUnauthorized();
-        // A teacher's pages are not given this way.
-        $this->as($this->teacher(['phone' => '01700000001']))->getJson('/learn')->assertOk()->assertSee('<!doctype html>', false);
     }
 }

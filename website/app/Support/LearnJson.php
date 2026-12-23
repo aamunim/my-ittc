@@ -26,7 +26,7 @@ use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /**
- * The trainee's pages as data, for the MY ITTC app, which draws them itself. The addresses, the controllers and so
+ * The trainee's pages as data (a teacher's: LearnTeacherJson), for the MY ITTC app, which draws them itself. The addresses, the controllers and so
  * the rules are the pages' own: asked for with "Accept: application/json", a page answers with what it would show.
  *
  * Words, numbers and days come ready in the page's language. A "row" is a line of a list: {go, title, sub, tag, tone}.
@@ -37,52 +37,71 @@ class LearnJson
     /** Called for every page of the LMS before it is drawn. */
     public static function instead(View $view): void
     {
-        $me = Learn::me();
-        $page = substr($view->name(), strlen('learn.'));
-        if (! $me || $me->isTeacher() || ! request()->expectsJson() || ! method_exists(self::class, $as = 'page'.str_replace('-', '', ucwords($page, '-')))) {
+        if (! request()->expectsJson()) {
             return;
         }
-        $data = self::$as($view->getData()) + ['page' => $page, 'csrf' => csrf_token(), 'unread' => (int) view()->shared('unread'), 'fee' => self::fee()];
+        $me = Learn::me();
+        $page = substr($view->name(), strlen('learn.'));
+        if (! $me) {
+            // Before the sign-in: a teacher signs in on the app's own page.
+            if (in_array($page, ['login', 'password'])) {
+                throw new HttpResponseException(self::say(['page' => $page, 'open' => (bool) ($view->getData()['open'] ?? true), 'csrf' => csrf_token()]));
+            }
+
+            return;
+        }
+        $of = $me->isTeacher() ? LearnTeacherJson::class : self::class;
+        if (! method_exists($of, $as = 'page'.str_replace('-', '', ucwords(preg_replace('~^teacher\.~', '', $page), '-')))) {
+            return;
+        }
+        $data = $of::$as($view->getData()) + ['page' => $page, 'csrf' => csrf_token(), 'unread' => (int) view()->shared('unread'), 'fee' => $of::fee()];
         throw new HttpResponseException(self::say($data));
     }
 
     /** What a form answers with: the words to show, and the page it leads to. */
     public static function done(Request $request, RedirectResponse $to): JsonResponse
     {
+        // Sent back to the form with what is wrong: said as any other mistake in a form.
+        $errors = $request->session()->pull('errors')?->getBag('default');
+        if ($errors?->isNotEmpty()) {
+            $request->session()->forget('_old_input');
+
+            return static::say(['message' => $errors->first(), 'errors' => $errors->messages()], 422);
+        }
         $path = preg_replace('~^/(?:bn/)?~', '', substr($to->getTargetUrl(), strlen(url()->to('/'))));
 
-        return self::say(['ok' => $request->session()->pull('ok'), 'notice' => $request->session()->pull('notice'), 'to' => $path]);
+        return static::say(['ok' => $request->session()->pull('ok'), 'notice' => $request->session()->pull('notice'), 'to' => $path]);
     }
 
-    private static function say(array $data): JsonResponse
+    protected static function say(array $data, int $status = 200): JsonResponse
     {
-        return response()->json($data, options: JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)->header('Cache-Control', 'no-store, private');
+        return response()->json($data, $status, options: JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)->header('Cache-Control', 'no-store, private');
     }
 
     // ---- the pages
 
-    private static function pageToday(array $d): array
+    protected static function pageToday(array $d): array
     {
         $me = Learn::me();
         if ($me->feeAct() === 'lock') {
-            return self::pageClosed(['title' => __('Closed until the fee is paid')]);
+            return static::pageClosed(['title' => __('Closed until the fee is paid')]);
         }
         $next = $d['next'];
 
         return [
             'name' => $me->called(),
             'week' => array_map(fn ($day) => ['day' => $day[0]->toDateString(), 'did' => $day[1]], $d['week']),
-            'next' => $next ? ['go' => ['lesson', $next->id], 'title' => $next->t('title'), 'sub' => $next->about(), 'subject' => self::subject($next->chapter->subject, $d['done'])] : null,
+            'next' => $next ? ['go' => ['lesson', $next->id], 'title' => $next->t('title'), 'sub' => $next->about(), 'subject' => static::subject($next->chapter->subject, $d['done'])] : null,
             'lessons_shut' => $me->shut('lesson'),
-            'tasks' => ['count' => $d['tasks']->count(), 'rows' => self::list($d['tasks']->take(5), self::task(...))],
-            'quizzes' => ['count' => $d['quizzes']->count(), 'rows' => self::list($d['quizzes']->take(3), self::quiz(...))],
-            'classes' => self::classes($d['classes'], today()->toDateString(), $d['came']),
-            'subjects' => self::list($d['subjects'], fn ($s) => self::subject($s, $d['done'])),
-            'materials' => $me->shut('lesson') ? [] : self::list($d['materials'], self::material(...)),
+            'tasks' => ['count' => $d['tasks']->count(), 'rows' => static::list($d['tasks']->take(5), static::task(...))],
+            'quizzes' => ['count' => $d['quizzes']->count(), 'rows' => static::list($d['quizzes']->take(3), static::quiz(...))],
+            'classes' => static::classes($d['classes'], today()->toDateString(), $d['came']),
+            'subjects' => static::list($d['subjects'], fn ($s) => static::subject($s, $d['done'])),
+            'materials' => $me->shut('lesson') ? [] : static::list($d['materials'], static::material(...)),
         ];
     }
 
-    private static function pageClosed(array $d): array
+    protected static function pageClosed(array $d): array
     {
         $phone = app(Site::class)->get('phone');
 
@@ -90,77 +109,77 @@ class LearnJson
             'phone' => $phone ? ['text' => $phone, 'dial' => '+'.Site::dial($phone)] : null];
     }
 
-    private static function pageRoutine(array $d): array
+    protected static function pageRoutine(array $d): array
     {
         return [
             'title' => __(':from to :to', ['from' => Local::shortDate($d['from']), 'to' => Local::shortDate($d['from']->addDays(6))]),
             'before' => $d['from']->subWeek()->toDateString(), 'after' => $d['from']->addWeek()->toDateString(),
-            'days' => $d['days']->filter->isNotEmpty()->map(fn ($classes, $date) => ['title' => Learn::day($day = CarbonImmutable::parse($date)), 'sub' => Local::shortDate($day), 'today' => $day->isToday(), 'classes' => self::classes($classes, $date)])->values(),
+            'days' => $d['days']->filter->isNotEmpty()->map(fn ($classes, $date) => ['title' => Learn::day($day = CarbonImmutable::parse($date)), 'sub' => Local::shortDate($day), 'today' => $day->isToday(), 'classes' => static::classes($classes, $date)])->values(),
         ];
     }
 
-    private static function pageSubjects(array $d): array
+    protected static function pageSubjects(array $d): array
     {
-        return ['batch' => Learn::me()->batch?->label(), 'subjects' => self::list($d['subjects'], fn ($s) => self::subject($s, $d['done']))];
+        return ['batch' => Learn::me()->batch?->label(), 'subjects' => static::list($d['subjects'], fn ($s) => static::subject($s, $d['done']))];
     }
 
     /** One of its four tabs. */
-    private static function pageSubject(array $d): array
+    protected static function pageSubject(array $d): array
     {
         $isNew = fn (Lesson $l) => $l->isOpen() && ! in_array($l->id, $d['finished']);
         $next = $d['chapters']->flatMap->lessons->first($isNew);
 
-        return ['subject' => self::subject($d['subject'], collect([$d['subject']->id => $d['done']])), 'tab' => $d['tab']] + match ($d['tab']) {
-            'materials' => ['rows' => self::list($d['materials'], fn ($m) => self::material($m, false))],
-            'work' => ['rows' => self::list($d['tasks'], self::task(...))],
-            'questions' => ['questions' => self::list($d['questions'], self::question(...))],
-            default => ['chapters' => self::list($d['chapters'], fn ($c) => [
+        return ['subject' => static::subject($d['subject'], collect([$d['subject']->id => $d['done']])), 'tab' => $d['tab']] + match ($d['tab']) {
+            'materials' => ['rows' => static::list($d['materials'], fn ($m) => static::material($m, false))],
+            'work' => ['rows' => static::list($d['tasks'], static::task(...))],
+            'questions' => ['questions' => static::list($d['questions'], static::question(...))],
+            default => ['chapters' => static::list($d['chapters'], fn ($c) => [
                 'title' => $c->t('title'), 'here' => (bool) $next && $c->lessons->contains($next), 'done' => $c->lessons->whereIn('id', $d['finished'])->count(),
-                'lessons' => self::list($c->lessons, fn ($l) => self::lesson($l, $d['finished'], $l->is($next))),
+                'lessons' => static::list($c->lessons, fn ($l) => static::lesson($l, $d['finished'], $l->is($next))),
             ])],
         };
     }
 
-    private static function pageLesson(array $d): array
+    protected static function pageLesson(array $d): array
     {
         $l = $d['lesson'];
 
         return [
-            'id' => $l->id, 'title' => $l->t('title'), 'sub' => $l->chapter->t('title').', '.$l->about(), 'subject' => ['id' => $d['subject']->id, 'name' => $d['subject']->t('name'), 'colour' => self::colour($d['subject'])],
-            'video' => $l->kind === 'video' ? Video::id($l->link) : null, 'file' => $l->kind === 'file' && $l->file ? self::file($l->file, route('learn.lesson.file', $l->id), true) : null,
-            'body' => $l->body, 'done' => $d['mine']->done_at !== null, 'note' => $d['mine']->note,
+            'id' => $l->id, 'title' => $l->t('title'), 'sub' => $l->chapter->t('title').', '.$l->about(), 'subject' => ['id' => $d['subject']->id, 'name' => $d['subject']->t('name'), 'colour' => static::colour($d['subject'])],
+            'video' => $l->kind === 'video' ? Video::id($l->link) : null, 'file' => $l->kind === 'file' && $l->file ? static::file($l->file, route('learn.lesson.file', $l->id), true) : null,
+            'body' => $l->body, 'done' => $d['mine']?->done_at !== null, 'note' => $d['mine']?->note,
             'next' => $d['next'] ? ['go' => ['lesson', $d['next']->id], 'title' => $d['next']->t('title')] : null,
-            'chapter' => self::list($d['chapter'], fn ($one) => self::lesson($one, $d['finished'], $one->is($l))),
-            'materials' => self::list($d['materials'], fn ($m) => self::material($m, false)), 'questions' => self::list($d['questions'], self::question(...)),
+            'chapter' => static::list($d['chapter'], fn ($one) => static::lesson($one, $d['finished'], $one->is($l))),
+            'materials' => static::list($d['materials'], fn ($m) => static::material($m, false)), 'questions' => static::list($d['questions'], static::question(...)),
         ];
     }
 
-    private static function pageMaterials(array $d): array
+    protected static function pageMaterials(array $d): array
     {
-        return self::pages($d['found'], fn ($m) => self::material($m) + ['starred' => $d['starred']->contains($m->id)])
+        return static::pages($d['found'], fn ($m) => static::material($m) + ['starred' => $d['starred']->contains($m->id)])
             + ['kinds' => [['', __('All')], ...array_map(fn ($k, $of) => [$k, __($of[2])], array_keys(Material::KINDS), Material::KINDS), ['saved', __('Saved')]]];
     }
 
-    private static function pageMaterial(array $d): array
+    protected static function pageMaterial(array $d): array
     {
         $m = $d['material'];
-        $may = $m->is_downloadable;
+        $may = $m->is_downloadable || Learn::me()->isTeacher();
         $whole = $m->source ?? $m->file;
 
-        return self::material($m) + [
-            'id' => $m->id, 'starred' => (bool) $d['mine']->is_starred, 'body' => $m->kind === 'note' ? $m->body : null, 'link' => $m->kind === 'link' ? $m->link : null,
-            'file' => $m->file ? self::file($m->file, route('learn.material.file', $m->id), $may) : null,
-            'download' => $may && $whole ? self::file($whole, route('learn.material.file', [$m->id, 'download' => 1]), true) : null,
+        return static::material($m) + [
+            'id' => $m->id, 'starred' => (bool) $d['mine']?->is_starred, 'body' => $m->kind === 'note' ? $m->body : null, 'link' => $m->kind === 'link' ? $m->link : null,
+            'file' => $m->file ? static::file($m->file, route('learn.material.file', $m->id), $may) : null,
+            'download' => $may && $whole ? static::file($whole, route('learn.material.file', [$m->id, 'download' => 1]), true) : null,
             'wait' => $m->file || in_array($m->kind, ['note', 'link']) ? null : ($may ? __('This file cannot be read here. Please download it and open it with its own app.') : __('This file cannot be read here yet. The college will add its PDF.')),
         ];
     }
 
-    private static function pageWork(array $d): array
+    protected static function pageWork(array $d): array
     {
-        return ['waiting' => self::list($d['waiting'], self::task(...))] + self::pages($d['rest'], self::task(...));
+        return ['waiting' => static::list($d['waiting'], static::task(...))] + static::pages($d['rest'], static::task(...));
     }
 
-    private static function pageTask(array $d): array
+    protected static function pageTask(array $d): array
     {
         [$t, $mine] = [$d['task'], $d['mine']];
         $takes = $t->takes($mine);
@@ -168,15 +187,15 @@ class LearnJson
         $shut = Learn::me()->shut('submit');
 
         return [
-            'id' => $t->id, 'title' => $t->t('title'), 'sub' => $t->subject->t('name').'. '.__('Last day :day', ['day' => Local::date($t->due_on)]), 'colour' => self::colour($t->subject),
-            'body' => $t->body, 'file' => $t->file ? self::file($t->file, route('learn.task.file', $t->id), true) : null,
+            'id' => $t->id, 'title' => $t->t('title'), 'sub' => $t->subject->t('name').'. '.__('Last day :day', ['day' => Local::date($t->due_on)]), 'colour' => static::colour($t->subject),
+            'body' => $t->body, 'file' => $t->file ? static::file($t->file, route('learn.task.file', $t->id), true) : null,
             'rubric' => array_map(fn ($line, $i) => ['name' => $line[0], 'most' => Local::digits($line[1]), 'got' => $shown && $mine->state === 'done' ? Local::digits($mine->marks[$i] ?? 0) : null, 'part' => (int) (100 * ($shown ? $mine->marks[$i] ?? 0 : 0) / max(1, $line[1]))], $t->rubric, array_keys($t->rubric)),
             'points' => Local::digits($t->points()),
             // none, sent, back, done, or hidden: marked, but not to be seen until the fee is paid
             'state' => match (true) {
                 ! $mine => 'none', $mine->state === 'back' => 'back', $mine->state !== 'done' => 'sent', $shown => 'done', default => 'hidden'
             },
-            'sent' => $mine ? ['at' => $mine->sentAt(), 'number' => $mine->number(), 'pages' => self::list($mine->files, fn ($f) => ['id' => $f->id] + self::file($f, route('learn.paper.page', [$mine->id, $f->id]), true))] : null,
+            'sent' => $mine ? ['at' => $mine->sentAt(), 'number' => $mine->number(), 'pages' => static::list($mine->files, fn ($f) => ['id' => $f->id] + static::file($f, route('learn.paper.page', [$mine->id, $f->id]), true))] : null,
             'submit' => ['open' => $takes && ! $shut, 'shut' => $takes && $shut, 'mb' => $d['cap'], 'most' => WorkController::PAGES,
                 'late' => ! $mine && $t->lateBy() && $takes ? (Learn::late() === 'cut' ? __('The last day is over. :n% is cut for each day.', ['n' => Local::digits(Learn::CUT)]) : __('The last day is over, but it is still taken.')) : null],
             'result' => $shown ? [
@@ -187,14 +206,14 @@ class LearnJson
         ];
     }
 
-    private static function pageQuizzes(array $d): array
+    protected static function pageQuizzes(array $d): array
     {
-        return ['open' => self::list($d['open'], self::quiz(...)), 'practice' => self::list($d['practice'], fn ($s) => ['id' => $s->id, 'name' => $s->t('name'), 'colour' => self::colour($s), 'sub' => trans_choice(':n question|:n questions', $s->bank_count, ['n' => Local::digits($s->bank_count)])])]
-            + self::pages($d['rest'], self::quiz(...));
+        return ['open' => static::list($d['open'], static::quiz(...)), 'practice' => static::list($d['practice'], fn ($s) => ['id' => $s->id, 'name' => $s->t('name'), 'colour' => static::colour($s), 'sub' => trans_choice(':n question|:n questions', $s->bank_count, ['n' => Local::digits($s->bank_count)])])]
+            + static::pages($d['rest'], static::quiz(...));
     }
 
     /** Before it. */
-    private static function pageQuiz(array $d): array
+    protected static function pageQuiz(array $d): array
     {
         $z = $d['quiz'];
         $rules = [
@@ -207,7 +226,7 @@ class LearnJson
     }
 
     /** During it. Which option is right is not said. */
-    private static function pageAnswer(array $d): array
+    protected static function pageAnswer(array $d): array
     {
         $a = $d['attempt'];
 
@@ -215,7 +234,7 @@ class LearnJson
     }
 
     /** After it. */
-    private static function pageResult(array $d): array
+    protected static function pageResult(array $d): array
     {
         $a = $d['attempt'];
         $part = (int) round(100 * $a->score / max(1, $a->out_of));
@@ -224,45 +243,45 @@ class LearnJson
             'title' => $d['title'], 'score' => Local::digits($a->score), 'of' => Local::digits($a->out_of), 'part' => $part, 'practice' => $a->quiz_id ? null : $a->subject_id,
             'words' => $part >= 80 ? __('Very well done') : ($part >= 50 ? __('Good. A little more practice') : __('Read the lessons again, and it will be better')),
             'later' => $a->tells() ? null : __('The right answers show here once the quiz has closed: :at.', ['at' => Quiz::at($a->quiz->closes_at)]),
-            'answers' => $a->tells() ? self::answers($a, $d['again']) : [],
+            'answers' => $a->tells() ? static::answers($a, $d['again']) : [],
         ];
     }
 
-    private static function pageMarks(array $d): array
+    protected static function pageMarks(array $d): array
     {
         $counts = fn ($counts) => $counts ? __('counts towards the total') : __('practice only');
 
         return [
-            'grades' => self::list($d['grades'], fn ($g) => ['subject' => $g->subject->t('name'), 'colour' => self::colour($g->subject), 'total' => Gradebook::show($g->published['total']), 'part' => (int) round($g->published['total']), 'on' => __('Published :day', ['day' => Local::date($g->published_at)]),
+            'grades' => static::list($d['grades'], fn ($g) => ['subject' => $g->subject->t('name'), 'colour' => static::colour($g->subject), 'total' => Gradebook::show($g->published['total']), 'part' => (int) round($g->published['total']), 'on' => __('Published :day', ['day' => Local::date($g->published_at)]),
                 'parts' => array_map(fn ($part, $most) => ['name' => Gradebook::names()[$part] ?? $part, 'got' => Gradebook::show($g->published['parts'][$part]), 'most' => Local::digits($most), 'part' => (int) min(100, 100 * ($g->published['parts'][$part] ?? 0) / max(1, $most))], array_keys($g->published['split']), $g->published['split'])]),
-            'tasks' => self::list($d['papers'], fn ($p) => self::row(['task', $p->task_id], $p->task->t('title'), $p->task->subject->t('name').', '.$counts($p->task->counts), [$p->outOf(), 'g'], $p->task->subject)),
-            'quizzes' => self::list($d['attempts'], fn ($a) => self::row(['quiz', $a->quiz_id], $a->quiz->t('title'), $a->quiz->subject->t('name').', '.$counts($a->quiz->counts), [$a->outOf(), 'g'], $a->quiz->subject)),
+            'tasks' => static::list($d['papers'], fn ($p) => static::row(['task', $p->task_id], $p->task->t('title'), $p->task->subject->t('name').', '.$counts($p->task->counts), [$p->outOf(), 'g'], $p->task->subject)),
+            'quizzes' => static::list($d['attempts'], fn ($a) => static::row(['quiz', $a->quiz_id], $a->quiz->t('title'), $a->quiz->subject->t('name').', '.$counts($a->quiz->counts), [$a->outOf(), 'g'], $a->quiz->subject)),
         ];
     }
 
-    private static function pageQuestions(array $d): array
+    protected static function pageQuestions(array $d): array
     {
-        return self::pages($d['questions'], self::question(...)) + ['subjects' => self::names($d['subjects'])];
+        return static::pages($d['questions'], static::question(...)) + ['subjects' => static::names($d['subjects'])];
     }
 
-    private static function pageQuestion(array $d): array
+    protected static function pageQuestion(array $d): array
     {
         $q = $d['question'];
 
-        return ['question' => self::question($q, true), 'can_delete' => $q->student_id === Learn::me()->id && $q->answers->isEmpty()];
+        return ['question' => static::question($q, true), 'can_delete' => $q->student_id === Learn::me()->id && $q->answers->isEmpty()];
     }
 
-    private static function pageAsk(array $d): array
+    protected static function pageAsk(array $d): array
     {
-        return ['subjects' => self::names($d['subjects']), 'subject' => $d['subject'] ?: null, 'lesson' => $d['lesson'] ? ['id' => $d['lesson']->id, 'name' => $d['lesson']->t('title')] : null, 'anonymous' => Learn::anonymous()];
+        return ['subjects' => static::names($d['subjects']), 'subject' => $d['subject'] ?: null, 'lesson' => $d['lesson'] ? ['id' => $d['lesson']->id, 'name' => $d['lesson']->t('title')] : null, 'anonymous' => Learn::anonymous()];
     }
 
-    private static function pageNotices(array $d): array
+    protected static function pageNotices(array $d): array
     {
-        return self::pages($d['notices'], fn (Notice $n) => ['icon' => $n->icon(), 'new' => ! $n->read_at] + self::row($n->data['go'] + [null, null], $n->words(), Local::shortDate($n->created_at).', '.Local::digits($n->created_at->format('g:i A'))));
+        return static::pages($d['notices'], fn (Notice $n) => ['icon' => $n->icon(), 'new' => ! $n->read_at] + static::row($n->data['go'] + [null, null], $n->words(), Local::shortDate($n->created_at).', '.Local::digits($n->created_at->format('g:i A'))));
     }
 
-    private static function pageAttendance(array $d): array
+    protected static function pageAttendance(array $d): array
     {
         $all = $d['sums']->sum('all');
         $here = $all ? (int) round(100 * ($all - $d['sums']->sum('absent')) / $all) : null;
@@ -271,41 +290,64 @@ class LearnJson
         return [
             'part' => $here, 'percent' => Local::digits($here), 'low' => $here !== null && $here < RollCall::LOW,
             'words' => $here === null ? __('No roll call yet.') : ($here < RollCall::LOW ? __('Less than :n%. Please try not to miss any more.', $low) : __('Well done, keep it above :n%.', $low)),
-            'subjects' => self::list($d['subjects'], function ($s) use ($d) {
+            'subjects' => static::list($d['subjects'], function ($s) use ($d) {
                 $x = $d['sums'][$s->id];
 
-                return ['name' => $s->t('name'), 'colour' => self::colour($s), 'part' => $x->percent, 'percent' => Local::digits($x->percent), 'low' => $x->percent < RollCall::LOW,
+                return ['name' => $s->t('name'), 'colour' => static::colour($s), 'part' => $x->percent, 'percent' => Local::digits($x->percent), 'low' => $x->percent < RollCall::LOW,
                     'sub' => __('Here in :n of :all classes', ['n' => Local::digits($x->all - $x->absent), 'all' => Local::digits($x->all)]).($x->late ? ', '.trans_choice('late once|late :n times', $x->late, ['n' => Local::digits($x->late)]) : '')];
             }),
-            'missed' => self::list($d['missed'], fn ($c) => ['name' => $c->subject->t('name'), 'sub' => Local::date($c->day).', '.ClassTime::time($c->starts_at)]),
+            'missed' => static::list($d['missed'], fn ($c) => ['name' => $c->subject->t('name'), 'sub' => Local::date($c->day).', '.ClassTime::time($c->starts_at)]),
         ];
     }
 
-    private static function pageTeaching(array $d): array
+    protected static function pageTeaching(array $d): array
     {
         $school = Learn::me()->school;
         $n = $d['taught']->total();
 
-        return self::pages($d['taught'], fn ($one) => self::row(['taught', $one->id], $one->topic, Local::shortDate($one->day).', '.$one->class, $one->observed_at ? [$one->outOf(), 'g'] : [__('Not observed'), ''])) + [
+        return static::pages($d['taught'], fn ($one) => static::row(['taught', $one->id], $one->topic, Local::shortDate($one->day).', '.$one->class, $one->observed_at ? [$one->outOf(), 'g'] : [__('Not observed'), ''])) + [
             'school' => $school?->t('name') ?? __('The office has not chosen your school yet.'), 'observer' => $school?->teacher ? __('Observed by :name', ['name' => $school->teacher->t('name')]) : null,
             'count' => Local::digits($n), 'goal' => Local::digits(Taught::goal()), 'part' => (int) min(100, round(100 * $n / max(1, Taught::goal()))),
         ];
     }
 
-    private static function pageTaught(array $d): array
+    protected static function pageTaught(array $d): array
     {
-        $one = $d['one'];
+        return self::taught($d['one']) + ['can_delete' => ! $d['one']->observed_at];
+    }
+
+    /** All of a trainee's classes, from which the app makes a PDF. */
+    protected static function pagePortfolio(array $d): array
+    {
+        [$who, $taught] = [$d['student'], $d['taught']];
+        $seen = $taught->whereNotNull('observed_at');
 
         return [
-            'id' => $one->id, 'title' => $one->topic, 'sub' => collect([$one->class, Local::date($one->day), $one->school?->t('name')])->filter()->join(', '),
-            'plan' => collect(Taught::plan())->map(fn ($label, $part) => ['title' => $label, 'text' => $one->$part])->filter(fn ($p) => filled($p['text']))->values(),
-            'can_delete' => ! $one->observed_at,
+            'college' => app(Site::class)->get('name'), 'title' => __('Practice Teaching portfolio'), 'file' => "Practice Teaching, $who->name, $who->code",
+            'facts' => collect([__('Name') => $who->name, __('Roll') => $who->code, __('Batch') => $who->batch?->label(), __('School') => $who->school?->t('name'),
+                __('Classes taught') => Local::digits($taught->count()).' / '.Local::digits(Taught::goal()),
+                __('Average of :n observations', ['n' => Local::digits($seen->count())]) => $seen->isNotEmpty() ? Local::digits(round($seen->avg('score'), 1)).' / '.Local::digits(Taught::most()) : null,
+            ])->filter()->map(fn ($text, $name) => ['name' => $name, 'text' => $text])->values(),
+            'classes' => self::list($taught, self::taught(...)),
+        ];
+    }
+
+    protected static function taught(Taught $one): array
+    {
+        return [
+            'id' => $one->id, 'title' => $one->topic, 'sub' => collect([$one->class, Local::date($one->day), $one->school?->t('name')])->filter()->join(', '), 'plan' => self::plan($one),
             'seen' => $one->observed_at ? ['score' => Local::digits($one->score), 'most' => Local::digits(Taught::most()), 'comment' => $one->comment, 'by' => collect([$one->teacher?->t('name'), Local::date($one->observed_at)])->filter()->join(', '),
                 'lines' => array_map(fn ($line, $i) => ['name' => $line, 'got' => Local::digits($one->points[$i] ?? 0), 'most' => Local::digits(Taught::MOST), 'part' => (int) (100 * ($one->points[$i] ?? 0) / Taught::MOST)], Taught::lines(), array_keys(Taught::lines()))] : null,
         ];
     }
 
-    private static function pageEditTaught(array $d): array
+    /** The parts of the plan that are written. */
+    protected static function plan(Taught $one): Collection
+    {
+        return collect(Taught::plan())->map(fn ($label, $part) => ['title' => $label, 'text' => $one->$part])->filter(fn ($p) => filled($p['text']))->values();
+    }
+
+    protected static function pageEditTaught(array $d): array
     {
         $one = $d['one'];
 
@@ -315,78 +357,78 @@ class LearnJson
 
     // ---- what they are made of
 
-    private static function list(Collection $of, callable $as): array
+    protected static function list(Collection $of, callable $as): array
     {
         return $of->map(fn ($one) => $as($one))->values()->all();
     }
 
-    private static function pages(LengthAwarePaginator $of, callable $as): array
+    protected static function pages(LengthAwarePaginator $of, callable $as): array
     {
-        return ['rows' => self::list($of->getCollection(), $as), 'next' => $of->hasMorePages() ? $of->currentPage() + 1 : null];
+        return ['rows' => static::list($of->getCollection(), $as), 'next' => $of->hasMorePages() ? $of->currentPage() + 1 : null];
     }
 
     /** @param  array{0: string, 1: int|null}  $go */
-    private static function row(array $go, ?string $title, string $sub, array $tag = [null, ''], ?Subject $of = null): array
+    protected static function row(array $go, ?string $title, string $sub, array $tag = [null, ''], ?Subject $of = null): array
     {
-        return ['go' => array_values($go), 'title' => (string) $title, 'sub' => $sub, 'tag' => $tag[0], 'tone' => $tag[1], 'colour' => $of ? self::colour($of) : null];
+        return ['go' => array_values($go), 'title' => (string) $title, 'sub' => $sub, 'tag' => $tag[0], 'tone' => $tag[1], 'colour' => $of ? static::colour($of) : null];
     }
 
-    private static function task(Task $t): array
+    protected static function task(Task $t): array
     {
-        return self::row(['task', $t->id], $t->t('title'), $t->about(), $t->tag(), $t->subject);
+        return static::row(['task', $t->id], $t->t('title'), $t->about(), $t->tag(), $t->subject);
     }
 
-    private static function quiz(Quiz $z): array
+    protected static function quiz(Quiz $z): array
     {
-        return self::row(['quiz', $z->id], $z->t('title'), $z->subject->t('name').', '.$z->about(), $z->tag(), $z->subject);
+        return static::row(['quiz', $z->id], $z->t('title'), $z->subject->t('name').', '.$z->about(), $z->tag(), $z->subject);
     }
 
-    private static function material(Material $m, bool $of = true): array
+    protected static function material(Material $m, bool $of = true): array
     {
         [$badge, , $kind] = Material::KINDS[$m->kind];
 
-        return ['kind' => $m->kind, 'badge' => $badge] + self::row(['material', $m->id], $m->t('title'), collect([$of ? $m->subject->t('name') : null, __($kind), $m->about()])->filter()->join(', '), of: $m->subject);
+        return ['kind' => $m->kind, 'badge' => $badge] + static::row(['material', $m->id], $m->t('title'), collect([$of ? $m->subject->t('name') : null, __($kind), $m->about()])->filter()->join(', '), of: $m->subject);
     }
 
-    private static function lesson(Lesson $l, array $finished, bool $here): array
+    protected static function lesson(Lesson $l, array $finished, bool $here): array
     {
         return ['id' => $l->id, 'title' => $l->t('title'), 'sub' => $l->about(), 'kind' => $l->kind, 'done' => in_array($l->id, $finished), 'here' => $here,
-            'opens' => $l->isOpen() ? null : __('Opens on :day', ['day' => Local::shortDate($l->opens_on)])];
+            'hidden' => ! $l->is_published, 'opens' => $l->isOpen() || ! $l->opens_on ? null : __('Opens on :day', ['day' => Local::shortDate($l->opens_on)])];
     }
 
     /** @param  Collection<int, object>  $done  as Subject::progress() gives it */
-    private static function subject(Subject $s, Collection $done): array
+    protected static function subject(Subject $s, ?Collection $done): array
     {
         $by = $s->taughtBy();
 
-        return ['id' => $s->id, 'name' => $s->t('name'), 'by' => $by === '' ? null : $by, 'lessons' => $s->lessons_count === null ? null : $s->countLessons(), 'colour' => self::colour($s),
+        return ['id' => $s->id, 'name' => $s->t('name'), 'by' => $by === '' ? null : $by, 'lessons' => $s->lessons_count === null ? null : $s->countLessons(), 'colour' => static::colour($s),
             'part' => $done[$s->id]->share, 'done' => __(':n% done', ['n' => Local::digits($done[$s->id]->share)]), 'parts' => $done[$s->id]->parts];
     }
 
-    private static function classes(Collection $classes, string $date, ?Collection $came = null): array
+    protected static function classes(Collection $classes, string $date, ?Collection $came = null): array
     {
-        return self::list($classes, function (ClassTime $c) use ($date, $came) {
+        return static::list($classes, function (ClassTime $c) use ($date, $came) {
             $at = $c->stands($date);
             $state = $came[$c->id] ?? null;
 
-            return ['title' => $c->subject->t('name'), 'colour' => self::colour($c->subject), 'from' => ClassTime::time($c->starts_at), 'to' => ClassTime::time($c->ends_at),
+            return ['title' => $c->subject->t('name'), 'colour' => static::colour($c->subject), 'from' => ClassTime::time($c->starts_at), 'to' => ClassTime::time($c->ends_at),
                 'sub' => collect([$c->takenBy(), $c->place(), $c->off?->why, $at->in])->filter()->join(', '), 'off' => (bool) $c->off, 'now' => $at->now, 'past' => $at->past, 'join' => $at->join,
                 'tag' => $c->off ? __('Cancelled') : ($at->now ? __('Now') : ($state ? RollCall::states()[$state] : null)), 'tone' => $c->off || $state === 'a' ? 'r' : ($at->now ? 'y' : 'g')];
         });
     }
 
-    private static function question(Question $q, bool $whole = false): array
+    protected static function question(Question $q, bool $whole = false): array
     {
-        $mine = $q->student_id === Learn::me()->id;
+        $mine = ! Learn::me()->isTeacher() && $q->student_id === Learn::me()->id;
 
         return [
-            'id' => $q->id, 'body' => $q->body, 'sub' => collect([$q->by(), $q->subject->t('name'), $q->lesson?->t('title'), Local::shortDate($q->created_at)])->filter()->join(', '), 'colour' => self::colour($q->subject),
+            'id' => $q->id, 'body' => $q->body, 'sub' => collect([$q->by(), $q->subject->t('name'), $q->lesson?->t('title'), Local::shortDate($q->created_at)])->filter()->join(', '), 'colour' => static::colour($q->subject),
             'pinned' => $q->is_pinned, 'mine' => $mine, 'same' => (bool) $q->mine_count, 'others' => (int) $q->others_count, 'count' => $q->answers->count(),
-            'answers' => self::list($whole ? $q->answers : $q->answers->take(1), fn (Answer $a) => ['body' => $a->body, 'sub' => $a->by().', '.Local::shortDate($a->created_at), 'best' => $a->is_best, 'voice' => $a->voice_id ? route('learn.answer.voice', $a->id) : null]),
+            'answers' => static::list($whole ? $q->answers : $q->answers->take(1), fn (Answer $a) => ['id' => $a->id, 'body' => $a->body, 'sub' => $a->by().', '.Local::shortDate($a->created_at), 'best' => $a->is_best, 'voice' => $a->voice_id ? route('learn.answer.voice', $a->id) : null]),
         ];
     }
 
-    private static function answers(Attempt $a, Collection $again): array
+    protected static function answers(Attempt $a, Collection $again): array
     {
         return array_map(function ($q, $i) use ($a, $again) {
             $mine = $a->answers[$i] ?? null;
@@ -396,24 +438,24 @@ class LearnJson
         }, $a->sheet, array_keys($a->sheet));
     }
 
-    private static function file(File $f, string $url, bool $keep): array
+    protected static function file(File $f, string $url, bool $keep): array
     {
         return ['url' => $url, 'name' => "$f->name.$f->ext", 'kind' => match (true) {
             $f->isPicture() => 'picture', $f->isSound() => 'audio', $f->ext === 'pdf' => 'pdf', default => 'other'
         }, 'size' => Local::size($f->size), 'keep' => $keep];
     }
 
-    private static function names(Collection $subjects): array
+    protected static function names(Collection $subjects): array
     {
-        return self::list($subjects, fn ($s) => ['id' => $s->id, 'name' => $s->t('name')]);
+        return static::list($subjects, fn ($s) => ['id' => $s->id, 'name' => $s->t('name')]);
     }
 
-    private static function colour(Subject $s): int
+    protected static function colour(Subject $s): int
     {
         return (int) substr($s->colour(), 1);
     }
 
-    private static function fee(): ?array
+    protected static function fee(): ?array
     {
         $me = Learn::me();
         $act = $me->feeAct();

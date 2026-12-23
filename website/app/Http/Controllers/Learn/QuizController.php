@@ -181,7 +181,7 @@ class QuizController extends Controller
         $subject = Subject::of(Learn::me())->with('chapters')->findOrFail($subject);
         $question = $id ? BankQuestion::where('subject_id', $subject->id)->findOrFail($id) : new BankQuestion(['options' => []]);
         if ($request->isMethod('GET')) {
-            return view('learn.teacher.question', ['question' => $question, 'subject' => $subject]);
+            return view('learn.teacher.edit-bank', ['question' => $question, 'subject' => $subject]);
         }
         if (! $id && $request->has('many')) {
             $n = $this->pasteBank($request, $subject);
