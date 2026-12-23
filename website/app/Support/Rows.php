@@ -9,7 +9,7 @@ use Illuminate\Validation\Rule;
 /**
  * Lists staff make as long as they like (numbers, links, fees, cards), kept as JSON in one text.
  * What a row holds is said by $of: name => [label, type]. Types: pair and long (written as "name" and
- * "name_en"), place, amount, icon, image, choice (its answers in "of").
+ * "name_en"), place, amount, phone, whatsapp, icon, image, choice (its answers in "of").
  */
 class Rows
 {
@@ -78,6 +78,8 @@ class Rows
                     'long' => 'nullable|string|max:1000',
                     'place' => Panel::PLACE,
                     'amount' => 'required|integer|min:0|max:10000000',
+                    'phone' => ['required', Panel::PHONE],
+                    'whatsapp' => ['nullable', Panel::PHONE],
                     'icon' => ['nullable', Rule::in(self::ICONS)],
                     'image' => ['nullable', 'regex:~^images/[a-z0-9]+\.webp$~'],
                     'choice' => ['nullable', Rule::in(array_keys($f['of']))],

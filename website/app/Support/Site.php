@@ -185,16 +185,26 @@ class Site
         return collect($this->rows('fees_rows'))->map(fn ($r) => ['text' => $r['text'], 'amount' => (int) $r['amount']]);
     }
 
-    /** What a part of the home page is called in the panel: a section, or one of the two that are always at the top. */
+    /** What a part of the home page is called in the panel: a section, or what is not one. */
     public function part(string $key): string
     {
-        return $this->sections()[$key]['title'] ?? ($key === 'slider' ? __('How the slides look and move') : __('The large part at the top'));
+        return $this->sections()[$key]['title'] ?? match ($key) {
+            'slider' => __('How the slides look and move'),
+            'helpline' => __('Helpline'),
+            default => __('The large part at the top'),
+        };
     }
 
     /** The home page's links for the classroom. */
     public function resources(): Collection
     {
         return collect($this->rows('resources_rows'))->filter(fn ($r) => filled($r['text']) && filled($r['url']));
+    }
+
+    /** Who answers the helpline: name, phone, whatsapp and hours of each; none when it is switched off. */
+    public function helpline(): array
+    {
+        return $this->own('helpline_show') ? array_filter($this->rows('helpline_rows'), fn ($r) => filled($r['phone'])) : [];
     }
 
     /** An address staff wrote: "/notices" is this site's, in the visitor's language. */

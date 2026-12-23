@@ -27,7 +27,7 @@
                     <div class="fld" data-of="{{ $key }}" data-base="{{ App\Support\Media::url('') }}"><span>{{ __($f[0]) }}</span><div class="chosen" hidden><img alt=""><button type="button" class="link" data-none>{{ __('Remove') }}</button></div><button type="button" class="btn line small" data-choose>{{ __('Choose from the library') }}</button></div>
                     @break
                 @default
-                    <label class="fld"><span>{{ __($f[0]) }}</span><input data-of="{{ $key }}" @if ($f[1] === 'amount') inputmode="numeric" maxlength="10" @else maxlength="500" @endif></label>
+                    <label class="fld"><span>{{ __($f[0]) }}</span><input data-of="{{ $key }}" @if ($f[1] === 'amount') inputmode="numeric" maxlength="10" @elseif (in_array($f[1], ['phone', 'whatsapp'])) type="tel" maxlength="20" @else maxlength="500" @endif></label>
             @endswitch
         @endforeach
     </li></template>

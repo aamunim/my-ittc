@@ -134,6 +134,15 @@ return [
             'hero_button' => ['ভর্তির বোতামের লেখা', 'text', 'ভর্তির নিয়ম', 'How to apply'],
             'hero_button_2' => ['প্রসপেক্টাসের বোতামের লেখা (গ ডিজাইনে)', 'text', 'ই-প্রসপেক্টাস', 'E-Prospectus'],
         ],
+        // The round button on every page, and who answers.
+        'helpline' => [
+            'helpline_show' => ['ওয়েবসাইটে হেল্পলাইনের বোতাম দেখান', 'check', '1'],
+            'helpline_title' => ['ওপরের শিরোনাম', 'text', 'কীভাবে সাহায্য করতে পারি?', 'How can we help?'],
+            'helpline_text' => ['শিরোনামের নিচের লেখা', 'text', 'কল করুন বা WhatsApp-এ লিখুন', 'Call us or write on WhatsApp'],
+            'helpline_rows' => ['কারা ধরবেন', 'rows', $list($both('name', 'ভর্তির তথ্য', 'Admission help') + ['phone' => '01717-754741', 'whatsapp' => '01717-754741']), 'of' => [
+                'name' => ['নাম বা বিভাগ', 'pair'], 'phone' => ['ফোন নম্বর', 'phone'], 'whatsapp' => ['WhatsApp নম্বর (থাকলে)', 'whatsapp'], 'hours' => ['কখন ফোন করা যাবে (না দিলেও চলে)', 'pair'],
+            ]],
+        ],
         // How the slides look and move (Gold design). A choice: its words and, for some, a small drawing.
         'slider' => [
             'slider_design' => ['স্লাইডারের ডিজাইন', 'choice', 'full', 'of' => [

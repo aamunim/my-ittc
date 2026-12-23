@@ -50,6 +50,7 @@
     @yield('content')
 </main>
 @if ($app)<p class="tongue"><a class="lang" href="{{ $site->otherLanguage() }}" lang="{{ $bangla ? 'en' : 'bn' }}">{{ $bangla ? 'English' : 'বাংলা' }}</a></p>@endif
+@unless ($app || $look === 'night')@include('parts.bottom')@endunless
 <footer class="foot"><a href="{{ route('home') }}">{{ $site->get('name') }}</a>@if ($phone = $site->get('phone'))<a href="tel:+{{ $site::dial($phone) }}">{{ $phone }}</a>@endif</footer>
 <script src="{{ asset('js/learn.js') }}?v={{ filemtime(public_path('js/learn.js')) }}" defer></script>
 @stack('scripts')

@@ -8,6 +8,7 @@ use App\Models\Link;
 use App\Models\Message;
 use App\Models\Page;
 use App\Models\Person;
+use App\Models\Setting;
 use App\Support\Html;
 use App\Support\Local;
 use App\Support\Site;
@@ -64,6 +65,24 @@ class SiteTest extends TestCase
                 $this->assertDoesNotMatchRegularExpression('/[\x{0980}-\x{09F1}]/u', $html, "$design $path");
             }
         }
+    }
+
+    public function test_every_page_has_the_quick_menu_and_the_helpline(): void
+    {
+        $this->get('/')->assertSee('class="ways4"', false)->assertSee('href="'.route('teachers.index').'"', false)->assertDontSee('href="'.route('list', 'faq').'"', false)
+            ->assertSee('href="tel:+8801717754741"', false)->assertSee('https://wa.me/8801717754741', false);
+        Item::create(['type' => 'faq', 'title' => 'প্রশ্ন', 'body' => 'উত্তর', 'published_on' => today()]);
+        $this->app->forgetInstance(Site::class);
+        $this->get('/faq')->assertSeeInOrder(['class="ways4"', 'href="'.route('list', 'faq').'"', 'aria-current="page"'], false);
+        foreach (['/teachers/login', '/learn/login'] as $page) {
+            $this->get($page)->assertSee('class="ways4"', false)->assertSee('class="helpline"', false);
+        }
+        Setting::create(['key' => 'helpline_rows', 'value' => '[{"name":"হিসাব শাখা","name_en":"Accounts","phone":"০১৭০০-০০০০০২","hours_en":"10 to 4"}]']);
+        $this->app->forgetInstance(Site::class);
+        $this->get('/notices')->assertSee('Accounts')->assertSee('10 to 4')->assertSee('tel:+8801700000002')->assertDontSee('WhatsApp Accounts');
+        Setting::create(['key' => 'helpline_show', 'value' => '0']);
+        $this->app->forgetInstance(Site::class);
+        $this->get('/notices')->assertDontSee('class="helpline"', false)->assertSee('class="ways4"', false);
     }
 
     public function test_the_language_switch_keeps_the_page_and_links_keep_the_language(): void

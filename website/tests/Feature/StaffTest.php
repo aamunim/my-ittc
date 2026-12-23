@@ -205,6 +205,12 @@ class StaffTest extends TestCase
         $page = $this->put("/staff/content/slide/preview?id=$slide->id", ['heading_en' => 'New words'] + $data)->assertOk()->assertSee('New words')->assertDontSee('A school of our own')->getContent();
         $this->assertSame(1, preg_match_all('/class="frame /', $page));
         $this->assertSame(1, substr_count($this->get('/staff/home/slider')->getContent(), 'aria-current="page"'));
+        $this->assertSame(1, substr_count($this->get('/staff/home/helpline')->getContent(), 'aria-current="page"'));
+        foreach (['[{"name":"x"}]', '[{"name":"x","phone":"abc"}]', '[{"name":"x","phone":"01700000002","whatsapp":"wa"}]'] as $rows) {
+            $this->put('/staff/home/helpline', ['helpline_rows' => $rows])->assertSessionHasErrors('helpline_rows');
+        }
+        $this->put('/staff/home/helpline', ['helpline_show' => '1', 'helpline_rows' => '[{"name_en":"Accounts","phone":"01700000002"}]'])->assertSessionHasNoErrors();
+        $this->assertSame('01700000002', app(Site::class)->helpline()[0]['phone']);
         foreach (['slider_design' => 'other', 'slider_seconds' => 1] as $key => $value) {
             $this->put('/staff/home/slider', [$key => $value])->assertSessionHasErrors($key);
         }
