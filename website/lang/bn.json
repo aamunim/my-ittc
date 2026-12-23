@@ -272,6 +272,7 @@
     "Draft": "খসড়া",
     "Drag a section by its handle to move it up or down. The switch shows or hides it, and \"Edit\" changes its texts and pictures.": "হাতল ধরে টেনে অংশগুলো ওপরে-নিচে করুন। কোনটা দেখাবে তা সুইচে ঠিক করুন, আর লেখা বা ছবি বদলাতে \"সম্পাদনা\"য় চাপুন।",
     "Drop files here, or choose them": "ফাইল টেনে এনে ছাড়ুন, বা বেছে নিন",
+    "Choose the files": "ফাইল বেছে নিন",
     "Due soon": "সামনে জমা",
     "Each time a text is changed the one before is kept here, up to the last 20. Pictures and PDFs are not kept.": "প্রতিবার লেখা বদলালে তার আগেরটা এখানে থাকে, শেষ ২০টা পর্যন্ত। ছবি আর PDF এতে থাকে না।",
     "Earlier versions (:versions)": "আগের সংস্করণ (:versions)",

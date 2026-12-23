@@ -46,7 +46,8 @@ class LoginController extends Controller
         $this->limit($keys);
         $phone = self::phone($who);
         $done = $phone ? $this->teacher($request, $phone, $data['password']) : null;
-        if (! $done && ! ($phone && Teacher::where('phone', $phone)->exists())) {
+        // In the app only teachers sign in here: trainees do it on the app's first page.
+        if (! $done && ! $request->expectsJson() && ! ($phone && Teacher::where('phone', $phone)->exists())) {
             $done = $this->student($request, $who, $data['password']);
         }
         if (! $done) {

@@ -35,6 +35,7 @@ use App\Http\Controllers\Staff\ReviewImportController;
 use App\Http\Controllers\Staff\SettingsController;
 use App\Http\Controllers\Staff\StartController;
 use App\Http\Controllers\Staff\TrashController;
+use App\Http\Middleware\AnswerApp;
 use App\Http\Middleware\CountVisit;
 use Illuminate\Support\Facades\Route;
 
@@ -308,8 +309,8 @@ $learn = function () {
     });
 };
 Route::middleware('web')->group(function () use ($learn) {
-    Route::prefix('bn/learn')->name('bn.learn.')->group($learn);
-    Route::prefix('learn')->name('learn.')->group($learn);
+    Route::prefix('bn/learn')->name('bn.learn.')->middleware(AnswerApp::class)->group($learn);
+    Route::prefix('learn')->name('learn.')->middleware(AnswerApp::class)->group($learn);
     Route::get('learn/app/{ticket}', [LearnAppController::class, 'start'])->where('ticket', '[A-Za-z0-9]{48}')->name('learn.app.start');
 });
 

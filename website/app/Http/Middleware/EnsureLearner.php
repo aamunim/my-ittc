@@ -8,12 +8,10 @@ use App\Models\Learn\Student;
 use App\Models\Learn\Teacher;
 use App\Support\AppApi;
 use App\Support\Learn;
-use App\Support\LearnJson;
 use App\Support\LearnSync;
 use App\Support\Visits;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\View;
@@ -59,9 +57,7 @@ class EnsureLearner
             return response()->view('learn.closed', ['title' => __('Closed until the fee is paid')]);
         }
 
-        $response = $next($request);
-
-        return ! $me->isTeacher() && $request->expectsJson() && $response instanceof RedirectResponse ? LearnJson::done($request, $response) : $response;
+        return $next($request);
     }
 
     private function teacher(array $login): ?Teacher

@@ -235,7 +235,7 @@ The photo itself (`image/jpeg`, about 300 x 360), or `not_found` when there is n
 
 ## The LMS's pages as data
 
-The LMS is on the college's website (`<site>/learn`, Bangla under `<site>/bn/learn`). The app draws the trainee's pages itself, from the same addresses:
+The LMS is on the college's website (`<site>/learn`, Bangla under `<site>/bn/learn`). The app draws the pages itself, from the same addresses. A trainee's:
 
 1. `POST <site>/learn/app` with `Authorization: Bearer <access_token>` and `{ "student", "after", "bangla" }` gives `start`, an address that works once, within two minutes.
 2. `GET start` with a cookie jar and a `User-Agent` holding `MyIttcApp/<version>` signs in: a session cookie.
@@ -246,7 +246,14 @@ The LMS is on the college's website (`<site>/learn`, Bangla under `<site>/bn/lea
 - 401: sign in again from step 1.
 - A quiz under way (`page: "answer"`) does not say which option is right.
 - New fields may be added at any time. A field is not taken away or given another meaning while an app that reads it is in use.
-- Only for trainees: a teacher's pages stay web pages.
+
+A teacher has no sign-in to the app, only to the LMS:
+
+1. `GET <site>/learn/login` gives `csrf` and `open`. `POST` there with `{ "who": <mobile number>, "password" }`. Only teachers: a trainee's roll is answered as wrong.
+2. `to: "learn/login/password"`: the password is the office's. `GET` that page for a new `csrf`, then `POST` `{ "current", "new", "new_confirmation" }`.
+3. The session cookie is good for 30 days. `POST <site>/learn/logout` ends it.
+4. The pages are read and filled in as a trainee's (`website/app/Support/LearnTeacherJson.php`). What is made or changed (an assignment, a quiz, a question of the bank, a lesson, a material) comes as a form: `send`, `press`, `fields` and `drop`. The app draws whatever fields there are.
+
 
 ## For the academic system
 
