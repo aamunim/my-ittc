@@ -85,6 +85,7 @@ class LearnAttendanceTest extends LearnTestCase
         $this->assertSame(['ITTC-0002'], $list->pluck('code')->all());
         $this->assertSame(['২০ দিন LMS-এ ঢোকেননি', '২টা অ্যাসাইনমেন্ট জমা দেননি', 'উপস্থিতি ৫০%'], $list[0]->why);
         $this->staff()->get('/staff/lms')->assertOk()->assertSee('উপস্থিতি ৫০%');
-        $this->staff()->get('/staff/lms/risk')->assertOk()->assertSee('Second Trainee');
+        $this->staff()->get('/staff/lms/risk')->assertRedirect('/staff/lms/trainees?show=call');
+        $this->staff()->get('/staff/lms/trainees?show=call')->assertOk()->assertSee('Second Trainee')->assertSee('২টা অ্যাসাইনমেন্ট জমা দেননি');
     }
 }

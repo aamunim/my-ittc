@@ -57,9 +57,9 @@
         <section class="box lms">
             <div class="cap"><h2>{{ __('Who has what to do') }}</h2><a class="btn line small" href="{{ route('staff.lms.teachers') }}">{{ __('Teachers') }}</a></div>
             @if ($owing->isEmpty())<p>{{ __('No teacher has papers or questions waiting.') }}</p>@else
-                @php $most = max(1, $owing->max(1)); @endphp
+                @php $most = max(1, $owing->max('papers')); @endphp
                 <div class="over"><table class="tbl"><thead><tr><th>{{ __('Teachers') }}</th><th>{{ __('Papers to mark') }}</th><th class="n">{{ __('Oldest') }}</th><th class="n">{{ __('Questions to answer') }}</th></tr></thead><tbody>
-                    @foreach ($owing as [$t, $papers, $questions, $old])<tr><td class="faced">@include('staff.lms.face', ['name' => $t->t('name'), 'id' => $t->id])<b>{{ $t->t('name') }}</b></td><td data-l="{{ __('Papers to mark') }}"><span class="load"><b>{{ Local::digits($papers) }}</b><i><u @class(['late' => $old > 7]) style="width:{{ round(100 * $papers / $most) }}%"></u></i></span></td><td class="n" data-l="{{ __('Oldest') }}">@if (! $papers) {{ __('None') }} @elseif ($old > 7)<span class="tag r">{{ trans_choice(':old day|:old days', $old, ['old' => Local::digits($old)]) }}</span>@else{{ trans_choice(':old day|:old days', $old, ['old' => Local::digits($old)]) }} @endif</td><td class="n" data-l="{{ __('Questions to answer') }}">{{ Local::digits($questions) }}</td></tr>@endforeach
+                    @foreach ($owing as $t)@php $old = $t->oldest; @endphp<tr><td class="faced">@include('staff.lms.face', ['name' => $t->t('name'), 'id' => $t->id])<a href="{{ route('staff.lms.teacher', $t) }}" data-pane><b>{{ $t->t('name') }}</b></a></td><td data-l="{{ __('Papers to mark') }}"><span class="load"><b>{{ Local::digits($t->papers) }}</b><i><u @class(['late' => $old > 7]) style="width:{{ round(100 * $t->papers / $most) }}%"></u></i></span></td><td class="n" data-l="{{ __('Oldest') }}">@if (! $t->papers) {{ __('None') }} @elseif ($old > 7)<span class="tag r">{{ trans_choice(':old day|:old days', $old, ['old' => Local::digits($old)]) }}</span>@else{{ trans_choice(':old day|:old days', $old, ['old' => Local::digits($old)]) }} @endif</td><td class="n" data-l="{{ __('Questions to answer') }}">{{ Local::digits($t->questions) }}</td></tr>@endforeach
                 </tbody></table></div>
             @endif
         </section>
@@ -70,7 +70,7 @@
     </div>
     @if ($away->isNotEmpty())
         <section class="box lms">
-            <div class="cap"><h2>{{ __('Worth a call:away', ['away' => ' ('.Local::digits($away->count()).')']) }}</h2>@if ($away->count() > 5)<a class="btn line small" href="{{ route('staff.lms.risk') }}">{{ __('See all') }}</a>@endif</div>
+            <div class="cap"><h2>{{ __('Worth a call:away', ['away' => ' ('.Local::digits($away->count()).')']) }}</h2>@if ($away->count() > 5)<a class="btn line small" href="{{ route('staff.lms.students', ['show' => 'call']) }}">{{ __('See all') }}</a>@endif</div>
             <p>{{ __('They stay away from the LMS, do not hand in work, or often miss classes.') }}</p>
             <ul class="records">@foreach ($away->take(5) as $s)@include('staff.lms.risk-one')@endforeach</ul>
         </section>

@@ -16,11 +16,10 @@ use App\Support\Gradebook;
 use App\Support\Learn;
 use App\Support\Local;
 use App\Support\Overview;
+use App\Support\Roster;
 use App\Support\Visits;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -34,14 +33,14 @@ class SettingController extends Controller
         $papers = Paper::where('state', 'sent')->count();
         $open = Question::doesntHave('answers')->count();
         $away = AtRisk::all();
-        $owing = $this->owing();
+        $owing = Roster::teachers()->filter(fn ($t) => $t->is_active && ($t->papers || $t->questions))->sortByDesc(fn ($t) => $t->papers + $t->questions)->values();
         $days = Visits::trainees(14)->chunk(7);
         $week = (clone $active)->where('seen_at', '>=', now()->subDays(7))->count();
         $count = (clone $active)->count();
         $today = Overview::today();
         $missed = $today->where('state', 'missed')->count();
-        $oldest = $owing->max(3);
-        $old = $owing->firstWhere(3, $oldest);
+        $oldest = (int) $owing->max('oldest');
+        $old = $owing->firstWhere('oldest', $oldest);
         $since = fn (int $n) => trans_choice(':n day|:n days', $n, ['n' => Local::digits($n)]);
 
         return view('staff.lms.home', [
@@ -56,9 +55,9 @@ class SettingController extends Controller
             'today' => $today,
             'needs' => array_filter([
                 [$missed, 'done', 'r', trans_choice('class without a roll call|classes without a roll call', $missed), null, '#today'],
-                [$papers, 'pen', $oldest > 7 ? 'r' : 'y', trans_choice('paper waits for marks|papers wait for marks', $papers), $oldest ? __('The oldest: :days, :name', ['days' => $since($oldest), 'name' => $old[0]->t('name')]) : null, route('staff.lms.tasks')],
+                [$papers, 'pen', $oldest > 7 ? 'r' : 'y', trans_choice('paper waits for marks|papers wait for marks', $papers), $oldest ? __('The oldest: :days, :name', ['days' => $since($oldest), 'name' => $old->t('name')]) : null, route('staff.lms.tasks')],
                 [$open, 'chat', 'b', trans_choice('question without an answer|questions without an answer', $open), null, route('staff.lms.questions', ['open' => 1])],
-                [$away->count(), 'people', 'y', trans_choice('trainee worth a call|trainees worth a call', $away->count()), __('Away for long, work not handed in, or often absent'), route('staff.lms.risk')],
+                [$away->count(), 'people', 'y', trans_choice('trainee worth a call|trainees worth a call', $away->count()), __('Away for long, work not handed in, or often absent'), route('staff.lms.students', ['show' => 'call'])],
             ], fn ($row) => $row[0]),
             'owing' => $owing,
             'away' => $away,
@@ -93,20 +92,6 @@ class SettingController extends Controller
             [__('Routine'), ClassTime::exists(), __('Put the classes of the week in the routine.'), route('staff.lms.routine'), __('Set the routine')],
             [__('Open it'), false, Learn::state() === 'test' ? __('It is on trial now. When all is well, open it to everyone.') : __('Try it with a few rolls first, then open it to everyone.'), route('staff.lms.settings'), __('Go to the settings')],
         ];
-    }
-
-    /** The teachers with papers or questions waiting, the most first: [teacher, papers, questions, days the oldest paper waits]. */
-    private function owing(): Collection
-    {
-        $papers = Paper::where('state', 'sent')->join('learn_tasks as t', 't.id', '=', 'task_id')->selectRaw('t.subject_id, count(*) as n, min(sent_at) as oldest')->groupBy('t.subject_id')->toBase()->get()->keyBy('subject_id');
-        $questions = Question::doesntHave('answers')->selectRaw('subject_id, count(*) as n')->groupBy('subject_id')->pluck('n', 'subject_id');
-
-        return Teacher::where('is_active', true)->with('subjects:id')->get()->map(function ($t) use ($papers, $questions) {
-            $ids = $t->subjects->modelKeys();
-            $oldest = $papers->only($ids)->min('oldest');
-
-            return [$t, $papers->only($ids)->sum('n'), $questions->only($ids)->sum(), $oldest ? (int) Carbon::parse($oldest)->diffInDays(now()) : 0];
-        })->filter(fn ($row) => $row[1] || $row[2])->sortByDesc(fn ($row) => $row[1] + $row[2])->values();
     }
 
     public function show(): View

@@ -3,10 +3,16 @@
 namespace Tests\Feature;
 
 use App\Models\Learn\Batch;
+use App\Models\Learn\ClassTime;
 use App\Models\Learn\Login;
+use App\Models\Learn\Progress;
+use App\Models\Learn\RollCall;
 use App\Models\Learn\Student;
+use App\Models\Learn\Subject;
+use App\Models\Learn\Task;
 use App\Models\Learn\Teacher;
 use App\Support\Learn;
+use App\Support\Roster;
 use Illuminate\Http\Client\Request as Sent;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -211,6 +217,66 @@ class LearnPeopleTest extends LearnTestCase
         $this->staff()->get('/staff/lms/trainees?q=০০০১')->assertOk()->assertSee('Trainee ITTC-0001')->assertSee('৩,৫০০')->assertDontSee('Trainee ITTC-0002');
         $this->staff()->put("/staff/lms/trainees/$exempt->id", ['exempt' => 0])->assertSessionHas('ok');
         $this->assertFalse($exempt->refresh()->is_exempt);
+    }
+
+    public function test_the_trainees_with_how_they_are_doing(): void
+    {
+        $beside = ['X-Requested-With' => 'XMLHttpRequest'];
+        $me = $this->trainee(['overdue' => 3000, 'overdue_since' => today()->subDays(20), 'seen_at' => now()]);
+        $mate = $this->trainee(['ittc_id' => '22222222-2222-4222-8222-222222222222', 'code' => 'ITTC-0002', 'name' => 'Second Trainee', 'batch_id' => $me->batch_id, 'seen_at' => now()->subDays(20)]);
+        $subject = Subject::create(['name' => 'এক', 'name_en' => 'One']);
+        $lessons = $subject->chapters()->create(['title' => 'ক'])->lessons()->createMany(array_fill(0, 4, ['title' => 'পাঠ', 'kind' => 'text', 'body' => 'x']));
+        Progress::create(['lesson_id' => $lessons[0]->id, 'student_id' => $me->id, 'done_at' => now()]);
+        $task = Task::create(['subject_id' => $subject->id, 'title' => 'খাতা', 'title_en' => 'A paper', 'due_on' => today()->subDay(), 'rubric' => [['x', 20]]]);
+        $task->papers()->create(['student_id' => $me->id, 'state' => 'done', 'score' => 15, 'sent_at' => now(), 'first_at' => now()]);
+        RollCall::create(['subject_id' => $subject->id, 'day' => today(), 'starts_at' => '09:30', 'who' => 'x'])->students()->attach([$me->id => ['state' => 'p'], $mate->id => ['state' => 'a']]);
+
+        $all = Roster::trainees();
+        $this->assertSame([25, 100, 0, 0], [$all[0]->share, $all[0]->attends, $all[1]->share, $all[1]->attends]);
+        $codes = fn ($by, $down = false) => Roster::sort($all, $by, $down)->pluck('code')->all();
+        $this->assertSame([['ITTC-0002', 'ITTC-0001'], ['ITTC-0001', 'ITTC-0002']], [$codes('share'), $codes('share', true)]);
+
+        $url = '/staff/lms/trainees';
+        $this->staff()->get("$url?show=today")->assertOk()->assertSee('Test Trainee')->assertDontSee('Second Trainee');
+        $this->staff()->get("$url?show=fee&sort=overdue&down=1")->assertOk()->assertSee('Test Trainee')->assertDontSee('Second Trainee');
+        $this->staff()->get("$url?show[]=x&sort[]=y")->assertOk();
+        $this->staff()->get("$url?excel=1")->assertOk()->assertDownload();
+        $this->staff()->get("$url/$me->id", $beside)->assertOk()->assertSee('১৫ / ২০')->assertSee('৳৩,০০০ বকেয়া')->assertSee('/students/'.self::ID, false)->assertDontSee('<html', false);
+        $this->staff()->get("$url/$mate->id")->assertOk()->assertSee('<html', false);
+
+        $this->staff()->post("$url/bulk", ['ids' => [$me->id, $mate->id], 'do' => 'exempt'])->assertSessionHas('ok');
+        $this->assertSame([true, true], [$me->refresh()->is_exempt, $mate->refresh()->is_exempt]);
+        $this->staff()->post("$url/bulk", ['ids' => [$me->id], 'do' => 'end']);
+        $this->assertSame([false, true], [$me->refresh()->is_exempt, $mate->refresh()->is_exempt]);
+        $this->staff()->post("$url/bulk", ['ids' => [$me->id], 'do' => 'excel'])->assertOk()->assertDownload();
+        $me->update(['is_active' => false]);
+        $this->staff()->get("$url/$me->id", $beside)->assertOk()->assertSee('সক্রিয় নন');
+    }
+
+    public function test_the_teachers_with_what_waits_for_them(): void
+    {
+        $beside = ['X-Requested-With' => 'XMLHttpRequest'];
+        $this->travelTo(today()->setTime(12, 0));
+        [$one, $two] = [Subject::create(['name' => 'এক']), Subject::create(['name' => 'দুই'])];
+        $this->staff()->get('/staff/lms/teachers/new', $beside)->assertOk()->assertSee('এক');
+        $this->staff()->post('/staff/lms/teachers', ['name' => 'নমুনা', 'phone' => '01700000000', 'subjects' => [$one->id]])->assertRedirect('/staff/lms/teachers');
+        $teacher = Teacher::sole();
+        $class = ClassTime::create(['subject_id' => $one->id, 'weekday' => today()->dayOfWeek, 'starts_at' => '09:00', 'ends_at' => '10:00']);
+        ClassTime::create(['subject_id' => $one->id, 'weekday' => today()->subDay()->dayOfWeek, 'starts_at' => '09:00', 'ends_at' => '10:00']);
+        ClassTime::create(['subject_id' => $two->id, 'weekday' => 1, 'starts_at' => '09:00', 'ends_at' => '10:00']);
+        RollCall::create(['subject_id' => $one->id, 'class_id' => $class->id, 'day' => today(), 'starts_at' => '09:00', 'who' => 'x']);
+        $task = Task::create(['subject_id' => $one->id, 'title' => 'খাতা', 'due_on' => today(), 'rubric' => [['x', 20]]]);
+        $task->papers()->create(['student_id' => $this->trainee()->id, 'state' => 'sent', 'sent_at' => now()->subDays(9), 'first_at' => now()]);
+        $t = Roster::teachers()->sole();
+        $this->assertSame([2, 1, 9, 0], [$t->week, $t->papers, $t->oldest, $t->questions]);
+        $this->staff()->get("/staff/lms/teachers/$teacher->id", $beside)->assertOk()->assertSee('২-এর মধ্যে ১')->assertSee('৯ দিন');
+
+        $save = ['name' => 'নমুনা', 'phone' => '01700000000'];
+        $this->staff()->put("/staff/lms/teachers/$teacher->id", $save + ['is_active' => 1]);
+        $this->assertSame([$one->id], $teacher->subjects()->pluck('learn_subjects.id')->all());
+        $this->staff()->put("/staff/lms/teachers/$teacher->id", $save + ['teaches' => 1, 'subjects' => [$two->id]]);
+        $this->assertSame([[$two->id], false], [$teacher->subjects()->pluck('learn_subjects.id')->all(), $teacher->refresh()->is_active]);
+        $this->staff()->get('/staff/lms/teachers')->assertOk()->assertSee('ঢুকতে পারবেন না');
     }
 
     public function test_an_empty_or_failing_answer_puts_nobody_out(): void

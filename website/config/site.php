@@ -9,6 +9,8 @@ return [
     'supabase_url' => rtrim((string) env('SUPABASE_URL'), '/'),
     'supabase_key' => env('SUPABASE_ANON_KEY'),
 
+    'panel_url' => rtrim((string) env('ITTC_PANEL_URL', 'https://admin.ittc.edu.bd'), '/'), // MY ITTC's own panel
+
     // Google may list the site only once it is at the domain's root, not beside the old one.
     'indexable' => env('APP_ENV') === 'production' && ! parse_url((string) env('APP_URL'), PHP_URL_PATH),
 

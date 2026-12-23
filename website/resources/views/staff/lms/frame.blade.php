@@ -28,7 +28,7 @@
     <button type="button" class="btn blue" aria-expanded="false" aria-controls="new"><x-icon name="plus"/>{{ __('New') }}</button>
     <button type="button" class="who" aria-expanded="false" aria-controls="me" aria-label="{{ __('Your account') }}"><span class="face-of">{{ mb_strtoupper(mb_substr(session('staff.name'), 0, 1)) }}</span></button>
 </div>
-<div id="new" class="drop-menu">@foreach (Panel::lmsNew() as [$icon, $label, $url])<a href="{{ $url }}"><x-icon :name="$icon"/>{{ $label }}</a>@endforeach</div>
+<div id="new" class="drop-menu">@foreach (Panel::lmsNew() as $new)@php [$icon, $label, $url] = $new; @endphp<a href="{{ $url }}" @isset($new[3]) data-pane @endisset><x-icon :name="$icon"/>{{ $label }}</a>@endforeach</div>
 <div id="me" class="drop-menu"><b>{{ session('staff.name') }}</b><a href="{{ route('home') }}" target="_blank" rel="noopener"><x-icon name="eye"/>{{ __('View site') }}</a>
     <form method="post" action="{{ route('staff.logout') }}">@csrf<button><x-icon name="lock"/>{{ __('Sign out') }}</button></form></div>
 <nav class="foot" aria-label="{{ __('Bottom menu') }}">

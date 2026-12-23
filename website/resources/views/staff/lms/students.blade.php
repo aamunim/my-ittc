@@ -1,47 +1,49 @@
 @extends('staff.layout')
 @section('title', __('LMS: trainees'))
-@php use App\Support\Local; @endphp
+@php
+    use App\Models\Learn\RollCall; use App\Support\{AtRisk, Local, Roster};
+    $query = ['show' => $show === 'all' ? null : $show, 'batch' => $batch, 'q' => $words, 'sort' => $sort === 'code' ? null : $sort, 'down' => $down ?: null];
+    $here = fn (array $with = []) => route('staff.lms.students', array_filter($with + $query));
+    $chips = ['all' => __('All'), 'call' => __('Worth a call'), 'fee' => __('Fees overdue'), 'today' => __('Here today')];
+    $columns = ['seen' => __('Last here'), 'share' => __('Finished'), 'attends' => __('Attendance'), 'overdue' => __('Overdue')];
+    $numbers = ['attends', 'overdue'];
+@endphp
 @section('content')
-    <div class="title">
-        <h1>{{ __('Trainees') }}</h1>
-        <form method="post" action="{{ route('staff.lms.students.fetch') }}">@csrf<button class="btn blue">{{ __('Get from MY ITTC') }}</button></form>
-    </div>
-    <p class="hint">{{ __('Names, batches and fees come from MY ITTC and cannot be changed here. :not When someone enters the LMS, their details are renewed by themselves.', ['not' => $fetched ? __('Last taken on :fetched, :g.', ['fetched' => Local::date(\Carbon\Carbon::parse($fetched)), 'g' => Local::digits(\Carbon\Carbon::parse($fetched)->format('g:i A'))]) : __('Not taken yet: press the button above.')]) }}</p>
+    <div class="title"><div><h1>{{ __('Trainees') }}</h1><p>{{ trans_choice(':n trainee.|:n trainees.', $count, ['n' => Local::digits($count)]) }} {{ __('Names, batches and fees come from MY ITTC.') }} {{ $fetched ? __('Last taken on :fetched, :g.', ['fetched' => Local::date(\Carbon\Carbon::parse($fetched)), 'g' => Local::digits(\Carbon\Carbon::parse($fetched)->format('g:i A'))]) : __('Not taken yet: press the button.') }}</p></div>
+        <form method="post" action="{{ route('staff.lms.students.fetch') }}">@csrf<button class="btn {{ $count ? 'line' : '' }}"><x-icon name="down"/>{{ __('Get from MY ITTC') }}</button></form></div>
     @if ($count)
-        <form class="find lmsfind" role="search">
-            <select name="batch" aria-label="{{ __('Batch') }}" data-go>
-                <option value="">{{ __('All batches (:count)', ['count' => Local::digits($count)]) }}</option>
-                @foreach ($batches as $b)<option value="{{ $b->id }}" @selected($batch === $b->id)>{{ $b->label() }}</option>@endforeach
-            </select>
-            <input type="search" name="q" value="{{ $words }}" placeholder="{{ __('Search by name or roll') }}" aria-label="{{ __('Search') }}">
-            <button class="btn line">{{ __('Search') }}</button>
-        </form>
-        <div class="box over">
-            <table class="tbl">
-                <thead><tr><th>{{ __('Name') }}</th><th>{{ __('Last here') }}</th><th class="n">{{ __('Overdue') }}</th><th>LMS</th><th></th></tr></thead>
-                <tbody>
-                    @forelse ($students as $s)
-                        <tr>
-                            <td class="faced">@include('staff.lms.face', ['name' => $s->name, 'id' => $s->id])<b>{{ $s->name }}</b><small>{{ __('Roll :code', ['code' => Local::digits($s->code)]) }}@if ($s->batch), {{ $s->batch->label() }}@endif</small></td>
-                            <td data-l="{{ __('Last here') }}">{{ $s->seen_at ? ($s->seen_at->isToday() ? __('Today') : trans_choice(':seenat day ago|:seenat days ago', (int) ceil($s->seen_at->diffInDays(now())), ['seenat' => Local::digits((int) ceil($s->seen_at->diffInDays(now())))])) : __('Not yet') }}</td>
-                            <td class="n" data-l="{{ __('Overdue') }}">@if ($s->overdue){{ Local::money($s->overdue) }}<small>{{ trans_choice(':s day late|:s days late', $s->lateDays(), ['s' => Local::digits($s->lateDays())]) }}</small>@else {{ __('None') }} @endif</td>
-                            <td data-l="LMS">
-                                @if ($s->is_exempt)<em class="tag b">{{ __('Exempted') }}</em>
-                                @else {!! ['limit' => __('<em class="tag y">Partly closed</em>'), 'lock' => __('<em class="tag r">Closed</em>'), 'remind' => __('<em class="tag y">Reminding</em>')][$s->feeAct()] ?? __('<em class="tag g">Open</em>') !!}
-                                @endif
-                            </td>
-                            <td class="n">
-                                @if ($s->overdue || $s->is_exempt)
-                                    <form method="post" action="{{ route('staff.lms.students.exempt', $s) }}">@csrf @method('PUT')<input type="hidden" name="exempt" value="{{ $s->is_exempt ? 0 : 1 }}"><button class="link">{{ $s->is_exempt ? __('End exemption') : __('Exempt') }}</button></form>
-                                @endif
-                            </td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="5">{{ __('No such trainee.') }}</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
+        <nav class="chips" aria-label="{{ __('Which trainees') }}">@foreach ($chips as $key => $label)<a href="{{ $here(['show' => $key === 'all' ? null : $key]) }}" @if ($show === $key) aria-current="true" @endif>{{ $label }} <small>{{ Local::digits($counts[$key]) }}</small></a>@endforeach</nav>
+        <div class="tools">
+            <form class="find" role="search">@foreach (['show', 'sort', 'down'] as $keep)@if ($query[$keep])<input type="hidden" name="{{ $keep }}" value="{{ $query[$keep] }}">@endif @endforeach
+                @if ($batches->count() > 1)<select name="batch" aria-label="{{ __('Batch') }}" data-go><option value="">{{ __('All batches') }}</option>@foreach ($batches as $b)<option value="{{ $b->id }}" @selected($batch === $b->id)>{{ $b->label() }}</option>@endforeach</select>@elseif ($batch)<input type="hidden" name="batch" value="{{ $batch }}">@endif
+                <input type="search" name="q" value="{{ $words }}" placeholder="{{ __('Name or roll') }}" aria-label="{{ __('Search') }}"><button class="btn line">{{ __('Search') }}</button></form>
+            <div class="row"><details class="colmenu" data-cols="trainees"><summary class="btn line"><x-icon name="tune"/>{{ __('Columns') }}</summary><div>@foreach ($columns + ['lms' => 'LMS'] as $key => $label)<label><input type="checkbox" value="{{ $key }}" checked>{{ $label }}</label>@endforeach</div></details>
+                <a class="btn line" href="{{ $here(['excel' => 1]) }}"><x-icon name="down"/>Excel</a></div>
         </div>
-        {{ $students->links('parts.pages') }}
+        @if ($show === 'call')<p class="muted">{{ __('The last 60 days: 14 days away from the LMS, two or more assignments not handed in, or attendance under 75%.') }}</p>@endif
+        @if ($students->isEmpty())<p>{{ __('Nobody here.') }}</p>@else
+            <div class="box over"><table class="tbl ppl" data-table="trainees">
+                <thead><tr><th><input type="checkbox" data-all aria-label="{{ __('Choose all') }}"></th>
+                    @foreach (['name' => __('Name')] + $columns as $key => $label)
+                        @php $turn = $sort === $key ? ! $down : $key === 'overdue'; @endphp
+                        <th @class(['n' => in_array($key, $numbers), "co-$key"]) @if ($sort === $key) aria-sort="{{ $down ? 'descending' : 'ascending' }}" @endif><a href="{{ $here(['sort' => $key, 'down' => $turn ?: null]) }}">{{ $label }}@if ($sort === $key)<span aria-hidden="true"> {{ $down ? '↓' : '↑' }}</span>@endif</a></th>
+                    @endforeach
+                    <th class="co-lms">LMS</th></tr></thead>
+                <tbody>@foreach ($students as $s)
+                    @php $away = $s->seen_at && $s->seen_at->diffInDays(now()) >= AtRisk::AWAY; [$word, $colour] = $s->feeTag(); @endphp
+                    <tr>
+                        <td><input type="checkbox" form="bulk" name="ids[]" value="{{ $s->id }}" aria-label="{{ __('Choose :name', ['name' => $s->name]) }}"></td>
+                        <td><a class="pers" href="{{ route('staff.lms.student', $s) }}" data-pane>@include('staff.lms.face', ['name' => $s->name, 'id' => $s->id])<span><b>{{ $s->name }}</b><small>{{ __('Roll :code', ['code' => Local::digits($s->code)]) }}@if ($s->batch), {{ $s->batch->label() }}@endif</small>@if ($show === 'call')@foreach ($s->why as $why)<em class="tag {{ count($s->why) > 1 ? 'r' : 'y' }}">{{ $why }}</em> @endforeach @endif</span></a></td>
+                        <td class="co-seen" data-l="{{ __('Last here') }}">@if ($away)<span class="tag r">{{ Roster::ago($s->seen_at) }}</span>@else{{ Roster::ago($s->seen_at) }}@endif</td>
+                        <td class="co-share" data-l="{{ __('Finished') }}">@if ($s->share === null)–@else<span class="load"><i><u style="width:{{ $s->share }}%"></u></i><b>{{ Local::digits($s->share) }}%</b></span>@endif</td>
+                        <td class="n co-attends" data-l="{{ __('Attendance') }}">@if ($s->attends === null)–@elseif ($s->attends < RollCall::LOW)<span class="tag r">{{ Local::digits($s->attends) }}%</span>@else{{ Local::digits($s->attends) }}%@endif</td>
+                        <td class="n co-overdue" data-l="{{ __('Overdue') }}">@if ($s->overdue){{ Local::money($s->overdue) }}<small>{{ trans_choice(':s day late|:s days late', $s->lateDays(), ['s' => Local::digits($s->lateDays())]) }}</small>@else{{ __('None') }}@endif</td>
+                        <td class="co-lms" data-l="LMS"><em id="fee{{ $s->id }}" data-fresh class="tag {{ $colour }}">{{ $word }}</em></td>
+                    </tr>
+                @endforeach</tbody>
+            </table></div>
+            {{ $students->links('parts.pages') }}
+            <form id="bulk" class="bulk" method="post" action="{{ route('staff.lms.students.bulk') }}" hidden>@csrf<b></b><button class="btn" name="do" value="exempt">{{ __('Exempt from the fee rule') }}</button><button class="btn" name="do" value="end">{{ __('End exemption') }}</button><button class="btn" name="do" value="excel">Excel</button></form>
+        @endif
     @endif
 @endsection

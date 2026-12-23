@@ -46,11 +46,11 @@ class SearchController extends Controller
         $titles = ['title', 'title_en'];
 
         return $of(Student::where('is_active', true)->with('batch'), ['name', 'code'], Local::latin($words))
-            ->map(fn ($s) => ['people', $s->name, collect([__('Roll :code', ['code' => Local::digits($s->code)]), $s->batch?->label()])->filter()->join(', '), route('staff.lms.students', ['q' => $s->code])])->toBase()
-            ->concat($of(Teacher::query(), [...$names, 'phone'], Local::latin($words))->map(fn ($t) => ['school', $t->t('name'), __('Teacher'), route('staff.lms.teachers')]))
+            ->map(fn ($s) => ['people', $s->name, collect([__('Roll :code', ['code' => Local::digits($s->code)]), $s->batch?->label()])->filter()->join(', '), route('staff.lms.student', $s)])->toBase()
+            ->concat($of(Teacher::query(), [...$names, 'phone'], Local::latin($words))->map(fn ($t) => ['school', $t->t('name'), __('Teacher'), route('staff.lms.teacher', $t)]))
             ->concat($of(Subject::query(), $names)->map(fn ($s) => ['book', $s->t('name'), __('Subject'), route('staff.lms.subject', $s)]))
             ->concat($of(Lesson::with('chapter.subject'), $titles)->map(fn ($l) => [$l->icon(), $l->t('title'), __('Lesson, :subject', ['subject' => $l->chapter->subject->t('name')]), route('staff.lms.lesson', [$l->chapter->subject_id, $l])]))
-            ->concat($of(Material::query(), $titles)->map(fn ($m) => ['folder', $m->t('title'), __('Material'), route('staff.lms.material', $m)]))
+            ->concat($of(Material::query(), $titles)->map(fn ($m) => ['folder', $m->t('title'), __('Material'), route('staff.lms.material.show', $m)]))
             ->concat($of(Task::query(), $titles)->map(fn ($t) => ['pen', $t->t('title'), __('Assignment'), route('staff.lms.task', $t)]))
             ->concat($of(Quiz::query(), $titles)->map(fn ($q) => ['quiz', $q->t('title'), __('Quiz'), route('staff.lms.quiz', $q)]));
     }
