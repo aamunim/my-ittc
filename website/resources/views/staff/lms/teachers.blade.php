@@ -27,7 +27,7 @@
     @if ($teachers->isNotEmpty())
         <ul class="records box">
             @foreach ($teachers as $t)
-                <li>
+                <li>@include('staff.lms.face', ['name' => $t->name, 'id' => $t->id])
                     <details class="grow person">
                         <summary><b>{{ $t->name }}</b>@unless ($t->is_active) <em>{{ __('Cannot enter') }}</em>@endunless
                             <small>{{ $t->phone }}, {{ $t->seen_at ? __('Last here :seenat', ['seenat' => Local::date($t->seen_at)]) : __('Never here yet') }}</small></summary>

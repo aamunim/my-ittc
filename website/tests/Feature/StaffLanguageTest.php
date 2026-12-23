@@ -61,7 +61,7 @@ class StaffLanguageTest extends LearnTestCase
     /** What is in Bangla on a page, without the texts of the site itself. */
     private function bangla(string $html): array
     {
-        $html = preg_replace(['~<textarea.*?</textarea>~su', '~\svalue="[^"]*"~u', '~<(\w+)[^>]*\slang="bn"[^>]*>.*?</\1>~su', '~নমুনা (স্টাফ|শিক্ষক)~u', '~<small>[^<]*</small></b>\s*<a class="edit"~u'], '', $html);
+        $html = preg_replace(['~<textarea.*?</textarea>~su', '~<span class="face[^>]*>[^<]*</span>~u', '~\svalue="[^"]*"~u', '~<(\w+)[^>]*\slang="bn"[^>]*>.*?</\1>~su', '~নমুনা (স্টাফ|শিক্ষক)~u', '~<small>[^<]*</small></b>\s*<a class="edit"~u'], '', $html);
         preg_match_all('/[^<>"\n]*[\x{0964}\x{0985}-\x{09EF}][^<>"\n]*/u', $html, $found);
 
         return array_values(array_unique(array_map(trim(...), $found[0])));

@@ -22,7 +22,7 @@
                 <tbody>
                     @forelse ($students as $s)
                         <tr>
-                            <td><b>{{ $s->name }}</b><small>{{ __('Roll :code', ['code' => Local::digits($s->code)]) }}@if ($s->batch), {{ $s->batch->label() }}@endif</small></td>
+                            <td class="faced">@include('staff.lms.face', ['name' => $s->name, 'id' => $s->id])<b>{{ $s->name }}</b><small>{{ __('Roll :code', ['code' => Local::digits($s->code)]) }}@if ($s->batch), {{ $s->batch->label() }}@endif</small></td>
                             <td data-l="{{ __('Last here') }}">{{ $s->seen_at ? ($s->seen_at->isToday() ? __('Today') : trans_choice(':seenat day ago|:seenat days ago', (int) ceil($s->seen_at->diffInDays(now())), ['seenat' => Local::digits((int) ceil($s->seen_at->diffInDays(now())))])) : __('Not yet') }}</td>
                             <td class="n" data-l="{{ __('Overdue') }}">@if ($s->overdue){{ Local::money($s->overdue) }}<small>{{ trans_choice(':s day late|:s days late', $s->lateDays(), ['s' => Local::digits($s->lateDays())]) }}</small>@else {{ __('None') }} @endif</td>
                             <td data-l="LMS">

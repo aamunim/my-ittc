@@ -15,6 +15,6 @@
             <a href="{{ route('learn.materials', array_filter(['kind' => $key, 'q' => $words])) }}" @if ((string) $kind === $key) aria-current="true" @endif>{{ $label }}</a>
         @endforeach
     </nav>
-    @if ($found->isEmpty())<p>{{ __('Nothing found.') }}</p>@else<ul class="ls">@foreach ($found as $m)@include('learn.parts.material', ['of' => true])@endforeach</ul>@endif
+    @if ($found->isEmpty())<p class="none"><x-icon name="folder"/>{{ __('Nothing found.') }}</p>@else<ul class="ls">@foreach ($found as $m)@include('learn.parts.material', ['of' => true])@endforeach</ul>@endif
     {{ $found->links('parts.pages') }}
 @endsection

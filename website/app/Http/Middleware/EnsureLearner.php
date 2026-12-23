@@ -9,6 +9,7 @@ use App\Models\Learn\Teacher;
 use App\Support\AppApi;
 use App\Support\Learn;
 use App\Support\LearnSync;
+use App\Support\Visits;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
@@ -38,7 +39,13 @@ class EnsureLearner
             abort_unless($me->isTeacher() === ($role === 'teacher'), 404);
         }
         if (! $me->seen_at || $me->seen_at->lt(now()->subMinutes(5))) {
-            $me->newQuery()->whereKey($me->id)->update(['seen_at' => now()]);
+            // Two pages at once: only one of them is the first of the day.
+            $first = $me->newQuery()->whereKey($me->id)->where(fn ($q) => $q->whereNull('seen_at')->orWhere('seen_at', '<', today()))->update(['seen_at' => now()]);
+            if (! $first) {
+                $me->newQuery()->whereKey($me->id)->update(['seen_at' => now()]);
+            } elseif (! $me->isTeacher()) {
+                rescue(fn () => Visits::trainee());
+            }
         }
         $request->attributes->set('learner', $me);
         View::share(['me' => $me, 'unread' => Notice::of($me)->whereNull('read_at')->count()]);

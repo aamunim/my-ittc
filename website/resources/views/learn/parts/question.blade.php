@@ -1,6 +1,6 @@
 {{-- A question in a list, or alone on its page ($whole). --}}
 @php $whole ??= false; $teacher = $me->isTeacher(); $shown = $whole ? $q->answers : $q->answers->take(1); @endphp
-<li class="q">
+<li class="q {{ $q->subject->colour() }}">
     <b>@if ($whole){{ $q->body }}@else<a href="{{ route('learn.question', $q->id) }}">{{ Str::limit($q->body, 220) }}</a>@endif</b>
     <small>@if ($q->is_pinned)<span class="tag y">{{ __('Pinned') }}</span> @endif{{ collect([$q->by(), $q->subject->t('name'), $q->lesson?->t('title'), App\Support\Local::shortDate($q->created_at)])->filter()->join(', ') }}</small>
     @foreach ($shown as $a)

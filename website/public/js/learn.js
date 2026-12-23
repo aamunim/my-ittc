@@ -12,6 +12,16 @@
     show();
   });
 
+  // A roll call: how many are here so far.
+  document.querySelectorAll('[data-roll]').forEach((list) => {
+    const says = list.closest('form').querySelector('[data-count]');
+    const local = (n) => (document.documentElement.lang === 'bn' ? String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : String(n));
+    const count = () => (says.textContent = says.dataset.words.replace(/%([pla])/g, (_, s) => local(list.querySelectorAll(`[value=${s}]:checked`).length)));
+    list.addEventListener('change', count);
+    addEventListener('pageshow', count);
+    count();
+  });
+
   // The names of the files chosen or dropped.
   document.querySelectorAll('.drop input[type=file]').forEach((input) => {
     const names = input.closest('.drop').querySelector('[data-names]');

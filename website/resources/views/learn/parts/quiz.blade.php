@@ -10,4 +10,4 @@
         default => [__('Not taken'), 'r'],
     };
 @endphp
-<li><a href="{{ route('learn.quiz', $z->id) }}"><x-icon name="quiz"/><span class="grow"><b>{{ $z->t('title') }}</b><small>{{ collect([$z->subject->t('name'), $me->isTeacher() ? $z->batch?->label() : null, $z->about()])->filter()->join(', ') }}</small></span>@if (! $z->is_published)<span class="tag">{{ __('Hidden') }}</span>@endif<span class="tag {{ $colour }}">{{ $word }}</span></a></li>
+<li><a href="{{ route('learn.quiz', $z->id) }}"><span class="ico {{ $colour }}"><x-icon name="quiz"/></span><span class="grow"><b>{{ $z->t('title') }}</b><small>{{ collect([$z->subject->t('name'), $me->isTeacher() ? $z->batch?->label() : null, $z->about()])->filter()->join(', ') }}</small></span>@if (! $z->is_published)<span class="tag">{{ __('Hidden') }}</span>@endif<span class="tag {{ $colour }}">{{ $word }}</span></a></li>

@@ -9,7 +9,7 @@
         <div class="box over"><table class="tbl">
             <thead><tr><th>{{ __('Name') }}</th><th>{{ __('Teachers') }}</th><th>{{ __('Last day') }}</th><th class="n">{{ __('Handed in') }}</th><th class="n">{{ __('To mark') }}</th><th></th></tr></thead>
             <tbody>@foreach ($tasks as $t)<tr>
-                <td><b>{{ $t->t('title') }}</b><small>{{ collect([$t->subject->t('name'), $t->batch?->label()])->filter()->join(', ') }}</small>@if (! $t->is_published)<span class="tag">{{ __('Hidden') }}</span>@endif</td>
+                <td class="faced">@include('staff.lms.face', ['colourOf' => $t->subject, 'icon' => 'pen'])<b>{{ $t->t('title') }}</b><small>{{ collect([$t->subject->t('name'), $t->batch?->label()])->filter()->join(', ') }}</small>@if (! $t->is_published)<span class="tag">{{ __('Hidden') }}</span>@endif</td>
                 <td data-l="{{ __('Teachers') }}">{{ $t->subject->taughtBy() ?: __('None') }}</td><td data-l="{{ __('Last day') }}">{{ Local::date($t->due_on) }}</td>
                 <td class="n" data-l="{{ __('Handed in') }}">{{ Local::digits($t->papers_count) }}</td><td class="n" data-l="{{ __('To mark') }}">{{ Local::digits($t->new_count) }}</td>
                 <td class="n"><div class="acts"><a class="btn line small" href="{{ route('staff.lms.task', $t) }}">{{ __('Open') }}</a></div></td>

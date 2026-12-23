@@ -62,7 +62,7 @@
         <div data-found aria-live="polite"></div>
     </dialog>
 @endif
-<main @class(['alone' => ! session('staff')])>
+<main @class(['alone' => ! session('staff'), 'inlms' => request()->routeIs('staff.lms.*')])>
     @unless (session('staff'))@include('staff.tongue')@endunless
     @if (session('ok'))
         <div class="ok" role="status">
