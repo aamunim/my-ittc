@@ -8,6 +8,7 @@ import bd.edu.ittc.my.session.Auth
 import bd.edu.ittc.my.learn.LearnClient
 import bd.edu.ittc.my.learn.LearnFiles
 import bd.edu.ittc.my.learn.NewsWatch
+import bd.edu.ittc.my.learn.PhoneCookies
 import bd.edu.ittc.my.session.KeystoreSessionStore
 import bd.edu.ittc.my.session.KeystoreSnapshotStore
 import bd.edu.ittc.my.util.Tongue
@@ -25,6 +26,10 @@ class MyIttcApp : Application() {
     val auth by lazy { Auth(api, KeystoreSessionStore(this)) }
     val offline by lazy { KeystoreSnapshotStore(this) }
     val learn by lazy { LearnClient(BuildConfig.SITE_URL, "MyIttcApp/${BuildConfig.VERSION_NAME}") }
+    val staffLearn by lazy {
+        val phone = PhoneCookies()
+        LearnClient(BuildConfig.SITE_URL, "MyIttcApp/${BuildConfig.VERSION_NAME}", jar = { phone }, clean = phone::clear)
+    }
     val learnFiles by lazy { LearnFiles(this) { news } }
     val news by lazy { NewsWatch(this) }
     val brand by lazy { BrandStore(java.io.File(filesDir, "brand")) }

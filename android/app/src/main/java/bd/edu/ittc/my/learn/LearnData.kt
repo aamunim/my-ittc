@@ -50,8 +50,12 @@ data class Line(
     /** Notices. */
     val icon: String? = null,
     val new: Boolean = false,
+    /** A person. */
+    val id: Long = 0,
+    /** The page it opens, where [go] does not say it. */
+    val to: String? = null,
 ) {
-    val path: String? get() = pathOf(go)
+    val path: String? get() = to ?: pathOf(go)
 }
 
 /** ["task", 7] is learn/work/7. */
@@ -89,6 +93,8 @@ data class Lecture(
     val past: Boolean = false,
     /** Its online room, while it can be joined. */
     val join: String? = null,
+    /** For its teacher: the page of its roll. */
+    val call: String? = null,
     val tag: String? = null,
     val tone: String = "",
 )
@@ -130,11 +136,15 @@ data class Courses(val batch: String? = null, val subjects: List<Course> = empty
 
 /** A lesson in a chapter. [opens]: the day it opens, when it is not open yet. */
 @Serializable
-data class Step(val id: Long = 0, val title: String = "", val sub: String = "", val kind: String = "", val done: Boolean = false, val here: Boolean = false, val opens: String? = null)
+data class Step(val id: Long = 0, val title: String = "", val sub: String = "", val kind: String = "", val done: Boolean = false, val here: Boolean = false, val opens: String? = null, val hidden: Boolean = false)
 
-/** [tab]: lessons, materials, work or questions, and only that one's list is here. */
+/** A page to go to, and the words for it. */
 @Serializable
-data class Subject(val subject: Course = Course(), val tab: String = "lessons", val chapters: List<Chapter> = emptyList(), val rows: List<Line> = emptyList(), val questions: List<Asked> = emptyList()) {
+data class Way(val to: String = "", val title: String = "")
+
+/** [tab]: lessons, materials, work or questions, and only that one's list is here. [add]: a teacher may add to it. */
+@Serializable
+data class Subject(val subject: Course = Course(), val tab: String = "lessons", val chapters: List<Chapter> = emptyList(), val rows: List<Line> = emptyList(), val questions: List<Asked> = emptyList(), val add: Way? = null) {
     @Serializable
     data class Chapter(val title: String = "", val here: Boolean = false, val done: Int = 0, val lessons: List<Step> = emptyList())
 }
@@ -154,7 +164,7 @@ data class Asked(
     val answers: List<Reply> = emptyList(),
 ) {
     @Serializable
-    data class Reply(val body: String? = null, val sub: String = "", val best: Boolean = false, val voice: String? = null)
+    data class Reply(val id: Long = 0, val body: String? = null, val sub: String = "", val best: Boolean = false, val voice: String? = null)
 }
 
 @Serializable
@@ -173,6 +183,9 @@ data class Lesson(
     val chapter: List<Step> = emptyList(),
     val materials: List<Line> = emptyList(),
     val questions: List<Asked> = emptyList(),
+    /** For its teacher: the form that changes it, and the one that adds a material to it. */
+    val edit: String? = null,
+    val add: String? = null,
 ) {
     @Serializable
     data class Go(val go: List<JsonPrimitive> = emptyList(), val title: String = "")
@@ -198,6 +211,8 @@ data class Material(
     val download: Attached? = null,
     /** Why it cannot be read here. */
     val wait: String? = null,
+    /** For its teacher: the form that changes it. */
+    val edit: String? = null,
 )
 
 /** The assignments: those to do, and the others. */
@@ -307,7 +322,7 @@ data class Presence(val part: Int = 0, val percent: String = "", val low: Boolea
 data class Diary(val rows: List<Line> = emptyList(), val school: String = "", val observer: String? = null, val count: String = "", val goal: String = "", val part: Int = 0)
 
 @Serializable
-data class Taught(val id: Long = 0, val title: String = "", val sub: String = "", val plan: List<Plan> = emptyList(), val canDelete: Boolean = false, val seen: Seen? = null) {
+data class Taught(val id: Long = 0, val title: String = "", val sub: String = "", val plan: List<Plan> = emptyList(), val canDelete: Boolean = false, val seen: Seen? = null, val observe: String? = null) {
     @Serializable
     data class Plan(val field: String = "", val title: String = "", val text: String? = null)
 
@@ -327,6 +342,13 @@ data class TaughtForm(
     val classes: List<String> = emptyList(),
     val plan: List<Taught.Plan> = emptyList(),
 )
+
+/** All the classes a trainee taught, to keep as a PDF named [file]. */
+@Serializable
+data class Portfolio(val college: String = "", val title: String = "", val file: String = "", val facts: List<Fact> = emptyList(), val classes: List<Taught> = emptyList()) {
+    @Serializable
+    data class Fact(val name: String = "", val text: String = "")
+}
 
 @Serializable
 data class Notices(val rows: List<Line> = emptyList())

@@ -1,8 +1,5 @@
 package bd.edu.ittc.my.ui
 
-import bd.edu.ittc.my.util.Tongue
-import bd.edu.ittc.my.util.digits
-import bd.edu.ittc.my.util.say
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -23,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,9 +35,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -64,10 +65,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.edu.ittc.my.AppViewModel
 import bd.edu.ittc.my.Screen
 import bd.edu.ittc.my.sms.SmsCodeListener
+import bd.edu.ittc.my.util.Tongue
+import bd.edu.ittc.my.util.digits
 import bd.edu.ittc.my.util.latinDigits
 import bd.edu.ittc.my.util.maskPhone
 import bd.edu.ittc.my.util.passwordChecks
 import bd.edu.ittc.my.util.passwordStrength
+import bd.edu.ittc.my.util.say
+import kotlinx.coroutines.flow.first
 
 /**
  * The sign-in pages: a ticket on the logo's blue. The form is above the tear line; the button,
@@ -141,7 +146,7 @@ private fun SignInFrame(
             if (teachers != null) {
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    say("A teacher? Open the LMS"),
+                    say("A teacher? Sign in here"),
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
@@ -264,6 +269,40 @@ fun PasswordScreen(s: Screen.Password, vm: AppViewModel) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 LinkButton(say("Forgot password? Use an SMS code"), vm::useCode, enabled = !s.busy)
             }
+        }
+        ErrorText(s.error)
+    }
+}
+
+/** A teacher's sign-in to the LMS; the first time also a password of their own. */
+@Composable
+fun TeacherEntryScreen(s: Screen.TeacherEntry, vm: AppViewModel) {
+    BackHandler(enabled = !s.busy) { if (s.first) vm.onTeacher { it.copy(first = false, new = "", again = "") } else vm.leaveTeacher() }
+    SignInFrame(
+        if (s.first) say("Create your password") else say("Teachers' entry"),
+        if (s.first) say("You signed in with the office's password. Choose your own to keep your account safe.") else null,
+        below = {
+            TicketButton(if (s.busy) say("Signing in…") else if (s.first) say("Save and continue") else say("Sign in"), vm::teacherLogin, busy = s.busy)
+            if (!s.first) SmallPrint(say("The office gives the first password. Forgot yours? Ask the office for a new one."))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LinkButton(say("Student sign-in"), vm::leaveTeacher, enabled = !s.busy, muted = true) }
+        },
+    ) {
+        if (s.first) {
+            SecretField(s.new, { new -> vm.onTeacher { it.copy(new = new.take(72)) } }, say("New password"), !s.busy, s.error != null, ImeAction.Next)
+            StrengthBar(passwordStrength(s.new))
+            SecretField(s.again, { again -> vm.onTeacher { it.copy(again = again.take(72)) } }, say("Confirm password"), !s.busy, s.error != null, ImeAction.Done, vm::teacherLogin)
+        } else {
+            Field(
+                value = s.who,
+                onChange = { who -> vm.onTeacher { it.copy(who = who.take(40)) } },
+                label = say("Mobile number"),
+                icon = AppIcons.Phone,
+                placeholder = "01XXXXXXXXX",
+                enabled = !s.busy,
+                isError = s.error != null,
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
+            )
+            SecretField(s.password, { password -> vm.onTeacher { it.copy(password = password.take(200)) } }, say("Password"), !s.busy, s.error != null, ImeAction.Done, vm::teacherLogin)
         }
         ErrorText(s.error)
     }

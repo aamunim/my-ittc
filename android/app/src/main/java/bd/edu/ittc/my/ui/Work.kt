@@ -178,7 +178,7 @@ internal fun WorkPage(path: String, leaf: Leaf, s: Place) {
 
 /** How an assignment stands, in a few words. */
 @Composable
-private fun Said(tone: String, icon: ImageVector, title: String, text: String) {
+internal fun Said(tone: String, icon: ImageVector, title: String, text: String) {
     val ink = toneInk(tone)
     Row(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(Soft).background(ink.copy(alpha = 0.12f)).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(icon, contentDescription = null, Modifier.size(24.dp), tint = ink)
@@ -314,7 +314,7 @@ private fun PageRow(page: File, i: Int, can: Boolean, onUp: (() -> Unit)?, onOut
 }
 
 @Composable
-private fun Small(icon: ImageVector, label: String, can: Boolean, turned: Float, onClick: () -> Unit) = Box(
+internal fun Small(icon: ImageVector, label: String, can: Boolean, turned: Float, onClick: () -> Unit) = Box(
     Modifier.size(48.dp).clip(CircleShape).clickable(enabled = can, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
     contentAlignment = Alignment.Center,
 ) { Icon(icon, contentDescription = null, Modifier.size(20.dp).rotate(turned), tint = MaterialTheme.colorScheme.onSurfaceVariant) }

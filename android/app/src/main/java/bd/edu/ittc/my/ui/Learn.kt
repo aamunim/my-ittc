@@ -1,20 +1,5 @@
 package bd.edu.ittc.my.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import bd.edu.ittc.my.api.NO_NETWORK
-import bd.edu.ittc.my.api.errorText
-import bd.edu.ittc.my.learn.inTongue
-import bd.edu.ittc.my.util.Tongue
-import bd.edu.ittc.my.util.digits
-import bd.edu.ittc.my.util.say
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -42,6 +27,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,9 +47,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -77,8 +68,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,31 +84,34 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.edu.ittc.my.AppViewModel
 import bd.edu.ittc.my.BuildConfig
 import bd.edu.ittc.my.MyIttcApp
+import bd.edu.ittc.my.api.NO_NETWORK
+import bd.edu.ittc.my.api.errorText
+import bd.edu.ittc.my.learn.Academic
 import bd.edu.ittc.my.learn.LinkTo
-import bd.edu.ittc.my.learn.learnPage
+import bd.edu.ittc.my.learn.inTongue
 import bd.edu.ittc.my.learn.isDrawn
+import bd.edu.ittc.my.learn.learnPage
 import bd.edu.ittc.my.learn.linkTo
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import bd.edu.ittc.my.util.Tongue
+import bd.edu.ittc.my.util.digits
+import bd.edu.ittc.my.util.say
 import java.io.File
 import java.io.IOException
-
-/** The teacher's app: the LMS and nothing else. */
-@Composable
-fun TeacherScreen(vm: AppViewModel) = LearnPage(vm)
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
- * The LMS as the website's own pages: all of it for a teacher, and for a student ([page]) what the app
- * does not draw itself, opened with the app's sign-in ([AppViewModel.learnDoor]). The phone's camera,
- * files and microphone work in them.
+ * A [page] of the LMS which the app does not draw itself (a newer website may have one), as the website's
+ * own: a student opens it with the app's sign-in ([AppViewModel.learnDoor]), a teacher has theirs in the
+ * phone's cookies. The phone's camera, files and microphone work in it.
  */
 @Composable
-fun LearnPage(vm: AppViewModel, page: String? = null) {
-    val teacher = page == null
+fun LearnPage(vm: AppViewModel, lms: Academic, page: String) {
+    val teacher = lms.teacher
     val context = LocalContext.current
     val activity = LocalActivity.current
     val files = remember { (context.applicationContext as MyIttcApp).learnFiles }
@@ -154,18 +152,18 @@ fun LearnPage(vm: AppViewModel, page: String? = null) {
         speaking = null
     }
 
-    /** Opens the LMS: a teacher at its sign-in page or where they were, a student with the app's sign-in. */
+    /** Opens the page: a teacher as it is, a student with the app's sign-in. */
     fun enter() {
         waiting = false
         problem = null
         val view = web ?: return
         enteredAt = System.currentTimeMillis()
         if (teacher) {
-            view.loadUrl("$site/${inTongue(vm.learnAt ?: "learn", Tongue.bangla)}")
+            view.loadUrl("$site/${inTongue(page, Tongue.bangla)}")
             return
         }
         scope.launch {
-            val (address, why) = vm.learnDoor(page!!)
+            val (address, why) = vm.learnDoor(page)
             if (address != null) view.loadUrl(address) else problem = why
         }
     }
@@ -241,12 +239,12 @@ fun LearnPage(vm: AppViewModel, page: String? = null) {
                                 if (!request.isForMainFrame) return false
                                 val to = linkTo(request.url.toString(), site)
                                 // A page the app draws itself.
-                                val drawn = if (teacher || to != LinkTo.Here) null else learnPage(request.url.toString(), site)?.removePrefix("bn/")?.takeIf(::isDrawn)
+                                val drawn = if (to != LinkTo.Here) null else learnPage(request.url.toString(), site)?.removePrefix("bn/")?.takeIf(::isDrawn)
                                 if (drawn != null) {
-                                    vm.academic?.go(drawn)
+                                    lms.go(drawn)
                                     return true
                                 }
-                                if (to == LinkTo.Here || (teacher && to == LinkTo.SignIn)) return false
+                                if (to == LinkTo.Here) return false
                                 follower(to)
                                 return true
                             }
@@ -259,7 +257,6 @@ fun LearnPage(vm: AppViewModel, page: String? = null) {
                                 progress = 1f
                                 if (problem == null) ready = true
                                 learnPage(url, site)?.let {
-                                    if (teacher) vm.learnAt = it
                                     // The LMS has its own language button: the app follows it. The door's address has no language.
                                     if (problem == null && !it.startsWith("learn/app")) Tongue.turn(it.startsWith("bn/"))
                                 }
@@ -346,10 +343,9 @@ fun LearnPage(vm: AppViewModel, page: String? = null) {
                 },
             )
         }
-        val turn by vm.learnTurn.collectAsStateWithLifecycle()
-        LaunchedEffect(web, turn) { if (web != null && !waiting) enter() }
+        LaunchedEffect(web) { if (web != null && !waiting) enter() }
         when {
-            problem != null -> NotOpen(problem!!, hasFiles = remember(problem) { files.all().isNotEmpty() }, onFiles = { showFiles = true }, onAgain = ::enter, onLeave = if (teacher) vm::leaveTeacher else null)
+            problem != null -> NotOpen(problem!!, hasFiles = remember(problem) { files.all().isNotEmpty() }, onFiles = { showFiles = true }, onAgain = ::enter, onLeave = null)
             !ready -> Opening()
             progress < 1f || fetching -> Box(Modifier.fillMaxWidth().statusBarsPadding()) {
                 if (fetching) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = Blue) else LinearProgressIndicator({ progress }, Modifier.fillMaxWidth().height(3.dp), color = Blue)

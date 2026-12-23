@@ -1,12 +1,17 @@
 package bd.edu.ittc.my.learn
 
+import android.webkit.CookieManager
 import bd.edu.ittc.my.api.ApiException
 import bd.edu.ittc.my.api.NO_NETWORK
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Cookie
@@ -46,6 +51,10 @@ class LearnClient(
     /** Names the app to the website: only it is let in with a ticket. */
     private val agent: String = "MyIttcApp/0",
     private val http: OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build(),
+    /** A teacher's sign-in is kept on the phone ([PhoneCookies]); a student's only in memory. */
+    private val jar: () -> CookieJar = ::Cookies,
+    /** Takes away what [jar] kept, before another sign-in. */
+    private val clean: suspend () -> Unit = {},
 ) {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val json = Json { ignoreUnknownKeys = true }
@@ -54,12 +63,34 @@ class LearnClient(
     @Volatile
     private var pages = visitor()
 
-    private fun visitor() = http.newBuilder().cookieJar(Cookies()).followRedirects(false).build()
+    private fun visitor() = http.newBuilder().cookieJar(jar()).followRedirects(false).build()
 
     /** Signs in with an address from [enter]. */
     suspend fun start(address: String) {
         val (status, _, to) = ask(Request.Builder().url(address).get())
         if (status !in 300..399 || to == null || "/learn/login" in to) throw ApiException("failed")
+    }
+
+    /**
+     * Signs a teacher in with their mobile number or ID. True: the password is the office's, and one of
+     * their own comes first ([password]).
+     */
+    suspend fun login(who: String, password: String, bangla: Boolean): Boolean {
+        // Half a sign-in may be left, with the office's password only.
+        clean()
+        val door = page(inTongue(LOGIN, bangla)!!)
+        if (door.frame.page != "login") throw ApiException("failed")
+        if (!door.read(Door.serializer()).open) throw ApiException("learn_closed")
+        val answer = send("POST", inTongue(LOGIN, bangla)!!, door.frame.csrf.orEmpty(), JsonObject(mapOf("who" to JsonPrimitive(who), "password" to JsonPrimitive(password))))
+        return answer.to.orEmpty().startsWith(LOGIN)
+    }
+
+    /** Their own password in place of the office's: signed in after it. */
+    suspend fun password(current: String, new: String, bangla: Boolean) {
+        val door = page(inTongue("$LOGIN/password", bangla)!!)
+        if (door.frame.page != "password") throw ApiException("unauthorized")
+        val answer = send("POST", inTongue("$LOGIN/password", bangla)!!, door.frame.csrf.orEmpty(), JsonObject(mapOf("current" to JsonPrimitive(current), "new" to JsonPrimitive(new), "new_confirmation" to JsonPrimitive(new))))
+        if (answer.to.orEmpty().startsWith(LOGIN)) throw ApiException("unauthorized")
     }
 
     /** A page of the LMS, "learn/work/3", as data. */
@@ -75,7 +106,7 @@ class LearnClient(
             fields.toString().toRequestBody(jsonType)
         } else {
             MultipartBody.Builder().setType(MultipartBody.FORM).apply {
-                fields.forEach { (name, value) -> (value as? JsonPrimitive)?.contentOrNull?.let { addFormDataPart(name, it) } }
+                flat(fields).forEach { (name, value) -> addFormDataPart(name, value) }
                 files.forEach { (name, file) -> addFormDataPart(name, file.name, file.asRequestBody(typeOf(file).toMediaType())) }
             }.build()
         }
@@ -163,7 +194,7 @@ class LearnClient(
     }
 
     /** Only in memory: the app signs in again by itself. */
-    private class Cookies : CookieJar {
+    internal class Cookies : CookieJar {
         private var all = emptyList<Cookie>()
 
         @Synchronized
@@ -173,6 +204,10 @@ class LearnClient(
 
         @Synchronized
         override fun loadForRequest(url: HttpUrl): List<Cookie> = all.filter { it.expiresAt > System.currentTimeMillis() && it.matches(url) }
+    }
+
+    private companion object {
+        const val LOGIN = "learn/login"
     }
 
     /** Is it open at all? For the teachers' way in. */
@@ -205,4 +240,36 @@ class LearnClient(
             else -> throw ApiException("failed")
         }
     }
+}
+
+/** {"a": {"b": [1]}} as a form has it: a[b][0] is 1. */
+internal fun flat(fields: JsonObject): List<Pair<String, String>> {
+    fun of(name: String, value: JsonElement): List<Pair<String, String>> = when (value) {
+        is JsonObject -> value.flatMap { (key, one) -> of("$name[$key]", one) }
+        is JsonArray -> value.flatMapIndexed { i, one -> of("$name[$i]", one) }
+        is JsonPrimitive -> listOfNotNull(value.contentOrNull?.let { name to it })
+    }
+    return fields.flatMap { (name, value) -> of(name, value) }
+}
+
+/** The cookies of the phone's own browser: they stay when the app is closed, and [NewsWorker] uses them too. */
+class PhoneCookies : CookieJar {
+    suspend fun clear() = withContext(Dispatchers.Main) {
+        suspendCancellableCoroutine { done ->
+            runCatching { CookieManager.getInstance().removeAllCookies { if (done.isActive) done.resume(Unit) } }.onFailure { done.resume(Unit) }
+        }
+    }
+
+    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        runCatching {
+            val all = CookieManager.getInstance()
+            cookies.forEach { all.setCookie(url.toString(), it.toString()) }
+            all.flush()
+        }
+    }
+
+    // A phone may have its browser taken out: then nobody is signed in.
+    override fun loadForRequest(url: HttpUrl): List<Cookie> = runCatching {
+        CookieManager.getInstance().getCookie(url.toString()).orEmpty().split("; ").mapNotNull { Cookie.parse(url, it) }
+    }.getOrDefault(emptyList())
 }

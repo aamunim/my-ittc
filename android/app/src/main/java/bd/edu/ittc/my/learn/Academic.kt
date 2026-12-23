@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
@@ -45,6 +47,15 @@ private val DRAWN = listOf(
     Regex("learn/teaching/\\d+"),
     Regex("learn/teaching/edit(/\\d+)?"),
     Regex("learn/notices"),
+    Regex("learn/teaching/portfolio(/\\d+)?"),
+    // A teacher's.
+    Regex("learn/work/edit(/\\d+)?"),
+    Regex("learn/work/paper/\\d+"),
+    Regex("learn/quizzes/edit(/\\d+)?"),
+    Regex("learn/quizzes/bank(/\\d+){0,2}"),
+    Regex("learn/subjects/\\d+/edit-(lesson|material)(/\\d+)?"),
+    Regex("learn/attendance/\\d+/[\\d-]+"),
+    Regex("learn/teaching/observe/\\d+(/\\d+)?"),
 )
 
 fun isDrawn(path: String): Boolean = path.substringBefore('?').let { p -> DRAWN.any { it.matches(p) } }
@@ -58,13 +69,17 @@ data class Leaf(
     val kept: Boolean = false,
     val at: Long = 0,
     val bangla: Boolean = false,
-)
+) {
+    /** It is what the website has now: a form filled in from it does not write older words over newer ones. */
+    val fresh: Boolean get() = sheet != null && !kept && !loading && error == null
+}
 
 /**
- * The trainee's LMS: which of its pages are open, one over the other, and what is on them. Back goes
+ * The LMS of a trainee or a teacher: which of its pages are open, one over the other, and what is on them. Back goes
  * to the page below, whatever was done on the one above.
  *
  * [enter] signs in to the LMS with the app's own sign-in, and gives null when it is not open to this one.
+ * A teacher has signed in with a password ([LearnClient.login]) and has none.
  */
 class Academic(
     private val scope: CoroutineScope,
@@ -72,10 +87,12 @@ class Academic(
     private val store: LearnStore,
     /** Whose LMS it is: a phone may serve two of a family. */
     private val who: () -> String?,
-    private val enter: suspend () -> Door?,
+    private val enter: (suspend () -> Door?)?,
     private val signedOut: () -> Unit,
     private val now: () -> Long,
 ) {
+    val teacher: Boolean = enter == null
+
     private val _open = MutableStateFlow(listOf(TODAY))
 
     /** The open pages: the last one is seen. */
@@ -124,6 +141,11 @@ class Academic(
         return true
     }
 
+    /** Closes the page at [from], when it is still the one seen. */
+    fun leave(from: String) {
+        if (_open.value.last() == from) back()
+    }
+
     /** The first page, with [path] over it if one is asked for. */
     fun begin(path: String? = null) {
         _open.value = listOfNotNull(TODAY, path?.takeIf { it != TODAY })
@@ -155,7 +177,9 @@ class Academic(
                 val sheet = bring(path, bangla)
                 put(path) { Leaf(sheet, at = now(), bangla = bangla) }
                 withContext(Dispatchers.IO) { store.keep(keyOf(path, bangla), sheet) }
-                if (path == TODAY && !sheet.frame.shut) ahead(bangla)
+                if (path == TODAY && !sheet.frame.shut) ahead(bangla, sheet)
+                // The internet is there.
+                giveLater()
             } catch (_: SignedOut) {
                 signedOut()
             } catch (e: ApiException) {
@@ -171,11 +195,13 @@ class Academic(
      * too: also those not opened yet. Twice a day at the most, one at a time. Never the notices: seeing them
      * marks them as read.
      */
-    private fun ahead(bangla: Boolean) {
+    private fun ahead(bangla: Boolean, today: Sheet) {
         if (ahead?.isActive == true) return
         ahead = scope.launch {
             delay(AHEAD_AFTER)
-            val pages = AHEAD.toMutableList()
+            val pages = (if (teacher) STAFF_AHEAD else AHEAD).toMutableList()
+            // The rolls of today are called in rooms without internet.
+            if (teacher) pages += runCatching { today.read(Desk.serializer()) }.getOrNull()?.classes.orEmpty().mapNotNull { it.call }
             var at = 0
             try {
                 while (at < pages.size) {
@@ -190,6 +216,8 @@ class Academic(
                     }
                     if (had == null) withContext(Dispatchers.IO) { store.keep(key, sheet) }
                     if (path == SUBJECTS) runCatching { sheet.read(Courses.serializer()) }.getOrNull()?.subjects?.take(MOST_SUBJECTS)?.forEach { pages += "$SUBJECTS/${it.id}" }
+                    // And classes are observed in schools without it.
+                    if (path == TEACHING && teacher) runCatching { sheet.read(Trainees.serializer()) }.getOrNull()?.let { all -> pages += all.waiting.mapNotNull { it.to } + all.trainees.map { "$TEACHING/observe/${it.id}" } }
                 }
             } catch (_: SignedOut) {
                 // The page that is seen says it.
@@ -229,6 +257,7 @@ class Academic(
 
     /** [ask], signed in to the LMS. */
     private suspend fun <T> inside(ask: suspend () -> T): T {
+        if (enter == null) return known(ask)
         val mine = visit
         // The website asks about the fees with the app's own sign-in, which lasts an hour.
         if (mine > 0 && now() - entered < FRESH) {
@@ -241,7 +270,7 @@ class Academic(
         door.withLock {
             // Another page may have signed in meanwhile.
             if (visit == mine) {
-                val start = enter()?.start ?: throw ApiException("learn_closed")
+                val start = enter.invoke()?.start ?: throw ApiException("learn_closed")
                 client.start(start)
                 csrf = null
                 entered = now()
@@ -249,6 +278,100 @@ class Academic(
             }
         }
         return ask()
+    }
+
+    /** [ask], by a teacher. The page a form came from may be of an older sign-in: it is asked twice. */
+    private suspend fun <T> known(ask: suspend () -> T): T {
+        repeat(2) {
+            try {
+                return ask()
+            } catch (e: ApiException) {
+                if (e.code != "unauthorized") throw e
+                csrf = null
+            }
+        }
+        throw SignedOut()
+    }
+
+    private val _later = MutableStateFlow<List<Later>?>(null)
+
+    /** What waits for the internet, by [give]. */
+    val later: StateFlow<List<Later>?> = _later.asStateFlow()
+
+    private var giving: Job? = null
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+
+    private suspend fun waits(change: (List<Later>) -> List<Later>) {
+        val had = _later.value ?: withContext(Dispatchers.IO) { store.later }
+        val all = change(had)
+        _later.value = all
+        if (all != had) withContext(Dispatchers.IO) { store.later = all }
+    }
+
+    /**
+     * Sends the points of a class observed. Without internet they wait on the phone and go by themselves
+     * when it is back. [done] is called either way.
+     */
+    fun give(path: String, fields: JsonObject, done: () -> Unit) {
+        if (path in _busy.value) return
+        _busy.update { it + path }
+        val bangla = Tongue.bangla
+        // Older points of the same class must not come after these.
+        giving?.cancel()
+        sending += scope.launch {
+            suspend fun keep() = waits { all -> all.filter { it.path != path || !path.matches(ONE_CLASS) } + Later(now(), path, fields) }
+            try {
+                post(path, bangla, fields)
+                // Points given before to the same class are older.
+                if (path.matches(ONE_CLASS)) waits { all -> all.filter { it.path != path } }
+                _said.value = bd.edu.ittc.my.util.say("Given to the trainee.")
+                done()
+            } catch (_: SignedOut) {
+                keep()
+                signedOut()
+            } catch (e: ApiException) {
+                if (e.code != NO_NETWORK) {
+                    _said.value = e.message
+                } else {
+                    keep()
+                    _said.value = bd.edu.ittc.my.util.say("No internet. The points are kept on this phone and go by themselves when it is back.")
+                    done()
+                }
+            } finally {
+                _busy.update { it - path }
+                giveLater()
+            }
+        }
+    }
+
+    /** What waits, one after another, until all of it is gone. */
+    fun giveLater() {
+        if (!teacher) return
+        if (giving?.isActive == true) {
+            wake.trySend(Unit)
+            return
+        }
+        giving = scope.launch {
+            waits { it }
+            while (true) {
+                val one = _later.value?.firstOrNull() ?: return@launch
+                try {
+                    post(one.path, Tongue.bangla, one.fields)
+                    waits { it - one }
+                    _said.value = bd.edu.ittc.my.util.say("The points kept on this phone are given to the trainee.")
+                } catch (_: SignedOut) {
+                    return@launch
+                } catch (e: ApiException) {
+                    if (e.code in NOT_NOW) {
+                        withTimeoutOrNull(60_000) { wake.receive() }
+                    } else {
+                        // It will never be taken.
+                        waits { it - one }
+                        _said.value = bd.edu.ittc.my.util.say("Points kept on this phone were not taken: {0}", e.message)
+                    }
+                }
+            }
+        }
     }
 
     private val _busy = MutableStateFlow<Set<String>>(emptySet())
@@ -351,6 +474,9 @@ class Academic(
         jobs.values.forEach { it.cancel() }
         jobs.clear()
         ahead?.cancel()
+        giving?.cancel()
+        _later.value = null
+        _busy.value = emptySet()
         sending.forEach { it.cancel() }
         sending.clear()
         drafts.clear()
@@ -371,6 +497,12 @@ class Academic(
         const val AHEAD_AFTER = 2000L
         const val MOST_SUBJECTS = 8
         const val SUBJECTS = "learn/subjects"
+        const val TEACHING = "learn/teaching"
+
+        /** A class the trainee wrote: it has its own number. */
+        val ONE_CLASS = Regex(".*/observe/\\d+/\\d+")
+        val NOT_NOW = setOf(NO_NETWORK, "failed", "unavailable", "too_many_requests")
+        val STAFF_AHEAD = listOf("learn/routine", TEACHING, "learn/work", SUBJECTS, "learn/materials")
         val AHEAD = listOf("learn/routine", "learn/work", SUBJECTS, "learn/materials", "learn/marks", "learn/attendance")
     }
 }

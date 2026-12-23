@@ -26,11 +26,16 @@ import androidx.lifecycle.viewModelScope
 import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.Session
 import bd.edu.ittc.my.api.Student
+import bd.edu.ittc.my.learn.Form
+import bd.edu.ittc.my.learn.Later
 import bd.edu.ittc.my.learn.LearnClient
 import bd.edu.ittc.my.learn.LinkTo
 import bd.edu.ittc.my.learn.MemoryLearnStore
+import bd.edu.ittc.my.learn.Pin
+import bd.edu.ittc.my.learn.flat
 import bd.edu.ittc.my.learn.News
 import bd.edu.ittc.my.learn.fileName
+import bd.edu.ittc.my.learn.isDrawn
 import bd.edu.ittc.my.learn.isNight
 import bd.edu.ittc.my.learn.toTell
 import bd.edu.ittc.my.learn.learnPage
@@ -65,6 +70,8 @@ import org.junit.Test
 class LearnTest {
     private val site = "https://college.test/web"
     private val server = MockWebServer()
+    // The phone keeps a teacher's cookies.
+    private val phone = LearnClient.Cookies()
     private val started = mutableListOf<AppViewModel>()
 
     @Before fun setUp() {
@@ -398,7 +405,7 @@ class LearnTest {
         val kept = if (signedIn) Snapshot(students = listOf(student), studentId = "s1") else null
         return AppViewModel(
             api, Auth(api, MemorySessionStore(session)), versionCode = 1, offline = MemorySnapshotStore(kept),
-            learn = LearnClient(server.url("/web").toString()), learnStore = store,
+            learn = LearnClient(server.url("/web").toString()), learnStore = store, staffLearn = LearnClient(server.url("/web").toString(), jar = { phone }),
         ).also { started += it }
     }
 
@@ -433,16 +440,166 @@ class LearnTest {
         assertEquals(false, (vm.screen.value as Screen.Home).learn)
     }
 
+    /** The LMS for a teacher: [password] signs in, "office" only as far as a password of their own. */
+    private fun staffRoom(sent: MutableList<String>, page: (String, RecordedRequest) -> MockResponse) {
+        var password = "office"
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.url.encodedPath.removePrefix("/web/")
+                val body = request.body?.utf8().orEmpty()
+                val cookie = request.headers["Cookie"]
+                fun json(text: String, vararg headers: String) = MockResponse(body = text, headers = Headers.headersOf(*headers))
+                if (request.method != "GET") sent += "$path $body"
+                return when {
+                    path == "app-api/v1/config" || path.startsWith("/app-api") -> MockResponse(body = """{"login":{"password":true}}""")
+                    path == "learn/app" -> MockResponse(body = """{"open":true}""")
+                    path == "learn/login" && request.method == "GET" -> json("""{"page":"login","open":true,"csrf":"in"}""")
+                    path == "learn/login" -> when {
+                        !body.contains(password) -> MockResponse(code = 422, body = """{"message":"m","errors":{"who":["Not right."]}}""")
+                        password == "office" -> json("""{"to":"learn/login/password"}""", "Set-Cookie", "t=first; path=/")
+                        else -> json("""{"to":"learn"}""", "Set-Cookie", "t=in; path=/")
+                    }
+                    path == "learn/login/password" && request.method == "GET" -> json("""{"page":"password","csrf":"$cookie"}""")
+                    path == "learn/login/password" -> json("""{"to":"learn"}""", "Set-Cookie", "t=in; path=/").also { password = "my own words" }
+                    cookie != "t=in" -> MockResponse(code = 401, body = "{}")
+                    path == "learn/logout" -> json("""{"to":"learn/login"}""")
+                    else -> page(path, request)
+                }
+            }
+        }
+    }
+
     @Test fun `teachers have their own way in, and it is remembered`() = runBlocking {
-        answers { MockResponse(body = """{"open":true}""") }
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        staffRoom(sent) { path, _ -> MockResponse(body = """{"page":"${if (path == TODAY) "teacher.today" else "x"}","csrf":"c","name":"Sample"}""") }
         val store = MemoryLearnStore()
         val vm = vm(signedIn = false, store)
         withTimeout(5000) { vm.learnOpen.first { it } }
         vm.openTeacher()
-        assertEquals(Screen.Teacher, vm.screen.value)
+        suspend fun entry(done: (Screen.TeacherEntry) -> Boolean) = withTimeout(5000) { vm.screen.first { it is Screen.TeacherEntry && done(it) } }
+        vm.teacherLogin()
+        entry { it.error != null }
+        assertEquals(false, store.teacher)
+        vm.onTeacher { it.copy(who = "০১৭00000000", password = "wrong") }
+        vm.teacherLogin()
+        entry { it.error == "Not right." }
+        vm.onTeacher { it.copy(password = "office") }
+        vm.teacherLogin()
+        entry { it.first }
+        // Not in before the office's password is changed.
+        assertEquals(false, store.teacher)
+        vm.onTeacher { it.copy(new = "my own words", again = "my own word") }
+        vm.teacherLogin()
+        entry { it.error != null }
+        vm.onTeacher { it.copy(again = "my own words") }
+        vm.teacherLogin()
+        withTimeout(5000) { vm.screen.first { it == Screen.Teacher } }
+        assertEquals("teacher.today", vm.staff!!.leaf(TODAY).sheet!!.frame.page)
+        assertTrue(store.teacher)
+        assertEquals("01700000000", store.owner)
+        assertEquals("""learn/login {"who":"01700000000","password":"office"}""", sent[1])
         assertEquals(Screen.Teacher, vm(signedIn = false, store).screen.value)
         vm.leaveTeacher()
         withTimeout(5000) { vm.screen.first { it is Screen.Password } }
         assertEquals(false, store.teacher)
+        assertEquals("learn/logout {}", sent.last())
+    }
+
+    @Test fun `a teacher whose sign-in ran out signs in again, and another one sees nothing of theirs`() = runBlocking {
+        staffRoom(mutableListOf()) { _, _ -> MockResponse(code = 401) }
+        val store = MemoryLearnStore().apply {
+            teacher = true
+            owner = "01700000000"
+            keep("teacher/learn", Sheet("""{"page":"teacher.today","name":"Kept"}"""))
+        }
+        val vm = vm(signedIn = false, store)
+        val s = withTimeout(5000) { vm.screen.first { it is Screen.TeacherEntry } } as Screen.TeacherEntry
+        assertEquals("01700000000", s.who)
+        assertTrue(s.error != null)
+        vm.onTeacher { it.copy(who = "T-2", password = "office") }
+        vm.teacherLogin()
+        withTimeout(5000) { vm.screen.first { (it as? Screen.TeacherEntry)?.first == true } }
+        vm.onTeacher { it.copy(new = "my own words", again = "my own words") }
+        vm.teacherLogin()
+        withTimeout(5000) { while (store.owner != "T-2") delay(20) }
+        assertEquals(emptyMap<String, Sheet>(), store.pages)
+    }
+
+    /** A teacher's pages, signed in already. [answer]: to what is sent. */
+    private fun staff(scope: kotlinx.coroutines.CoroutineScope, store: MemoryLearnStore, there: () -> Boolean = { true }, answer: (RecordedRequest) -> MockResponse): Academic {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = if (request.method == "GET") MockResponse(body = """{"page":"teacher.observe","csrf":"c"}""") else answer(request)
+        }
+        val http = okhttp3.OkHttpClient.Builder().addInterceptor { if (there() || it.request().method == "GET") it.proceed(it.request()) else throw java.io.IOException("away") }.build()
+        return Academic(scope, LearnClient(server.url("/web").toString(), http = http), store, { "teacher" }, null, {}, { 1L })
+    }
+
+    @Test fun `points given without internet wait on the phone and go when it is back`() = runBlocking {
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        var there = false
+        val store = MemoryLearnStore()
+        val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.Default + kotlinx.coroutines.Job())
+        val lms = staff(scope, store, { there }) { r ->
+            sent += r.url.encodedPath.substringAfter("observe/") + " " + r.body!!.utf8()
+            MockResponse(code = 204)
+        }
+        fun points(n: Int) = JsonObject(mapOf("points" to JsonPrimitive(n)))
+        suspend fun give(path: String, n: Int) {
+            var done = false
+            lms.give(path, points(n)) { done = true }
+            withTimeout(5000) { while (!done || path in lms.busy.value) delay(10) }
+        }
+        give("learn/teaching/observe/3/9", 1)
+        // The same class again: only the newer points stay. Classes not written by the trainee are each their own.
+        give("learn/teaching/observe/3/9", 2)
+        give("learn/teaching/observe/3", 3)
+        give("learn/teaching/observe/3", 4)
+        assertEquals(listOf(2, 3, 4), store.later.map { it.fields.getValue("points").toString().toInt() })
+        lms.forget()
+        there = true
+        lms.giveLater()
+        withTimeout(5000) { lms.later.first { it != null && it.isEmpty() } }
+        assertEquals(listOf("3/9 {\"points\":2}", "3 {\"points\":3}", "3 {\"points\":4}"), sent)
+        assertEquals(emptyList<Later>(), store.later)
+        scope.coroutineContext.job.cancelAndJoin()
+    }
+
+    @Test fun `points the website refuses do not wait for ever`() = runBlocking {
+        val store = MemoryLearnStore().apply { later = listOf(Later(1, "learn/teaching/observe/3/9", JsonObject(emptyMap()))) }
+        val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.Default + kotlinx.coroutines.Job())
+        val lms = staff(scope, store) { MockResponse(code = 422, body = """{"message":"m","errors":{"points":["Points are missing."]}}""") }
+        lms.giveLater()
+        withTimeout(5000) { lms.later.first { it != null && it.isEmpty() } }
+        assertTrue(withTimeout(5000) { lms.said.first { it != null } }!!.endsWith("Points are missing."))
+        scope.coroutineContext.job.cancelAndJoin()
+    }
+
+    @Test fun `with a file a form's lists go as the website reads them`() = runBlocking {
+        val fields = kotlinx.serialization.json.Json.parseToJsonElement("""{"rubric":[["Aim",5],["Method","5"]],"marks":{"7":{"mid":"8"}},"none":null}""") as JsonObject
+        assertEquals(listOf("rubric[0][0]" to "Aim", "rubric[0][1]" to "5", "rubric[1][0]" to "Method", "rubric[1][1]" to "5", "marks[7][mid]" to "8"), flat(fields))
+    }
+
+    @Test fun `a form sends what is seen, in the website's words`() {
+        val fields = listOf(
+            Form.Field("text", "title", value = "Old"),
+            Form.Field("number", "points", value = "10"),
+            Form.Field("check", "hidden", value = "1"),
+            Form.Field("file", "file"),
+            Form.Field("points", "rubric", rows = listOf(listOf("Aim", "5"))),
+            Form.Field("answers", "options", value = "1", rows = listOf(listOf("A"), listOf("B"))),
+            Form.Field("pick", "questions", picked = listOf(3, 4)),
+        )
+        val typed = mapOf("title" to " New ", "points" to "২০", "rubric[1][0]" to "Method", "rubric[1][1]" to "৫", "rubric.count" to "2", "options" to "0", "questions" to "4,5")
+        assertEquals(
+            """{"title":"New","points":"20","hidden":"1","rubric":[["Aim","5"],["Method","5"]],"options":["A","B","",""],"right":"0","questions":[4,5]}""",
+            bd.edu.ittc.my.ui.bodyOf(fields, typed::get).toString(),
+        )
+        assertEquals("""[{"f":4,"p":0,"x":0.5,"y":0.25,"k":"ok","t":""}]""", bd.edu.ittc.my.ui.pinsText(listOf(Pin(4, 0, 0.5f, 0.25f, "ok", ""))))
+        // Late: 10% off, in halves.
+        assertEquals(13.5, bd.edu.ittc.my.ui.sumOf(listOf(8.0, null, 7.0), 10.0), 0.0)
+    }
+
+    @Test fun `a teacher's pages are the app's own`() {
+        listOf("learn/work/edit", "learn/work/edit/4", "learn/work/paper/9", "learn/quizzes/edit?subject=2", "learn/quizzes/bank", "learn/quizzes/bank/2", "learn/quizzes/bank/2/7", "learn/subjects/2/edit-lesson", "learn/subjects/2/edit-material/8?lesson=1", "learn/attendance/5/2026-12-23", "learn/teaching/portfolio", "learn/teaching/portfolio/3", "learn/teaching/observe/3", "learn/teaching/observe/3/9").forEach { assertTrue(it, isDrawn(it)) }
     }
 }

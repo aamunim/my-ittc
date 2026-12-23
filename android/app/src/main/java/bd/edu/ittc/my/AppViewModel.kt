@@ -1,57 +1,60 @@
 package bd.edu.ittc.my
 
-import bd.edu.ittc.my.learn.inTongue
-import bd.edu.ittc.my.util.Tongue
-import bd.edu.ittc.my.util.say
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.ApiException
-import bd.edu.ittc.my.api.NO_NETWORK
 import bd.edu.ittc.my.api.Fees
 import bd.edu.ittc.my.api.Helpline
 import bd.edu.ittc.my.api.HomeData
 import bd.edu.ittc.my.api.IdCardInfo
-import bd.edu.ittc.my.api.Profile
-import bd.edu.ittc.my.api.Statement
 import bd.edu.ittc.my.api.Institution
 import bd.edu.ittc.my.api.Login
+import bd.edu.ittc.my.api.NO_NETWORK
+import bd.edu.ittc.my.api.Payment
+import bd.edu.ittc.my.api.Profile
+import bd.edu.ittc.my.api.Receipt
+import bd.edu.ittc.my.api.Statement
+import bd.edu.ittc.my.api.Student
 import bd.edu.ittc.my.brand.Brand
 import bd.edu.ittc.my.brand.BrandStore
-import bd.edu.ittc.my.api.Payment
-import bd.edu.ittc.my.api.Receipt
-import bd.edu.ittc.my.api.Student
 import bd.edu.ittc.my.learn.Academic
 import bd.edu.ittc.my.learn.Door
-import bd.edu.ittc.my.learn.TODAY
 import bd.edu.ittc.my.learn.LearnClient
 import bd.edu.ittc.my.learn.LearnStore
 import bd.edu.ittc.my.learn.MemoryLearnStore
+import bd.edu.ittc.my.learn.TODAY
+import bd.edu.ittc.my.learn.inTongue
 import bd.edu.ittc.my.learn.startAt
 import bd.edu.ittc.my.session.Auth
 import bd.edu.ittc.my.session.MemorySnapshotStore
 import bd.edu.ittc.my.session.SignedOut
 import bd.edu.ittc.my.session.Snapshot
 import bd.edu.ittc.my.session.SnapshotStore
+import bd.edu.ittc.my.util.Tongue
+import bd.edu.ittc.my.util.latinDigits
 import bd.edu.ittc.my.util.newPasswordProblem
 import bd.edu.ittc.my.util.normalizePhone
 import bd.edu.ittc.my.util.readCode
 import bd.edu.ittc.my.util.readRoll
+import bd.edu.ittc.my.util.say
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Base64
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.ZoneId
-import java.util.Base64
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
 
 /** Which screen, and what it shows. */
 enum class Page { Dashboard, Learn, Fees, Profile, IdCard, Statement }
@@ -76,8 +79,21 @@ sealed interface Screen {
     data object Starting : Screen
     data class Problem(val message: String) : Screen
     data object UpdateNeeded : Screen
-    /** A teacher: the LMS and nothing else. */
+    /** A teacher, signed in: the LMS and nothing else. */
     data object Teacher : Screen
+    /**
+     * A teacher's sign-in, with the mobile number and password of the LMS. [first]: the password is the
+     * office's, and they choose their own now.
+     */
+    data class TeacherEntry(
+        val who: String = "",
+        val password: String = "",
+        val first: Boolean = false,
+        val new: String = "",
+        val again: String = "",
+        val busy: Boolean = false,
+        val error: String? = null,
+    ) : Screen
     /** The SMS code. [passwordToo]: the roll number and password are a way in as well. */
     data class Phone(
         val phone: String = "",
@@ -182,6 +198,8 @@ class AppViewModel(
     private val learn: LearnClient? = null,
     private val learnStore: LearnStore = MemoryLearnStore(),
     private val now: () -> Long = { System.currentTimeMillis() },
+    /** The same LMS with a teacher's sign-in, which the phone remembers. */
+    private val staffLearn: LearnClient? = null,
 ) : ViewModel() {
     private val _screen = MutableStateFlow<Screen>(Screen.Starting)
     val screen: StateFlow<Screen> = _screen.asStateFlow()
@@ -216,6 +234,13 @@ class AppViewModel(
     /** The LMS's pages of this student. */
     val academic: Academic? = learn?.let { Academic(viewModelScope, it, learnStore, ::homeId, { homeId()?.let { id -> askDoor(id) } }, { _screen.value = signInScreen() }, now) }
 
+    /** The LMS's pages of the teacher who signed in on this phone. */
+    val staff: Academic? = staffLearn?.let {
+        Academic(viewModelScope, it, learnStore, { "teacher" }, null, {
+            if (_screen.value == Screen.Teacher) _screen.value = Screen.TeacherEntry(learnStore.owner, error = say("Please sign in again."))
+        }, now)
+    }
+
     private fun homeId(): String? = when (val s = _screen.value) {
         is Screen.Home -> s
         is Screen.Pay -> s.home
@@ -224,9 +249,6 @@ class AppViewModel(
         is Screen.NewPassword -> s.back
         else -> null
     }?.student?.id
-
-    /** The page a teacher last saw: it opens there again. */
-    var learnAt: String? = null
 
     /** The address that opens the website's own [page] of the LMS with this student's sign-in, or why it does not open. */
     suspend fun learnDoor(page: String): Pair<String?, String?> {
@@ -268,11 +290,6 @@ class AppViewModel(
     /** A page of the LMS a notification was pressed for, until it can be opened. */
     private var newsPage: String? = null
 
-    private val _learnTurn = MutableStateFlow(0)
-
-    /** Changes when the LMS is to open again at [learnAt]. */
-    val learnTurn: StateFlow<Int> = _learnTurn.asStateFlow()
-
     /** A notification of the LMS was pressed: open its page, now or when the student is known. */
     fun openNews(page: String) {
         newsPage = page
@@ -286,8 +303,7 @@ class AppViewModel(
             academic?.begin(page.removePrefix("bn/"))
             _screen.update { if (it is Screen.Home) it.copy(page = Page.Learn, notice = null) else it }
         } else if (s == Screen.Teacher) {
-            learnAt = page
-            _learnTurn.value++
+            staff?.begin(page.removePrefix("bn/"))
         } else {
             return
         }
@@ -307,16 +323,84 @@ class AppViewModel(
 
     fun openTeacher() {
         countdown?.cancel()
-        learnStore.teacher = true
-        learnStore.watch(true)
-        learnAt = null
-        _screen.value = Screen.Teacher
+        _screen.value = Screen.TeacherEntry()
     }
 
+    fun onTeacher(change: (Screen.TeacherEntry) -> Screen.TeacherEntry) = _screen.update { if (it is Screen.TeacherEntry && !it.busy) change(it).copy(error = null) else it }
+
+    /** Signs the teacher in, or takes the password of their own the first time. */
+    fun teacherLogin() {
+        val s = _screen.value as? Screen.TeacherEntry ?: return
+        if (s.busy) return
+        // One way of writing a number: whose points wait on the phone is known by it.
+        val who = latinDigits(s.who).trim().let { typed -> typed.filter(Char::isDigit).removePrefix("88").takeIf { it.length == 11 && typed.none(Char::isLetter) } ?: typed }
+        val wrong = when {
+            s.first && s.new.length < 8 -> say("The new password needs at least 8 characters.")
+            s.first && s.new == s.password -> say("Choose a password other than the office's.")
+            s.first && s.new != s.again -> say("The two passwords are not the same.")
+            !s.first && (who.isEmpty() || s.password.isEmpty()) -> say("Write your mobile number and password.")
+            else -> null
+        }
+        if (wrong != null) return _screen.update { if (it == s) s.copy(error = wrong) else it }
+        val busy = s.copy(busy = true, error = null)
+        _screen.value = busy
+        viewModelScope.launch {
+            try {
+                val client = staffLearn ?: return@launch
+                if (s.first) {
+                    client.password(s.password, s.new, Tongue.bangla)
+                } else if (client.login(who, s.password, Tongue.bangla)) {
+                    _screen.update { if (it == busy) s.copy(first = true, error = null) else it }
+                    return@launch
+                }
+                if (_screen.value != busy) return@launch
+                staff?.forget()
+                if (learnStore.owner != who) learnStore.sweep()
+                learnStore.owner = who
+                learnStore.teacher = true
+                learnStore.watch(true)
+                showTeacher()
+            } catch (e: ApiException) {
+                // The first sign-in ran out while the new password was typed.
+                val back = s.first && e.code == "unauthorized"
+                _screen.update { if (it == busy) s.copy(first = s.first && !back, new = if (back) "" else s.new, again = if (back) "" else s.again, error = if (back) say("Please sign in again.") else e.message) else it }
+            }
+        }
+    }
+
+    private fun showTeacher() {
+        _screen.value = Screen.Teacher
+        staff?.begin()
+        turnToNews()
+    }
+
+    /** Signs the teacher out; also back from the teachers' sign-in to the students'. */
     fun leaveTeacher() {
-        learnStore.clear()
-        learnAt = null
-        start()
+        val s = _screen.value
+        if (s is Screen.TeacherEntry && s.busy) return
+        viewModelScope.launch {
+            if (s == Screen.Teacher) {
+                _screen.value = Screen.Starting
+                staffLearn?.let { client ->
+                    // The website forgets the sign-in too. Without internet only the phone does.
+                    withTimeoutOrNull(4000) {
+                        try {
+                            client.send("POST", "learn/logout", client.page(TODAY).frame.csrf.orEmpty(), JsonObject(emptyMap()))
+                        } catch (_: ApiException) {
+                        }
+                    }
+                }
+            }
+            staff?.forget()
+            if (s == Screen.Teacher || learnStore.later.isEmpty()) {
+                learnStore.clear()
+            } else {
+                // Points of theirs still wait on this phone for them to sign in again.
+                learnStore.teacher = false
+                learnStore.watch(false)
+            }
+            start()
+        }
     }
 
     /**
@@ -326,8 +410,7 @@ class AppViewModel(
     fun start() {
         syncing?.cancel()
         if (!auth.signedIn && learnStore.teacher) {
-            _screen.value = Screen.Teacher
-            turnToNews()
+            showTeacher()
             return
         }
         val kept = if (auth.signedIn) offline.load() else null
@@ -533,7 +616,6 @@ class AppViewModel(
         academic?.forget()
         if (offline.load() != null) learnStore.clear()
         offline.save(null)
-        learnAt = null
         viewModelScope.launch {
             try {
                 learn?.let { _learnOpen.value = it.state().open }
@@ -969,6 +1051,7 @@ class AppViewModel(
 
     /** Back in the app while the payment page was open (the student closed the tab). */
     fun onResumed() {
+        if (_screen.value == Screen.Teacher) staff?.giveLater()
         if (_screen.value is Screen.Home && learnAskedAt > 0 && now() - learnAskedAt > 30 * 60_000) askLearn()
         val s = _screen.value as? Screen.PayResult ?: return
         if (s.phase == Phase.Waiting && System.currentTimeMillis() - payOpenedAt > 1500) checkPayment()
