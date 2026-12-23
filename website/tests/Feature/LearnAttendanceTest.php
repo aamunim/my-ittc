@@ -65,8 +65,17 @@ class LearnAttendanceTest extends LearnTestCase
         $this->staff()->get("/staff/lms/attendance?from=$day&to=$day")->assertSee('Second Trainee');
         $this->staff()->get('/staff/lms/attendance?to='.today()->subDay()->toDateString())->assertDontSee('Second Trainee');
         $this->staff()->get('/staff/lms/attendance?excel=1')->assertOk()->assertDownload();
+        // Two classes on a day, one of them missed; a month of its own; and one roll call.
+        RollCall::create(['subject_id' => $this->subject->id, 'day' => today(), 'starts_at' => '12:00', 'who' => 'x'])->students()->attach([$this->mate->id => ['state' => 'p']]);
+        $page = $this->staff()->get('/staff/lms/attendance');
+        $this->assertSame(['l', 's'], [$page->viewData('cells')[$this->me->id][$day][0], $page->viewData('cells')[$this->mate->id][$day][0]]);
+        $this->assertSame([$this->mate->id], $page->viewData('low')->keys()->all());
+        $this->staff()->get('/staff/lms/attendance?month=2020-01')->assertOk()->assertDontSee('Second Trainee');
+        $this->staff()->get('/staff/lms/attendance?month=all')->assertOk()->assertSee('Second Trainee');
+        $this->staff()->get('/staff/lms/attendance?month=x')->assertSessionHasErrors('month');
+        $this->staff()->get('/staff/lms/attendance/'.RollCall::first()->id, ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertSee('Second Trainee')->assertDontSee('<html', false);
         $this->class->delete();
-        $this->assertSame(1, RollCall::whereNull('class_id')->count());
+        $this->assertNull(RollCall::orderBy('id')->first()->class_id);
     }
 
     public function test_who_is_worth_a_call(): void

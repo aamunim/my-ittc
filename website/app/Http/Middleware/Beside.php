@@ -23,8 +23,8 @@ class Beside
             return response()->json(['to' => $response->headers->get('Location')]);
         }
         $why = $request->session()->pull('notice');
-        $request->session()->forget('ok');
+        $said = $request->session()->pull('ok');
 
-        return response()->json(['message' => $why], $why ? 422 : 200);
+        return response()->json(['message' => $why] + ($said ? ['said' => $said] : []), $why ? 422 : 200);
     }
 }

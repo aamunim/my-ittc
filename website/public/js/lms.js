@@ -380,6 +380,105 @@
     });
   }
 
+  // The routine: a class is dragged to another time or day, and a press on an empty place adds one there.
+  const calendar = document.getElementById('calendar');
+  if (calendar) {
+    const frame = calendar.parentElement; // it stays when the calendar is brought up to date
+    let held = null;
+    let ghost = null;
+    const clock = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+    const minutes = (at) => +at.slice(0, 2) * 60 + +at.slice(3, 5);
+    const told = (n) => t('{time}', { time: new Date(2000, 0, 1, 0, n).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) });
+    /** The minute of the day at this height, by so many minutes. */
+    const at = (day, y, by) => {
+      const box = day.getBoundingClientRect();
+      const cal = day.closest('.cal');
+      const n = ((y - box.top) / box.height) * +getComputedStyle(cal).getPropertyValue('--len');
+      return Math.max(0, +cal.dataset.first + Math.round(n / by) * by);
+    };
+    const place = (e) => {
+      const day = e.target.closest?.('.dayin');
+      return held && day ? [day, Math.min(at(day, e.clientY - held.grab, 5), 1439 - held.length)] : [];
+    };
+    const drop = () => {
+      ghost?.remove();
+      ghost = null;
+    };
+    const move = async (url, day, time, back) => {
+      const body = new FormData();
+      Object.entries({ _method: 'PUT', day, starts_at: time }).forEach((x) => body.append(...x));
+      const answer = await send(url, body, 'save');
+      if (answer.ok) {
+        document.activeElement.blur();
+        fresh();
+      }
+      say(answer.ok ? answer.data.said : answer.why, answer.ok && back);
+    };
+    frame.addEventListener('dragstart', (e) => {
+      const slot = e.target.closest?.('[data-move]');
+      if (!slot) return;
+      held = { slot, grab: e.clientY - slot.getBoundingClientRect().top, day: slot.parentElement.dataset.day, time: slot.dataset.at, length: +slot.style.getPropertyValue('--m') };
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', slot.querySelector('b').textContent);
+      setTimeout(() => slot.classList.add('held'));
+    });
+    frame.addEventListener('dragover', (e) => {
+      const [day, n] = place(e);
+      if (!day) return drop();
+      e.preventDefault();
+      ghost ??= Object.assign(document.createElement('i'), { className: 'ghost' });
+      if (ghost.parentElement !== day) day.append(ghost);
+      ghost.style.cssText = `--s:${n - +day.closest('.cal').dataset.first};--m:${held.length}`;
+      ghost.textContent = told(n);
+    });
+    frame.addEventListener('drop', (e) => {
+      const [day, n] = place(e);
+      if (!day) return;
+      e.preventDefault();
+      const { slot, day: was, time } = held;
+      if (day.dataset.day === was && n === minutes(time)) return;
+      const url = slot.dataset.move;
+      move(url, day.dataset.day, clock(n), () => move(url, was, time));
+    });
+    document.addEventListener('dragend', () => {
+      held?.slot.classList.remove('held');
+      held = null;
+      drop();
+    });
+    frame.addEventListener('click', (e) => {
+      if (!e.target.matches('.dayin') || !matchMedia('(min-width:701px)').matches || !document.getElementById('pane').hidden) return;
+      const url = new URL(e.target.closest('.cal').dataset.new);
+      url.searchParams.set('on', e.target.dataset.day);
+      url.searchParams.set('at', clock(Math.floor(at(e.target, e.clientY, 5) / 30) * 30));
+      let link = frame.querySelector('[data-there]');
+      if (!link) {
+        link = Object.assign(document.createElement('a'), { hidden: true });
+        link.dataset.pane = link.dataset.there = '';
+        frame.append(link);
+      }
+      link.href = url;
+      // After this press, which would shut the panel again.
+      setTimeout(() => link.click());
+    });
+  }
+
+  // A box that leaves only the trainees with these words in the lists below it.
+  document.addEventListener('input', (e) => {
+    if (!e.target.matches('[data-only]')) return;
+    const words = e.target.value.trim().toLocaleLowerCase().replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d));
+    e.target.parentElement.querySelectorAll('.ticks').forEach((box) => {
+      let any = false;
+      box.querySelectorAll('label').forEach((label) => {
+        const is = label.textContent.toLocaleLowerCase().replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d)).includes(words);
+        label.classList.toggle('gone', !is);
+        any ||= is;
+      });
+      box.classList.toggle('gone', !any);
+      if (words && any) box.open = true;
+    });
+  });
+  document.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.matches?.('[data-only]') && e.preventDefault());
+
   // A long form in steps: each is looked at before the next one opens. Without this script all of them are there.
   const steps = document.querySelector('[data-steps]');
   if (steps) {
@@ -540,7 +639,7 @@
       }
     } else if (e.target.closest('[data-shut]') || !pane.contains(e.target)) shut();
   });
-  inside.addEventListener('input', (e) => e.target.closest('[data-send]') && (typed = true));
+  inside.addEventListener('input', (e) => e.target.closest('[data-send]') && !e.target.matches('[data-only]') && (typed = true));
   addEventListener('beforeunload', (e) => typed && e.preventDefault());
 
   // The parts of a panel, one at a time.

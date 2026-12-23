@@ -101,10 +101,21 @@ class LearnTeachingTest extends LearnTestCase
         $this->staff()->post("/staff/lms/school/$new->id", ['name' => 'নতুন স্কুল', 'students' => [$mate->id]]);
         $this->assertNull($this->me->refresh()->school_id);
         Taught::create(['student_id' => $mate->id, 'school_id' => $new->id, 'day' => today(), 'topic' => 'Nouns', 'class' => 'Six']);
-        $this->staff()->get("/staff/lms/school/$new->id")->assertOk()->assertSee('পোর্টফোলিও');
+        $this->staff()->get("/staff/lms/school/$new->id")->assertOk()->assertSee('১টা ক্লাস');
+        $this->staff()->get('/staff/lms/schools')->assertOk()->assertSee('পোর্টফোলিও');
         $this->staff()->get("/staff/lms/portfolio/$mate->id")->assertOk()->assertSee('Nouns');
         $this->staff()->delete("/staff/lms/school/$new->id")->assertSessionHas('ok');
         $this->assertNull(Taught::sole()->school_id);
+        // Only those who have none are given one.
+        $this->staff()->get('/staff/lms/schools/give')->assertOk()->assertSee('ITTC-০০০২');
+        $this->staff()->post('/staff/lms/schools/give', ['school_id' => $this->school->id])->assertSessionHasErrors('students');
+        $this->me->update(['school_id' => $this->school->id]);
+        $last = School::create(['name' => 'শেষ স্কুল']);
+        $this->staff()->post('/staff/lms/schools/give', ['school_id' => $last->id, 'students' => [$this->me->id, $mate->id]])->assertSessionHas('ok', '১ জন প্রশিক্ষণার্থীর স্কুল ঠিক হলো।');
+        $this->assertSame([$this->school->id, $last->id], [$this->me->refresh()->school_id, $mate->refresh()->school_id]);
+        $list = fn (string $query) => $this->staff()->get("/staff/lms/schools?$query")->assertOk()->viewData('students')->pluck('id')->all();
+        $this->assertSame([$mate->id], $list("school=$last->id"));
+        $this->assertSame([$mate->id], $list('q='.urlencode('০০০২')));
         $this->staff()->put('/staff/lms/schools', ['classes' => 30])->assertSessionHas('ok');
         $this->assertSame(30, Taught::goal());
     }
