@@ -25,6 +25,6 @@
   .ways4 .long{display:none}
   body:has(.ways4){padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
   .helpline{right:14px;bottom:calc(84px + env(safe-area-inset-bottom,0px))}
-  body:has(.ways4) .toast{bottom:88px}
+  body:has(.ways4) .toast{bottom:88px}body:has(.ways4) :is(.pdfbar,.steps.stay){bottom:calc(84px + env(safe-area-inset-bottom,0px));margin-right:84px}body:has(.ways4) .pdfbar{margin-right:auto}
 }
 @media print{.ways4,.helpline{display:none!important}}
