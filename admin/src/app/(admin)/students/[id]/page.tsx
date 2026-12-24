@@ -5,7 +5,7 @@ import { ApprovalCard } from "@/app/(admin)/approvals/approval-card";
 import { loadApprovals } from "@/app/(admin)/approvals/load";
 import { Badge, Card, EmptyState, Table, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
-import { APPROVAL_STATUS } from "@/lib/approvals";
+import { APPROVAL_STATUS, isCancellable } from "@/lib/approvals";
 import { bnDate, bnDateTime, bnNumber, taka, todayDhaka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES, ENTRY_KIND_NAMES, METHOD_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { photoLinks } from "@/lib/photo";
@@ -86,6 +86,12 @@ const DONE: Record<string, string> = {
   get discount() {
     return say("The discount has been given.", "ডিসকাউন্ট দেওয়া হয়েছে।");
   },
+  get cancelled() {
+    return say("The entry has been cancelled.", "এন্ট্রি বাতিল হয়েছে।");
+  },
+  get cancel_pending() {
+    return say("The request to cancel the entry has gone for approval. The dues go down once someone else approves.", "এন্ট্রি বাতিলের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে বাকি কমবে।");
+  },
   get discount_pending() {
     return say("The request for a discount has gone for approval. The dues go down once someone else approves.", "ডিসকাউন্টের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে বাকি কমবে।");
   },
@@ -157,7 +163,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
         .order("serial", { ascending: false }),
       supabase
         .from("approvals")
-        .select("id, kind, status, amount, approved_amount, requested_at, requested_by, decided_at, decided_by")
+        .select("id, kind, status, entry_id, amount, approved_amount, requested_at, requested_by, decided_at, decided_by")
         .eq("student_id", id)
         .order("requested_at", { ascending: false })
         .limit(50),
@@ -188,11 +194,13 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const instRows = installments.data ?? [];
   const installmentLabel = new Map(instRows.map((i) => [i.installment_id, i.label]));
   const entryRows = entries.data ?? [];
-  // Both steps of a late fee on one installment add up.
+  const reversedIds = new Set(entryRows.flatMap((e) => (e.reverses_id ? [e.reverses_id] : [])));
+  const waitingIds = new Set((approvals.data ?? []).flatMap((a) => (a.status === "pending" && a.entry_id ? [a.entry_id] : [])));
+  // Both steps of a late fee on one installment add up; a waived one is not asked for.
   const lateFee = new Map<string, number>();
   const lateEntry = new Set<string>();
   for (const x of lateFees.data ?? []) {
-    lateFee.set(x.installment_id, (lateFee.get(x.installment_id) ?? 0) + Number(x.amount));
+    if (!reversedIds.has(x.entry_id)) lateFee.set(x.installment_id, (lateFee.get(x.installment_id) ?? 0) + Number(x.amount));
     lateEntry.add(x.entry_id);
   }
   // A late fee taken back is still a late fee, not part of the installment's own charge.
@@ -207,6 +215,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     balance: Number(b?.balance ?? 0),
   };
   const live = s.status !== "archived";
+  const canCancelEntries = can(staff.role, "approve") && live;
   const canPay = can(staff.role, "takePayment") && live;
 
   const cards: CardRow[] = (cardRows.data ?? []).map((c) => ({
@@ -596,6 +605,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                     {say("Due after this", "এরপর বাকি")}
                   </th>
                   <th scope="col">{say("Note", "নোট")}</th>
+                  {canCancelEntries ? <th scope="col" aria-label={say("Cancel", "বাতিল")} /> : null}
                 </tr>
               </thead>
               <tbody>
@@ -611,6 +621,16 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                             {" "}
                             <Badge tone="warn">{say("Reversed entry", "উল্টো এন্ট্রি")}</Badge>
                           </>
+                        ) : reversedIds.has(e.id) ? (
+                          <>
+                            {" "}
+                            <Badge>{say("Cancelled", "বাতিল")}</Badge>
+                          </>
+                        ) : waitingIds.has(e.id) ? (
+                          <>
+                            {" "}
+                            <Badge tone="warn">{say("Waiting for approval", "অনুমোদনের অপেক্ষায়")}</Badge>
+                          </>
                         ) : null}
                       </td>
                       <td>
@@ -622,6 +642,15 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                       </td>
                       <td className="text-right font-semibold whitespace-nowrap">{taka(after[i])}</td>
                       <td className="text-muted">{e.note ?? ""}</td>
+                      {canCancelEntries ? (
+                        <td className="text-right">
+                          {isCancellable(e) && !reversedIds.has(e.id) && !waitingIds.has(e.id) ? (
+                            <Link href={`/students/${s.id}/cancel-entry/${e.id}`} className={`${btn.link} text-sm`}>
+                              {say("Cancel", "বাতিল করুন")}
+                            </Link>
+                          ) : null}
+                        </td>
+                      ) : null}
                     </tr>
                   ));
                 })()}

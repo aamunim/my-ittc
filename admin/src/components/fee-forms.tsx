@@ -783,3 +783,78 @@ function DiscountFields({
     </form>
   );
 }
+
+/** Cancel one ledger entry: only the reason is asked. */
+export function CancelEntryForm({
+  action,
+  needsApproval,
+  threshold,
+  requestId,
+  cancelHref,
+}: {
+  action: Action;
+  needsApproval: boolean;
+  threshold: number;
+  requestId: string;
+  cancelHref: string;
+}) {
+  const [state, formAction] = useMoneyAction(action);
+  const key = useResponseKey(state);
+  return (
+    <CancelEntryFields
+      key={key}
+      formAction={formAction}
+      state={state}
+      needsApproval={needsApproval}
+      threshold={threshold}
+      requestId={requestId}
+      cancelHref={cancelHref}
+    />
+  );
+}
+
+function CancelEntryFields({
+  formAction,
+  state,
+  needsApproval,
+  threshold,
+  requestId,
+  cancelHref,
+}: {
+  formAction: (fd: FormData) => void;
+  state: MoneyFormState;
+  needsApproval: boolean;
+  threshold: number;
+  requestId: string;
+  cancelHref: string;
+}) {
+  const v = state?.values ?? {};
+  const [rid, setRid] = useState(v.request_id ?? requestId);
+  return (
+    <form action={formAction} onChange={() => setRid(newRequestId())} className="flex max-w-2xl flex-col gap-4">
+      <input type="hidden" name="request_id" value={rid} />
+      {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
+      <Field
+        label={say("Reason", "কারণ")}
+        hint={say("Why, and who said so. The ledger and the audit log will show it.", "কেন, কার কথায়। হিসাবের খাতা আর অডিটে দেখাবে।")}
+        error={state?.errors?.reason}
+      >
+        <input name="reason" defaultValue={v.reason ?? ""} maxLength={300} className={inputClass} />
+      </Field>
+      {needsApproval ? (
+        <Notice tone="warn">
+          {say(
+            `With the discounts and cancelled charges of the last 30 days this is more than ${taka(threshold)}, so it will not apply now: it applies once someone else approves.`,
+            `গত ৩০ দিনের ছাড় ও বাতিল চার্জ মিলিয়ে এটা ${taka(threshold)}-এর বেশি, তাই এখনই বসবে না: অন্য একজন অনুমোদন দিলে বসবে।`,
+          )}
+        </Notice>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <SubmitButton>{needsApproval ? say("Send for approval", "অনুমোদনে পাঠান") : say("Cancel this entry", "এন্ট্রি বাতিল করুন")}</SubmitButton>
+        <Link href={cancelHref} className={btn.secondary}>
+          {say("Go back", "ফিরে যান")}
+        </Link>
+      </div>
+    </form>
+  );
+}

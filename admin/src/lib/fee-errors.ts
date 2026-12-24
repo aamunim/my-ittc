@@ -139,6 +139,18 @@ const MESSAGES: Record<string, string> = {
   get no_open_receipt_series() {
     return say("No receipt number series is active. Start one in Settings → Receipts.", "রসিদ নম্বরের কোনো চালু সিরিজ নেই। সেটিং → রসিদে নতুন সিরিজ চালু করুন।");
   },
+  get entry_not_found() {
+    return say("The ledger entry was not found.", "খাতার এন্ট্রিটি পাওয়া যায়নি।");
+  },
+  get entry_not_reversible() {
+    return say("Only a charge, a late fee or a discount can be cancelled here. For a payment, cancel its receipt.", "এখান থেকে শুধু চার্জ, বিলম্ব ফি বা ডিসকাউন্ট বাতিল করা যায়। টাকা জমা হলে তার রসিদ বাতিল করুন।");
+  },
+  get entry_already_reversed() {
+    return say("This entry has already been cancelled.", "এই এন্ট্রি আগেই বাতিল হয়েছে।");
+  },
+  get charge_already_settled() {
+    return say("Some or all of this charge has already been paid or discounted, so it cannot be cancelled. To let go of what is left, give a discount.", "এই চার্জের কিছু বা পুরোটা আগেই জমা বা ছাড় হয়ে গেছে, তাই বাতিল করা যায় না। যা বাকি আছে তা মাফ করতে ডিসকাউন্ট দিন।");
+  },
   get request_id_reused() {
     return say("This form has already been sent. Open the page again and retry.", "এই ফর্মটি আগেই জমা হয়েছে। পাতাটি আবার খুলে চেষ্টা করুন।");
   },

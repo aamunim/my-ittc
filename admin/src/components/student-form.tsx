@@ -125,7 +125,7 @@ function StudentFields({
       <Field label={say("Guardian's name", "অভিভাবকের নাম")} error={e.guardian_name}>
         <input name="guardian_name" defaultValue={defaults.guardian_name ?? ""} maxLength={120} className={inputClass} />
       </Field>
-      <Field label={say("Guardian's mobile", "অভিভাবকের মোবাইল")} hint={say("This number can also see the account in the app", "এই নম্বরেও অ্যাপে হিসাব দেখা যাবে")} error={e.guardian_phone}>
+      <Field label={say("Guardian's mobile", "অভিভাবকের মোবাইল")} hint={say("SMS about dues goes here first. Only the student's own number signs in to the app", "বকেয়ার SMS আগে এই নম্বরে যায়। অ্যাপে ঢোকা যায় শুধু স্টুডেন্টের নিজের নম্বরে")} error={e.guardian_phone}>
         <input
           name="guardian_phone"
           type="tel"

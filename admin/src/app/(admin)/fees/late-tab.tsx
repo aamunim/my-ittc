@@ -133,7 +133,7 @@ export async function LateTab({ editable, settingsEditable }: { editable: boolea
         <div>
           <h2 className="text-lg font-semibold">{say("Who will not get it", "যাদের উপর বসবে না")}</h2>
           <p className="text-sm text-muted">
-            {say("Students here, everyone on a plan, everyone in a course, or everyone with a discount rule are left out of late fees. Fees already added are not taken off; to waive one, cancel its line in the student's ledger.", "এখানে রাখা স্টুডেন্ট, প্ল্যানের সবাই, কোর্সের সবাই, বা ছাড়ের নিয়মে ছাড় পাওয়া সবাই বিলম্ব ফি থেকে বাদ। আগে বসা ফি এতে উঠে যায় না; সেটা মাফ করতে স্টুডেন্টের খাতার লাইনটা বাতিল করুন।")}
+            {say("Students here, everyone on a plan, everyone in a course, or everyone with a discount rule are left out of late fees. Fees already added are not taken off; to waive one, open the student's Ledger and press Cancel on its line.", "এখানে রাখা স্টুডেন্ট, প্ল্যানের সবাই, কোর্সের সবাই, বা ছাড়ের নিয়মে ছাড় পাওয়া সবাই বিলম্ব ফি থেকে বাদ। আগে বসা ফি এতে উঠে যায় না; সেটা মাফ করতে স্টুডেন্টের হিসাবের খাতা খুলে ওই লাইনে বাতিল চাপুন।")}
           </p>
         </div>
         {exempt.length === 0 ? (
