@@ -181,6 +181,7 @@ Route::middleware(['web', AnswerApp::class.':app'])->prefix('staff')->group(func
             Route::post('file/{item}', 'saveItem')->name('item');
             Route::delete('file/{item}', 'deleteItem');
             Route::post('version/{version}', 'use')->name('use');
+            Route::delete('version/{version}', 'deleteVersion');
         });
 
         Route::prefix('lms')->name('lms.')->middleware(Beside::class)->group(function () {

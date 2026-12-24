@@ -14,7 +14,7 @@
     @if ($can || $many)<details class="more"><summary>{{ $can ? __('Change').($many ? ', '.__('earlier versions') : '') : __('Earlier versions') }}</summary>
         @if ($many)
             <ul class="olds">@foreach ($i->versions->reverse() as $old)<li><span>{{ __('Version :n', ['n' => $n($i->versions->search(fn ($x) => $x->is($old)) + 1)]) }} <small>{{ $old->who }}, {{ Local::shortDate($old->created_at) }}</small></span><a href="{{ $file($old, ['download' => 1]) }}">{{ __('Download') }}</a>
-                @if ($old->is($v))<em class="tag g">{{ __('In use') }}</em>@elseif ($can)<form method="post" action="{{ route("$area.use", $old) }}">@csrf<button class="link">{{ __('Use this again') }}</button></form>@endif</li>@endforeach</ul>
+                @if ($old->is($v))<em class="tag g">{{ __('In use') }}</em>@elseif ($can)<form method="post" action="{{ route("$area.use", $old) }}">@csrf<button class="link">{{ __('Use this again') }}</button></form>@if (! $teacher)<form method="post" action="{{ route("$area.use", $old) }}" data-ask="{{ __('Delete this earlier version? It stays in the trash for 30 days.') }}">@csrf @method('DELETE')<button class="link danger">{{ __('Delete') }}</button></form>@endif @endif</li>@endforeach</ul>
         @endif
         @if ($can)
         <form method="post" action="{{ route("$area.item", $i) }}" enctype="multipart/form-data">@csrf
@@ -27,7 +27,7 @@
             </div>
             <button class="btn small">{{ __('Save') }}</button>
         </form>
-        @if (! $teacher || $i->isOf($teacher))<form class="gone" method="post" action="{{ route("$area.item", $i) }}" data-ask="{{ $many ? __(':title: delete it with its earlier versions? It cannot be brought back.', ['title' => $i->title]) : __(':title: delete it? It cannot be brought back.', ['title' => $i->title]) }}">@csrf @method('DELETE')<button class="link danger">{{ __('Delete') }}</button></form>@endif
+        @if (! $teacher || $i->isOf($teacher))<form class="gone" method="post" action="{{ route("$area.item", $i) }}" data-ask="{{ $many ? __(':title: delete it with its earlier versions? It stays in the trash for 30 days.', ['title' => $i->title]) : __(':title: delete it? It stays in the trash for 30 days.', ['title' => $i->title]) }}">@csrf @method('DELETE')<button class="link danger">{{ __('Delete') }}</button></form>@endif
         @endif
     </details>@endif
 </li>

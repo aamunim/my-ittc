@@ -19,7 +19,7 @@
             <div class="field"><label for="about">{{ __('What is covered') }}</label><textarea id="about" name="about" rows="3" maxlength="5000">{{ $lecture->about }}</textarea></div>
             <div class="field"><label for="tip">{{ __('A tip for the one who teaches it') }}</label><textarea id="tip" name="tip" rows="3" maxlength="5000">{{ $lecture->tip }}</textarea></div>
             <button class="btn">{{ __('Save') }}</button></form>
-        @if ($area === 'staff.repo')<form class="delete" method="post" action="{{ route("$area.class", $lecture) }}" data-ask="{{ $lecture->items->isEmpty() ? __('Delete this class?') : trans_choice('Delete this class and its :n file? It cannot be brought back.|Delete this class and its :n files? They cannot be brought back.', $lecture->items->count(), ['n' => $n($lecture->items->count())]) }}">@csrf @method('DELETE')<button class="link danger">{{ __('Delete the class') }}</button></form>@endif
+        @if ($area === 'staff.repo')<form class="delete" method="post" action="{{ route("$area.class", $lecture) }}" data-ask="{{ $lecture->items->isEmpty() ? __('Delete this class?') : trans_choice('Delete this class and its :n file? It stays in the trash for 30 days.|Delete this class and its :n files? They stay in the trash for 30 days.', $lecture->items->count(), ['n' => $n($lecture->items->count())]) }}">@csrf @method('DELETE')<button class="link danger">{{ __('Delete the class') }}</button></form>@endif
     </details>
     @endif
 </section>

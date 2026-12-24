@@ -50,6 +50,11 @@ class AttendanceController extends Controller
         }
         DB::transaction(function () use ($call, $class, $day, $states, $me) {
             $call ??= RollCall::createOrFirst(['class_id' => $class->id, 'day' => $day->toDateString()], ['subject_id' => $class->subject_id, 'starts_at' => $class->starts_at, 'who' => $me->called()]);
+            // What it was before stays, with who changed it.
+            foreach ($call->students()->lockForUpdate()->get() as $student) {
+                $now = $states[$student->id]['state'] ?? $student->pivot->state;
+                $now === $student->pivot->state || $call->changes()->create(['student_id' => $student->id, 'was' => $student->pivot->state, 'now' => $now, 'why' => '', 'who' => mb_substr($me->called(), 0, 150)]);
+            }
             // Someone who has left the batch since then keeps what was marked.
             $call->students()->syncWithoutDetaching($states->all());
             $call->update(['who' => $me->called()]);

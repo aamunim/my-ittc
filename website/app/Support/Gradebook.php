@@ -130,12 +130,12 @@ class Gradebook
         return $all;
     }
 
-    /** Keeps what was typed: {student id: {part: mark}}. An empty box goes back to what is counted. $some: only these boxes were sent, the others stay. Returns the first mistake, if any. */
-    public static function type(Subject $subject, Collection $students, mixed $marks, bool $some = false): ?string
+    /** Keeps what was typed: {student id: {part: mark}}. An empty box goes back to what is counted. $some: only these boxes were sent, the others stay. $who changed a mark that was there is kept. Returns the first mistake, if any. */
+    public static function type(Subject $subject, Collection $students, mixed $marks, string $who, bool $some = false): ?string
     {
         $split = self::split($subject);
 
-        return DB::transaction(function () use ($subject, $students, $marks, $some, $split) {
+        return DB::transaction(function () use ($subject, $students, $marks, $who, $some, $split) {
             $grades = Grade::where('subject_id', $subject->id)->whereIn('student_id', $students->modelKeys())->lockForUpdate()->get()->keyBy('student_id');
             $clean = [];
             foreach ($students as $student) {
@@ -159,11 +159,21 @@ class Gradebook
                     $clean[$student->id][$part] = $mark === '' ? null : (float) $mark;
                 }
             }
+            $traces = [];
             foreach ($clean as $id => $typed) {
+                foreach ($typed as $part => $now) {
+                    $was = $grades[$id]?->typed[$part] ?? null;
+                    if ($was !== null && ($now === null || (float) $was !== $now)) {
+                        $traces[] = ['student_id' => $id, 'subject_id' => $subject->id, 'what' => mb_substr($subject->t('name').', '.self::names()[$part], 0, 250), 'was' => (string) $was, 'now' => $now === null ? null : (string) $now, 'who' => mb_substr($who, 0, 150), 'created_at' => now(), 'updated_at' => now()];
+                    }
+                }
                 $typed = array_filter($typed + ($some ? $grades[$id]?->typed ?? [] : []), fn ($m) => $m !== null) ?: null;
                 if ($typed || isset($grades[$id])) {
                     ($grades[$id] ?? new Grade(['subject_id' => $subject->id, 'student_id' => $id]))->fill(['typed' => $typed])->save();
                 }
+            }
+            foreach (array_chunk($traces, 100) as $few) {
+                MarkChange::insert($few);
             }
 
             return null;

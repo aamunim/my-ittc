@@ -11,6 +11,7 @@ use App\Models\Link;
 use App\Models\Message;
 use App\Models\Person;
 use App\Models\Photo;
+use App\Support\Hosting;
 use App\Support\LinkCheck;
 use App\Support\Local;
 use App\Support\Panel;
@@ -50,6 +51,10 @@ class StartController extends Controller
 
         if ($broken = $links->last()['broken'] ?? []) {
             $todo[] = ['link', 'late', __('Links or files that do not open: :broken', ['broken' => $n(count($broken))]), $broken[0][2].(count($broken) > 1 ? ' '.__('and elsewhere') : ''), __('Watch'), route('staff.health')];
+        }
+
+        if (($room = Hosting::room()) && $room->percent >= Hosting::FULL) {
+            $todo[] = ['folder', 'late', __('The hosting is nearly full: :n%', ['n' => Local::digits($room->percent)]), Hosting::words($room), __('See what is large'), route('staff.lms.space')];
         }
 
         $soon = fn ($query) => $query->where('is_published', true)->whereDate('ends_on', '>=', today())->whereDate('ends_on', '<=', today()->addDays(3))->orderBy('ends_on')->limit(3)->get();

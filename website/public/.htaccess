@@ -37,8 +37,12 @@
         Header set Cache-Control "public, max-age=31536000"
     </FilesMatch>
     Header set X-Content-Type-Options "nosniff"
-    # As SecurityHeaders sends it: the .htaccess of public_html would put its own, weaker one in its place
+    Header unset X-Powered-By
+    Header always unset X-Powered-By
+    # Files only: a page has its own from SecurityHeaders, which lets Google Analytics in once its ID is set
+    <FilesMatch "\.(css|js|woff2|webp|png|jpe?g|gif|ico|svg|pdf|docx?|pptx?|xlsx?|mp3|m4a|ogg|wav|mp4|webm|txt|json|map)$">
     Header set Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'"
+    </FilesMatch>
 </IfModule>
 
 # Uploads are pictures and PDFs; nothing but index.php runs here

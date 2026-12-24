@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Staff;
 use App\Http\Controllers\Controller;
 use App\Models\Album;
 use App\Models\Learn\Batch;
+use App\Support\Hosting;
 use App\Support\Library;
 use App\Support\LinkCheck;
 use App\Support\Panel;
@@ -94,7 +95,7 @@ class ReportController extends Controller
         return view('staff.health', [
             'links' => $check->last(), 'files' => $files, 'unused' => $files->filter(fn ($f) => ! $f['uses'])->sum('size'),
             'database' => (int) rescue(fn () => array_sum(array_column(Schema::getTables(DB::getDriverName() === 'sqlite' ? null : DB::getDatabaseName()), 'size')), 0, false),
-            'logs' => array_sum(array_map(filesize(...), glob(storage_path('logs/*.log')) ?: [])),
+            'room' => Hosting::room(), 'logs' => array_sum(array_map(filesize(...), glob(storage_path('logs/*.log')) ?: [])),
             'updated' => $time(public_path('release.txt')), 'daily' => $time("$home/daily"),
         ]);
     }

@@ -3,13 +3,11 @@
 namespace App\Console\Commands;
 
 use App\Support\Age;
+use App\Support\Alert;
 use App\Support\Bucket;
-use App\Support\Site;
 use Closure;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
 use Symfony\Component\Finder\Finder;
@@ -36,7 +34,7 @@ class BackUp extends Command
 
     private Bucket $bucket;
 
-    public function handle(Site $site): int
+    public function handle(): int
     {
         $c = config('backup');
         $need = ['BACKUP_S3_ENDPOINT' => $c['endpoint'], 'BACKUP_S3_BUCKET' => $c['bucket'], 'BACKUP_S3_KEY' => $c['key'], 'BACKUP_S3_SECRET' => $c['secret'], 'BACKUP_PUBLIC_KEY' => $c['public_key']];
@@ -64,7 +62,7 @@ class BackUp extends Command
             };
             $this->error($why);
             $this->note("❌ $why");
-            $this->tell($site, $why);
+            Alert::send('backup', 20, 'ITTC backup: সমস্যা', "রাতের backup-এ সমস্যা হয়েছে:\n\n$why\n\nআগের backup-গুলো আছে। ঠিক করার পর এটা নিজে থেকেই আবার চলবে।");
 
             return self::FAILURE;
         } finally {
@@ -193,19 +191,5 @@ class BackUp extends Command
     private function note(string $text): void
     {
         @file_put_contents(dirname((string) realpath(storage_path())).'/backup.txt', now('Asia/Dhaka')->format('Y-m-d H:i')." $text\n");
-    }
-
-    /** By email, once a day at most. */
-    private function tell(Site $site, string $why): void
-    {
-        $mark = storage_path('app/backup/told');
-        $to = config('backup.alert') ?: $site->get('email');
-        if (! $to || (is_file($mark) && Carbon::createFromTimestamp(filemtime($mark))->greaterThan(now()->subHours(20)))) {
-            return;
-        }
-        rescue(function () use ($to, $why, $mark) {
-            Mail::raw("রাতের backup-এ সমস্যা হয়েছে:\n\n$why\n\nআগের backup-গুলো আছে। ঠিক করার পর এটা নিজে থেকেই আবার চলবে।", fn ($mail) => $mail->to($to)->subject('ITTC backup: সমস্যা'));
-            touch($mark);
-        });
     }
 }

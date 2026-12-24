@@ -21,6 +21,7 @@ use App\Support\Site;
 use App\Support\Usage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -1080,6 +1081,41 @@ class StaffTest extends TestCase
         $this->get('/')->assertSee('/privacy-policy', false);
         $this->get('/privacy-policy')->assertSee('Who else handles it');
         $this->get('/bn/privacy-policy')->assertSee('আর কারা এই তথ্য পায়');
+        // So do the terms and the refund policy.
+        $this->get('/')->assertDontSee('/terms', false)->assertDontSee('/refund-policy', false);
+        $this->get('/terms')->assertNotFound();
+        Page::whereIn('slug', ['terms', 'refund-policy'])->update(['is_published' => true]);
+        $this->app->forgetInstance(Site::class);
+        $this->get('/')->assertSeeInOrder(['Privacy', 'Terms and Conditions', 'Refund Policy']);
+        $this->get('/terms')->assertSee('Fees and online payment');
+        $this->get('/bn/refund-policy')->assertSee('কীভাবে আবেদন করবেন');
+    }
+
+    public function test_a_nearly_full_hosting_is_told(): void
+    {
+        $file = storage_path('app/quota.json');
+        $say = fn ($used) => file_put_contents($file, json_encode(['result' => ['data' => ['megabytes_used' => $used, 'megabyte_limit' => '20480.00', 'inodes_used' => 1000, 'inode_limit' => '300000']]]));
+        try {
+            $say('2048.00');
+            $this->signedIn()->get('/staff/health')->assertOk()->assertSee('১০%');
+            $this->artisan('site:check-space')->expectsOutput('10%')->assertSuccessful();
+            $this->assertFalse(Cache::has('alert-space'));
+            $say('18432.00');
+            $this->get('/staff')->assertOk()->assertSee('৯০%');
+            config(['backup.alert' => 'office@example.com']);
+            $this->artisan('site:check-space')->expectsOutput('90%')->assertSuccessful();
+            $this->assertTrue(Cache::has('alert-space'));
+        } finally {
+            unlink($file);
+        }
+        $this->artisan('site:check-space')->expectsOutput('cPanel did not say.')->assertSuccessful();
+    }
+
+    public function test_browsers_are_told_to_stay_with_https(): void
+    {
+        $this->assertNull($this->get('/')->headers->get('Strict-Transport-Security'));
+        $this->app['env'] = 'production';
+        $this->assertSame('max-age=31536000', $this->get('https://localhost/')->headers->get('Strict-Transport-Security'));
     }
 
     public function test_the_calendar_shows_what_comes_and_goes(): void

@@ -23,7 +23,8 @@ class Site
 
     private ?bool $faq = null;
 
-    private ?bool $privacy = null;
+    /** @var array<string, string>|null */
+    private ?array $legal = null;
 
     public string $design;
 
@@ -255,10 +256,10 @@ class Site
         return ['icon' => $icon, 'text' => Local::bangla() ? $bn : $en];
     }
 
-    /** Is the privacy policy on the site? It waits, switched off, until it has been read. */
-    public function hasPrivacy(): bool
+    /** The privacy policy, terms and refund policy that are on the site: [slug => title]. Each waits, switched off, until it has been read. */
+    public function legal(): array
     {
-        return $this->privacy ??= Page::shown()->where('slug', 'privacy-policy')->exists();
+        return $this->legal ??= Page::shown()->whereIn('slug', ['privacy-policy', 'terms', 'refund-policy'])->orderBy('position')->get()->mapWithKeys(fn ($p) => [$p->slug => $p->t('title')])->all();
     }
 
     public function hasFaq(): bool

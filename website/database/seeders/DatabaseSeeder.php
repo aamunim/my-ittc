@@ -10,7 +10,7 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        if (Page::where('slug', '!=', 'privacy-policy')->exists()) {
+        if (Page::whereNotIn('slug', ['privacy-policy', 'terms', 'refund-policy'])->exists()) {
             return;
         }
         $soon = '<p>এই পাতার তথ্য শিগগিরই যোগ হবে।</p>';

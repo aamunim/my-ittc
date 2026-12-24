@@ -106,7 +106,10 @@ class LearnGradeTest extends LearnTestCase
         $this->as($this->me)->get('/learn/marks')->assertSee('82.5');
         $this->staff()->post("$office/publish")->assertSessionHasErrors('why');
         $this->staff()->post("$office/publish", ['why' => 'ভুল গোনা'])->assertSessionHas('ok');
-        $change = MarkChange::sole();
+        $change = MarkChange::whereNull('subject_id')->sole();
+        // The box itself was kept too, when it was changed.
+        $box = MarkChange::whereNotNull('subject_id')->sole();
+        $this->assertSame([$this->me->id, '8.5', '9', 'নমুনা স্টাফ'], [$box->student_id, $box->was, $box->now, $box->who]);
         $this->assertEquals([82.5, 83, 'নমুনা স্টাফ', 'ভুল গোনা'], [$change->was, $change->now, $change->who, $change->why]);
         $this->staff()->get('/staff/lms/grades')->assertSee('ভুল গোনা');
 
@@ -114,6 +117,8 @@ class LearnGradeTest extends LearnTestCase
         $this->staff()->post("$office/open", ['open' => 1]);
         $this->staff()->put($office, ['marks' => [$this->me->id => ['task' => '', 'quiz' => '', 'mid' => '', 'practice' => '']]]);
         $this->assertNull($this->row($this->me)->total);
+        $this->assertSame(4, MarkChange::whereNotNull('subject_id')->whereNull('now')->count());
+        $this->staff()->get("/staff/lms/grades?subject={$this->subject->id}")->assertOk()->assertViewHas('boxes', fn ($all) => $all->count() === 5);
         $this->as($this->me)->get('/learn/marks')->assertSee('83');
 
         $this->fee('limit', ['lesson']);

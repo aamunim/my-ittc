@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\LearnSync;
 use App\Support\StaffAuth;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
@@ -52,6 +53,8 @@ class EnsureStaff
                 }
             }
         }
+
+        $request->isMethod('GET') && LearnSync::now($this->auth, $staff['access_token']);
 
         return $next($request);
     }

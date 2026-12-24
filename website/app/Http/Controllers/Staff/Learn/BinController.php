@@ -14,7 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
-/** What was deleted in the LMS, and who changed what there. */
+/** What was deleted in the LMS and the teachers' repository, and who changed what there. */
 class BinController extends Controller
 {
     private const DID = ['added', 'changed', 'deleted'];

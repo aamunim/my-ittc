@@ -3,7 +3,7 @@
 @push('after')<link rel="stylesheet" href="{{ asset('css/repo.css') }}?v={{ filemtime(public_path('css/repo.css')) }}">@endpush
 @php use App\Support\Local; $n = fn ($x) => Local::digits($x); $said = ['slides' => __('slides are there'), 'some' => __('other files only'), 'bare' => __('nothing yet')]; @endphp
 @section('content')
-    <div class="title"><div class="rhead"><h1>{{ __("Teachers' repository") }}</h1><p>{{ __('Slides and other files for every class of every subject. Only staff and teachers see them, trainees never.') }}</p></div></div>
+    <div class="title"><div class="rhead"><h1>{{ __("Teachers' repository") }}</h1><p>{{ __('Slides and other files for every class of every subject. Only staff and teachers see them, trainees never.') }}</p></div><a class="btn line" href="{{ route('staff.lms.bin') }}"><x-icon name="bin"/>{{ __('Trash') }}</a></div>
     <div class="sums box">
         <span><b>{{ $n($states['slides'] ?? 0) }}</b>{{ __('classes with slides') }}</span><span><b>{{ $n($states['some'] ?? 0) }}</b>{{ __('with other files only') }}</span><span><b>{{ $n($states['bare'] ?? 0) }}</b>{{ __('with nothing') }}</span><span><b>{{ $size ? Local::size($size) : $n(0) }}</b>{{ __('used by all files') }}</span>
     </div>
