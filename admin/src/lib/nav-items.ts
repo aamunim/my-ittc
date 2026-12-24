@@ -44,6 +44,9 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/bank", get label() {
     return say("Bank deposits", "ব্যাংকে জমা");
   }, icon: "money", roles: ["super_admin", "accounts", "cashier"] },
+      { href: "/online-payments", get label() {
+    return say("Online payments", "অনলাইন পেমেন্ট");
+  }, icon: "globe" },
       { href: "/sms", get label() {
     return say("Due reminders (SMS)", "বকেয়ার SMS");
   }, icon: "message", roles: ["super_admin", "accounts"] },

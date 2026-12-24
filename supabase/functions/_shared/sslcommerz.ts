@@ -177,3 +177,52 @@ export async function rpc<T>(c: Base, fn: string, args: Record<string, unknown>)
   }
   return { data: body as T };
 }
+
+// Records what the gateway said. ok: false when it could not (worth another try). A payment of
+// another amount or currency makes no receipt; it is kept on the attempt for staff (mismatch).
+export async function finishPayment(c: Base, finish: Finish): Promise<{ ok: boolean; mismatch: boolean }> {
+  const { error } = await rpc(c, "online_payment_finish", finish);
+  if (!error) return { ok: true, mismatch: false };
+  console.error("online_payment_finish", finish.p_tran_id, error);
+  if (error !== "amount_mismatch") return { ok: error === "payment_not_found", mismatch: false }; // an unknown tran_id will never work
+  const noted = await rpc(c, "online_payment_mismatch", {
+    p_tran_id: finish.p_tran_id,
+    p_amount: finish.p_amount ?? null,
+    p_currency: finish.p_currency ?? null,
+    p_ref: finish.p_val_id ?? null,
+    p_card_type: finish.p_card_type ?? null,
+    p_bank_tran_id: finish.p_bank_tran_id ?? null,
+  });
+  if (noted.error) console.error("online_payment_mismatch", finish.p_tran_id, noted.error);
+  return { ok: !noted.error, mismatch: true };
+}
+
+// SSLCommerz's transaction query (merchantTransIDvalidationAPI.php) lists every try under one
+// tran_id. valIds: those it calls paid, each still to be confirmed by the validation API. ended:
+// what became of the attempt when every try has ended without money. Null: no usable answer.
+export function queryToTries(json: unknown): { valIds: string[]; ended: "failed" | "cancelled" | null } | null {
+  const j = (json ?? {}) as Record<string, unknown>;
+  if (j.APIConnect !== "DONE") return null;
+  const tries = (Array.isArray(j.element) ? j.element : []).filter((e): e is Record<string, unknown> => !!e && typeof e === "object");
+  const valIds = new Set<string>();
+  const ends = new Set<"failed" | "cancelled" | null>();
+  for (const t of tries) {
+    const status = typeof t.status === "string" ? t.status.toUpperCase() : "";
+    const valId = typeof t.val_id === "string" ? t.val_id.trim() : "";
+    if ((status === "VALID" || status === "VALIDATED") && valId) valIds.add(valId);
+    ends.add(postedStatus(status));
+  }
+  const over = ends.size > 0 && !ends.has(null);
+  return { valIds: [...valIds], ended: over ? (ends.has("failed") ? "failed" : "cancelled") : null };
+}
+
+// Staff asking again: asks the database, as the caller, whether they may.
+export async function askAsStaff(supabaseUrl: string, anonKey: string, auth: string, fn: string, tranId: string): Promise<unknown> {
+  if (!anonKey || !auth.startsWith("Bearer ")) return null;
+  const res = await fetch(`${supabaseUrl}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: { apikey: anonKey, Authorization: auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_tran_id: tranId }),
+  });
+  return res.ok ? await res.json().catch(() => null) : null;
+}

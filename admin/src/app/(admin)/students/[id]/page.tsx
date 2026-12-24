@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { OnlineRecheck } from "@/app/(admin)/online-payments/recheck";
 import { ApprovalCard } from "@/app/(admin)/approvals/approval-card";
 import { loadApprovals } from "@/app/(admin)/approvals/load";
 import { Badge, Card, EmptyState, Table, btn } from "@/components/ui";
@@ -9,6 +10,7 @@ import { APPROVAL_STATUS, isCancellable } from "@/lib/approvals";
 import { bnDate, bnDateTime, bnNumber, taka, todayDhaka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES, ENTRY_KIND_NAMES, METHOD_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { photoLinks } from "@/lib/photo";
+import { type Gateway, ONLINE_STATUS, gatewayName, standing } from "@/lib/online-payments";
 import { can } from "@/lib/roles";
 import { CARD_REVOKE_REASONS, isRevokeReason } from "@/lib/scan-types";
 import {
@@ -27,7 +29,6 @@ import { MoreMenu, type MoreLink } from "./more-menu";
 import { PayLink } from "./pay-link";
 import { AppLoginCard } from "./app-login-card";
 import type { AppLogin } from "@/lib/app-login";
-import { OnlineRecheck } from "./online-recheck";
 import {
   type InstallmentCardData,
   type RailStep,
@@ -54,21 +55,6 @@ import { plural, say, headLabel } from "@/lib/say";
 export function generateMetadata(): Metadata {
   return { title: say("Student", "স্টুডেন্ট") };
 }
-
-const ONLINE_STATUS = {
-  started: { get label() {
-    return say("Going on or unfinished", "চলছে বা অসম্পূর্ণ");
-  }, tone: "neutral" },
-  paid: { get label() {
-    return say("Paid", "জমা হয়েছে");
-  }, tone: "ok" },
-  failed: { get label() {
-    return say("Failed", "ব্যর্থ");
-  }, tone: "bad" },
-  cancelled: { get label() {
-    return say("Cancelled by the payer", "বাতিল করেছে");
-  }, tone: "warn" },
-} as const;
 
 const DONE: Record<string, string> = {
   get plan() {
@@ -148,7 +134,8 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
       supabase.from("fee_heads").select("id, name_bn, name_en"),
       supabase
         .from("online_payments")
-        .select("id, tran_id, gateway, created_at, amount, status, card_type, note, risk_level, receipt_id, receipts(receipt_no)")
+        // Every column: the mismatch ones came later than the panel that first read them.
+        .select("*, receipts(receipt_no)")
         .eq("student_id", id)
         .order("created_at", { ascending: false })
         .limit(10),
@@ -565,7 +552,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                         <td className="whitespace-nowrap">{bnDateTime(o.created_at)}</td>
                         <td className="text-right whitespace-nowrap">{taka(o.amount)}</td>
                         <td>
-                          <Badge tone={ONLINE_STATUS[o.status].tone}>{ONLINE_STATUS[o.status].label}</Badge>
+                          <Badge tone={standing(o).tone}>{standing(o).label}</Badge>
                         </td>
                         <td className="text-sm">
                           {o.receipt_id && o.receipts ? (
@@ -576,8 +563,15 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                           {o.card_type ? <span className="text-muted"> · {o.card_type}</span> : null}
                           {o.risk_level === 1 ? <Badge tone="warn">{say("Risky", "ঝুঁকিপূর্ণ")}</Badge> : null}
                           {o.note ? <div className="text-[13px] text-muted">{o.note}</div> : null}
-                          {o.gateway === "moneybag" ? <span className="text-[12px] text-muted">Moneybag</span> : null}
-                          {o.gateway === "moneybag" && o.status !== "paid" && canPay ? <OnlineRecheck tranId={o.tran_id} studentId={s.id} /> : null}
+                          <span className="text-[12px] text-muted"> {gatewayName(o.gateway)}</span>
+                          {o.mismatch_at ? (
+                            <div className="text-[13px]">
+                              <Link href={`/online-payments?q=${o.tran_id}`} className={btn.link}>
+                                {say("What came in →", "কত এসেছে দেখুন →")}
+                              </Link>
+                            </div>
+                          ) : null}
+                          {o.status !== "paid" && !o.mismatch_at && canPay ? <OnlineRecheck tranId={o.tran_id} gateway={o.gateway as Gateway} studentId={s.id} /> : null}
                         </td>
                       </tr>
                     ))}
