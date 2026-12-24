@@ -109,6 +109,8 @@ val MenuSpace = 104.dp
 
 @Composable
 fun HomeScreen(s: Screen.Home, vm: AppViewModel) {
+    // Fees that fall due and news of the LMS.
+    AskToTell()
     var helpline by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         when (s.page) {

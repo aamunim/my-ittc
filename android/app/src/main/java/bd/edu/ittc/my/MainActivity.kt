@@ -22,6 +22,8 @@ import bd.edu.ittc.my.learn.NewsWatch
 import bd.edu.ittc.my.learn.isDrawn
 import bd.edu.ittc.my.learn.learnPage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -51,7 +53,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { vm.links.collect(::openInTab) }
         }
-        val usage = (application as MyIttcApp).usage
+        val app = application as MyIttcApp
+        lifecycleScope.launch {
+            vm.screen.map { it is Screen.Home }.distinctUntilChanged().collect { home -> if (home) app.due.start() else if (!app.auth.signedIn) app.due.stop() }
+        }
+        val usage = app.usage
         vm.countWith(usage)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {

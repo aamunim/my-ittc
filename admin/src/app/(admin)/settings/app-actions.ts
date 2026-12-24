@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { appVersion } from "@/lib/app-version";
 import { requireRole } from "@/lib/auth";
 import { CAN } from "@/lib/roles";
 import { stepUpMessage, isStepUpError } from "@/lib/security";
@@ -21,6 +22,22 @@ export async function saveAppLogin(_prev: AppLoginSettingsState, formData: FormD
   const { data, error } = await supabase.from("app_settings").update(value).eq("id", true).select("id");
   // RLS lets only a super admin change the row; anyone else updates nothing.
   if (error || !data?.length) return { message: isStepUpError(error?.message) ? stepUpMessage() : say("It could not be saved. Please try again.", "সেভ করা যায়নি। আবার চেষ্টা করুন।") };
+  revalidatePath("/settings");
+  return { saved: true };
+}
+
+export type AppVersionState = { message?: string; saved?: boolean; value?: string } | undefined;
+
+// The oldest version of the app that still works. An older one asks its user to update.
+export async function saveAppVersion(_prev: AppVersionState, formData: FormData): Promise<AppVersionState> {
+  await requireRole(CAN.manageSettings);
+  const value = String(formData.get("version") ?? "").slice(0, 12);
+  const version = appVersion(value);
+  if (version === null) return { value, message: say("Enter the number in brackets after the version, such as 1571.", "সংস্করণের পাশে ব্র্যাকেটের নম্বরটা লিখুন, যেমন 1571।") };
+  if (version > 1 && formData.get("sure") !== "on") return { value, message: say("Tick the box to say you have checked the number.", "নম্বরটা মিলিয়ে দেখেছেন, সেই ঘরে টিক দিন।") };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("app_settings").update({ app_min_version: version }).eq("id", true).select("id");
+  if (error || !data?.length) return { value, message: isStepUpError(error?.message) ? stepUpMessage() : say("It could not be saved. Please try again.", "সেভ করা যায়নি। আবার চেষ্টা করুন।") };
   revalidatePath("/settings");
   return { saved: true };
 }

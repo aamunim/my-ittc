@@ -1,6 +1,7 @@
 package bd.edu.ittc.my
 
 import android.app.Application
+import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.edit
 import bd.edu.ittc.my.api.ApiClient
@@ -18,6 +19,10 @@ import bd.edu.ittc.my.util.Tongue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/** "0.4.0 (1571)": the number in brackets is what the panel asks for as the oldest version that works. */
+val versionLabel = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
 
 /** One API client and one session for the whole app. */
 class MyIttcApp : Application() {
@@ -26,6 +31,8 @@ class MyIttcApp : Application() {
         val look = getSharedPreferences("look", MODE_PRIVATE)
         Tongue.begin(look.getBoolean("bangla", false))
         Tongue.keep = { look.edit { putBoolean("bangla", it) } }
+        crash.watch()
+        background.launch { crash.tell(learn::crashed) }
     }
 
     /** For what goes on when the screen is left. */
@@ -48,5 +55,7 @@ class MyIttcApp : Application() {
     }
     val learnFiles by lazy { LearnFiles(this) { news } }
     val news by lazy { NewsWatch(this) }
+    val due by lazy { DueWatch(this) }
+    val crash by lazy { CrashNote(java.io.File(filesDir, "crash.json"), versionLabel, Build.VERSION.RELEASE, "${Build.MANUFACTURER} ${Build.MODEL}") }
     val brand by lazy { BrandStore(java.io.File(filesDir, "brand")) }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Staff;
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
 use App\Models\Album;
+use App\Models\AppCrash;
 use App\Models\Draft;
 use App\Models\Item;
 use App\Models\Link;
@@ -55,6 +56,10 @@ class StartController extends Controller
 
         if (($room = Hosting::room()) && $room->percent >= Hosting::FULL) {
             $todo[] = ['folder', 'late', __('The hosting is nearly full: :n%', ['n' => Local::digits($room->percent)]), Hosting::words($room), __('See what is large'), route('staff.lms.space')];
+        }
+
+        if ($crashed = AppCrash::where('updated_at', '>', now()->subDays(7))->count()) {
+            $todo[] = ['phone', 'late', __('Crashes of the MY ITTC app to look at: :n', ['n' => Local::digits($crashed)]), __('In the last 7 days'), __('Watch'), route('staff.health').'#app'];
         }
 
         $soon = fn ($query) => $query->where('is_published', true)->whereDate('ends_on', '>=', today())->whereDate('ends_on', '<=', today()->addDays(3))->orderBy('ends_on')->limit(3)->get();

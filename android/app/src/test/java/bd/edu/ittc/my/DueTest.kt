@@ -39,6 +39,14 @@ class DueTest {
         )
     }
 
+    @Test fun aFeeIsToldOnceBeforeItsDayOnItAndWeeklyWhenLate() {
+        fun on(day: String, status: String = "due") = dueNews(Fees(student = st, today = day, installments = listOf(Installment("a", "Installment 1", "2026-03-10", charged = 5000.0, balance = 5000.0, status = status))))?.key
+        assertNull(on("2026-03-06"))
+        assertEquals(listOf("soon:a", "soon:a", "today:a"), listOf(on("2026-03-07"), on("2026-03-09"), on("2026-03-10")))
+        assertEquals(listOf("late:a:0", "late:a:0", "late:a:1"), listOf("2026-03-11", "2026-03-16", "2026-03-17").map { on(it, "overdue") })
+        assertNull(dueNews(Fees(student = st, today = "2026-03-10", installments = listOf(Installment("a", "Installment 1", "2026-03-10", charged = 5000.0, paid = 5000.0, status = "paid")))))
+    }
+
     @Test fun pillarNumbersFollowTheOfficesNames() {
         assertEquals(listOf("", "1st", "2nd"), marks(listOf("Admission", "1st installment", "Installment 2")))
         assertEquals(listOf("1st", "2nd"), marks(listOf("January 2026", "February 2026")))

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AppCrash;
 use App\Support\Usage;
 use App\Support\Visits;
 use Illuminate\Http\Request;
@@ -48,6 +49,14 @@ class CountController extends Controller
             }
             DB::table('trips')->where('place', 'app')->where('code', Usage::code($data['v']))->latest('id')->limit(1)->update(['batch' => $data['b']]);
         });
+
+        return response()->noContent();
+    }
+
+    /** The app crashed on somebody's phone, and tells it at its next start. */
+    public function crash(Request $request): Response
+    {
+        AppCrash::tell($request->validate(['version' => ['required', 'string', 'max:40', 'regex:/^[\\w.+() -]+$/'], 'android' => 'required|string|max:20', 'phone' => 'required|string|max:80', 'trace' => 'required|string|max:6000']));
 
         return response()->noContent();
     }

@@ -88,6 +88,7 @@ export type Database = {
           max_session_hours: number;
           step_up_enabled: boolean;
           ip_lock_enabled: boolean;
+          ip_lock_website: boolean;
           security_updated_at: string | null;
           security_updated_by: string | null;
           daily_refund_approve_limit: number | null;
@@ -97,6 +98,7 @@ export type Database = {
           office_end: string;
           partial_payment_enabled: boolean;
           app_otp_with_password: boolean;
+          app_min_version: number;
           app_password_login: boolean;
           receipt_footer: string | null;
           receipt_prefix: string;
@@ -129,6 +131,7 @@ export type Database = {
           late_fee_tier2_days?: number | null;
           partial_payment_enabled?: boolean;
           app_otp_with_password?: boolean;
+          app_min_version?: number;
           app_password_login?: boolean;
           receipt_footer?: string | null;
           receipt_prefix?: string;
@@ -160,6 +163,7 @@ export type Database = {
           late_fee_tier2_days?: number | null;
           partial_payment_enabled?: boolean;
           app_otp_with_password?: boolean;
+          app_min_version?: number;
           app_password_login?: boolean;
           receipt_footer?: string | null;
           receipt_prefix?: string;
@@ -2224,6 +2228,7 @@ export type Database = {
       save_security_settings: { Args: { p_idle_cashier: number; p_idle_other: number; p_max_hours: number; p_step_up: boolean }; Returns: undefined };
       add_allowed_ip: { Args: { p_cidr: string; p_label: string }; Returns: string };
       remove_allowed_ip: { Args: { p_id: string; p_current_ip: string | null }; Returns: undefined };
+      set_ip_lock_website: { Args: { p_enabled: boolean }; Returns: undefined };
       set_ip_lock: { Args: { p_enabled: boolean; p_current_ip: string | null }; Returns: undefined };
       ip_gate: { Args: { p_ip: string | null; p_path?: string | null }; Returns: boolean };
       security_overview: { Args: Record<PropertyKey, never>; Returns: Json };

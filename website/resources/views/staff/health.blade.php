@@ -22,4 +22,15 @@
         </ul>
     @endif
     <form method="post" action="{{ route('staff.health') }}" class="again">@csrf<button class="btn line">{{ __('Check the links again now') }}</button><p class="hint">{{ __('This can take up to half a minute.') }}</p></form>
+    @if ($crashes->isNotEmpty())
+        <h2 class="gap" id="app">{{ __('Where the MY ITTC app crashed') }}</h2>
+        <p class="hint">{{ __('The phones tell only the place in the app, never who it was. Send what is under Details to whoever makes the app.') }}</p>
+        <ul class="records box broken">
+            @foreach ($crashes as $c)
+                <li><div class="grow"><b>{{ collect([$c->name(), $c->place()])->filter()->join(', ') }}</b><small>{{ trans_choice(':n time|:n times', $c->times, ['n' => Local::digits($c->times)]) }}, {{ __('version :v', ['v' => $c->version]) }}, {{ __('last on :phone, Android :android, :at', ['phone' => $c->phone, 'android' => $c->android, 'at' => $time($c->updated_at)]) }}</small>
+                    <details><summary>{{ __('Details') }}</summary><pre class="crash">{{ $c->trace }}</pre></details></div>
+                    <form method="post" action="{{ route('staff.health.forget', $c) }}">@csrf @method('DELETE')<button class="btn line small">{{ __('Mended') }}</button></form></li>
+            @endforeach
+        </ul>
+    @endif
 @endsection

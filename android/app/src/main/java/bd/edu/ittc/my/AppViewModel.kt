@@ -629,10 +629,12 @@ class AppViewModel(
         syncing?.cancel()
         if (!auth.signedIn && officeStore.on && officeLearn != null) {
             showOffice()
+            viewModelScope.launch { askVersion() }
             return
         }
         if (!auth.signedIn && learnStore.teacher) {
             showTeacher()
+            viewModelScope.launch { askVersion() }
             return
         }
         val kept = if (auth.signedIn) offline.load() else null
@@ -687,6 +689,16 @@ class AppViewModel(
             else -> form
         }
         warm()
+    }
+
+    /** Teachers and staff open at once and use the website only; is this app still good for them? Without an answer it goes on. */
+    private suspend fun askVersion() {
+        val config = try {
+            api.config()
+        } catch (_: ApiException) {
+            return
+        }
+        if (versionCode < config.minVersion && (_screen.value == Screen.Teacher || _screen.value == Screen.Office)) _screen.value = Screen.UpdateNeeded
     }
 
     /** Asks how one signs in now, and whether this app is still good. Null: it answered. */

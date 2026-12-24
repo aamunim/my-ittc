@@ -362,7 +362,7 @@ fun LearnPage(vm: AppViewModel, lms: Academic, page: String) {
     full?.let { (view, callback) -> FullScreen(view) { callback.onCustomViewHidden() } }
 }
 
-/** The first time the LMS opens the phone is asked for its notifications (from Android 13). */
+/** The first time the home page or the LMS opens the phone is asked for its notifications (from Android 13). */
 @Composable
 fun AskToTell() {
     val context = LocalContext.current

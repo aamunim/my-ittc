@@ -1,6 +1,7 @@
 package bd.edu.ittc.my.learn
 
 import android.webkit.CookieManager
+import bd.edu.ittc.my.Crash
 import bd.edu.ittc.my.Sending
 import bd.edu.ittc.my.api.ApiException
 import bd.edu.ittc.my.api.NO_NETWORK
@@ -268,6 +269,12 @@ class LearnClient(
     suspend fun count(what: Sending): Boolean = withContext(Dispatchers.IO) {
         val body = LearnJson.encodeToString(Sending.serializer(), what).toRequestBody(jsonType)
         http.newCall(Request.Builder().url("$site/count/app").header("Accept", "application/json").header("User-Agent", agent).post(body).build()).execute().use { it.isSuccessful || it.code == 422 }
+    }
+
+    /** Tells of a crash. True: the website has it, or will never take it. */
+    suspend fun crashed(what: Crash): Boolean = withContext(Dispatchers.IO) {
+        val body = LearnJson.encodeToString(Crash.serializer(), what).toRequestBody(jsonType)
+        http.newCall(Request.Builder().url("$site/count/crash").header("Accept", "application/json").header("User-Agent", agent).post(body).build()).execute().use { it.isSuccessful || it.code == 422 }
     }
 
     private companion object {

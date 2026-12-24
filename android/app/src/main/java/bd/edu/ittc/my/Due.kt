@@ -93,6 +93,28 @@ fun dueAlert(fees: Fees): DueAlert? {
     }
 }
 
+/** What to tell by a notification, and [key]: a new one is told once. */
+data class DueNews(val key: String, val title: String, val text: String, val lateFee: String?)
+
+/** Three days before a fee is due, on its day, and once a week while something is overdue. Null: nothing to tell today. */
+fun dueNews(fees: Fees): DueNews? {
+    val today = date(fees.today) ?: return null
+    val alert = dueAlert(fees) ?: return null
+    val overdue = fees.installments.filter { it.status == "overdue" && it.balance > 0 }
+    val key = if (overdue.isNotEmpty()) {
+        val oldest = overdue.mapNotNull { date(it.dueOn) }.minOrNull() ?: today
+        "late:${overdue.map { it.id }.sorted().joinToString(",")}:${ChronoUnit.DAYS.between(oldest, today) / 7}"
+    } else {
+        val next = owing(fees).firstOrNull() ?: return null
+        when (ChronoUnit.DAYS.between(today, date(next.dueOn) ?: return null)) {
+            0L -> "today:${next.id}"
+            in 1L..3L -> "soon:${next.id}"
+            else -> return null
+        }
+    }
+    return DueNews(key, alert.title, alert.sub, alert.lateFee)
+}
+
 enum class PillarKind { Paid, Now, Later }
 
 /**

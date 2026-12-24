@@ -67,7 +67,7 @@ class EntryTest {
 
     private fun site() = LearnClient(server.url("/").toString().trimEnd('/'))
 
-    private fun vm(entries: MemoryEntryStore) = ApiClient(server.url("/api").toString()).let {
+    private fun vm(entries: MemoryEntryStore, lms: MemoryLearnStore = this.lms) = ApiClient(server.url("/api").toString()).let {
         AppViewModel(it, Auth(it, MemorySessionStore(null)), 1, learnStore = lms, now = { time }, staffLearn = site(), officeLearn = site(), officeStore = office, entries = entries)
     }
 
@@ -112,6 +112,17 @@ class EntryTest {
         serve { path, _ -> if (path == "api/v1/config") MockResponse(body = """{"min_version":2,"login":{"password":true}}""") else null }
         val vm = vm(MemoryEntryStore(Entry(login = both, role = Role.Teacher)))
         withTimeout(5000) { vm.screen.first { it == Screen.UpdateNeeded } }
+    }
+
+    @Test fun `a teacher who is signed in is told to update too`() = runBlocking<Unit> {
+        var min = 2
+        serve { path, _ -> if (path == "api/v1/config") MockResponse(body = """{"min_version":$min}""") else null }
+        val store = MemoryLearnStore(teacher = true)
+        withTimeout(5000) { vm(MemoryEntryStore(), store).screen.first { it == Screen.UpdateNeeded } }
+        min = 1
+        val vm = vm(MemoryEntryStore(), store)
+        kotlinx.coroutines.delay(300)
+        assertEquals(Screen.Teacher, vm.screen.value)
     }
 
     @Test fun `a time to wait for another code goes on in another tab`() = runBlocking {

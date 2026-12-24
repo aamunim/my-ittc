@@ -13,8 +13,9 @@ use Symfony\Component\HttpFoundation\Response;
 /** Signed in, and still allowed: MY ITTC is asked again every minute. */
 class EnsureStaff
 {
-    private const REASONS = [
+    public const REASONS = [
         'locked' => 'You were signed out after a long time without any work. Please sign in again.',
+        'ip_blocked' => 'Staff only opens only from the places the super admin has allowed.',
         'not_staff' => 'Your staff account is not active now.',
     ];
 

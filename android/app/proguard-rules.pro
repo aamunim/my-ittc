@@ -5,3 +5,7 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 -keep,includedescriptorclasses class bd.edu.ittc.my.**$$serializer { *; }
+
+# The code is public and a crash report should name its own lines, so names are kept. Unused code still goes.
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable

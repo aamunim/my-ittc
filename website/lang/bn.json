@@ -2535,5 +2535,14 @@
     "The earlier version is deleted. It stays in the trash for :n days.": "আগের সংস্করণটি মোছা হয়েছে। :n দিন ট্র্যাশে থাকবে।",
     "The file is deleted. The office can bring it back for :n days.": "ফাইলটি মোছা হয়েছে। :n দিনের মধ্যে অফিস ফিরিয়ে আনতে পারবে।",
     "The hosting is nearly full: :n%": "হোস্টিংয়ের জায়গা প্রায় শেষ: :n%",
-    "This version is in use. Use another one first.": "এই সংস্করণটি এখন ব্যবহার হচ্ছে। আগে অন্য একটি চালু করুন।"
+    "This version is in use. Use another one first.": "এই সংস্করণটি এখন ব্যবহার হচ্ছে। আগে অন্য একটি চালু করুন।",
+    "Staff only opens only from the places the super admin has allowed.": "সুপার অ্যাডমিন যেসব জায়গা ঠিক করে দিয়েছেন, Staff only শুধু সেখান থেকে খোলে।",
+    "Taken off the list. If it happens again, it comes back.": "তালিকা থেকে সরানো হয়েছে। আবার হলে আবার আসবে।",
+    "Crashes of the MY ITTC app to look at: :n": "MY ITTC অ্যাপ হঠাৎ বন্ধ হওয়ার ঘটনা দেখা বাকি: :nটি",
+    "In the last 7 days": "গত ৭ দিনে",
+    "Where the MY ITTC app crashed": "MY ITTC অ্যাপ যেখানে বন্ধ হয়ে গেছে",
+    "The phones tell only the place in the app, never who it was. Send what is under Details to whoever makes the app.": "ফোন শুধু অ্যাপের কোথায় হয়েছে তা জানায়, কার ফোন তা নয়। Details-এর লেখাটা অ্যাপ যিনি বানান তাঁকে পাঠান।",
+    "version :v": "সংস্করণ :v",
+    "last on :phone, Android :android, :at": "শেষবার :phone, Android :android, :at",
+    "Mended": "ঠিক হয়েছে"
 }

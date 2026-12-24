@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureStaff;
 use App\Http\Middleware\PageLanguage;
 use App\Models\Activity;
 use App\Support\Local;
@@ -108,7 +109,7 @@ class LoginController extends Controller
                 $this->auth->signOut($new['access_token']);
                 $request->session()->forget('login');
 
-                return redirect()->route('staff.login')->with('notice', __('This account is not an active staff account.'));
+                return redirect()->route('staff.login')->with('notice', __($state === 'ip_blocked' ? EnsureStaff::REASONS[$state] : 'This account is not an active staff account.'));
             }
             $name = $this->auth->name($new['access_token'], $login['id']);
         } catch (ConnectionException|RequestException) {

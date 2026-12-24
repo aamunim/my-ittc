@@ -120,7 +120,7 @@ jobs:
           # Play needs a larger versionCode on every upload. The run number only grows, and a
           # re-run (same number, next attempt) still gets a new code.
           version_code=$((1000 + RUN_NUMBER * 10 + (RUN_ATTEMPT > 9 ? 9 : RUN_ATTEMPT)))
-          echo "versionCode $version_code, versionName $VERSION_NAME"
+          echo "versionCode $version_code, versionName $VERSION_NAME" | tee -a "$GITHUB_STEP_SUMMARY"
           ./gradlew --no-daemon bundleRelease assembleRelease -PversionCode="$version_code" -PversionName="$VERSION_NAME"
           mv app/build/outputs/apk/release/*.apk "app/build/outputs/apk/release/MY-ITTC-$VERSION_NAME.apk"
 
@@ -131,7 +131,7 @@ jobs:
       - name: Show the sizes
         run: ls -la app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab
 
-      # The APK alone, to install on a phone: the small download (about 1.5 MB).
+      # The APK alone, to install on a phone: the small download (about 2.5 MB).
       - uses: actions/upload-artifact@v7
         with:
           name: MY-ITTC-${{ inputs.version_name }}-apk

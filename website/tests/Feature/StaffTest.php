@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Activity;
 use App\Models\Album;
+use App\Models\AppCrash;
 use App\Models\Draft;
 use App\Models\Item;
 use App\Models\Learn\Student;
@@ -1109,6 +1110,27 @@ class StaffTest extends TestCase
             unlink($file);
         }
         $this->artisan('site:check-space')->expectsOutput('cPanel did not say.')->assertSuccessful();
+    }
+
+    public function test_the_app_tells_of_its_crashes(): void
+    {
+        $crash = ['version' => '0.4.0 (1571)', 'android' => '15', 'phone' => 'Maker Phone', 'trace' => "java.lang.IllegalStateException\n  at a.b.C.d(C.kt:1)\n  at bd.edu.ittc.my.ui.HomeKt.Home(Home.kt:12)"];
+        $this->postJson('/count/crash', $crash)->assertNoContent();
+        $this->postJson('/count/crash', ['phone' => 'Other <b>'] + $crash)->assertNoContent();
+        $this->postJson('/count/crash', ['version' => '0.4.1 (1581)'] + $crash)->assertNoContent();
+        $this->postJson('/count/crash', ['version' => '<script>'] + $crash)->assertUnprocessable();
+        $this->assertSame([2, 1], AppCrash::orderBy('id')->pluck('times')->all());
+        $this->signedIn()->get('/staff')->assertOk()->assertSee('ঘটনা দেখা বাকি: ২টি');
+        $this->get('/staff/health')->assertOk()->assertSee('IllegalStateException, ui.HomeKt.Home(Home.kt:12)')->assertSee('Other <b>')->assertSee('২ বার');
+        $this->delete('/staff/health/crash/'.AppCrash::first()->id)->assertSessionHas('ok');
+        $this->assertSame(1, AppCrash::count());
+    }
+
+    public function test_the_ip_list_of_my_ittc_can_shut_staff_out(): void
+    {
+        Http::fake(['*/rest/v1/rpc/staff_session_check' => Http::response(['state' => 'ip_blocked'])]);
+        $this->signedIn(['checked_at' => time() - 90])->get('/staff')->assertRedirect('/staff/login')->assertSessionHas('notice', fn ($text) => str_contains($text, 'সুপার অ্যাডমিন'));
+        $this->assertFalse(session()->has('staff'));
     }
 
     public function test_browsers_are_told_to_stay_with_https(): void

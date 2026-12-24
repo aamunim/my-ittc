@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Models\Album;
+use App\Models\AppCrash;
 use App\Models\Learn\Batch;
 use App\Support\Hosting;
 use App\Support\Library;
@@ -93,11 +94,20 @@ class ReportController extends Controller
         $time = fn (string $file) => is_file($file) ? CarbonImmutable::createFromTimestamp(filemtime($file), config('app.timezone')) : null;
 
         return view('staff.health', [
+            'crashes' => AppCrash::latest('updated_at')->limit(30)->get(),
             'links' => $check->last(), 'files' => $files, 'unused' => $files->filter(fn ($f) => ! $f['uses'])->sum('size'),
             'database' => (int) rescue(fn () => array_sum(array_column(Schema::getTables(DB::getDriverName() === 'sqlite' ? null : DB::getDatabaseName()), 'size')), 0, false),
             'room' => Hosting::room(), 'logs' => array_sum(array_map(filesize(...), glob(storage_path('logs/*.log')) ?: [])),
             'updated' => $time(public_path('release.txt')), 'daily' => $time("$home/daily"),
         ]);
+    }
+
+    /** It is mended, or not worth keeping. */
+    public function forget(AppCrash $crash): RedirectResponse
+    {
+        $crash->delete();
+
+        return back()->with('ok', __('Taken off the list. If it happens again, it comes back.'));
     }
 
     public function check(LinkCheck $check): RedirectResponse

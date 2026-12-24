@@ -105,6 +105,21 @@ export async function setIpLock(_prev: SecurityState, formData: FormData): Promi
   };
 }
 
+/** Does the list hold for the website's staff pages too? */
+export async function setIpLockWebsite(_prev: SecurityState, formData: FormData): Promise<SecurityState> {
+  await requireRole(CAN.manageSettings);
+  const enabled = formData.get("website") === "1";
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_ip_lock_website", { p_enabled: enabled });
+  if (error) return failed(error.message);
+  revalidatePath("/settings");
+  return {
+    saved: enabled
+      ? say("The website's Staff only now follows the list too, within a minute.", "ওয়েবসাইটের Staff only-ও এখন তালিকা মেনে চলবে, এক মিনিটের মধ্যে।")
+      : say("The website's Staff only opens from anywhere.", "ওয়েবসাইটের Staff only যেকোনো জায়গা থেকে খুলবে।"),
+  };
+}
+
 export async function saveMoneyLimits(_prev: SecurityState, formData: FormData): Promise<SecurityState> {
   await requireRole(CAN.manageSettings);
   const values = Object.fromEntries(
