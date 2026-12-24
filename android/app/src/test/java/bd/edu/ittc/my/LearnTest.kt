@@ -46,6 +46,7 @@ import bd.edu.ittc.my.learn.startAt
 import bd.edu.ittc.my.session.Auth
 import bd.edu.ittc.my.session.MemorySessionStore
 import bd.edu.ittc.my.session.MemorySnapshotStore
+import bd.edu.ittc.my.session.Role
 import bd.edu.ittc.my.session.Snapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -508,8 +509,8 @@ class LearnTest {
         staffRoom(sent) { path, _ -> MockResponse(body = """{"page":"${if (path == TODAY) "teacher.today" else "x"}","csrf":"c","name":"Sample"}""") }
         val store = MemoryLearnStore()
         val vm = vm(signedIn = false, store)
-        withTimeout(5000) { vm.learnOpen.first { it } }
-        vm.openTeacher()
+        withTimeout(5000) { vm.screen.first { it is Screen.Password } }
+        vm.turnTo(Role.Teacher)
         suspend fun entry(done: (Screen.TeacherEntry) -> Boolean) = withTimeout(5000) { vm.screen.first { it is Screen.TeacherEntry && done(it) } }
         vm.teacherLogin()
         entry { it.error != null }
@@ -534,7 +535,8 @@ class LearnTest {
         assertEquals("""learn/login {"who":"01700000000","password":"office"}""", sent[1])
         assertEquals(Screen.Teacher, vm(signedIn = false, store).screen.value)
         vm.leaveTeacher()
-        withTimeout(5000) { vm.screen.first { it is Screen.Password } }
+        // The app opens on their tab from now on, and knows their number.
+        entry { it.who == "01700000000" && it.password.isEmpty() }
         assertEquals(false, store.teacher)
         assertEquals("learn/logout {}", sent.last())
     }
@@ -587,7 +589,7 @@ class LearnTest {
         val vm = AppViewModel(api, Auth(api, MemorySessionStore(null)), 1, officeLearn = client, officeStore = kept).also { started += it }
         suspend fun entry(done: (Screen.OfficeEntry) -> Boolean) = withTimeout(5000) { vm.screen.first { it is Screen.OfficeEntry && done(it) } }
         withTimeout(5000) { vm.screen.first { it is Screen.Password || it is Screen.Phone } }
-        vm.openOffice()
+        vm.turnTo(Role.Staff)
         vm.onOffice { it.copy(email = " staff@example.com ", password = "bad") }
         vm.officeLogin()
         entry { it.error == "Not right." && !it.busy }

@@ -11,6 +11,7 @@ import bd.edu.ittc.my.learn.LearnFiles
 import bd.edu.ittc.my.learn.NewsWatch
 import bd.edu.ittc.my.learn.PhoneCookies
 import bd.edu.ittc.my.learn.SealedCookies
+import bd.edu.ittc.my.session.KeystoreEntryStore
 import bd.edu.ittc.my.session.KeystoreSessionStore
 import bd.edu.ittc.my.session.KeystoreSnapshotStore
 import bd.edu.ittc.my.util.Tongue
@@ -31,6 +32,7 @@ class MyIttcApp : Application() {
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val api by lazy { ApiClient(BuildConfig.API_URL) }
     val auth by lazy { Auth(api, KeystoreSessionStore(this)) }
+    val entry by lazy { KeystoreEntryStore(this) }
     val offline by lazy { KeystoreSnapshotStore(this) }
     val learn by lazy { LearnClient(BuildConfig.SITE_URL, "MyIttcApp/${BuildConfig.VERSION_NAME}") }
     val staffLearn by lazy {

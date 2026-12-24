@@ -437,7 +437,7 @@ internal fun NotOpen(why: String, hasFiles: Boolean, onFiles: () -> Unit, onAgai
                     }
                 }
             }
-            if (onLeave != null) LinkButton(say("Student sign-in"), onLeave, muted = true)
+            if (onLeave != null) LinkButton(say("Sign out"), onLeave, muted = true)
         }
     }
 }

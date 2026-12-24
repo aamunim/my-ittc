@@ -30,7 +30,11 @@ import bd.edu.ittc.my.learn.TODAY
 import bd.edu.ittc.my.learn.inTongue
 import bd.edu.ittc.my.learn.startAt
 import bd.edu.ittc.my.session.Auth
+import bd.edu.ittc.my.session.EntryStore
+import bd.edu.ittc.my.session.MemoryEntryStore
 import bd.edu.ittc.my.session.MemorySnapshotStore
+import bd.edu.ittc.my.session.Name
+import bd.edu.ittc.my.session.Role
 import bd.edu.ittc.my.session.SignedOut
 import bd.edu.ittc.my.session.Snapshot
 import bd.edu.ittc.my.session.SnapshotStore
@@ -82,6 +86,14 @@ fun pageOf(screen: Screen, learn: List<String>, staff: List<String>): String? = 
     }
     else -> "sign-in"
 }?.take(300)
+
+/** Whose tab of the sign-in screen it is; null: not that screen. */
+fun roleOf(screen: Screen): Role? = when (screen) {
+    is Screen.Password, is Screen.Phone, is Screen.Code -> Role.Student
+    is Screen.TeacherEntry -> Role.Teacher
+    is Screen.OfficeEntry -> Role.Staff
+    else -> null
+}
 
 /** The student's photo; [tag] is the profile's photo tag, which changes with the picture. */
 class Photo(val tag: String, val bytes: ByteArray)
@@ -238,6 +250,7 @@ class AppViewModel(
     /** The panel's work, with the staff's sign-in. */
     private val officeLearn: LearnClient? = null,
     private val officeStore: OfficeStore = MemoryOfficeStore(),
+    private val entries: EntryStore = MemoryEntryStore(),
 ) : ViewModel() {
     private val _screen = MutableStateFlow<Screen>(Screen.Starting)
     val screen: StateFlow<Screen> = _screen.asStateFlow()
@@ -248,7 +261,7 @@ class AppViewModel(
     val brand: StateFlow<Brand> = _brand.asStateFlow()
 
     private var students: List<Student> = emptyList()
-    private var login: Login = Login()
+    private var login: Login = entries.entry.login ?: Login()
     private var countdown: Job? = null
     private var checking: Job? = null
     private var syncing: Job? = null
@@ -261,11 +274,6 @@ class AppViewModel(
     val links: Flow<String> = _links.receiveAsFlow()
 
     // The LMS: pages of the college's website (ui/Learn.kt).
-
-    private val _learnOpen = MutableStateFlow(false)
-
-    /** Is the LMS open? Then the sign-in page has a way in for teachers. */
-    val learnOpen: StateFlow<Boolean> = _learnOpen.asStateFlow()
 
     val learnSite: String get() = learn?.site.orEmpty()
 
@@ -381,17 +389,110 @@ class AppViewModel(
         if (_screen.value is Screen.Home) showPage(Page.Fees)
     }
 
-    fun openTeacher() {
+    /** The tabs of the sign-in screen. */
+    val roles: List<Role> = listOfNotNull(Role.Student, Role.Teacher.takeIf { staffLearn != null }, Role.Staff.takeIf { officeLearn != null })
+
+    /** Whose tab the app opens on: the last one who signed in here. */
+    val homeRole: Role get() = entries.entry.role.takeIf { it in roles } ?: Role.Student
+
+    /** The other tabs as they were left, and when. Only in memory, and gone once anyone is in. */
+    private val left = mutableMapOf<Role, Pair<Screen, Long>>()
+
+    /** Another tab of the sign-in screen. Nothing is asked for it, and what was written in this one stays. */
+    fun turnTo(role: Role) {
+        val s = _screen.value
+        val from = roleOf(s) ?: return
+        if (role == from || role !in roles || busy(s)) return
         countdown?.cancel()
-        _screen.value = Screen.TeacherEntry()
+        left[from] = s to now()
+        val (back, at) = left.remove(role) ?: (formOf(role) to now())
+        _screen.value = if (back is Screen.Code) back.copy(resendIn = (back.resendIn - ((now() - at) / 1000).toInt()).coerceAtLeast(0)) else fit(back)
+        if (back is Screen.Code) tick()
+        warm()
+    }
+
+    private fun busy(s: Screen) = when (s) {
+        is Screen.Password -> s.busy
+        is Screen.Phone -> s.busy
+        is Screen.Code -> s.busy
+        is Screen.TeacherEntry -> s.busy
+        is Screen.OfficeEntry -> s.busy
+        else -> false
+    }
+
+    /** A tab's empty form, with the name of the one who signed in here last. */
+    private fun formOf(role: Role): Screen = when (role) {
+        Role.Student -> if (login.password) Screen.Password(roll = known(Name.Roll), otpToo = login.otp) else Screen.Phone(phone = known(Name.Phone))
+        Role.Teacher -> Screen.TeacherEntry(who = known(Name.Teacher))
+        Role.Staff -> Screen.OfficeEntry(email = known(Name.Staff))
+    }
+
+    private fun known(name: Name) = entries.entry.names[name].orEmpty()
+
+    /** Is the name in this form one the phone remembered? Then it can be forgotten ([notMe]). */
+    fun remembered(s: Screen): Boolean = nameIn(s)?.let { (name, text) -> text.isNotEmpty() && text == known(name) } ?: false
+
+    private fun nameIn(s: Screen): Pair<Name, String>? = when (s) {
+        is Screen.Password -> Name.Roll to s.roll
+        is Screen.Phone -> Name.Phone to s.phone
+        is Screen.TeacherEntry -> Name.Teacher to s.who
+        is Screen.OfficeEntry -> Name.Staff to s.email
+        else -> null
+    }
+
+    /** Somebody else is at the phone: it forgets the name. */
+    fun notMe() {
+        val s = _screen.value
+        if (busy(s)) return
+        val name = nameIn(s)?.first ?: return
+        entries.entry = entries.entry.let { it.copy(names = it.names - name) }
+        _screen.value = when (s) {
+            is Screen.Password -> s.copy(roll = "", password = "", error = null)
+            is Screen.Phone -> s.copy(phone = "", error = null)
+            is Screen.TeacherEntry -> Screen.TeacherEntry()
+            is Screen.OfficeEntry -> Screen.OfficeEntry()
+            else -> s
+        }
+    }
+
+    /** What the website's sign-in needs comes while the name is being written. */
+    private fun warm() {
+        val s = _screen.value
+        val client = when {
+            // Not in the middle of a sign-in: it would be lost.
+            s is Screen.TeacherEntry && !s.first -> staffLearn
+            s is Screen.OfficeEntry && !s.codeToo -> officeLearn
+            else -> null
+        } ?: return
+        viewModelScope.launch { client.warm(roleOf(s)!!) }
+    }
+
+    /** Someone is in: they are remembered, and nothing of the other two stays. */
+    private fun entered(role: Role, name: Name, text: String) {
+        entries.entry = entries.entry.let { it.copy(role = role, names = it.names + (name to text)) }
+        left.clear()
+        if (role != Role.Teacher && learnStore.teacher) dropTeacher()
+        if (role != Role.Staff) dropOffice()
+    }
+
+    private fun dropOffice() {
+        office?.forget()
+        officeWho = ""
+        officeStore.clear()
+    }
+
+    private fun dropTeacher() {
+        staff?.forget()
+        if (learnStore.later.isEmpty()) {
+            learnStore.clear()
+        } else {
+            // Points of theirs still wait on this phone for them to sign in again.
+            learnStore.teacher = false
+            learnStore.watch(false)
+        }
     }
 
     fun onTeacher(change: (Screen.TeacherEntry) -> Screen.TeacherEntry) = _screen.update { if (it is Screen.TeacherEntry && !it.busy) change(it).copy(error = null) else it }
-
-    fun openOffice() {
-        countdown?.cancel()
-        _screen.value = Screen.OfficeEntry()
-    }
 
     fun onOffice(change: (Screen.OfficeEntry) -> Screen.OfficeEntry) = _screen.update { if (it is Screen.OfficeEntry && !it.busy) change(it).copy(error = null) else it }
 
@@ -416,6 +517,8 @@ class AppViewModel(
                 if (s.codeToo) {
                     if (!s.email.trim().equals(officeWho, ignoreCase = true)) office?.forget()
                     officeWho = s.email.trim()
+                    officeStore.keep()
+                    entered(Role.Staff, Name.Staff, officeWho)
                     showOffice()
                 } else {
                     // The password has done its work.
@@ -433,25 +536,20 @@ class AppViewModel(
         office?.begin()
     }
 
-    /** Signs staff out; also back from their sign-in to the students'. */
+    /** Signs staff out. */
     fun leaveOffice() {
-        val s = _screen.value
-        if (s is Screen.OfficeEntry && s.busy) return
+        if (_screen.value != Screen.Office) return
+        _screen.value = Screen.Starting
         viewModelScope.launch {
-            if (s == Screen.Office) {
-                _screen.value = Screen.Starting
-                officeLearn?.let { client ->
-                    withTimeoutOrNull(4000) {
-                        try {
-                            client.send("POST", "staff/logout", client.page("$OFFICE/door").frame.csrf.orEmpty(), JsonObject(emptyMap()))
-                        } catch (_: ApiException) {
-                        }
+            officeLearn?.let { client ->
+                withTimeoutOrNull(4000) {
+                    try {
+                        client.send("POST", "staff/logout", client.page("$OFFICE/door").frame.csrf.orEmpty(), JsonObject(emptyMap()))
+                    } catch (_: ApiException) {
                     }
                 }
             }
-            office?.forget()
-            officeWho = ""
-            officeStore.clear()
+            dropOffice()
             start()
         }
     }
@@ -487,6 +585,7 @@ class AppViewModel(
                 learnStore.owner = who
                 learnStore.teacher = true
                 learnStore.watch(true)
+                entered(Role.Teacher, Name.Teacher, who)
                 showTeacher()
             } catch (e: ApiException) {
                 // The first sign-in ran out while the new password was typed.
@@ -502,38 +601,29 @@ class AppViewModel(
         turnToNews()
     }
 
-    /** Signs the teacher out; also back from the teachers' sign-in to the students'. */
+    /** Signs the teacher out. */
     fun leaveTeacher() {
-        val s = _screen.value
-        if (s is Screen.TeacherEntry && s.busy) return
+        if (_screen.value != Screen.Teacher) return
+        _screen.value = Screen.Starting
         viewModelScope.launch {
-            if (s == Screen.Teacher) {
-                _screen.value = Screen.Starting
-                staffLearn?.let { client ->
-                    // The website forgets the sign-in too. Without internet only the phone does.
-                    withTimeoutOrNull(4000) {
-                        try {
-                            client.send("POST", "learn/logout", client.page(TODAY).frame.csrf.orEmpty(), JsonObject(emptyMap()))
-                        } catch (_: ApiException) {
-                        }
+            staffLearn?.let { client ->
+                // The website forgets the sign-in too. Without internet only the phone does.
+                withTimeoutOrNull(4000) {
+                    try {
+                        client.send("POST", "learn/logout", client.page(TODAY).frame.csrf.orEmpty(), JsonObject(emptyMap()))
+                    } catch (_: ApiException) {
                     }
                 }
             }
             staff?.forget()
-            if (s == Screen.Teacher || learnStore.later.isEmpty()) {
-                learnStore.clear()
-            } else {
-                // Points of theirs still wait on this phone for them to sign in again.
-                learnStore.teacher = false
-                learnStore.watch(false)
-            }
+            learnStore.clear()
             start()
         }
     }
 
     /**
-     * Signed in with a copy on the phone: show it at once and ask the server behind it. Else ask
-     * the server first.
+     * Signed in with a copy on the phone: show it at once and ask the server behind it. Signed out:
+     * the same with the sign-in screen, as it was last time. Else ask the server first.
      */
     fun start() {
         syncing?.cancel()
@@ -554,22 +644,23 @@ class AppViewModel(
             if (_screen.value is Screen.Home) askLearn()
             return
         }
+        if (!auth.signedIn && entries.entry.login != null) {
+            showEntry()
+            viewModelScope.launch { askConfig() }
+            return
+        }
         _screen.value = Screen.Starting
         viewModelScope.launch {
-            val config = try {
-                api.config()
-            } catch (e: ApiException) {
-                _screen.value = Screen.Problem(e.message)
-                return@launch
-            }
-            if (versionCode < config.minVersion) {
-                _screen.value = Screen.UpdateNeeded
-                return@launch
-            }
-            login = config.login
-            refreshBrand(config.institution)
+            val problem = askConfig()
+            if (_screen.value != Screen.Starting) return@launch
             if (!auth.signedIn) {
-                _screen.value = signInScreen()
+                // The very first time, without internet: most sign in with a password.
+                if (problem != null) login = Login(password = true, otp = false)
+                showEntry(problem?.message)
+                return@launch
+            }
+            if (problem != null) {
+                _screen.value = Screen.Problem(problem.message)
                 return@launch
             }
             try {
@@ -585,6 +676,46 @@ class AppViewModel(
                 }
             }
         }
+    }
+
+    /** The sign-in screen, at the tab of the last one who signed in here. */
+    private fun showEntry(error: String? = null) {
+        signedOut()
+        _screen.value = when (val form = formOf(homeRole)) {
+            is Screen.Password -> form.copy(error = error)
+            is Screen.Phone -> form.copy(error = error)
+            else -> form
+        }
+        warm()
+    }
+
+    /** Asks how one signs in now, and whether this app is still good. Null: it answered. */
+    private suspend fun askConfig(): ApiException? {
+        val config = try {
+            api.config()
+        } catch (e: ApiException) {
+            return e
+        }
+        if (versionCode < config.minVersion && (_screen.value == Screen.Starting || roleOf(_screen.value) != null)) {
+            _screen.value = Screen.UpdateNeeded
+            return null
+        }
+        learnWays(config.login)
+        _screen.update { if (busy(it)) it else fit(it) }
+        refreshBrand(config.institution)
+        return null
+    }
+
+    private fun learnWays(ways: Login) {
+        login = ways
+        entries.entry = entries.entry.copy(login = ways)
+    }
+
+    /** The student's form in the ways that are open now. */
+    private fun fit(s: Screen): Screen = when (s) {
+        is Screen.Password -> if (login.password) s.copy(otpToo = login.otp) else formOf(Role.Student)
+        is Screen.Phone -> if (login.otp || !login.password) s.copy(passwordToo = login.password) else formOf(Role.Student)
+        else -> s
     }
 
     /** Behind the kept copy: everything the dashboard needs, in one request. */
@@ -614,7 +745,7 @@ class AppViewModel(
             _screen.value = Screen.UpdateNeeded
             return
         }
-        login = answer.config.login
+        learnWays(answer.config.login)
         refreshBrand(answer.config.institution)
         students = answer.students
         val s = _screen.value
@@ -668,7 +799,7 @@ class AppViewModel(
                 _screen.value = Screen.UpdateNeeded
                 return
             }
-            login = config.login
+            learnWays(config.login)
             refreshBrand(config.institution)
             val list = auth.call { api.me(it) }.students
             students = list
@@ -741,21 +872,18 @@ class AppViewModel(
         null
     }
 
-    /** The first sign-in screen: the password one when that way in is open. */
+    /** The student's sign-in, after they were signed out. */
     private fun signInScreen(): Screen {
-        // Signed out, however it happened: nothing of the student stays on the phone.
+        signedOut()
+        return formOf(Role.Student)
+    }
+
+    /** Signed out, however it happened: nothing of the student stays on the phone but how they sign in. */
+    private fun signedOut() {
         syncing?.cancel()
         academic?.forget()
         if (offline.load() != null) learnStore.clear()
         offline.save(null)
-        viewModelScope.launch {
-            try {
-                learn?.let { _learnOpen.value = it.state().open }
-            } catch (_: ApiException) {
-                // No way in for teachers until the website answers.
-            }
-        }
-        return if (login.password) Screen.Password(otpToo = login.otp) else Screen.Phone()
     }
 
     /** The office closed this way in while the screen was open: read the ways in again. */
@@ -763,7 +891,7 @@ class AppViewModel(
         if (e.code != "otp_login_off" && e.code != "password_login_off") return false
         countdown?.cancel()
         viewModelScope.launch {
-            login = runCatching { api.config().login }.getOrDefault(login)
+            runCatching { api.config().login }.onSuccess(::learnWays)
             _screen.value = when (val next = signInScreen()) {
                 is Screen.Password -> next.copy(error = e.message)
                 is Screen.Phone -> next.copy(error = e.message)
@@ -775,11 +903,11 @@ class AppViewModel(
 
     fun usePassword() {
         countdown?.cancel()
-        if (login.password) _screen.value = Screen.Password(otpToo = login.otp)
+        if (login.password) _screen.value = formOf(Role.Student)
     }
 
     fun useCode() {
-        if (login.otp) _screen.value = Screen.Phone(passwordToo = login.password)
+        if (login.otp) _screen.value = Screen.Phone(phone = known(Name.Phone), passwordToo = login.password)
     }
 
     fun onRollChange(value: String) = _screen.update { if (it is Screen.Password) it.copy(roll = value.take(40), error = null) else it }
@@ -799,6 +927,7 @@ class AppViewModel(
             try {
                 val signed = api.passwordLogin(roll, s.password)
                 auth.start(signed.session)
+                entered(Role.Student, Name.Roll, roll)
                 if (signed.mustChangePassword) {
                     _screen.value = Screen.NewPassword(roll = roll, current = s.password)
                 } else {
@@ -912,6 +1041,7 @@ class AppViewModel(
             try {
                 val signed = api.verifyCode(s.phone, code)
                 auth.start(signed.session)
+                entered(Role.Student, Name.Phone, s.phone)
                 countdown?.cancel()
                 showStudents(signed.students)
             } catch (e: ApiException) {
