@@ -1150,8 +1150,15 @@ export type Database = {
           gateway_txn_id: string | null;
           id: string;
           installment_id: string | null;
+          mismatch_amount: number | null;
+          mismatch_at: string | null;
+          mismatch_currency: string | null;
+          mismatch_ref: string | null;
           note: string | null;
           receipt_id: string | null;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          resolved_note: string | null;
           risk_level: number | null;
           source: string;
           status: Database["public"]["Enums"]["online_payment_status"];
@@ -1162,6 +1169,13 @@ export type Database = {
         Insert: never;
         Update: never;
         Relationships: [
+          {
+            foreignKeyName: "online_payments_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "students";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "online_payments_receipt_id_student_id_fkey";
             columns: ["receipt_id", "student_id"];
@@ -2378,6 +2392,14 @@ export type Database = {
           p_moneybag_webhook_secret?: string;
         };
         Returns: Json;
+      };
+      online_payments_overview: {
+        Args: { p_from?: string; p_to?: string };
+        Returns: Json;
+      };
+      resolve_online_mismatch: {
+        Args: { p_id: string; p_note: string };
+        Returns: undefined;
       };
       online_payment_recheck_allowed: {
         Args: { p_tran_id: string };

@@ -9,7 +9,7 @@
 // Each only names a transaction; Moneybag's verify API decides, for our order only, and the
 // database checks the amount. Moneybag sends no JWT, so verify_jwt is off in config.toml.
 import { type MoneybagConfig, TXN, moneybagApi, parseBody, readRecheck, toMoneybagConfig, txnFromBody, verifyToVerdict, webhookSigned } from "../_shared/moneybag.ts";
-import { TOKEN, TRAN, readBase, rpc } from "../_shared/sslcommerz.ts";
+import { TOKEN, TRAN, askAsStaff, finishPayment, readBase, rpc } from "../_shared/sslcommerz.ts";
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -23,7 +23,7 @@ async function loadConfig(): Promise<MoneybagConfig | null> {
 
 // Asks Moneybag about a transaction (or checkout session) and records the answer. False when it
 // could not (worth asking again later).
-async function settle(c: MoneybagConfig, id: string, expectedTran: string | null): Promise<boolean> {
+async function settle(c: MoneybagConfig, id: string, expectedTran: string | null, mismatched?: () => void): Promise<boolean> {
   let answer: unknown;
   try {
     const res = await fetch(`${moneybagApi(c.live)}/payments/verify/${encodeURIComponent(id)}`, {
@@ -44,23 +44,9 @@ async function settle(c: MoneybagConfig, id: string, expectedTran: string | null
   const seen = await rpc(c, "online_payment_seen", { p_tran_id: verdict.tranId, p_txn_id: verdict.txnId });
   if (seen.error) console.error("online_payment_seen", verdict.tranId, seen.error);
   if (verdict.kind === "pending") return true;
-  const { error } = await rpc(c, "online_payment_finish", verdict.finish);
-  if (error) {
-    console.error("online_payment_finish", verdict.tranId, error);
-    // An unknown tran_id will never work; amount_mismatch is for staff to look at.
-    return error === "payment_not_found" || error === "amount_mismatch";
-  }
-  return true;
-}
-
-// Staff: asks the database, as the caller, whether they may.
-async function staffMay(supabaseUrl: string, anonKey: string, auth: string, tranId: string): Promise<boolean> {
-  const res = await fetch(`${supabaseUrl}/rest/v1/rpc/online_payment_recheck_allowed`, {
-    method: "POST",
-    headers: { apikey: anonKey, Authorization: auth, "Content-Type": "application/json" },
-    body: JSON.stringify({ p_tran_id: tranId }),
-  });
-  return res.ok && (await res.json().catch(() => false)) === true;
+  const done = await finishPayment(c, verdict.finish);
+  if (done.mismatch) mismatched?.();
+  return done.ok;
 }
 
 Deno.serve(async (req) => {
@@ -87,19 +73,23 @@ Deno.serve(async (req) => {
   // Staff asking again.
   const recheck = readRecheck(body);
   if (recheck) {
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-    const auth = req.headers.get("Authorization") ?? "";
-    if (!anonKey || !auth.startsWith("Bearer ") || !(await staffMay(config.supabaseUrl, anonKey, auth, recheck.tranId))) {
-      return json(403, { error: "forbidden" });
-    }
+    const may = await askAsStaff(
+      config.supabaseUrl,
+      Deno.env.get("SUPABASE_ANON_KEY") ?? "",
+      req.headers.get("Authorization") ?? "",
+      "online_payment_recheck_allowed",
+      recheck.tranId,
+    );
+    if (may !== true) return json(403, { error: "forbidden" });
     const ids = await rpc<{ status: string; session_id: string | null; txn_id: string | null }>(config, "online_payment_gateway_ids", {
       p_tran_id: recheck.tranId,
     });
     const ask = recheck.txnId ?? ids.data?.txn_id ?? ids.data?.session_id ?? null;
     if (!ask) return json(200, { status: ids.data?.status ?? "started", asked: false });
-    const ok = await settle(config, ask, recheck.tranId);
+    let mismatch = false;
+    const ok = await settle(config, ask, recheck.tranId, () => (mismatch = true));
     const after = await rpc<{ status: string }>(config, "online_payment_gateway_ids", { p_tran_id: recheck.tranId });
-    return json(ok ? 200 : 502, { status: after.data?.status ?? "started", asked: true });
+    return json(ok ? 200 : 502, { status: after.data?.status ?? "started", asked: true, mismatch });
   }
 
   // A webhook or a notification.

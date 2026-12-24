@@ -1,5 +1,15 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { postedStatus, readBase, readStartRequest, sessionForm, sessionResult, toConfig, validationToFinish } from "./sslcommerz.ts";
+import {
+  finishPayment,
+  postedStatus,
+  queryToTries,
+  readBase,
+  readStartRequest,
+  sessionForm,
+  sessionResult,
+  toConfig,
+  validationToFinish,
+} from "./sslcommerz.ts";
 
 const base = readBase((k) => ({ SUPABASE_URL: "https://abc.supabase.co/", SUPABASE_SERVICE_ROLE_KEY: "x" })[k])!;
 const db = { store_id: "teststore", store_password: "testpass", live: false, site_url: "https://panel.example.com/", enabled: true };
@@ -73,4 +83,46 @@ Deno.test("posted statuses without a val_id", () => {
   assertEquals(postedStatus("FAILED"), "failed");
   assertEquals(postedStatus("VALID"), null);
   assertEquals(postedStatus(""), null);
+});
+
+Deno.test("transaction query: which tries are paid", () => {
+  const q = (...element: unknown[]) => queryToTries({ APIConnect: "DONE", no_of_trans_found: element.length, element });
+  assertEquals(q({ status: "FAILED", val_id: "" }, { status: "VALID", val_id: "v1" }, { status: "VALIDATED", val_id: "v1" }), { valIds: ["v1"], ended: null });
+  // Ended only when every try has.
+  assertEquals(q({ status: "FAILED" }, { status: "CANCELLED" }), { valIds: [], ended: "failed" });
+  assertEquals(q({ status: "CANCELLED" }), { valIds: [], ended: "cancelled" });
+  assertEquals(q({ status: "FAILED" }, { status: "PENDING" }), { valIds: [], ended: null });
+  assertEquals(q({ status: "VALID" }), { valIds: [], ended: null });
+  assertEquals(q(), { valIds: [], ended: null });
+  // Not an answer about the payment.
+  assertEquals(queryToTries({ APIConnect: "INVALID_REQUEST" }), null);
+  assertEquals(queryToTries(null), null);
+});
+
+Deno.test("another amount is kept for staff", async () => {
+  const real = globalThis.fetch;
+  const calls: { fn: string; body: Record<string, unknown> }[] = [];
+  let mismatchWorks = true;
+  let first = "amount_mismatch";
+  globalThis.fetch = ((url: string, init: RequestInit) => {
+    const fn = String(url).split("/").pop()!;
+    calls.push({ fn, body: JSON.parse(String(init.body)) });
+    if (fn === "online_payment_finish" && first) return Promise.resolve(Response.json({ message: first }, { status: 400 }));
+    return Promise.resolve(Response.json(null, { status: fn === "online_payment_mismatch" && !mismatchWorks ? 500 : 200 }));
+  }) as typeof fetch;
+  const finish = { p_tran_id: TRAN, p_status: "paid" as const, p_amount: 5, p_currency: "BDT", p_val_id: "v1" };
+  try {
+    assertEquals(await finishPayment(config, finish), { ok: true, mismatch: true });
+    assertEquals(calls[1], { fn: "online_payment_mismatch", body: { p_tran_id: TRAN, p_amount: 5, p_currency: "BDT", p_ref: "v1", p_card_type: null, p_bank_tran_id: null } });
+    mismatchWorks = false; // not kept: the gateway must tell us again
+    assertEquals(await finishPayment(config, finish), { ok: false, mismatch: true });
+    first = "payment_not_found";
+    assertEquals(await finishPayment(config, finish), { ok: true, mismatch: false });
+    first = "http_500";
+    assertEquals(await finishPayment(config, finish), { ok: false, mismatch: false });
+    first = "";
+    assertEquals(await finishPayment(config, finish), { ok: true, mismatch: false });
+  } finally {
+    globalThis.fetch = real;
+  }
 });

@@ -107,7 +107,7 @@ DB টেস্ট চলে `supabase/tests`-এ (pgTAP), CI-র "Database test
 - **ড্যাশবোর্ড:** `staff_dashboard`, `staff_batch_dues`
 - **রসিদ যাচাই:** `verify_receipt(p_token)`। লগইন ছাড়াই (anon) চলে, নাম সংক্ষেপে দেখায়।
 - **ছাত্রের অ্যাপের জন্য:** `my_student_ids()`, `normalize_bd_phone`
-- **অনলাইন পেমেন্ট:** `staff_pay_link`, `pay_link_info`, `pay_link_result` (anon), `online_payment_start`, `online_payment_finish`, `gateway_config` (শুধু service_role, edge function থেকে), `save_gateway_settings`, `gateway_settings_status`
+- **অনলাইন পেমেন্ট:** `staff_pay_link`, `pay_link_info`, `pay_link_result` (anon), `online_payment_start`, `online_payment_finish`, `online_payment_mismatch`, `gateway_config` (শুধু service_role, edge function থেকে), `save_gateway_settings`, `gateway_settings_status`
 - **অন্যান্য:** `apply_late_fees()` (service_role; pg_cron রাত ১টায় চালায়), `save_receipt_template`, `institution_profile`
 
 **ভূমিকা (role):** `super_admin`, `accounts`, `cashier`, `viewer`। সব staff-এর 2FA (TOTP) লাগে, `app_settings.require_staff_mfa` চালু থাকলে।

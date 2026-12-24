@@ -75,7 +75,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const denied = (await searchParams).denied === "1";
   const supabase = await createClient();
 
-  const [dash, dues, recent, approvals, lateFees, days, flags, noPlan] = await Promise.all([
+  const [dash, dues, recent, approvals, lateFees, days, flags, noPlan, mismatches] = await Promise.all([
     supabase.rpc("staff_dashboard"),
     supabase.rpc("staff_batch_dues"),
     supabase
@@ -102,6 +102,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     // Active students with no fee plan yet: nothing will be charged to them until they get one.
     can(staff.role, "editFees")
       ? supabase.from("student_list").select("id", { count: "exact", head: true }).eq("status", "active").eq("has_plan", false)
+      : null,
+    // Online money of another amount than asked for: no receipt until the office looks.
+    can(staff.role, "takePayment")
+      ? supabase.from("online_payments").select("id", { count: "exact", head: true }).not("mismatch_at", "is", null).is("resolved_at", null)
       : null,
   ]);
   for (const r of [dash, dues, recent, approvals, lateFees]) {
@@ -165,6 +169,14 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
           {say(`${bnNumber(noPlan.count)} active ${plural(bnNumber(noPlan.count), "student has", "students have")} no fee plan. Without one, their course fee instalments are not set. `, `${bnNumber(noPlan.count)} জন সক্রিয় স্টুডেন্টের কোনো ফি প্ল্যান নেই। প্ল্যান না দিলে তাদের কোর্স ফির কিস্তি বসবে না। `)}
           <Link href="/students?plan=none" className={btn.link}>
             {say("See the list →", "তালিকা দেখুন →")}
+          </Link>
+        </Notice>
+      ) : null}
+      {mismatches?.count ? (
+        <Notice tone="bad">
+          {say(`${bnNumber(mismatches.count)} online ${plural(bnNumber(mismatches.count), "payment", "payments")} came in with another amount than asked for, so there is no receipt. `, `${bnNumber(mismatches.count)}টি অনলাইন পেমেন্টে যত চাওয়া হয়েছিল তত টাকা আসেনি, তাই রসিদ হয়নি। `)}
+          <Link href="/online-payments?state=mismatch" className={btn.link}>
+            {say("Look at it →", "দেখুন →")}
           </Link>
         </Notice>
       ) : null}
