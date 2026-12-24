@@ -66,6 +66,10 @@ if ($gone) {
 } else {
     say('ok', 'দরকারি PHP extension সব আছে');
 }
+// For the nightly backup only: the site opens without them.
+if (! extension_loaded('sodium') || ! function_exists('proc_open')) {
+    say('warn', 'রাতের backup চলবে না: PHP-তে sodium extension বা proc_open নেই (cPanel → Select PHP Version → Extensions)');
+}
 
 // The folder and the file
 $web = dirname($path).'/public_html/'.basename($path);

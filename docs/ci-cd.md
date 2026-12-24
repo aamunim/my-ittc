@@ -9,6 +9,7 @@ What runs on GitHub Actions, and what has to be set up in GitHub for it to work.
 | **Database** (`database.yml`) | Push that touches `supabase/`, and every PR | Builds a fresh database from the migrations on Postgres 16 and runs the SQL tests. On a PR it also fails if a migration that is already on `main` was edited, renamed or deleted, if a new one is badly named, or if a new one would run before an existing one. |
 | **Deploy database** (`deploy-database.yml`) | By hand only, to **production**, from `main` only | Runs the Database tests, shows which migrations are new (dry run), applies them with `supabase db push`, then deploys Edge Functions if there are any. A run from another branch fails. |
 | **Sleep mode** (`sleep-mode.yml`) | By hand, by the owner, from `main` | The switch that lets Claude merge and deploy while the owner sleeps ([below](#sleep-mode)). Changes nothing by itself. |
+| **Backup** (`backup.yml`) | Every night at 2:17 in Dhaka, and by hand | Sends an encrypted copy of the database and the students' photos to the college's own storage ([backup.md](backup.md)). Keeps nothing on GitHub. Until environment `backup` is filled in, the nightly run only says so. |
 | **Secrets scan** (`secrets-scan.yml`) | Every push and PR | Fails if a key file is tracked (keystore, `google-services.json`, `.env`, service account JSON) or the admin panel uses a `NEXT_PUBLIC_…SERVICE_ROLE` variable, then runs gitleaks over the whole history. |
 | **Admin panel** (`admin.yml`) | Push or PR that touches `admin/` | `npm ci`, lint, type check, tests, `next build` with placeholder Supabase settings. Does nothing until `admin/package.json` exists. |
 | **Android** (`android.yml`) | Push or PR that touches `android/` | Lint, unit tests and a debug APK (kept 7 days as a download). Uses a fake `google-services.json`. Does nothing until `android/gradlew` exists. |
@@ -73,6 +74,10 @@ If any of these is missing, the deploy fails and says what is missing.
 The same variable and two secrets as `production`, **without** required reviewers. Limit it to the
 `main` branch, as above: here that rule is the only thing between another branch and the database.
 Without this environment Sleep mode still merges, and database deploys wait for the owner.
+
+### `backup` (the nightly backup)
+
+Limited to the `main` branch, **without** required reviewers. What goes in it: [backup.md](backup.md).
 
 ### `website` (the institute's website)
 
