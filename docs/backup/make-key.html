@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="bn">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Nothing may leave this page: no address can be opened from it. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Backup-এর চাবি</title>
+<style>
+  body { font: 17px/1.65 system-ui, "Noto Sans Bengali", sans-serif; color: #1c2333; background: #f4f5fa; margin: 0; padding: 32px 16px; }
+  main { max-width: 640px; margin: auto; background: #fff; border: 1px solid #dfe2ec; border-radius: 16px; padding: 28px; }
+  h1 { font-size: 24px; margin: 0 0 8px; }
+  h2 { font-size: 18px; margin: 28px 0 4px; }
+  button { font: inherit; font-weight: 600; color: #fff; background: #4338ca; border: 0; border-radius: 10px; padding: 10px 20px; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #f2a600; outline-offset: 2px; }
+  code { display: block; overflow-wrap: anywhere; background: #eef0fb; border-radius: 10px; padding: 12px; margin: 8px 0; font-size: 15px; user-select: all; }
+  .bad { background: #fdecec; border-radius: 10px; padding: 12px; }
+  [hidden] { display: none; }
+</style>
+<main>
+  <h1>Backup-এর চাবি বানান</h1>
+  <p>এই পাতা ইন্টারনেট ছাড়াই চলে। চাবি আপনার কম্পিউটারেই তৈরি হয়, কোথাও পাঠানো হয় না।</p>
+  <button id="make">চাবি বানান</button>
+  <p id="old" class="bad" hidden>এই ব্রাউজারে চাবি বানানো যাচ্ছে না। নতুন Chrome বা Edge দিয়ে পাতাটা খুলুন।</p>
+  <section id="done" hidden>
+    <h2>১. গোপন চাবি সেভ করুন</h2>
+    <p>এটা ছাড়া কোনো backup খোলা যাবে না। হারালে কেউ ফিরিয়ে দিতে পারবে না। ফাইলটা দুটো পেনড্রাইভে রাখুন, দুই জায়গায়। ইমেইল, WhatsApp, GitHub বা চ্যাটে কখনো দেবেন না।</p>
+    <button id="save">ফাইলটা নামান</button>
+    <h2>২. পাবলিক চাবি কপি করুন</h2>
+    <p>এটা গোপন নয়। <b>BACKUP_PUBLIC_KEY</b> ঘরে দুই জায়গায় বসাবেন: GitHub-এ আর ওয়েবসাইটের .env-এ।</p>
+    <code id="public"></code>
+  </section>
+</main>
+<script>
+  const LETTERS = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+  // bech32, as the "age" tool writes its keys.
+  function bech32(name, bytes) {
+    const five = [];
+    let bits = 0, have = 0;
+    for (const b of bytes) {
+      bits = ((bits << 8) | b) & 0xffff;
+      have += 8;
+      while (have >= 5) five.push((bits >> (have -= 5)) & 31);
+    }
+    if (have) five.push((bits << (5 - have)) & 31);
+    const spread = [...name].map((c) => c.charCodeAt(0) >> 5).concat(0, [...name].map((c) => c.charCodeAt(0) & 31));
+    let sum = 1;
+    for (const v of [...spread, ...five, 0, 0, 0, 0, 0, 0]) {
+      const top = sum >>> 25;
+      sum = ((sum & 0x1ffffff) << 5) ^ v;
+      [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3].forEach((g, i) => { if ((top >> i) & 1) sum ^= g; });
+    }
+    sum ^= 1;
+    for (let i = 0; i < 6; i++) five.push((sum >> (5 * (5 - i))) & 31);
+    return name + '1' + five.map((v) => LETTERS[v]).join('');
+  }
+  const raw = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  const $ = (id) => document.getElementById(id);
+  let file = '';
+  $('make').onclick = async () => {
+    try {
+      const pair = await crypto.subtle.generateKey({ name: 'X25519' }, true, ['deriveBits']);
+      const jwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+      const open = bech32('age', raw(jwk.x));
+      const secret = bech32('age-secret-key-', raw(jwk.d)).toUpperCase();
+      file = `# ITTC backup. Keep this file secret and safe: without it no backup can be opened.\n# created: ${new Date().toISOString()}\n# public key: ${open}\n${secret}\n`;
+      $('public').textContent = open;
+      $('done').hidden = false;
+      // A second press would make another key, and the one already saved would open nothing.
+      $('make').hidden = true;
+    } catch {
+      $('old').hidden = false;
+    }
+  };
+  $('save').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([file], { type: 'text/plain' }));
+    a.download = 'ittc-backup-key.txt';
+    a.click();
+  };
+</script>
+</html>

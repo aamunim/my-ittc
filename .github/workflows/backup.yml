@@ -1,0 +1,71 @@
+name: Backup
+
+# Every night: a copy of the Supabase database and the students' photos, encrypted, to the office's
+# own storage outside Supabase and GitHub (docs/backup.md). Nothing of it is ever kept on GitHub:
+# this repository is public, and so are the logs, so they never show data either.
+#
+# It is encrypted with a public key. The private key that opens it is only with the owner.
+#
+# In Settings -> Environments -> backup (only main, NO required reviewers: nobody is awake):
+#   secret    BACKUP_DB_URL          Supabase -> Connect -> Session pooler, as copied (without the password)
+#   secret    SUPABASE_DB_PASSWORD   as in "production"
+#   secret    BACKUP_S3_KEY, BACKUP_S3_SECRET          the storage's access key
+#   secret    BACKUP_PHOTOS_KEY, BACKUP_PHOTOS_SECRET  Supabase -> Storage -> S3 -> access keys
+#   variable  BACKUP_S3_ENDPOINT, BACKUP_S3_BUCKET
+#   variable  BACKUP_PUBLIC_KEY      age1...
+
+on:
+  schedule:
+    - cron: '17 20 * * *' # 2:17 at night in Dhaka
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: backup
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Is it set up?
+        id: setup
+        env:
+          BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
+        run: |
+          if [[ -n "$BACKUP_S3_BUCKET" ]]; then echo "ready=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "⚠️ Backup এখনো চালু হয়নি। docs/backup.md দেখে \"backup\" environment-এর ঘরগুলো পূরণ করুন।" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Run by hand, it must not look as if a backup was made.
+          [[ "$GITHUB_EVENT_NAME" == schedule ]]
+
+      - name: PostgreSQL 17 and age
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common age > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-17 > /dev/null
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+
+      - name: Back up
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          BACKUP_S3_KEY: ${{ secrets.BACKUP_S3_KEY }}
+          BACKUP_S3_SECRET: ${{ secrets.BACKUP_S3_SECRET }}
+          BACKUP_PHOTOS_KEY: ${{ secrets.BACKUP_PHOTOS_KEY }}
+          BACKUP_PHOTOS_SECRET: ${{ secrets.BACKUP_PHOTOS_SECRET }}
+          BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
+          BACKUP_PUBLIC_KEY: ${{ vars.BACKUP_PUBLIC_KEY }}
+        run: bash .github/scripts/backup.sh
