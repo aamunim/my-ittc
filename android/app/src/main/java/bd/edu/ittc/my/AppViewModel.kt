@@ -1290,7 +1290,7 @@ class AppViewModel(
         val option = payOptions(s.fees).getOrNull(s.choice) ?: return
         val amount = chosenAmount(s)
         if (amount == null) {
-            _screen.value = s.copy(error = say("Enter an amount from Tk 1 to {0}.", bd.edu.ittc.my.util.taka(s.fees.totals.payable)))
+            _screen.value = s.copy(error = say("Enter an amount from Tk 10 to {0}.", bd.edu.ittc.my.util.taka(s.fees.totals.payable)))
             return
         }
         _screen.value = s.copy(busy = true, error = null)

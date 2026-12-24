@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approvalTab, countsAsDirectReduction, discountNeedsApproval, discountTarget } from "@/lib/approvals";
+import { approvalTab, countsAsDirectReduction, discountNeedsApproval, discountTarget, isCancellable, lineDue } from "@/lib/approvals";
 
 describe("discountNeedsApproval", () => {
   it("lets a discount up to the limit through", () => {
@@ -65,5 +65,20 @@ describe("refunds", async () => {
       "এই রসিদ থেকে সর্বোচ্চ ৳১,৫০০ ফেরত দেওয়া যায়।",
     );
     expect(feeActionError({ message: "receipt_has_refunds" })).toContain("ফেরতের রসিদ");
+  });
+});
+
+describe("cancelling a ledger entry", () => {
+  it("is for charges and discounts that are not reversals", () => {
+    expect(isCancellable({ kind: "charge", is_reversal: false })).toBe(true);
+    expect(isCancellable({ kind: "discount", is_reversal: false })).toBe(true);
+    expect(isCancellable({ kind: "charge", is_reversal: true })).toBe(false);
+    expect(isCancellable({ kind: "payment", is_reversal: false })).toBe(false);
+  });
+  it("adds up what is due on the charge's own line", () => {
+    const row = (installment_id: string, fee_head_id: string, signed_amount: number | string) => ({ installment_id, fee_head_id, signed_amount });
+    const rows = [row("i1", "late", 200), row("i1", "late", "-50.10"), row("i1", "tuition", 4000), row("i2", "late", 200)];
+    expect(lineDue(row("i1", "late", 0), rows)).toBe(149.9);
+    expect(lineDue(row("i2", "late", 0), rows)).toBe(200);
   });
 });

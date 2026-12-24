@@ -223,6 +223,30 @@ export async function giveStudentDiscount(studentId: string, _prev: MoneyFormSta
   redirect(`/students/${studentId}?done=${pending ? "discount_pending" : "discount"}`);
 }
 
+// Take back one charge, late fee or discount: the ledger gets the opposite row. Taking back a
+// charge above the discount limit waits for a second person.
+export async function cancelLedgerEntry(studentId: string, entryId: string, _prev: MoneyFormState, formData: FormData): Promise<MoneyFormState> {
+  await requireRole(CAN.approve);
+  const values = typed(formData);
+  if (!UUID.test(studentId) || !UUID.test(entryId)) return { message: say("The ledger entry was not found.", "খাতার এন্ট্রিটি পাওয়া যায়নি।"), values };
+  const reason = field(formData, "reason").replace(/\s+/g, " ").slice(0, 300);
+  const requestId = field(formData, "request_id");
+  if (!reason) return { errors: { reason: say("Write why it is cancelled.", "কেন বাতিল, লিখুন।") }, values };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("reverse_entry", {
+    p_entry_id: entryId,
+    p_reason: reason,
+    ...(UUID.test(requestId) ? { p_client_request_id: requestId } : {}),
+  });
+  if (error) return { message: feeActionError(error), values };
+  const pending = (data as { status?: string } | null)?.status === "pending_approval";
+  revalidatePath(`/students/${studentId}`);
+  revalidatePath("/approvals");
+  revalidatePath("/fees");
+  redirect(`/students/${studentId}?tab=ledger&done=${pending ? "cancel_pending" : "cancelled"}`);
+}
+
 // ---------------------------------------------------------------------------
 // Receipt cancellation and refunds. Both always wait for a second person; the receipt page
 // shows the request until it is decided.

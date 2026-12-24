@@ -20,6 +20,9 @@ data class PayOption(
     val other: Boolean = false,
 )
 
+/** The least the server takes online at once (amount_too_small in docs/app-api.md). */
+const val MIN_ONLINE = 10.0
+
 /** The choices, from the fees' due_now (docs/app-api.md): what the API will accept. */
 fun payOptions(fees: Fees): List<PayOption> {
     val payable = fees.totals.payable
@@ -36,16 +39,16 @@ fun payOptions(fees: Fees): List<PayOption> {
     }.toMutableList()
     val onlyOneSame = list.size == 1 && kotlin.math.abs(list[0].amount!! - payable) < 0.005
     if (!onlyOneSame) list += PayOption(say("All due now"), say("Everything due now"), payable)
-    if (fees.online.partialAllowed) list += PayOption(say("Another amount"), say("Tk 1 to {0}", taka(payable)), null, other = true)
+    if (fees.online.partialAllowed && payable > MIN_ONLINE) list += PayOption(say("Another amount"), say("Tk 10 to {0}", taka(payable)), null, other = true)
     return list
 }
 
-/** A typed amount in taka (Bangla digits fine), whole paisa, 0 < amount <= [max]; or null. */
+/** A typed amount in taka (Bangla digits fine), whole paisa, from [MIN_ONLINE] to [max]; or null. */
 fun readAmount(raw: String, max: Double): Double? {
     val t = latinDigits(raw).trim().replace(",", "")
     if (!Regex("^[0-9]{1,9}(\\.[0-9]{1,2})?$").matches(t)) return null
     val v = t.toBigDecimal().setScale(2, RoundingMode.HALF_UP).toDouble()
-    return if (v > 0 && v <= max + 0.0001) v else null
+    return if (v >= MIN_ONLINE && v <= max + 0.0001) v else null
 }
 
 /**

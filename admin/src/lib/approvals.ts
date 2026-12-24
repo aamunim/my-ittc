@@ -21,6 +21,23 @@ export function countsAsDirectReduction(e: {
   return (e.kind === "discount" && !e.is_reversal) || (e.kind === "charge" && e.is_reversal);
 }
 
+// Ledger rows that can be cancelled on their own (_assert_reversible). Payments and refunds are
+// undone by cancelling their receipt.
+export function isCancellable(e: { kind: string; is_reversal: boolean }): boolean {
+  return !e.is_reversal && (e.kind === "charge" || e.kind === "discount");
+}
+
+// What is still due on a charge's own line: the same instalment and the same fee head.
+export function lineDue(
+  charge: { installment_id: string; fee_head_id: string },
+  rows: { installment_id: string; fee_head_id: string; signed_amount: number | string | null }[],
+): number {
+  const paisa = rows
+    .filter((r) => r.installment_id === charge.installment_id && r.fee_head_id === charge.fee_head_id)
+    .reduce((sum, r) => sum + Math.round(Number(r.signed_amount ?? 0) * 100), 0);
+  return paisa / 100;
+}
+
 export const APPROVAL_TABS = {
   get pending() {
     return say("Waiting", "অপেক্ষমাণ");

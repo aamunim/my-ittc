@@ -45,10 +45,16 @@ class PayOptionsTest {
         assertNull(o[2].installmentId)
         assertTrue(o[3].other)
         assertNull(o[3].amount)
+        assertEquals("Tk 10 to Tk 3,500", o[3].note)
     }
 
     @Test fun nothingDueNothingToChoose() {
         assertTrue(payOptions(fees(0.0, emptyList())).isEmpty())
+    }
+
+    @Test fun noOtherAmountWhenAllThatIsDueIsTheLeast() {
+        val o = payOptions(fees(10.0, listOf(DueNow("i2", "Installment 2", "2027-02-10", 10.0)), partial = true))
+        assertEquals(1, o.size)
     }
 
     @Test fun typedAmounts() {
@@ -57,6 +63,8 @@ class PayOptionsTest {
         assertEquals(2000.0, readAmount("2,000", 2000.0)!!, 0.0)
         assertNull(readAmount("2000.01", 2000.0))
         assertNull(readAmount("0", 2000.0))
+        assertEquals(10.0, readAmount("10", 2000.0)!!, 0.0)
+        assertNull(readAmount("9.99", 2000.0))
         assertNull(readAmount("1.234", 2000.0))
         assertNull(readAmount("abc", 2000.0))
         assertNull(readAmount("", 2000.0))
