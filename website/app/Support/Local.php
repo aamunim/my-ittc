@@ -49,7 +49,11 @@ class Local
     /** A file's size: ১.২ MB */
     public static function size(int $bytes): string
     {
-        return $bytes < 1_048_576 ? self::digits((int) ceil($bytes / 1024)).' KB' : self::digits(number_format($bytes / 1_048_576, 1)).' MB';
+        return match (true) {
+            $bytes < 1_048_576 => self::digits((int) ceil($bytes / 1024)).' KB',
+            $bytes < 1_073_741_824 => self::digits(number_format($bytes / 1_048_576, 1)).' MB',
+            default => self::digits(number_format($bytes / 1_073_741_824, 1)).' GB',
+        };
     }
 
     /** A length of time: "45 s", "4 min 10 s", "2 h 5 min". */

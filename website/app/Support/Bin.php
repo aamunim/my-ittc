@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Learn\Binned;
 use App\Models\Learn\File;
+use App\Models\Repo\Lecture;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 /**
- * What is deleted in the LMS: kept for thirty days with everything the database deletes along with it, then gone.
+ * What is deleted in the LMS and the teachers' repository: kept for thirty days with everything the database deletes along with it, then gone.
  * What goes with what is read from the foreign keys, so a new table needs nothing here. Files stay where they are until then.
  */
 class Bin
@@ -26,6 +27,10 @@ class Bin
                 'kind' => $kind, 'root' => $record->getTable().':'.$record->getKey(), 'title' => mb_substr($title, 0, 300), 'place' => $place === null ? null : mb_substr($place, 0, 300),
                 'rows' => array_map(array_values(...), $rows), 'freed' => $freed, 'files' => self::files($rows), 'by' => mb_substr(Learn::me()?->name ?? (string) session('staff.name'), 0, 255),
             ]);
+            // The repository's own models take their files along; here the files stay, so the rows go without them.
+            foreach (array_reverse(self::ordered(array_filter(array_keys($rows), fn ($t) => str_starts_with($t, 'repo_')))) as $table) {
+                DB::table($table)->whereIn('id', array_keys($rows[$table]))->delete();
+            }
             $record->delete();
         });
     }
@@ -54,6 +59,7 @@ class Bin
                 // A notice whose time went by meanwhile waits as a draft, and a holiday is told of again.
                 match ($one->kind) {
                     'post' => DB::table($first)->where('id', $id)->where('goes_at', '<=', now())->update(['goes_at' => null]),
+                    'repo-class' => Lecture::renumber((int) DB::table($first)->where('id', $id)->value('subject_id')),
                     'holiday' => DB::table($first)->where('id', $id)->update(['is_told' => false]),
                     default => null,
                 };
@@ -223,7 +229,8 @@ class Bin
         return match ($kind) {
             'subject' => ['book', __('Subject')], 'chapter' => ['stack', __('Chapter')], 'lesson' => ['book', __('Lesson')], 'material' => ['folder', __('Material')], 'task' => ['pen', __('Assignment')],
             'quiz' => ['quiz', __('Quiz')], 'bank' => ['quiz', __('Question of the bank')], 'question' => ['chat', __('Question')], 'answer' => ['chat', __('Answer')], 'faq' => ['chat', __('Common question')],
-            'school' => ['pulse', __('School')], 'class' => ['calendar', __('Class')], 'holiday' => ['calendar', __('Holiday')], 'recording' => ['film', __('Class recording')], 'post' => ['bell', __('Notice')], default => ['bin', $kind],
+            'school' => ['pulse', __('School')], 'class' => ['calendar', __('Class')], 'holiday' => ['calendar', __('Holiday')], 'recording' => ['film', __('Class recording')], 'post' => ['bell', __('Notice')],
+            'repo-class' => ['folder', __("Class of the teachers' repository")], 'repo-file' => ['folder', __("File of the teachers' repository")], 'repo-version' => ['folder', __('Earlier version of a file')], default => ['bin', $kind],
         };
     }
 }

@@ -4,6 +4,8 @@ namespace App\Support;
 
 use App\Models\Learn\Batch;
 use App\Models\Learn\Student;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /** Trainees as MY ITTC knows them: one when they sign in, or all when staff ask. */
@@ -21,6 +23,19 @@ class LearnSync
         $student->save();
 
         return $student;
+    }
+
+    /** Everyone again by themselves, twice a day at most, while staff work: the page does not wait for it. Only once staff have fetched them the first time. */
+    public static function now(StaffAuth $auth, string $token): void
+    {
+        $last = Learn::raw('fetched_at');
+        if (! $last || Carbon::parse($last)->greaterThan(now()->subHours(12)) || ! Cache::add('learn-fetching', 1, now()->addMinutes(30))) {
+            return;
+        }
+        defer(function () use ($auth, $token) {
+            function_exists('set_time_limit') && set_time_limit(120);
+            rescue(fn () => self::all($auth, $token) && Learn::save('fetched_at', now()->toDateTimeString()));
+        });
     }
 
     /** Everyone, read as the signed-in staff member. Returns how many are active. */

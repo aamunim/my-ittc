@@ -48,6 +48,11 @@ class LearnAttendanceTest extends LearnTestCase
         $this->post($url, ['state' => [$this->me->id => 'p', $this->mate->id => 'a']])->assertSessionHas('ok');
         $this->post($url, ['state' => [$this->me->id => 'l', $this->mate->id => 'a']])->assertSessionHas('ok');
         $this->assertSame(['l', 'a'], RollCall::sole()->students()->orderBy('code')->pluck('state')->all());
+        // What it was before is kept, only for the one that changed.
+        $change = RollCall::sole()->changes()->sole();
+        $this->assertSame([$this->me->id, 'p', 'l', ''], [$change->student_id, $change->was, $change->now, $change->why]);
+        $this->staff()->get('/staff/lms/attendance/'.RollCall::sole()->id)->assertOk()->assertSee('পরে বদলানো')->assertDontSee('কারণ:');
+        $this->as($this->teacher);
 
         // Not on another weekday, not before it comes, not when it is called off.
         $this->get("/learn/attendance/{$this->class->id}/".today()->subDay()->toDateString())->assertNotFound();

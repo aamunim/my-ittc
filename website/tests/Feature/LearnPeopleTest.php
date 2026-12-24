@@ -220,6 +220,23 @@ class LearnPeopleTest extends LearnTestCase
         $this->assertFalse($exempt->refresh()->is_exempt);
     }
 
+    public function test_everyone_is_fetched_by_itself_while_staff_work(): void
+    {
+        Http::fake([
+            'accounts.test/rest/v1/students?*' => Http::response([['id' => self::ID, 'student_code' => 'ITTC-0001', 'full_name' => 'New One', 'status' => 'active', 'courses' => ['name' => 'B.Ed'], 'batches' => ['name' => '2026']]]),
+            'accounts.test/rest/v1/*' => Http::response([]),
+        ]);
+        // Not before the first time by hand, and not while it is fresh.
+        $this->staff()->get('/staff/lms/trainees')->assertOk();
+        $this->setting('fetched_at', now()->subHours(3)->toDateTimeString());
+        $this->staff()->get('/staff/lms/trainees')->assertOk();
+        Http::assertNothingSent();
+        $this->setting('fetched_at', now()->subHours(13)->toDateTimeString());
+        $this->staff()->get('/staff/lms/trainees')->assertOk();
+        $this->assertSame('New One', Student::sole()->name);
+        $this->assertTrue(now()->subMinute()->lt(Learn::raw('fetched_at')));
+    }
+
     public function test_the_trainees_with_how_they_are_doing(): void
     {
         $beside = ['X-Requested-With' => 'XMLHttpRequest'];

@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- News of the LMS. Asked for when it is first opened. -->
+    <!-- News of the LMS and fees that fall due. Asked for once signed in. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Teachers may speak a comment in the LMS. Asked for only then. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

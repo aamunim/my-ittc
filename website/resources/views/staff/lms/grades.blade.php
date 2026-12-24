@@ -35,5 +35,6 @@
             {{ $rows->links('parts.pages') }}
         @endif
     @endif
-    @if ($changes->isNotEmpty())<section class="box lms after"><h2>{{ __('Changed after publishing') }}</h2><ul class="rows">@foreach ($changes as $c)<li>@include('staff.lms.face', ['name' => $c->student->name, 'id' => $c->student_id])<span><b>{{ $c->student->name }}</b><small>{{ collect([$c->what, $c->who, Local::date($c->created_at), $c->why ? __('Why: :why', ['why' => $c->why]) : null])->filter()->join(', ') }}</small></span><span class="shift"><s>{{ $n($c->was) }}</s> → <b>{{ $c->now === null ? __('Empty') : $n($c->now) }}</b></span></li>@endforeach</ul></section>@endif
+    @if ($changes->isNotEmpty())<section class="box lms after"><h2>{{ __('Changed after publishing') }}</h2>@include('staff.lms.shifts', ['all' => $changes])</section>@endif
+    @if ($boxes->isNotEmpty())<section class="box lms after"><h2>{{ __('Single marks that were changed') }}</h2><p class="muted">{{ __('In this subject and batch, before publishing too. A mark written for the first time is not here.') }}</p>@include('staff.lms.shifts', ['all' => $boxes])</section>@endif
 @endsection

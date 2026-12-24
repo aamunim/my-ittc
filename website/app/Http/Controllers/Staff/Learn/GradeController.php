@@ -29,7 +29,10 @@ class GradeController extends Controller
 
     public function show(Request $request): View
     {
-        return view('staff.lms.grades', $this->book($request, Subject::orderBy('position')->orderBy('id'), true) + ['changes' => MarkChange::with('student')->latest('id')->limit(20)->get()]);
+        $book = $this->book($request, Subject::orderBy('position')->orderBy('id'), true);
+
+        return view('staff.lms.grades', $book + ['changes' => MarkChange::with('student')->whereNull('subject_id')->latest('id')->limit(20)->get(),
+            'boxes' => $book['rows'] ? MarkChange::with('student')->where('subject_id', $book['of']->id)->whereHas('student', fn ($q) => $q->where('batch_id', $book['batch']->id))->latest('id')->limit(100)->get() : collect()]);
     }
 
     public function save(Request $request, Subject $subject, Batch $batch): RedirectResponse
@@ -38,7 +41,7 @@ class GradeController extends Controller
         $marks = $request->input('marks');
         // Those of an Excel file come as one text: a large batch has more boxes than the server takes.
         $sheet = is_string($marks);
-        if ($wrong = Gradebook::type($subject, Gradebook::students($subject, $batch), $sheet ? json_decode($marks, true) : $marks, $request->boolean('some'))) {
+        if ($wrong = Gradebook::type($subject, Gradebook::students($subject, $batch), $sheet ? json_decode($marks, true) : $marks, (string) session('staff.name'), $request->boolean('some'))) {
             throw ValidationException::withMessages(['marks' => $wrong]);
         }
         Activity::often('changed', __('LMS marks: :name, :batch', ['name' => $subject->t('name'), 'batch' => $batch->label()]));

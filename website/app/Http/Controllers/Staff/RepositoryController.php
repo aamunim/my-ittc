@@ -10,8 +10,10 @@ use App\Models\Learn\Subject;
 use App\Models\Repo\Item;
 use App\Models\Repo\Lecture;
 use App\Models\Repo\Version;
+use App\Support\Bin;
 use App\Support\Local;
 use App\Support\Sheet;
+use App\Support\Trash;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -136,11 +138,11 @@ class RepositoryController extends Controller
 
     public function delete(Lecture $lecture): RedirectResponse
     {
-        $lecture->delete();
+        Bin::drop($lecture, 'repo-class', $lecture->name(), $lecture->subject->t('name'));
         Lecture::renumber($lecture->subject_id);
         $this->log('deleted', $lecture->subject, $lecture->name());
 
-        return redirect()->route('staff.repo.subject', $lecture->subject_id)->with('ok', __('The class is deleted.'));
+        return redirect()->route('staff.repo.subject', $lecture->subject_id)->with('ok', __('The class is deleted. It stays in the trash for :n days.', ['n' => Local::digits(Trash::DAYS)]));
     }
 
     /** Files or a link for a class. The page's script and the app send the files one by one, and say how many there are, so that many large ones arrive too. */
@@ -203,13 +205,26 @@ class RepositoryController extends Controller
         return $this->to($version->item->lecture)->with('ok', __('This version is in use now. The others are kept.'));
     }
 
+    /** An earlier version that only takes up room. */
+    public function deleteVersion(Version $version): RedirectResponse
+    {
+        $item = $version->item;
+        if ($item->version_id === $version->id) {
+            return $this->to($item->lecture)->with('notice', __('This version is in use. Use another one first.'));
+        }
+        Bin::drop($version, 'repo-version', $item->title, $item->lecture->subject->t('name').', '.$item->lecture->name());
+        $this->log('deleted', $item->lecture->subject, $item->title);
+
+        return $this->to($item->lecture)->with('ok', __('The earlier version is deleted. It stays in the trash for :n days.', ['n' => Local::digits(Trash::DAYS)]));
+    }
+
     public function deleteItem(Item $item): RedirectResponse
     {
         $this->allow($item->lecture->subject_id, $item);
-        $item->delete();
+        Bin::drop($item, 'repo-file', $item->title, $item->lecture->subject->t('name').', '.$item->lecture->name());
         $this->log('deleted', $item->lecture->subject, $item->title);
 
-        return $this->to($item->lecture)->with('ok', $item->kind === 'link' ? __('The link is deleted.') : __('The file is deleted.'));
+        return $this->to($item->lecture)->with('ok', $item->kind === 'link' ? __('The link is deleted.') : __('The file is deleted. The office can bring it back for :n days.', ['n' => Local::digits(Trash::DAYS)]));
     }
 
     /** The files of a class that are in use, in one ZIP. */

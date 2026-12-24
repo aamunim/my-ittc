@@ -204,7 +204,7 @@ class TeachersRepositoryTest extends LearnTestCase
         $own = Item::where('title', 'Two')->first();
         $form = $this->getJson("/teachers/edit/item/$own->id")->assertJsonPath('drop.to', "teachers/file/$own->id")->json();
         $this->postJson('/'.$form['send'], ['title' => 'Second', 'kind' => 'note', 'class' => (string) $class])->assertOk()->assertJsonPath('to', $to);
-        $this->deleteJson('/'.$form['drop']['to'])->assertOk()->assertJson(['ok' => 'The file is deleted.', 'to' => $to]);
+        $this->deleteJson('/'.$form['drop']['to'])->assertOk()->assertJson(['ok' => 'The file is deleted. The office can bring it back for 30 days.', 'to' => $to]);
         $this->getJson('/teachers/edit/item/'.Item::where('kind', 'link')->first()->id)->assertJsonPath('fields.0.value', 'https://youtu.be/abc')->assertJsonPath('fields.2.name', 'class');
     }
 }

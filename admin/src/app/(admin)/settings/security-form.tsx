@@ -16,6 +16,7 @@ import {
   saveMoneyLimits,
   saveSessionSettings,
   setIpLock,
+  setIpLockWebsite,
 } from "./security-actions";
 
 function Answer({ state }: { state: SecurityState }) {
@@ -183,6 +184,7 @@ export type AllowedIp = {
 export function IpListForm({
   list,
   enabled,
+  website,
   currentIp,
   currentListed,
   emergencySet,
@@ -190,6 +192,7 @@ export function IpListForm({
 }: {
   list: AllowedIp[];
   enabled: boolean;
+  website: boolean;
   currentIp: string | null;
   currentListed: boolean;
   emergencySet: boolean;
@@ -205,6 +208,10 @@ export function IpListForm({
   );
   const [lockState, lockAction] = useActionState<SecurityState, FormData>(
     setIpLock,
+    undefined,
+  );
+  const [siteState, siteAction] = useActionState<SecurityState, FormData>(
+    setIpLockWebsite,
     undefined,
   );
   const key = useResponseKey(addState);
@@ -235,6 +242,25 @@ export function IpListForm({
           disabled={!enabled && (!currentListed || !hasKey)}
         >
           {enabled ? say("Turn off", "বন্ধ করুন") : say("Turn on", "চালু করুন")}
+        </SubmitButton>
+      </form>
+      <Answer state={siteState} />
+      <form
+        action={siteAction}
+        className="flex flex-wrap items-center gap-3 rounded-xl border border-line p-3"
+      >
+        <input type="hidden" name="website" value={website ? "0" : "1"} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 font-medium">
+            {say("Also the website's Staff only", "ওয়েবসাইটের Staff only-ও")}
+            {website ? <Badge tone="ok">{say("Active", "চালু")}</Badge> : <Badge>{say("Off", "বন্ধ")}</Badge>}
+          </div>
+          <p className="text-[13px] text-muted">
+            {say("It counts only while the list above is on. Staff in the MY ITTC app are then shut out too, unless their phone is on the college's Wi-Fi.", "ওপরের তালিকা চালু থাকলেই শুধু কাজ করে। তখন MY ITTC অ্যাপের স্টাফ অংশও কলেজের Wi-Fi ছাড়া খুলবে না।")}
+          </p>
+        </div>
+        <SubmitButton pendingText="…" className={btn.secondary}>
+          {website ? say("Turn off", "বন্ধ করুন") : say("Turn on", "চালু করুন")}
         </SubmitButton>
       </form>
       <p className="text-[13px]">

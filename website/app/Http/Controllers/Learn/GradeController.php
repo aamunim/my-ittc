@@ -61,7 +61,7 @@ class GradeController extends Controller
     public function save(Request $request, int $subject, int $batch): RedirectResponse
     {
         $subject = Subject::of(Learn::me())->findOrFail($subject);
-        $wrong = Gradebook::type($subject, Gradebook::students($subject, Batch::findOrFail($batch)), $request->input('marks'));
+        $wrong = Gradebook::type($subject, Gradebook::students($subject, Batch::findOrFail($batch)), $request->input('marks'), Learn::me()->called());
 
         return $wrong ? back()->withInput()->withErrors(['marks' => $wrong]) : back()->with('ok', __('Saved. The office publishes the result.'));
     }

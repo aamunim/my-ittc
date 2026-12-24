@@ -21,7 +21,7 @@ import { createClient } from "@/lib/supabase/server";
 import { supabaseEnv } from "@/lib/env";
 import { type GatewayStatus, GatewayForm } from "./gateway-form";
 import { GeneralForm } from "./general-form";
-import { AppLoginForm } from "./app-form";
+import { AppLoginForm, AppVersionForm } from "./app-form";
 import { HelplineSettings } from "./helpline-form";
 import { SeriesForm } from "./series-form";
 import { type SeriesRow, type SeriesYear, groupSeries, nextReceiptNo, seriesLabel } from "@/lib/receipt-series";
@@ -127,7 +127,7 @@ export default async function SettingsPage({
     supabase
       .from("app_settings")
       .select(
-        "idle_lock_cashier_min, idle_lock_other_min, max_session_hours, step_up_enabled, ip_lock_enabled, daily_refund_approve_limit, daily_cancel_approve_limit, large_discount_alert, office_start, office_end",
+        "idle_lock_cashier_min, idle_lock_other_min, max_session_hours, step_up_enabled, ip_lock_enabled, ip_lock_website, daily_refund_approve_limit, daily_cancel_approve_limit, large_discount_alert, office_start, office_end",
       )
       .single(),
     supabase
@@ -139,7 +139,7 @@ export default async function SettingsPage({
       .from("receipt_series")
       .select("id, prefix, yearly_reset, start_no, start_year, note, started_at, started_by, closed_at, closed_by"),
     supabase.rpc("receipt_series_overview"),
-    supabase.from("app_settings").select("app_password_login, app_otp_with_password").single(),
+    supabase.from("app_settings").select("app_password_login, app_otp_with_password, app_min_version").single(),
     supabase.rpc("app_login_overview"),
     supabase.from("app_helplines").select("id, title, name, phone, sort_order, active").order("sort_order").order("title"),
   ]);
@@ -414,6 +414,9 @@ export default async function SettingsPage({
               <Card className="p-5">
                 <AppLoginForm passwordOn={app.app_password_login} otpWithPassword={app.app_otp_with_password} />
               </Card>
+              <Card className="p-5">
+                <AppVersionForm version={app.app_min_version} />
+              </Card>
               <HelplineSettings rows={helplines.data ?? []} />
             </>
           ) : null}
@@ -545,6 +548,7 @@ export default async function SettingsPage({
                 <IpListForm
                   list={allowed}
                   enabled={security.ip_lock_enabled}
+                  website={security.ip_lock_website}
                   currentIp={here.ip}
                   currentListed={currentListed}
                   emergencySet={Boolean(

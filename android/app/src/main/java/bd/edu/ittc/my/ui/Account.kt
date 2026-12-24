@@ -51,7 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bd.edu.ittc.my.AppViewModel
-import bd.edu.ittc.my.BuildConfig
+import bd.edu.ittc.my.versionLabel
 import bd.edu.ittc.my.Page
 import bd.edu.ittc.my.Photo
 import bd.edu.ittc.my.Screen
@@ -185,7 +185,7 @@ fun ProfilePage(s: Screen.Home, vm: AppViewModel) {
             }
         }
         Text(
-            say("MY ITTC · version {0}", BuildConfig.VERSION_NAME),
+            say("MY ITTC · version {0}", versionLabel),
             fontSize = 11.sp,
             color = c.onSurfaceVariant.copy(alpha = 0.7f),
             modifier = Modifier.align(Alignment.CenterHorizontally),

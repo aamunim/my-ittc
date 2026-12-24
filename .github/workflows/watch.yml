@@ -1,0 +1,39 @@
+name: Watch
+
+# Every hour: do the website, its LMS and the admin panel answer? When one does not, the run
+# fails and GitHub emails the owner. It only opens public addresses, signs in nowhere and has no secret.
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  open:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Open each of them
+        run: |
+          bad=0
+          look() { # <name> <address> <what must be in the page>
+            local code
+            # A short break is no reason for an email: four tries in three minutes.
+            for try in 1 2 3 4; do
+              code=$(curl -sSL --max-time 30 -o page -w '%{http_code}' "$2" 2> /dev/null) || true
+              if [[ "$code" == 200 ]] && grep -q "$3" page; then
+                echo "✅ $1" | tee -a "$GITHUB_STEP_SUMMARY"
+                return
+              fi
+              [[ $try == 4 ]] || sleep 60
+            done
+            echo "❌ $1 খুলছে না (উত্তর: $code): $2" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$1 খুলছে না (উত্তর: $code)"
+            bad=1
+          }
+          look "ওয়েবসাইট" https://ittc.edu.bd/ data-release
+          look "LMS" https://ittc.edu.bd/learn/login 'name="password"'
+          look "Admin panel" https://admin.ittc.edu.bd/login 'type="password"'
+          exit $bad

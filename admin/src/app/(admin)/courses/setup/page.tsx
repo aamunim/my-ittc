@@ -20,14 +20,13 @@ export default async function CourseSetupPage() {
   const editable = can(staff.role, "editCourses");
   const campusAdmin = can(staff.role, "manageSettings");
   const supabase = await createClient();
-  const [sessions, campuses, courses, batches, students] = await Promise.all([
+  const [sessions, campuses, courses, batches] = await Promise.all([
     supabase.from("academic_sessions").select("id, name, starts_on, ends_on, is_current").order("starts_on", { ascending: false, nullsFirst: false }).order("name"),
     supabase.from("campuses").select("id, code, name, address, phone, active, created_at").order("created_at"),
     supabase.from("courses").select("id, name, campus_id, active").order("name"),
     supabase.from("batches").select("id, name, course_id, academic_session_id, active").order("name"),
-    supabase.from("students").select("campus_id").neq("status", "archived").limit(20000),
   ]);
-  for (const r of [sessions, campuses, courses, batches, students]) if (r.error) throw new Error(r.error.message);
+  for (const r of [sessions, campuses, courses, batches]) if (r.error) throw new Error(r.error.message);
   const sessionRows = sessions.data ?? [];
   const campusRows = campuses.data ?? [];
   const courseRows = courses.data ?? [];
@@ -37,8 +36,12 @@ export default async function CourseSetupPage() {
   for (const b of batchRows) if (b.academic_session_id) batchesPerSession.set(b.academic_session_id, (batchesPerSession.get(b.academic_session_id) ?? 0) + 1);
   const coursesPerCampus = new Map<string, number>();
   for (const c of courseRows) coursesPerCampus.set(c.campus_id, (coursesPerCampus.get(c.campus_id) ?? 0) + 1);
-  const studentsPerCampus = new Map<string, number>();
-  for (const s of students.data ?? []) studentsPerCampus.set(s.campus_id, (studentsPerCampus.get(s.campus_id) ?? 0) + 1);
+  // Counted by the database: it hands out no more than a thousand rows at a time.
+  const counts = await Promise.all(
+    campusRows.map((c) => supabase.from("students").select("id", { count: "exact", head: true }).eq("campus_id", c.id).neq("status", "archived")),
+  );
+  for (const r of counts) if (r.error) throw new Error(r.error.message);
+  const studentsPerCampus = new Map(campusRows.map((c, i) => [c.id, counts[i].count ?? 0]));
   const manyCampuses = campusRows.length > 1;
   const campusName = new Map(campusRows.map((c) => [c.id, c.name]));
   const firstCampus = campusRows[0]?.id;

@@ -43,7 +43,14 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
   has answered.
 - HTTPS only.
 - News of the LMS: no push service. While the LMS is open to this student or teacher, `learn/News.kt` asks
-  the website about every hour (not from 10 pm to 7 am) and shows what is new. Android may delay it.
+  the website about every half hour (not from 10 pm to 7 am) and shows what is new. Android may delay it.
+- Fees: `DueWatch.kt` asks the API a few times a day and tells, by a notification, three days before a fee is due,
+  on its day, and once a week while something is overdue.
+- Crashes: `Crash.kt` writes down where the app crashed (kinds of errors and lines, never their messages, no name) and
+  tells `POST /count/crash` of the website at the next start. The office sees them in Staff only → Site health. The
+  release keeps the names of the code (`-dontobfuscate`), so the lines can be read.
+- The oldest version that still works is set in the panel (Settings → The students' app). Its number is the version
+  code, in brackets on the Profile page.
 - Points a teacher gives to a class without internet are kept encrypted on the phone and sent when it is back.
 - The LMS's WebView shows only `/learn` pages of the college's website. Everything else opens in the
   browser, and paying is always the app's own fees page. Signing out removes its cookies and files.

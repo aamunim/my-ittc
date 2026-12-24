@@ -71,7 +71,8 @@ Answers:
 }
 ```
 
-If the app's own version code is below `min_version`, it asks the student to update.
+If the app's own version code is below `min_version`, it asks the student, teacher or staff member to update.
+The super admin sets `min_version` in the panel: Settings → The students' app.
 
 `login` says which ways in are open; the office sets them on the panel (Settings → App):
 - `password`: the roll number and a password. Off by default.

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\LearnSync;
 use App\Support\StaffAuth;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
@@ -12,8 +13,9 @@ use Symfony\Component\HttpFoundation\Response;
 /** Signed in, and still allowed: MY ITTC is asked again every minute. */
 class EnsureStaff
 {
-    private const REASONS = [
+    public const REASONS = [
         'locked' => 'You were signed out after a long time without any work. Please sign in again.',
+        'ip_blocked' => 'Staff only opens only from the places the super admin has allowed.',
         'not_staff' => 'Your staff account is not active now.',
     ];
 
@@ -52,6 +54,8 @@ class EnsureStaff
                 }
             }
         }
+
+        $request->isMethod('GET') && LearnSync::now($this->auth, $staff['access_token']);
 
         return $next($request);
     }

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Activity;
 use App\Models\Album;
+use App\Models\AppCrash;
 use App\Models\Draft;
 use App\Models\Item;
 use App\Models\Learn\Student;
@@ -21,6 +22,7 @@ use App\Support\Site;
 use App\Support\Usage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -1080,6 +1082,62 @@ class StaffTest extends TestCase
         $this->get('/')->assertSee('/privacy-policy', false);
         $this->get('/privacy-policy')->assertSee('Who else handles it');
         $this->get('/bn/privacy-policy')->assertSee('আর কারা এই তথ্য পায়');
+        // So do the terms and the refund policy.
+        $this->get('/')->assertDontSee('/terms', false)->assertDontSee('/refund-policy', false);
+        $this->get('/terms')->assertNotFound();
+        Page::whereIn('slug', ['terms', 'refund-policy'])->update(['is_published' => true]);
+        $this->app->forgetInstance(Site::class);
+        $this->get('/')->assertSeeInOrder(['Privacy', 'Terms and Conditions', 'Refund Policy']);
+        $this->get('/terms')->assertSee('Fees and online payment');
+        $this->get('/bn/refund-policy')->assertSee('কীভাবে আবেদন করবেন');
+    }
+
+    public function test_a_nearly_full_hosting_is_told(): void
+    {
+        $file = storage_path('app/quota.json');
+        $say = fn ($used) => file_put_contents($file, json_encode(['result' => ['data' => ['megabytes_used' => $used, 'megabyte_limit' => '20480.00', 'inodes_used' => 1000, 'inode_limit' => '300000']]]));
+        try {
+            $say('2048.00');
+            $this->signedIn()->get('/staff/health')->assertOk()->assertSee('১০%');
+            $this->artisan('site:check-space')->expectsOutput('10%')->assertSuccessful();
+            $this->assertFalse(Cache::has('alert-space'));
+            $say('18432.00');
+            $this->get('/staff')->assertOk()->assertSee('৯০%');
+            config(['backup.alert' => 'office@example.com']);
+            $this->artisan('site:check-space')->expectsOutput('90%')->assertSuccessful();
+            $this->assertTrue(Cache::has('alert-space'));
+        } finally {
+            unlink($file);
+        }
+        $this->artisan('site:check-space')->expectsOutput('cPanel did not say.')->assertSuccessful();
+    }
+
+    public function test_the_app_tells_of_its_crashes(): void
+    {
+        $crash = ['version' => '0.4.0 (1571)', 'android' => '15', 'phone' => 'Maker Phone', 'trace' => "java.lang.IllegalStateException\n  at a.b.C.d(C.kt:1)\n  at bd.edu.ittc.my.ui.HomeKt.Home(Home.kt:12)"];
+        $this->postJson('/count/crash', $crash)->assertNoContent();
+        $this->postJson('/count/crash', ['phone' => 'Other <b>'] + $crash)->assertNoContent();
+        $this->postJson('/count/crash', ['version' => '0.4.1 (1581)'] + $crash)->assertNoContent();
+        $this->postJson('/count/crash', ['version' => '<script>'] + $crash)->assertUnprocessable();
+        $this->assertSame([2, 1], AppCrash::orderBy('id')->pluck('times')->all());
+        $this->signedIn()->get('/staff')->assertOk()->assertSee('ঘটনা দেখা বাকি: ২টি');
+        $this->get('/staff/health')->assertOk()->assertSee('IllegalStateException, ui.HomeKt.Home(Home.kt:12)')->assertSee('Other <b>')->assertSee('২ বার');
+        $this->delete('/staff/health/crash/'.AppCrash::first()->id)->assertSessionHas('ok');
+        $this->assertSame(1, AppCrash::count());
+    }
+
+    public function test_the_ip_list_of_my_ittc_can_shut_staff_out(): void
+    {
+        Http::fake(['*/rest/v1/rpc/staff_session_check' => Http::response(['state' => 'ip_blocked'])]);
+        $this->signedIn(['checked_at' => time() - 90])->get('/staff')->assertRedirect('/staff/login')->assertSessionHas('notice', fn ($text) => str_contains($text, 'সুপার অ্যাডমিন'));
+        $this->assertFalse(session()->has('staff'));
+    }
+
+    public function test_browsers_are_told_to_stay_with_https(): void
+    {
+        $this->assertNull($this->get('/')->headers->get('Strict-Transport-Security'));
+        $this->app['env'] = 'production';
+        $this->assertSame('max-age=31536000', $this->get('https://localhost/')->headers->get('Strict-Transport-Security'));
     }
 
     public function test_the_calendar_shows_what_comes_and_goes(): void

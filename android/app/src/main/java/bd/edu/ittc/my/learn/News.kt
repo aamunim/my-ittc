@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * News of the LMS as notifications of the phone. There is no push service: while the LMS is open to
- * this student or teacher, the phone asks the website about every hour, except at night.
+ * this student or teacher, the phone asks the website about every half hour, except at night.
  */
 class NewsWatch(private val context: Context) {
     private val prefs = context.getSharedPreferences("news", Context.MODE_PRIVATE)
@@ -44,17 +44,22 @@ class NewsWatch(private val context: Context) {
         set(value) = prefs.edit { putLong("last", value ?: -1) }
 
     fun start() {
-        val work = PeriodicWorkRequestBuilder<NewsWorker>(1, TimeUnit.HOURS)
+        val work = PeriodicWorkRequestBuilder<NewsWorker>(30, TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setInitialDelay(30, TimeUnit.MINUTES)
+            .setInitialDelay(15, TimeUnit.MINUTES)
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, work)
+        // The name it had while it came every hour.
+        WorkManager.getInstance(context).cancelUniqueWork("learn-news")
     }
 
     /** The LMS closed, or signed out: nothing more is asked, and what was shown goes. */
     fun stop() {
         WorkManager.getInstance(context).cancelUniqueWork(NAME)
-        NotificationManagerCompat.from(context).cancelAll()
+        WorkManager.getInstance(context).cancelUniqueWork("learn-news")
+        // Those of the fees stay.
+        val shown = context.getSystemService(NotificationManager::class.java)
+        shown.activeNotifications.filter { it.notification.channelId == CHANNEL }.forEach { shown.cancel(it.tag, it.id) }
         prefs.edit { clear() }
     }
 
@@ -76,7 +81,7 @@ class NewsWatch(private val context: Context) {
     }
 
     companion object {
-        private const val NAME = "learn-news"
+        private const val NAME = "learn-news-30"
         private const val CHANNEL = "learn"
         const val PAGE = "learn_page"
     }
@@ -93,6 +98,7 @@ class NewsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val app = applicationContext as MyIttcApp
         // The use of the app that is not told yet.
         app.usage.tell()
+        app.crash.tell(app.learn::crashed)
         if (isNight(LocalTime.now(ZoneId.of("Asia/Dhaka")).hour)) return Result.success()
         val watch = app.news
         val door = try {
@@ -109,7 +115,7 @@ class NewsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             watch.stop()
             return Result.success()
         } catch (_: ApiException) {
-            // The next hour asks again.
+            // The next time asks again.
             return Result.success()
         }
         watch.show(toTell(watch.last, door.news).mapNotNull { one -> (one.page.takeIf(::isDrawn) ?: learnPage(one.url, app.learn.site))?.let { one.copy(page = it) } })

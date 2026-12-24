@@ -133,6 +133,15 @@ fi
 # Once a day: new videos of the reviews' playlist, for staff to turn on; the trash of a month ago goes; and links are looked at.
 if [[ -n "$current" && -n "$php" && -z "$(find "$path/daily" -mmin -1435 2> /dev/null)" ]]; then
   touch "$path/daily"
+  # What the account uses of its space, as cPanel knows it. Where cPanel does not say, nothing is watched.
+  for uapi in uapi /usr/local/cpanel/bin/uapi; do
+    if "$uapi" --output=json Quota get_quota_info > "$path/quota.new" 2> /dev/null < /dev/null; then
+      mv -f "$path/quota.new" "$path/storage/app/quota.json"
+      break
+    fi
+  done
+  rm -f "$path/quota.new"
+  "$php" "$current/artisan" site:check-space >> "$log" 2>&1 < /dev/null || true
   "$php" "$current/artisan" site:fetch-reviews >> "$log" 2>&1 < /dev/null || true
   "$php" "$current/artisan" site:empty-trash >> "$log" 2>&1 < /dev/null || true
   "$php" "$current/artisan" site:check-links >> "$log" 2>&1 < /dev/null || true

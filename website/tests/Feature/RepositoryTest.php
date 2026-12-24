@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\PageLanguage;
 use App\Models\Activity;
+use App\Models\Learn\Binned;
 use App\Models\Learn\File;
 use App\Models\Learn\Subject;
 use App\Models\Repo\Item;
@@ -139,10 +140,29 @@ class RepositoryTest extends LearnTestCase
         $this->post("/staff/repository/file/$item->id", ['title' => 'x', 'class' => $b->id, 'file' => $this->pdf()]);
         $this->assertSame([3, 3], [File::count(), count(Storage::disk('local')->allFiles())]);
         $this->delete("/staff/repository/file/$item->id")->assertSessionHas('ok');
+        // In the trash its files stay, and it comes back as it was.
+        $this->assertSame([3, 1, 3], [File::count(), Version::count(), count(Storage::disk('local')->allFiles())]);
+        $this->get('/staff/lms/trash')->assertOk()->assertSee("File of the teachers' repository", true);
+        $this->post('/staff/lms/trash', ['ids' => [Binned::sole()->id]])->assertSessionHas('ok');
+        $this->assertSame([Version::max('id'), 2], [$item->refresh()->version_id, $item->versions()->count()]);
+        // An earlier version goes alone, the one in use does not.
+        $old = $item->versions()->where('id', '!=', $item->version_id)->sole();
+        $this->delete("/staff/repository/version/$item->version_id")->assertSessionHas('notice');
+        $this->delete("/staff/repository/version/$old->id")->assertSessionHas('ok');
+        $this->assertSame(1, $item->versions()->count());
+        $this->emptyBin();
+        $this->assertSame([2, 2], [File::count(), count(Storage::disk('local')->allFiles())]);
+        $this->delete("/staff/repository/file/$item->id")->assertSessionHas('ok');
+        $this->emptyBin();
         $this->assertSame([1, 1, 1], [File::count(), Version::count(), count(Storage::disk('local')->allFiles())]);
         // The subject stays while it has classes here.
         $this->delete("/staff/lms/subjects/{$this->subject->id}")->assertSessionHas('notice');
         $this->delete("/staff/repository/class/$b->id")->assertRedirect($to);
+        $this->assertSame([2, 0, 1], [Lecture::count(), Item::count(), count(Storage::disk('local')->allFiles())]);
+        $this->post('/staff/lms/trash', ['ids' => [Binned::sole()->id]])->assertSessionHas('ok');
+        $this->assertSame([[1, 2, 3], 1], [Lecture::orderBy('position')->pluck('position')->all(), $b->items()->count()]);
+        $this->delete("/staff/repository/class/$b->id")->assertRedirect($to);
+        $this->emptyBin();
         $this->assertSame([0, 0, 0], [File::count(), Item::count(), count(Storage::disk('local')->allFiles())]);
         $this->assertSame([[$c->id, 1], [$a->id, 2]], Lecture::orderBy('position')->get()->map(fn ($l) => [$l->id, $l->position])->all());
         $a->delete();

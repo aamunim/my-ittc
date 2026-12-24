@@ -29,6 +29,11 @@ class SecurityHeaders
             "object-src 'none'",
         ]));
         $headers->set('X-Content-Type-Options', 'nosniff');
+        // Browsers then never try this address without https. Not for the domain's other names.
+        if ($request->isSecure() && app()->isProduction()) {
+            $headers->set('Strict-Transport-Security', 'max-age=31536000');
+        }
+        headers_sent() || header_remove('X-Powered-By');
         $headers->set('X-Frame-Options', 'DENY');
         $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         // Teachers speak their comments; nothing else on the site needs the microphone.
