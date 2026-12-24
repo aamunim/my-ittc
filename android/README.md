@@ -26,6 +26,7 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 |---|---|
 | `app/src/main/java/bd/edu/ittc/my/api/` | The API client, its answers, and the English text for its error codes |
 | `.../session/` | The session: encrypted with a key in the Android Keystore; refreshed before it runs out |
+| `.../session/EntryStore.kt` | What the sign-in screen starts with: whose tab (Student, Teacher or Staff), the last name written there (never a password) and the ways in, encrypted the same way. So the screen opens and its tabs change without asking the server |
 | `.../sms/` | Fills in the code from the SMS with the student's consent (no SMS permission) |
 | `.../AppViewModel.kt` | The flow: start, sign in, (a new password), (pick a student), dashboard, fees, pay, receipts |
 | `.../session/SnapshotStore.kt` | The last dashboard and ID card, encrypted the same way: shown at once on the next start, also without a network |
@@ -37,6 +38,7 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 | `.../util/Format.kt` | Taka, dates; reading roll numbers, phone numbers and codes (Bangla digits too); password rules |
 
 - Nothing is backed up: on a new phone the student signs in again.
+- The roll number, mobile number or email of the last sign-in stays on the phone after signing out, until "Not you?" is pressed.
 - The kept copy is removed on sign-out. Nothing is paid from it: paying opens only after the server
   has answered.
 - HTTPS only.

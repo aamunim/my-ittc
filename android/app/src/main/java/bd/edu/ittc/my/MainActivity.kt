@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 val app = application as MyIttcApp
-                return AppViewModel(app.api, app.auth, BuildConfig.VERSION_CODE, app.brand, app.offline, learn = app.learn, learnStore = app.learnFiles, staffLearn = app.staffLearn, officeLearn = app.officeLearn, officeStore = app.officeCookies) as T
+                return AppViewModel(app.api, app.auth, BuildConfig.VERSION_CODE, app.brand, app.offline, learn = app.learn, learnStore = app.learnFiles, staffLearn = app.staffLearn, officeLearn = app.officeLearn, officeStore = app.officeCookies, entries = app.entry) as T
             }
         }
     }

@@ -43,6 +43,8 @@ object AppIcons {
     val Exit = icon("exit", "M10 4 H5 V20 H10 M9 12 H21 M17 8 L21 12 L17 16")
     val EyeOff = icon("eyeOff", "M2 12 C5 6 8.5 5 12 5 C15.5 5 19 6 22 12 C19 18 15.5 19 12 19 C8.5 19 5 18 2 12 Z M4 4 L20 20")
     val School = icon("school", "M3 9 L12 4 L21 9 L12 14 Z M7 12 V17 C10 19 14 19 17 17 V12")
+    val Board = icon("board", "M3 4 H21 V16 H3 Z M8 21 L12 16 L16 21 M7 8 H13 M7 12 H16")
+    val Briefcase = icon("briefcase", "M3 8 H21 V20 H3 Z M9 8 V5 H15 V8 M3 13 H21 M12 12 V15")
     val Bell = icon("bell", "M6 16 V11 a6 6 0 0 1 12 0 V16 L20 18 H4 Z M10 21 H14")
     val Stack = icon("stack", "M12 3 L21 8 L12 13 L3 8 Z M3 12 L12 17 L21 12 M3 16 L12 21 L21 16")
     val Folder = icon("folder", "M3 6 H9 L11 8 H21 V19 H3 Z")

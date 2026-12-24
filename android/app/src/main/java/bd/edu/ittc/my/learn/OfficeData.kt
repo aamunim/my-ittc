@@ -59,11 +59,18 @@ data class Letter(val title: String = "", val sub: String = "", val contact: Str
 interface OfficeStore {
     val on: Boolean
 
+    /** The code was right: from now on the phone remembers them. */
+    fun keep()
+
     fun clear()
 }
 
 /** For tests. */
 class MemoryOfficeStore(override var on: Boolean = false) : OfficeStore {
+    override fun keep() {
+        on = true
+    }
+
     override fun clear() {
         on = false
     }
@@ -71,7 +78,8 @@ class MemoryOfficeStore(override var on: Boolean = false) : OfficeStore {
 
 /**
  * The cookies of the staff's sign-in, sealed with the phone's key. Apart from the browser's, which hold a
- * teacher's. The website ends the sign-in after a time without work, as on the panel.
+ * teacher's. The website ends the sign-in after a time without work, as on the panel. Until [keep] they
+ * are only in memory: half a sign-in is none.
  */
 class SealedCookies(context: Context) : CookieJar, OfficeStore {
     @Serializable
@@ -79,6 +87,7 @@ class SealedCookies(context: Context) : CookieJar, OfficeStore {
 
     private val file = File(context.filesDir, "office.bin")
     private var all: List<Pair<HttpUrl, Cookie>>? = null
+    private var kept = file.isFile
 
     @Synchronized
     private fun read(): List<Pair<HttpUrl, Cookie>> = all ?: runCatching {
@@ -91,6 +100,16 @@ class SealedCookies(context: Context) : CookieJar, OfficeStore {
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         val now = read().filter { (_, old) -> cookies.none { it.name == old.name && it.path == old.path && it.domain == old.domain } } + cookies.map { url to it }
         all = now
+        if (kept) write(now)
+    }
+
+    @Synchronized
+    override fun keep() {
+        kept = true
+        write(read())
+    }
+
+    private fun write(now: List<Pair<HttpUrl, Cookie>>) {
         runCatching { file.writeBytes(Sealer.seal(LearnJson.encodeToString(ListSerializer(Kept.serializer()), now.map { Kept(it.first.toString(), it.second.toString()) }).encodeToByteArray())) }
     }
 
@@ -101,6 +120,7 @@ class SealedCookies(context: Context) : CookieJar, OfficeStore {
     @Synchronized
     override fun clear() {
         all = emptyList()
+        kept = false
         file.delete()
     }
 

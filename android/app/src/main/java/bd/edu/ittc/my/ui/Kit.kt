@@ -184,6 +184,7 @@ fun SecretField(
     isError: Boolean,
     imeAction: ImeAction,
     onDone: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     var shown by remember { mutableStateOf(false) }
     Labelled(label) { m ->
@@ -204,7 +205,7 @@ fun SecretField(
             },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = imeAction),
             keyboardActions = KeyboardActions(onDone = { onDone() }),
-            modifier = m,
+            modifier = m.then(modifier),
         )
     }
 }

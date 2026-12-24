@@ -22,7 +22,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
+import bd.edu.ittc.my.session.Role
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -80,21 +83,53 @@ class LearnClient(
      * their own comes first ([password]).
      */
     suspend fun login(who: String, password: String, bangla: Boolean): Boolean {
-        // Half a sign-in may be left, with the office's password only.
-        clean()
-        val door = page(inTongue(LOGIN, bangla)!!)
-        if (door.frame.page != "login") throw ApiException("failed")
-        if (!door.read(Door.serializer()).open) throw ApiException("learn_closed")
-        val answer = send("POST", inTongue(LOGIN, bangla)!!, door.frame.csrf.orEmpty(), JsonObject(mapOf("who" to JsonPrimitive(who), "password" to JsonPrimitive(password))))
+        val answer = knock(LOGIN, inTongue(LOGIN, bangla)!!, JsonObject(mapOf("who" to JsonPrimitive(who), "password" to JsonPrimitive(password))))
         return answer.to.orEmpty().startsWith(LOGIN)
+    }
+
+    /** While somebody writes their name and password: what the sign-in needs is brought, so it is one request then. */
+    suspend fun warm(role: Role) {
+        try {
+            csrf(if (role == Role.Staff) "$OFFICE/door" else LOGIN)
+        } catch (_: ApiException) {
+            // Signing in asks again, and says why.
+        }
+    }
+
+    private val asking = Mutex()
+
+    /** The CSRF token of a sign-in form that has come and is not used yet. */
+    @Volatile
+    private var ready: String? = null
+
+    private suspend fun csrf(door: String): String = asking.withLock {
+        ready ?: run {
+            // Half a sign-in may be left, with the first password only.
+            clean()
+            val form = page(door)
+            if (door == LOGIN && form.frame.page != "login") throw ApiException("failed")
+            if (!form.read(Door.serializer()).open) throw ApiException(if (door == LOGIN) "learn_closed" else "unavailable")
+            form.frame.csrf.orEmpty().also { ready = it }
+        }
+    }
+
+    /** Sends a sign-in form. One that waited too long is no longer taken: then once more with a new one. */
+    private suspend fun knock(door: String, to: String, fields: JsonObject): Done {
+        val waited = ready != null
+        val done = try {
+            send("POST", to, csrf(door), fields)
+        } catch (e: ApiException) {
+            if (!waited || e.code != "unauthorized") throw e
+            ready = null
+            send("POST", to, csrf(door), fields)
+        }
+        ready = null
+        return done
     }
 
     /** The first step of the staff's sign-in; the code of their 2FA app comes after it. */
     suspend fun staff(email: String, password: String) {
-        clean()
-        val door = page("$OFFICE/door")
-        if (!door.read(Door.serializer()).open) throw ApiException("unavailable")
-        val answer = send("POST", "staff/login", door.frame.csrf.orEmpty(), JsonObject(mapOf("email" to JsonPrimitive(email), "password" to JsonPrimitive(password))))
+        val answer = knock("$OFFICE/door", "staff/login", JsonObject(mapOf("email" to JsonPrimitive(email), "password" to JsonPrimitive(password))))
         if (answer.to != "staff/login/code") throw ApiException("failed", words = answer.notice)
     }
 
@@ -191,6 +226,7 @@ class LearnClient(
 
     /** Signed out of the LMS. An answer still on its way cannot sign in the next one. */
     fun leave() {
+        ready = null
         pages = visitor()
     }
 
@@ -237,9 +273,6 @@ class LearnClient(
     private companion object {
         const val LOGIN = "learn/login"
     }
-
-    /** Is it open at all? For the teachers' way in. */
-    suspend fun state(): Door = call(Request.Builder().url("$site/learn/app").get())
 
     /** [after]: the last news told already. */
     suspend fun enter(token: String, studentId: String, after: Long? = null, bangla: Boolean = false): Door {

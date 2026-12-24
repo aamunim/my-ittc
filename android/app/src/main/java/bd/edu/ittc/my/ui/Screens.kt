@@ -77,15 +77,11 @@ private fun Screens(vm: AppViewModel, screen: Screen, onUpdate: () -> Unit) {
                     button = say("Update"),
                     onClick = onUpdate,
                 )
-                is Screen.Phone -> PhoneScreen(screen, vm)
-                is Screen.Password -> PasswordScreen(screen, vm)
+                is Screen.Phone, is Screen.Password, is Screen.Code, is Screen.TeacherEntry, is Screen.OfficeEntry -> SignInScreen(screen, vm)
                 is Screen.NewPassword -> NewPasswordScreen(screen, vm)
-                is Screen.Code -> CodeScreen(screen, vm)
                 is Screen.Pick -> PickScreen(screen.students, vm)
                 Screen.Teacher -> TeacherScreen(vm)
                 Screen.Office -> OfficeScreen(vm)
-                is Screen.OfficeEntry -> OfficeEntryScreen(screen, vm)
-                is Screen.TeacherEntry -> TeacherEntryScreen(screen, vm)
                 is Screen.Home -> HomeScreen(screen, vm)
                 is Screen.Pay -> PayScreen(screen, vm)
                 is Screen.PayResult -> PayResultScreen(screen, vm)

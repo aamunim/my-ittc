@@ -1,0 +1,196 @@
+package bd.edu.ittc.my
+
+import bd.edu.ittc.my.api.ApiClient
+import bd.edu.ittc.my.api.Login
+import bd.edu.ittc.my.learn.LearnClient
+import bd.edu.ittc.my.learn.MemoryLearnStore
+import bd.edu.ittc.my.learn.MemoryOfficeStore
+import bd.edu.ittc.my.session.Auth
+import bd.edu.ittc.my.session.Entry
+import bd.edu.ittc.my.session.MemoryEntryStore
+import bd.edu.ittc.my.session.MemorySessionStore
+import bd.edu.ittc.my.session.Name
+import bd.edu.ittc.my.session.Role
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.Headers.Companion.headersOf
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** The sign-in screen: its three tabs, and what the phone remembers for it. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class EntryTest {
+    private val server = MockWebServer()
+    private val asked = CopyOnWriteArrayList<String>()
+    private var time = 1_000_000L
+    private val office = MemoryOfficeStore()
+    private val lms = MemoryLearnStore()
+    private val both = Login(password = true, otp = true)
+
+    @Before fun begin() {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        server.start()
+    }
+
+    @After fun end() {
+        server.close()
+        Dispatchers.resetMain()
+    }
+
+    private fun serve(answer: (String, RecordedRequest) -> MockResponse?) {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.url.encodedPath.removePrefix("/")
+                asked += "${request.method} $path"
+                return answer(path, request) ?: when (path) {
+                    "learn/login" -> MockResponse(body = """{"page":"login","open":true,"csrf":"t"}""")
+                    "staff/app/door" -> MockResponse(body = """{"page":"office.door","open":true,"csrf":"s"}""")
+                    else -> MockResponse(code = 503, body = "{}")
+                }
+            }
+        }
+    }
+
+    private fun site() = LearnClient(server.url("/").toString().trimEnd('/'))
+
+    private fun vm(entries: MemoryEntryStore) = ApiClient(server.url("/api").toString()).let {
+        AppViewModel(it, Auth(it, MemorySessionStore(null)), 1, learnStore = lms, now = { time }, staffLearn = site(), officeLearn = site(), officeStore = office, entries = entries)
+    }
+
+    private suspend fun until(done: () -> Boolean) = withTimeout(5000) { while (!done()) delay(10) }
+
+    @Test fun `the tabs change at once, and keep what was written`() = runBlocking {
+        serve { _, _ -> null }
+        val vm = vm(MemoryEntryStore(Entry(login = both, names = mapOf(Name.Roll to "ITTC-1"))))
+        // The server is down: the form is there all the same.
+        assertEquals(Screen.Password(roll = "ITTC-1", otpToo = true), vm.screen.value)
+        assertTrue(vm.remembered(vm.screen.value))
+        vm.onRollChange("ITTC-2")
+        assertEquals(false, vm.remembered(vm.screen.value))
+        vm.onPasswordChange("secret")
+        vm.turnTo(Role.Teacher)
+        assertEquals(Screen.TeacherEntry(), vm.screen.value)
+        vm.onTeacher { it.copy(who = "017") }
+        vm.turnTo(Role.Staff)
+        assertEquals(Screen.OfficeEntry(), vm.screen.value)
+        vm.turnTo(Role.Student)
+        assertEquals(Screen.Password(roll = "ITTC-2", password = "secret", otpToo = true), vm.screen.value)
+        vm.turnTo(Role.Teacher)
+        assertEquals("017", (vm.screen.value as Screen.TeacherEntry).who)
+    }
+
+    @Test fun `the first time without internet there is a form, and it says why it cannot sign in`() = runBlocking {
+        serve { _, _ -> null }
+        val vm = vm(MemoryEntryStore())
+        val s = withTimeout(5000) { vm.screen.first { it is Screen.Password } } as Screen.Password
+        assertTrue(s.error != null)
+    }
+
+    @Test fun `the ways in are renewed behind the form`() = runBlocking {
+        serve { path, _ -> if (path == "api/v1/config") MockResponse(body = """{"login":{"password":true,"otp":false}}""") else null }
+        val entries = MemoryEntryStore(Entry(login = Login(password = false, otp = true), names = mapOf(Name.Roll to "ITTC-1")))
+        val vm = vm(entries)
+        withTimeout(5000) { vm.screen.first { it == Screen.Password(roll = "ITTC-1") } }
+        assertEquals(Login(password = true, otp = false), entries.entry.login)
+    }
+
+    @Test fun `an old app is told to update, not to sign in`() = runBlocking<Unit> {
+        serve { path, _ -> if (path == "api/v1/config") MockResponse(body = """{"min_version":2,"login":{"password":true}}""") else null }
+        val vm = vm(MemoryEntryStore(Entry(login = both, role = Role.Teacher)))
+        withTimeout(5000) { vm.screen.first { it == Screen.UpdateNeeded } }
+    }
+
+    @Test fun `a time to wait for another code goes on in another tab`() = runBlocking {
+        serve { path, _ -> if (path == "api/v1/auth/otp/request") MockResponse(body = """{"retry_after":60}""") else null }
+        val vm = vm(MemoryEntryStore(Entry(login = both)))
+        vm.useCode()
+        vm.onPhoneChange("01700000000")
+        vm.requestCode()
+        withTimeout(5000) { vm.screen.first { it is Screen.Code } }
+        vm.turnTo(Role.Staff)
+        time += 40_000
+        vm.turnTo(Role.Student)
+        assertTrue((vm.screen.value as Screen.Code).resendIn in 1..20)
+    }
+
+    @Test fun `the form of the website is brought before the button is pressed, and again when it is too old`() = runBlocking {
+        var old = true
+        serve { path, r ->
+            when {
+                path == "learn/login" && r.method == "POST" && old -> MockResponse(code = 419, body = "{}").also { old = false }
+                path == "learn/login" && r.method == "POST" -> MockResponse(body = """{"to":"learn"}""", headers = headersOf("Set-Cookie", "t=in; path=/"))
+                path == "learn" -> MockResponse(body = """{"page":"teacher.today","csrf":"c"}""")
+                else -> null
+            }
+        }
+        val entries = MemoryEntryStore(Entry(login = both))
+        val vm = vm(entries)
+        vm.turnTo(Role.Teacher)
+        until { "GET learn/login" in asked }
+        delay(200)
+        vm.onTeacher { it.copy(who = "01700000000", password = "own words") }
+        vm.teacherLogin()
+        withTimeout(5000) { vm.screen.first { it == Screen.Teacher } }
+        assertEquals(listOf("GET learn/login", "POST learn/login", "GET learn/login", "POST learn/login"), asked.filter { it.endsWith("learn/login") })
+        assertEquals(Role.Teacher, entries.entry.role)
+        assertEquals("01700000000", entries.entry.names[Name.Teacher])
+    }
+
+    @Test fun `half a sign-in of staff is none, and stays while another tab is open`() = runBlocking {
+        serve { path, r ->
+            when {
+                path == "staff/login" -> MockResponse(body = """{"to":"staff/login/code"}""")
+                path == "staff/login/code" && r.method == "POST" -> MockResponse(body = """{"to":"staff"}""")
+                path == "learn" -> MockResponse(code = 401, body = "{}")
+                path == "staff/app" -> MockResponse(body = """{"page":"office.home","csrf":"h"}""")
+                else -> null
+            }
+        }
+        val entries = MemoryEntryStore(Entry(login = both))
+        lms.teacher = true
+        val vm = vm(entries)
+        // Whoever teaches here is out now: their sign-in ran out.
+        withTimeout(5000) { vm.screen.first { it is Screen.TeacherEntry } }
+        vm.turnTo(Role.Staff)
+        vm.onOffice { it.copy(email = "staff@example.com", password = "x") }
+        vm.officeLogin()
+        withTimeout(5000) { vm.screen.first { (it as? Screen.OfficeEntry)?.codeToo == true } }
+        assertEquals(false, office.on)
+        val doors = asked.count { it == "GET staff/app/door" }
+        vm.turnTo(Role.Student)
+        vm.turnTo(Role.Staff)
+        assertEquals(true, (vm.screen.value as Screen.OfficeEntry).codeToo)
+        delay(200)
+        assertEquals(doors, asked.count { it == "GET staff/app/door" })
+        vm.onOffice { it.copy(code = "123456") }
+        vm.officeLogin()
+        withTimeout(5000) { vm.screen.first { it == Screen.Office } }
+        assertEquals(true, office.on)
+        assertEquals(false, lms.teacher)
+        assertEquals(Role.Staff, entries.entry.role)
+    }
+
+    @Test fun `somebody else can take the phone`() = runBlocking {
+        serve { _, _ -> null }
+        val entries = MemoryEntryStore(Entry(Role.Staff, mapOf(Name.Staff to "staff@example.com", Name.Roll to "ITTC-1"), both))
+        val vm = vm(entries)
+        assertEquals("staff@example.com", (vm.screen.value as Screen.OfficeEntry).email)
+        vm.notMe()
+        assertEquals(Screen.OfficeEntry(), vm.screen.value)
+        assertEquals(mapOf(Name.Roll to "ITTC-1"), entries.entry.names)
+    }
+}
