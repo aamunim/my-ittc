@@ -215,7 +215,6 @@ fun LearnPage(vm: AppViewModel, lms: Academic, page: String) {
     }
 
     if (ready) AskToTell()
-    DarkStatusIcons()
     Box(Modifier.fillMaxSize().background(Color.White)) {
         key(fallen) {
             AndroidView(
@@ -407,7 +406,7 @@ internal fun Pillars(busy: Boolean) {
 @Composable
 internal fun Opening() {
     val c = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(pale), contentAlignment = Alignment.Center) {
         Centered {
             Pillars(busy = true)
             Text(say("Opening your classes…"), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = c.onBackground, textAlign = TextAlign.Center)
@@ -420,7 +419,7 @@ internal fun Opening() {
 internal fun NotOpen(why: String, hasFiles: Boolean, onFiles: () -> Unit, onAgain: () -> Unit, onLeave: (() -> Unit)?) {
     val c = MaterialTheme.colorScheme
     val offline = why == errorText(NO_NETWORK) || why == say("No internet. Check the connection and try again.")
-    Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(pale), contentAlignment = Alignment.Center) {
         Centered {
             Pillars(busy = false)
             Text(say(if (offline) "No internet" else "This page did not open"), fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, textAlign = TextAlign.Center, color = c.onBackground)

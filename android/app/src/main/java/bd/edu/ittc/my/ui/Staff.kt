@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -35,7 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,7 +44,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -56,10 +52,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.edu.ittc.my.AppViewModel
-import bd.edu.ittc.my.learn.Academic
 import bd.edu.ittc.my.learn.Bank
 import bd.edu.ittc.my.learn.Call
 import bd.edu.ittc.my.learn.Desk
@@ -67,18 +61,19 @@ import bd.edu.ittc.my.learn.Exams
 import bd.edu.ittc.my.learn.Gradebook
 import bd.edu.ittc.my.learn.Leaf
 import bd.edu.ittc.my.learn.Line
+import bd.edu.ittc.my.learn.OFFICE
+import bd.edu.ittc.my.learn.OfficeHome
+import bd.edu.ittc.my.learn.TODAY
 import bd.edu.ittc.my.learn.Tasks
 import bd.edu.ittc.my.learn.Trainees
 import bd.edu.ittc.my.learn.Watch
 import bd.edu.ittc.my.learn.Went
 import bd.edu.ittc.my.util.Tongue
 import bd.edu.ittc.my.util.digits
-import bd.edu.ittc.my.util.greeting
+import bd.edu.ittc.my.util.initials
 import bd.edu.ittc.my.util.latinDigits
 import bd.edu.ittc.my.util.say
 import java.net.URLEncoder
-import java.time.LocalTime
-import java.time.ZoneId
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
@@ -125,25 +120,38 @@ internal fun staffPage(path: String, leaf: Leaf, s: Place): Boolean {
 @Composable
 private fun DeskPage(path: String, leaf: Leaf, s: Place) {
     val desk = read(leaf.sheet, Desk.serializer()) ?: return Unreadable(path, s.lms)
-    var account by rememberSaveable { mutableStateOf(false) }
-    PageBody(path, leaf, s.lms, top = { DeskTop(desk, leaf.sheet!!.frame.unread, s.lms) { account = true } }) {
+    val classes = when (desk.classes.size) {
+        0 -> say("no class today")
+        1 -> say("1 class today")
+        else -> say("{0} classes today", desk.classes.size)
+    }
+    PageBody(path, leaf, s.lms, top = { OnBar(desk.name, say("Teacher") + ", " + classes) }) {
+        val roll = desk.rolls.next
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(top = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Todo(desk.papers.count, say("Papers to mark"), Modifier.weight(1f)) { s.lms.go("learn/work") }
+            Todo(desk.asked.count, say("Questions waiting"), Modifier.weight(1f)) { s.lms.go("learn/questions") }
+            Todo(desk.rolls.count, say("Rolls to call"), Modifier.weight(1f)) { s.lms.go(roll?.to ?: "learn/routine") }
+        }
+        val first = desk.papers.rows.firstOrNull()
+        when {
+            roll != null -> Turnabout(roll.at, roll.title, roll.sub, say("Call the roll")) { s.lms.go(roll.to) }
+            first?.path != null -> Turnabout(say("Assignments"), if (desk.papers.count == 1) say("1 paper to mark") else say("{0} papers to mark", desk.papers.count), say("The oldest: {0}", first.title), say("Begin marking")) { s.lms.go(first.path!!) }
+            else -> Turnabout(say("Assignments"), say("All papers are marked"), say("Nothing is waiting. Well done."), null) {}
+        }
         Parts(
             listOf(
-                Part("learn/work", AppIcons.Pen, say("Assignments"), desk.papers.count),
-                Part("learn/quizzes", AppIcons.Quiz, say("Quizzes")),
                 Part("learn/marks", AppIcons.Mark, say("Marks")),
-                Part("learn/questions", AppIcons.Chat, say("Questions"), desk.asked.count),
-                Part("learn/subjects", AppIcons.Book, say("My subjects")),
+                Part("learn/questions", AppIcons.Chat, say("Questions")),
                 Part("learn/teaching", AppIcons.School, say("Observe")),
                 Part("learn/materials", AppIcons.Folder, say("Materials")),
-                Part("learn/routine", AppIcons.Calendar, say("Routine")),
+                Part("teachers", AppIcons.Stack, say("Repository")),
             ),
             s.lms::go,
         )
-        Spacer(Modifier.height(14.dp))
-        Lines(listOf(Line(to = "teachers", title = say("Teachers' repository"), sub = say("Slides and files of every subject, class by class"))), AppIcons.Stack, s.lms::go)
+        Heading(say("Today's classes"), say("Whole week")) { s.lms.begin("learn/routine") }
+        if (desk.classes.isEmpty()) Nothing(say("No classes today."), AppIcons.Calendar) else Classes(desk.classes, s.vm::openLink, s.lms::go)
         if (desk.papers.rows.isNotEmpty()) {
-            Heading(say("Papers to mark"))
+            Heading(say("Papers to mark"), say("See all")) { s.lms.begin("learn/work") }
             Lines(desk.papers.rows, null, s.lms::go)
         }
         if (desk.recordings.isNotEmpty()) {
@@ -154,44 +162,9 @@ private fun DeskPage(path: String, leaf: Leaf, s: Place) {
             Heading(say("Questions without an answer"), say("See all")) { s.lms.go("learn/questions") }
             Questions(desk.asked.questions, s.lms::go)
         }
-        Heading(say("Today's classes"), say("Whole week")) { s.lms.go("learn/routine") }
-        if (desk.classes.isEmpty()) Nothing(say("No classes today."), AppIcons.Calendar) else Classes(desk.classes, s.vm::openLink, s.lms::go)
-        Heading(say("My subjects"))
-        if (desk.subjects.isEmpty()) Nothing(say("The office has not given you a subject yet."), AppIcons.Book)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { desk.subjects.forEach { CourseCard(it) { s.lms.go("learn/subjects/${it.id}") } } }
-    }
-    if (account) Account(desk.name, s) { account = false }
-}
-
-@Composable
-private fun DeskTop(desk: Desk, unread: Int, lms: Academic, onAccount: () -> Unit) {
-    LightStatusIcons()
-    Box {
-        Box(Modifier.matchParentSize().padding(bottom = 74.dp).clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)).background(Ink))
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = Edge).padding(top = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(greeting(LocalTime.now(ZoneId.of("Asia/Dhaka")).hour), color = Color(0xFFA9C4D8), fontSize = 14.sp)
-                    Text(desk.name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp, lineHeight = 27.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-                }
-                Box {
-                    RoundIcon(AppIcons.Bell, if (unread > 0) say("Notices, {0} new", unread) else say("Notices")) { lms.go("learn/notices") }
-                    if (unread > 0) Count(unread, Modifier.align(Alignment.TopEnd).offset(4.dp, (-4).dp))
-                }
-                RoundIcon(AppIcons.Person, say("Your account"), onAccount)
-            }
-            val roll = desk.rolls.next
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(top = 18.dp, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Todo(desk.papers.count, say("Papers to mark"), Modifier.weight(1f)) { lms.go("learn/work") }
-                Todo(desk.asked.count, say("Questions waiting"), Modifier.weight(1f)) { lms.go("learn/questions") }
-                Todo(desk.rolls.count, say("Rolls to call"), Modifier.weight(1f)) { lms.go(roll?.to ?: "learn/routine") }
-            }
-            val first = desk.papers.rows.firstOrNull()
-            when {
-                roll != null -> Turnabout(roll.at, roll.title, roll.sub, say("Call the roll")) { lms.go(roll.to) }
-                first?.path != null -> Turnabout(say("Assignments"), if (desk.papers.count == 1) say("1 paper to mark") else say("{0} papers to mark", desk.papers.count), say("The oldest: {0}", first.title), say("Begin marking")) { lms.go(first.path!!) }
-                else -> Turnabout(say("Assignments"), say("All papers are marked"), say("Nothing is waiting. Well done."), null) {}
-            }
+        if (desk.subjects.isEmpty()) {
+            Heading(say("My subjects"))
+            Nothing(say("The office has not given you a subject yet."), AppIcons.Book)
         }
     }
 }
@@ -199,10 +172,10 @@ private fun DeskTop(desk: Desk, unread: Int, lms: Academic, onAccount: () -> Uni
 /** How many of something wait. */
 @Composable
 private fun Todo(n: Int, name: String, modifier: Modifier, onOpen: () -> Unit) = Column(
-    modifier.fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.10f)).clickable(role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) {}.padding(12.dp),
+    modifier.fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) {}.padding(12.dp),
 ) {
-    Text(digits("$n"), color = if (n > 0) Yellow else Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 28.sp)
-    Text(name, color = Color(0xFFC9DAE7), fontSize = 12.5.sp, lineHeight = 16.sp)
+    Text(digits("$n"), color = if (n > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 28.sp)
+    Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, lineHeight = 16.sp)
 }
 
 /** What to do next, on the logo's blue. */
@@ -221,30 +194,40 @@ private fun Turnabout(small: String, title: String, sub: String, press: String?,
     }
 }
 
-/** The language, the files on the phone, and out. */
+/** Who is signed in; the language, a teacher's own places, and out. */
 @Composable
-private fun Account(name: String, s: Place, onClose: () -> Unit) {
+internal fun AccountPlace(s: Place) {
     val c = MaterialTheme.colorScheme
+    val office = s.lms.office
+    val first = if (office) OFFICE else TODAY
+    val leaf = s.leaf(first)
+    val name = if (office) read(leaf.sheet, OfficeHome.serializer())?.name else read(leaf.sheet, Desk.serializer())?.name
     val later by s.lms.later.collectAsStateWithLifecycle()
-    var shelf by remember { mutableStateOf(false) }
-    if (shelf) return Shelf(s.lms, onClose)
-    Dialog(onClose) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface).padding(vertical = 18.dp)) {
-            Text(name, color = c.onSurface, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, modifier = Modifier.padding(horizontal = 20.dp).semantics { heading() })
-            Text(say("Teacher"), color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp))
-            AccountRow(AppIcons.Language, if (Tongue.bangla) "English" else "বাংলা") {
-                Tongue.turn(!Tongue.bangla)
-                onClose()
+    var shelf by rememberSaveable { mutableStateOf(false) }
+    PageBody(first, leaf, s.lms, top = { OnBar(say("Account")) }) {
+        Row(Modifier.padding(top = 18.dp, bottom = 16.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(56.dp).clip(CircleShape).background(Blue), contentAlignment = Alignment.Center) { Text(initials(name.orEmpty()), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, modifier = Modifier.clearAndSetSemantics {}) }
+            Column(Modifier.weight(1f)) {
+                Text(name.orEmpty(), color = c.onBackground, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, lineHeight = 24.sp)
+                Text(if (office) say("College office") else say("Teacher"), color = c.onSurfaceVariant, fontSize = 14.sp)
             }
-            AccountRow(AppIcons.Download, say("Files on this phone")) { shelf = true }
-            AccountRow(AppIcons.Exit, say("Sign out"), s.vm::leaveTeacher)
-            if (!later.isNullOrEmpty()) Text(say("Points of a class still wait for the internet on this phone. Signing out loses them."), color = c.error, fontSize = 13.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         }
+        Card(padding = 0) {
+            if (!office) {
+                AccountRow(AppIcons.Stack, say("Teachers' repository")) { s.lms.go("teachers") }
+                AccountRow(AppIcons.School, say("Practice teaching")) { s.lms.go("learn/teaching") }
+                AccountRow(AppIcons.Download, say("Files on this phone")) { shelf = true }
+            }
+            AccountRow(AppIcons.Language, if (Tongue.bangla) "English" else "বাংলা") { Tongue.turn(!Tongue.bangla) }
+            AccountRow(AppIcons.Exit, say("Sign out"), if (office) s.vm::leaveOffice else s.vm::leaveTeacher)
+        }
+        if (!later.isNullOrEmpty()) Text(say("Points of a class still wait for the internet on this phone. Signing out loses them."), color = c.error, fontSize = 13.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 12.dp))
     }
+    if (shelf) Shelf(s.lms) { shelf = false }
 }
 
 @Composable
-internal fun AccountRow(icon: ImageVector, name: String, onClick: () -> Unit) {
+private fun AccountRow(icon: ImageVector, name: String, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 54.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = c.primary)
@@ -255,7 +238,7 @@ internal fun AccountRow(icon: ImageVector, name: String, onClick: () -> Unit) {
 @Composable
 private fun TasksPage(path: String, leaf: Leaf, s: Place) {
     val all = read(leaf.sheet, Tasks.serializer()) ?: return Unreadable(path, s.lms)
-    PageBody(path, leaf, s.lms, top = { Hero(say("Assignments"), onBack = s.back) }) {
+    PageBody(path, leaf, s.lms, top = { WorkPills("learn/work", s) }) {
         Spacer(Modifier.height(18.dp))
         MainButton(say("New assignment"), { s.lms.go("learn/work/edit") }, icon = AppIcons.Plus)
         Spacer(Modifier.height(14.dp))
@@ -268,7 +251,7 @@ private fun TasksPage(path: String, leaf: Leaf, s: Place) {
 private fun ExamsPage(path: String, leaf: Leaf, s: Place) {
     val all = read(leaf.sheet, Exams.serializer()) ?: return Unreadable(path, s.lms)
     var asking by rememberSaveable { mutableStateOf(false) }
-    PageBody(path, leaf, s.lms, top = { Hero(say("Quizzes"), onBack = s.back) }) {
+    PageBody(path, leaf, s.lms, top = { WorkPills("learn/quizzes", s) }) {
         Spacer(Modifier.height(18.dp))
         if (all.subjects.isNotEmpty()) {
             MainButton(say("New quiz"), { if (all.subjects.size == 1) s.lms.go("learn/quizzes/edit?subject=${all.subjects[0].id}") else asking = true }, icon = AppIcons.Plus)
@@ -292,13 +275,13 @@ private fun WentPage(path: String, leaf: Leaf, s: Place) {
     val one = read(leaf.sheet, Went.serializer()) ?: return Unreadable(path, s.lms)
     val c = MaterialTheme.colorScheme
     PageBody(path, leaf, s.lms, top = {
-        Hero(one.title, one.sub, subjectColour(one.colour), s.back, action = { RoundIcon(AppIcons.Pen, say("Change")) { s.lms.go("learn/quizzes/edit/${one.id}") } }) {
-            if (one.hidden) Text(say("Hidden from the trainees"), color = Yellow, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
-            Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        Hero(one.title, one.sub, subjectColour(one.colour), action = { SoftIcon(AppIcons.Pen, say("Change")) { s.lms.go("learn/quizzes/edit/${one.id}") } }, card = {
+            if (one.hidden) Text(say("Hidden from the trainees"), color = Yellow, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (one.attempts.isNotEmpty()) Ring(one.part, digits("${one.part}%"), null, 96, Yellow, Color.White)
                 Text(one.average, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.weight(1f))
             }
-        }
+        })
     }) {
         if (one.hard.isNotEmpty()) {
             Heading(say("How each question went"))
@@ -345,7 +328,7 @@ private fun BankPage(path: String, first: Leaf, s: Place) {
     val seen = read(leaf.sheet, Bank.serializer())
     val subjects = (seen ?: read(first.sheet, Bank.serializer()))?.subjects.orEmpty()
     PageBody(key, leaf, s.lms, top = {
-        Hero(say("Question bank"), onBack = s.back) { Search(typed, say("Search the questions")) { typed = it } }
+        Hero(say("Question bank")) { Search(typed, say("Search the questions")) { typed = it } }
     }) {
         if (subjects.size > 1) {
             Row(Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -377,7 +360,7 @@ private fun CallPage(path: String, leaf: Leaf, s: Place) {
     val busy by s.lms.busy.collectAsStateWithLifecycle()
     fun of(one: Call.One) = typed["${one.id}"] ?: one.state
     val states = call.states.filter { it.size == 2 }
-    PageBody(path, leaf, s.lms, top = { Hero(call.title, call.sub, subjectColour(call.colour), s.back) }, foot = if (call.students.isEmpty()) null else ({
+    PageBody(path, leaf, s.lms, top = { Hero(call.title, call.sub, subjectColour(call.colour)) }, foot = if (call.students.isEmpty()) null else ({
         Text(states.joinToString(", ") { (key, name) -> digits("${call.students.count { of(it) == key }} ") + name }, color = c.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
         FootButton(say("Save"), leaf.fresh, path in busy) {
             s.lms.send(path, JsonObject(mapOf("state" to JsonObject(call.students.associate { "${it.id}" to JsonPrimitive(of(it)) })))) {
@@ -444,7 +427,10 @@ private fun GradesPage(path: String, first: Leaf, s: Place) {
     val typed = typed(s.lms, key)
     val form = "learn/marks/${seen?.of}/${seen?.batch}"
     val rows = seen?.rows
-    PageBody(key, leaf, s.lms, top = { Hero(say("Marks"), say("The office publishes the result."), onBack = s.back) }, foot = if (rows.isNullOrEmpty() || !typed.any) null else ({
+    PageBody(key, leaf, s.lms, top = {
+        WorkPills("learn/marks", s)
+        Text(say("The office publishes the result."), color = c.onSurfaceVariant, fontSize = 14.5.sp, modifier = Modifier.padding(horizontal = Edge).padding(top = 14.dp))
+    }, foot = if (rows.isNullOrEmpty() || !typed.any) null else ({
         Text(say("Not saved yet"), color = c.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
         FootButton(say("Save"), leaf.fresh, form in busy) {
             val changed = typed.names.map { it.substringBefore('/') }.toSet()
@@ -514,7 +500,7 @@ private fun TraineesPage(path: String, leaf: Leaf, s: Place) {
     val all = read(leaf.sheet, Trainees.serializer()) ?: return Unreadable(path, s.lms)
     val c = MaterialTheme.colorScheme
     val later by s.lms.later.collectAsStateWithLifecycle()
-    PageBody(path, leaf, s.lms, top = { Hero(say("Practice teaching"), say("Open this page before you go to a school: what you need stays on the phone."), Blue, s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(say("Practice teaching"), say("Open this page before you go to a school: what you need stays on the phone."), Blue) }) {
         Spacer(Modifier.height(18.dp))
         val kept = later.orEmpty().map { it.path }
         if (kept.isNotEmpty()) Said("y", AppIcons.Clock, say("{0} waiting for the internet", kept.size), say("The points are kept on this phone and go by themselves."))
@@ -555,7 +541,7 @@ private fun ObservePage(path: String, leaf: Leaf, s: Place) {
     val grade = typed["class"].orEmpty()
     val day = typed["day"] ?: one.day
     val whole = points.none { it == null } && (one.id != null || (topic.isNotBlank() && grade.isNotBlank()))
-    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub, Blue, s.back) }, foot = {
+    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub, Blue) }, foot = {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(digits("${points.sumOf { it ?: 0 }}"), color = c.onSurface, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 32.sp)
             Text(digits(" / ${one.lines.size * one.most}"), color = c.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(bottom = 3.dp))

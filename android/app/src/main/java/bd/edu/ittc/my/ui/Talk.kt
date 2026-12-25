@@ -132,7 +132,7 @@ internal fun QuestionsPage(path: String, first: Leaf, s: Place) {
     val seen = read(leaf.sheet, Forum.serializer())
     val subjects = (seen ?: read(first.sheet, Forum.serializer()))?.subjects.orEmpty()
     PageBody(key, leaf, s.lms, top = {
-        Hero(say("Questions and answers"), onBack = s.back) { Search(typed, say("Search the questions")) { typed = it } }
+        Hero(say("Questions and answers")) { Search(typed, say("Search the questions")) { typed = it } }
     }) {
         s.Fee(leaf)
         Row(Modifier.padding(top = 14.dp, bottom = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -176,7 +176,7 @@ internal fun CommonPage(path: String, leaf: Leaf, s: Place) {
     var open by rememberSaveable { mutableStateOf(listOf<Long>()) }
     val words = typed.trim().lowercase()
     val groups = all.with(words)
-    PageBody(path, leaf, s.lms, top = { Hero(say("Common questions"), onBack = s.back) { Search(typed, say("Search the questions")) { typed = it } } }) {
+    PageBody(path, leaf, s.lms, top = { Hero(say("Common questions")) { Search(typed, say("Search the questions")) { typed = it } } }) {
         if (groups.isEmpty()) {
             Spacer(Modifier.height(18.dp))
             Nothing(if (words.isEmpty()) say("No common questions yet.") else say("Nothing found."), AppIcons.Chat)
@@ -216,7 +216,7 @@ internal fun QuestionPage(path: String, leaf: Leaf, s: Place) {
     val c = MaterialTheme.colorScheme
     val busy by s.lms.busy.collectAsStateWithLifecycle()
     var answer by draft(s.lms, path)
-    PageBody(path, leaf, s.lms, top = { Hero(say("Question"), onBack = s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(say("Question")) }) {
         Spacer(Modifier.height(18.dp))
         Card {
             if (q.pinned) Box(Modifier.padding(bottom = 8.dp)) { Tag(say("Pinned"), "b") }
@@ -321,7 +321,7 @@ internal fun AskPage(path: String, leaf: Leaf, s: Place) {
     var body by draft(s.lms, path)
     var subject by rememberSaveable { mutableLongStateOf(all.subject ?: 0) }
     var hidden by rememberSaveable { mutableStateOf(false) }
-    PageBody(path, leaf, s.lms, top = { Hero(say("Ask a question"), all.lesson?.name, onBack = s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(say("Ask a question"), all.lesson?.name) }) {
         Spacer(Modifier.height(18.dp))
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (all.lesson == null) {
@@ -355,7 +355,7 @@ internal fun AskPage(path: String, leaf: Leaf, s: Place) {
 internal fun MarksPage(path: String, leaf: Leaf, s: Place) {
     val all = read(leaf.sheet, Marks.serializer()) ?: return Unreadable(path, s.lms)
     val c = MaterialTheme.colorScheme
-    PageBody(path, leaf, s.lms, top = { Hero(say("Marks"), say("Only what has been published."), onBack = s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(say("Marks"), say("Only what has been published.")) }) {
         s.Fee(leaf)
         Spacer(Modifier.height(18.dp))
         if (all.sheet) {
@@ -395,14 +395,12 @@ internal fun AttendancePage(path: String, leaf: Leaf, s: Place) {
     val c = MaterialTheme.colorScheme
     val none = all.subjects.isEmpty()
     PageBody(path, leaf, s.lms, top = {
-        Hero(say("My attendance"), colour = if (none) Ink else if (all.low) Color(0xFF8A3B12) else Color(0xFF12633F), onBack = s.back) {
-            if (!none) {
-                Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        Hero(say("My attendance"), colour = if (all.low) Color(0xFF8A3B12) else Color(0xFF12633F), card = if (none) null else ({
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Ring(all.part, "${all.percent}%", null, 104, Yellow, Color.White)
                     Text(all.words, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.weight(1f))
                 }
-            }
-        }
+        }))
     }) {
         Spacer(Modifier.height(18.dp))
         if (none) Nothing(say("No roll call yet."), AppIcons.Calendar)
@@ -440,12 +438,12 @@ internal fun AttendancePage(path: String, leaf: Leaf, s: Place) {
 internal fun TeachingPage(path: String, leaf: Leaf, s: Place) {
     val all = read(leaf.sheet, Diary.serializer()) ?: return Unreadable(path, s.lms)
     PageBody(path, leaf, s.lms, top = {
-        Hero(say("Practice teaching"), listOfNotNull(all.school, all.observer).joinToString(", "), Blue, s.back) {
-            Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        Hero(say("Practice teaching"), listOfNotNull(all.school, all.observer).joinToString(", "), Blue, card = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Ring(all.part, all.count, all.goal, 104, Yellow, Color.White)
                 Text(say("Add each class on the day you teach it, while you remember it."), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.weight(1f))
             }
-        }
+        })
     }) {
         s.Fee(leaf)
         Spacer(Modifier.height(18.dp))
@@ -482,7 +480,7 @@ internal fun Observed(seen: Taught.Seen, s: Place) {
 internal fun TaughtPage(path: String, leaf: Leaf, s: Place) {
     val one = read(leaf.sheet, Taught.serializer()) ?: return Unreadable(path, s.lms)
     val c = MaterialTheme.colorScheme
-    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub, Blue, s.back, action = { if (!s.lms.teacher) RoundIcon(AppIcons.Pen, say("Change")) { s.lms.go("learn/teaching/edit/${one.id}") } }) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub, Blue, action = { if (!s.lms.teacher) SoftIcon(AppIcons.Pen, say("Change")) { s.lms.go("learn/teaching/edit/${one.id}") } }) }) {
         Spacer(Modifier.height(18.dp))
         one.observe?.let {
             MainButton(if (one.seen == null) say("Observe") else say("Change the points"), { s.lms.go(it) }, icon = AppIcons.School)
@@ -507,7 +505,7 @@ internal fun EditTaughtPage(path: String, leaf: Leaf, s: Place) {
     var form by draft(s.lms, "$path#class", one.grade.orEmpty())
     var day by draft(s.lms, "$path#day", one.day)
     val plan = one.plan.map { it to draft(s.lms, "$path#${it.field}", it.text.orEmpty()) }
-    PageBody(path, leaf, s.lms, top = { Hero(if (one.id == null) say("Add a class") else say("Change the class"), say("Fill this in and the lesson plan becomes a neat PDF."), Blue, s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(if (one.id == null) say("Add a class") else say("Change the class"), say("Fill this in and the lesson plan becomes a neat PDF."), Blue) }) {
         Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (one.fixed) {
                 Tip(listOfNotNull(one.topic, one.grade, shortDate(one.day)).joinToString(", ") + ". " + say("It was observed, so these stay as they are."))
@@ -545,7 +543,7 @@ internal fun EditTaughtPage(path: String, leaf: Leaf, s: Place) {
 internal fun NoticesPage(path: String, leaf: Leaf, s: Place) {
     val all = read(leaf.sheet, Notices.serializer()) ?: return Unreadable(path, s.lms)
     val c = MaterialTheme.colorScheme
-    PageBody(path, leaf, s.lms, top = { Hero(say("What is new"), onBack = s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(say("What is new")) }) {
         Spacer(Modifier.height(18.dp))
         if (all.rows.isEmpty()) return@PageBody Nothing(say("Nothing new."), AppIcons.Bell)
         Card(padding = 0) {
@@ -578,7 +576,7 @@ internal fun NoticesPage(path: String, leaf: Leaf, s: Place) {
 internal fun NoticePage(path: String, leaf: Leaf, s: Place) {
     val one = read(leaf.sheet, Notified.serializer()) ?: return Unreadable(path, s.lms)
     val busy by s.lms.busy.collectAsStateWithLifecycle()
-    PageBody(path, leaf, s.lms, top = { Hero(one.title.ifEmpty { say("Notice") }, one.sub.ifEmpty { null }, onBack = s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(one.title.ifEmpty { say("Notice") }, one.sub.ifEmpty { null }) }) {
         Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             // Taken back, or not for this one.
             one.notice?.let { Nothing(it, AppIcons.Bell) }

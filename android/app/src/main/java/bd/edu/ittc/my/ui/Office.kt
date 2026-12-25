@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -62,7 +61,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -81,14 +79,12 @@ import bd.edu.ittc.my.learn.Board
 import bd.edu.ittc.my.learn.Form
 import bd.edu.ittc.my.learn.Leaf
 import bd.edu.ittc.my.learn.Letter
+import bd.edu.ittc.my.learn.Line
+import bd.edu.ittc.my.learn.OFFICE
 import bd.edu.ittc.my.learn.OfficeHome
 import bd.edu.ittc.my.learn.Photos
-import bd.edu.ittc.my.util.Tongue
-import bd.edu.ittc.my.util.greeting
 import bd.edu.ittc.my.util.say
 import java.io.File
-import java.time.LocalTime
-import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -136,17 +132,7 @@ internal fun officeIcon(name: String): ImageVector = when (name) {
 @Composable
 private fun OfficeHomePage(path: String, leaf: Leaf, s: Place) {
     val home = read(leaf.sheet, OfficeHome.serializer()) ?: return Unreadable(path, s.lms)
-    var account by rememberSaveable { mutableStateOf(false) }
-    PageBody(path, leaf, s.lms, top = {
-        LightStatusIcons()
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)).background(Ink).statusBarsPadding().padding(start = Edge, end = Edge, top = 16.dp, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(greeting(LocalTime.now(ZoneId.of("Asia/Dhaka")).hour), color = Color(0xFFA9C4D8), fontSize = 14.sp)
-                Text(home.name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp, lineHeight = 27.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-            }
-            RoundIcon(AppIcons.Person, say("Your account")) { account = true }
-        }
-    }) {
+    PageBody(path, leaf, s.lms, top = { OnBar(home.name, say("College office")) }) {
         Heading(say("To do now"))
         if (home.todo.isEmpty()) Nothing(say("Nothing is waiting. Well done.")) else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { home.todo.forEach { BoardRow(it, s) } }
         home.groups.forEach { group ->
@@ -163,7 +149,6 @@ private fun OfficeHomePage(path: String, leaf: Leaf, s: Place) {
             }
         }
     }
-    if (account) OfficeAccount(home.name, s) { account = false }
 }
 
 @Composable
@@ -179,18 +164,21 @@ private fun OfficeTile(tile: OfficeHome.Tile, modifier: Modifier, onOpen: () -> 
     }
 }
 
+/** What the office does on the website, or in the LMS: a place of the menu each. */
 @Composable
-private fun OfficeAccount(name: String, s: Place, onClose: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    Dialog(onClose) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface).padding(vertical = 18.dp)) {
-            Text(name, color = c.onSurface, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, modifier = Modifier.padding(horizontal = 20.dp).semantics { heading() })
-            Text(say("College office"), color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp))
-            AccountRow(AppIcons.Language, if (Tongue.bangla) "English" else "বাংলা") {
-                Tongue.turn(!Tongue.bangla)
-                onClose()
+internal fun OfficePart(path: String, s: Place) {
+    val leaf = s.leaf(OFFICE)
+    val home = read(leaf.sheet, OfficeHome.serializer())
+    PageBody(OFFICE, leaf, s.lms, top = { OnBar(nameOf(path)) }) {
+        Spacer(Modifier.height(18.dp))
+        if (home == null) return@PageBody Waiting(OFFICE, leaf, s.lms)
+        // The messages have a place of their own.
+        val tiles = home.groups.flatMap { it.tiles }.filter { placeOf(listOf(OFFICE, it.to), true) == path }
+        Card(padding = 0) {
+            tiles.forEachIndexed { i, tile ->
+                if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 68.dp).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                LineRow(Line(to = tile.to, title = tile.name, colour = 1), officeIcon(tile.icon), s.lms::go)
             }
-            AccountRow(AppIcons.Exit, say("Sign out"), s.vm::leaveOffice)
         }
     }
 }
@@ -198,7 +186,7 @@ private fun OfficeAccount(name: String, s: Place, onClose: () -> Unit) {
 @Composable
 private fun BoardPage(path: String, leaf: Leaf, s: Place) {
     val board = read(leaf.sheet, Board.serializer()) ?: return Unreadable(path, s.lms)
-    PageBody(path, leaf, s.lms, top = { Hero(board.title, board.sub, onBack = s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(board.title, board.sub) }) {
         Spacer(Modifier.height(18.dp))
         board.add?.let {
             MainButton(it.title, { s.lms.go(it.to) }, icon = AppIcons.Plus)
@@ -368,7 +356,7 @@ private fun AlbumPage(path: String, leaf: Leaf, s: Place) {
         if (taken && picture != null && picture.length() > 0) add(listOf(files.address(picture)))
     }
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(50)) { add(it) }
-    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub, onBack = s.back, action = { RoundIcon(AppIcons.Pen, say("Name and date")) { s.lms.go(one.edit) } }) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub, action = { SoftIcon(AppIcons.Pen, say("Name and date")) { s.lms.go(one.edit) } }) }) {
         Spacer(Modifier.height(18.dp))
         val can = bringing == 0 && !sending
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -491,7 +479,7 @@ private fun LetterPage(path: String, leaf: Leaf, s: Place) {
     val c = MaterialTheme.colorScheme
     val one = read(leaf.sheet, Letter.serializer()) ?: return Unreadable(path, s.lms)
     val busy by s.lms.busy.collectAsStateWithLifecycle()
-    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub, onBack = s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub) }) {
         Spacer(Modifier.height(18.dp))
         Card {
             SelectionContainer {

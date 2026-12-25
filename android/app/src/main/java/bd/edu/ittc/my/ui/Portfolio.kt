@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 internal fun PortfolioPage(path: String, leaf: Leaf, s: Place) {
     val all = read(leaf.sheet, Portfolio.serializer()) ?: return Unreadable(path, s.lms)
     val c = MaterialTheme.colorScheme
-    PageBody(path, leaf, s.lms, top = { Hero(all.title, all.college, Blue, s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(all.title, all.college, Blue) }) {
         Spacer(Modifier.height(18.dp))
         KeepPdf(all.file, s) { portfolioPdf(all, it) }
         Spacer(Modifier.height(16.dp))
@@ -106,7 +106,7 @@ private fun Facts(facts: List<Portfolio.Fact>) {
 internal fun ResultSheetPage(path: String, leaf: Leaf, s: Place) {
     val all = read(leaf.sheet, ResultSheet.serializer())?.takeIf { it.head.isNotEmpty() } ?: return Unreadable(path, s.lms)
     val c = MaterialTheme.colorScheme
-    PageBody(path, leaf, s.lms, top = { Hero(all.title, listOf(all.college, all.under).joinToString(", "), onBack = s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(all.title, listOf(all.college, all.under).joinToString(", ")) }) {
         s.Fee(leaf)
         Spacer(Modifier.height(18.dp))
         KeepPdf(all.file, s) { resultPdf(all, it) }

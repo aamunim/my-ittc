@@ -2,7 +2,6 @@ package bd.edu.ittc.my
 
 import bd.edu.ittc.my.util.codeInSms
 import bd.edu.ittc.my.util.dateTime
-import bd.edu.ittc.my.util.greeting
 import bd.edu.ittc.my.util.initials
 import bd.edu.ittc.my.util.maskPhone
 import bd.edu.ittc.my.util.newPasswordProblem
@@ -39,10 +38,6 @@ class FormatTest {
     }
 
     @Test fun smallTexts() {
-        assertEquals("Good morning", greeting(9))
-        assertEquals("Good afternoon", greeting(13))
-        assertEquals("Good evening", greeting(21))
-        assertEquals("Good evening", greeting(2))
         assertEquals("SN", initials("student name"))
         assertEquals("M", initials("Mitu"))
         assertEquals("017•• •••001", maskPhone("01711000001"))

@@ -24,6 +24,11 @@ import kotlinx.serialization.json.JsonObject
 /** The LMS's first page. */
 const val TODAY = "learn"
 
+/** Places of the menu that are no page of the website. */
+const val ACCOUNT = "app/account"
+const val OFFICE_SITE = "app/website"
+const val OFFICE_LMS = "app/lms"
+
 /** The pages the app draws itself. The others are still shown as the website's own (ui/Learn.kt). */
 private val DRAWN = listOf(
     Regex("learn"),

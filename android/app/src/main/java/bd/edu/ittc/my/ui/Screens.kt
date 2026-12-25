@@ -96,7 +96,7 @@ private fun Screens(vm: AppViewModel, screen: Screen, onUpdate: () -> Unit) {
 fun Logo(size: Int = 56, round: Double = 0.29) {
     val bytes = LocalBrand.current.logoBytes
     val image = remember(bytes) {
-        bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
+        listOfNotNull(bytes, Brand.ours).firstNotNullOfOrNull { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
     }
     Box(
         Modifier.size(size.dp).clip(RoundedCornerShape((size * round).dp)).background(Color.White),

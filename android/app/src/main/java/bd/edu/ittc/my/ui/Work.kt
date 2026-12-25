@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -71,7 +70,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -96,13 +94,14 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun WorksPage(path: String, leaf: Leaf, s: Place) {
     val all = read(leaf.sheet, Works.serializer()) ?: return Unreadable(path, s.lms)
-    PageBody(path, leaf, s.lms, top = { Hero(say("Assignments"), if (all.waiting.isEmpty()) say("You have done them all.") else say("{0} to do", all.waiting.size), onBack = s.back) }) {
+    PageBody(path, leaf, s.lms, top = { WorkPills("learn/work", s) }) {
         s.Fee(leaf)
         Spacer(Modifier.height(18.dp))
         if (all.waiting.isEmpty() && all.rows.isEmpty()) Nothing(say("No assignments yet."), AppIcons.Pen)
+        if (all.waiting.isEmpty() && all.rows.isNotEmpty()) Nothing(say("You have done them all."))
         if (all.waiting.isNotEmpty()) Lines(all.waiting, AppIcons.Pen, s.lms::go)
         if (all.rows.isNotEmpty()) {
-            if (all.waiting.isNotEmpty()) Heading(say("Submitted and older"))
+            Heading(say("Submitted and older"))
             Lines(all.rows, AppIcons.Pen, s.lms::go)
             More(path, leaf, s.lms)
         }
@@ -115,7 +114,7 @@ internal fun WorkPage(path: String, leaf: Leaf, s: Place) {
     val busy by s.lms.busy.collectAsStateWithLifecycle()
     val c = MaterialTheme.colorScheme
     val ink = subjectInk(one.colour)
-    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub, subjectColour(one.colour), s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub, subjectColour(one.colour)) }) {
         s.Fee(leaf)
         Spacer(Modifier.height(18.dp))
         when (one.state) {
@@ -336,7 +335,7 @@ private fun Bring(icon: ImageVector, name: String, can: Boolean, modifier: Modif
 internal fun QuizzesPage(path: String, leaf: Leaf, s: Place) {
     val all = read(leaf.sheet, Quizzes.serializer()) ?: return Unreadable(path, s.lms)
     val busy by s.lms.busy.collectAsStateWithLifecycle()
-    PageBody(path, leaf, s.lms, top = { Hero(say("Quizzes"), onBack = s.back) }) {
+    PageBody(path, leaf, s.lms, top = { WorkPills("learn/quizzes", s) }) {
         s.Fee(leaf)
         Heading(say("Open now"))
         if (all.open.isEmpty()) Nothing(say("No quiz is open now."), AppIcons.Quiz) else Lines(all.open, AppIcons.Quiz, s.lms::go)
@@ -378,7 +377,7 @@ internal fun QuizPage(path: String, leaf: Leaf, s: Place) {
     val busy by s.lms.busy.collectAsStateWithLifecycle()
     val form = "learn/quizzes/${one.id}/start"
     var started by remember { mutableStateOf(false) }
-    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub, onBack = s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub) }) {
         Spacer(Modifier.height(18.dp))
         Card {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -403,7 +402,7 @@ internal fun QuizPage(path: String, leaf: Leaf, s: Place) {
 internal fun AnswerPage(path: String, leaf: Leaf, s: Place) {
     val paper = read(leaf.sheet, Exam.serializer())?.takeIf { it.questions.isNotEmpty() } ?: return Unreadable(path, s.lms)
     // A copy kept on the phone may have older answers than the website: they would be written over the newer ones.
-    if (leaf.kept) return if (leaf.error == null) Coming(path, s) else DidNotCome(leaf.error, path, s.lms)
+    if (leaf.kept) return if (leaf.error == null) Coming(path) else DidNotCome(leaf.error, path, s.lms)
     val quiz = remember(paper.attempt) { s.lms.answering(path, paper, leaf) }
     val chosen by quiz.chosen.collectAsStateWithLifecycle()
     val trouble by quiz.trouble.collectAsStateWithLifecycle()
@@ -413,13 +412,8 @@ internal fun AnswerPage(path: String, leaf: Leaf, s: Place) {
     var asking by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberScrollState()
     LaunchedEffect(at) { scroll.scrollTo(0) }
-    LightStatusIcons()
     Column(Modifier.fillMaxSize().background(Night)) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = Edge, end = Edge, top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            RoundIcon(AppIcons.Back, say("Back"), s.back)
-            Text(paper.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            quiz.ends?.let { TimeLeft(it) }
-        }
+        OnBar(paper.title) { quiz.ends?.let { TimeLeft(it) } }
         Row(Modifier.fillMaxWidth().padding(start = Edge, end = Edge, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             all.indices.forEach { i ->
                 val name = say("Question {0} of {1}", i + 1, all.size)
@@ -520,8 +514,9 @@ internal fun ScorePage(path: String, leaf: Leaf, s: Place) {
     val c = MaterialTheme.colorScheme
     val busy by s.lms.busy.collectAsStateWithLifecycle()
     PageBody(path, leaf, s.lms, top = {
-        Hero(one.words, one.title, if (one.part >= 50) Color(0xFF12633F) else Color(0xFF8A3B12), s.back) {
-            Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        Hero(one.title, colour = if (one.part >= 50) Color(0xFF12633F) else Color(0xFF8A3B12), card = {
+            Text(one.words, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, lineHeight = 27.sp, modifier = Modifier.semantics { heading() })
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Ring(one.part, one.score, one.of, 104, Yellow, Color.White)
                 Column(Modifier.weight(1f)) {
                     one.later?.let { Text(it, color = Color.White, fontSize = 14.5.sp, lineHeight = 20.sp) }
@@ -531,7 +526,7 @@ internal fun ScorePage(path: String, leaf: Leaf, s: Place) {
                     }
                 }
             }
-        }
+        })
     }) {
         if (one.answers.isNotEmpty()) Heading(say("Your answers"))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

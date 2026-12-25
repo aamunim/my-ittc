@@ -16,10 +16,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,10 +49,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -59,6 +60,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -98,13 +100,17 @@ internal fun RoutinePage(path: String, s: Place) {
     val key = if (from.isEmpty()) "learn/routine" else "learn/routine?from=$from"
     val leaf = s.leaf(key)
     val week = read(leaf.sheet, Week.serializer())
+    // The day pressed, and those after it; at first today.
+    var day by rememberSaveable(key) { mutableStateOf<Int?>(null) }
+    val shown = (day ?: week?.days?.indexOfFirst { it.today } ?: 0).coerceIn(0, (week?.days.orEmpty().size - 1).coerceAtLeast(0))
     PageBody(key, leaf, s.lms, top = {
-        Hero(say("Routine"), onBack = s.back) {
+        Hero(say("Routine")) {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(AppIcons.Before, say("The week before")) { week?.let { from = it.before } }
-                Text(week?.title.orEmpty(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-                RoundIcon(AppIcons.Next, say("The week after")) { week?.let { from = it.after } }
+                SoftIcon(AppIcons.Before, say("The week before")) { week?.let { from = it.before } }
+                Text(week?.title.orEmpty(), color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+                SoftIcon(AppIcons.Next, say("The week after")) { week?.let { from = it.after } }
             }
+            if (week != null && week.days.size > 1) DayStrip(week.days, shown) { day = it }
         }
     }) {
         when {
@@ -113,7 +119,7 @@ internal fun RoutinePage(path: String, s: Place) {
                 Spacer(Modifier.height(18.dp))
                 Nothing(say("No classes this week."), AppIcons.Calendar)
             }
-            else -> week.days.forEach { day ->
+            else -> week.days.drop(shown).forEach { day ->
                 Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(day.title, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, modifier = Modifier.semantics { heading() })
                     Text(day.sub, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f))
@@ -128,7 +134,7 @@ internal fun RoutinePage(path: String, s: Place) {
 @Composable
 internal fun SubjectsPage(path: String, leaf: Leaf, s: Place) {
     val all = read(leaf.sheet, Courses.serializer()) ?: return Unreadable(path, s.lms)
-    PageBody(path, leaf, s.lms, top = { Hero(say("Subjects"), all.batch, onBack = s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(if (s.lms.teacher) say("My subjects") else say("Subjects"), all.batch) }) {
         s.Fee(leaf)
         Spacer(Modifier.height(18.dp))
         if (all.subjects.isEmpty()) Nothing(say("No subjects yet."), AppIcons.Book)
@@ -147,10 +153,10 @@ internal fun SubjectPage(path: String, first: Leaf, s: Place) {
     val seen = read(leaf.sheet, Subject.serializer())
     // The top stays while another tab comes.
     val course = (seen ?: read(first.sheet, Subject.serializer()))?.subject ?: return Unreadable(path, s.lms)
-    val names = listOf(say("Lessons"), say("Class recordings"), say("Materials"), say("Assignments"), say("Questions"))
+    val names = listOf(say("Lessons"), say("Recordings"), say("Materials"), say("Assignments"), say("Questions"))
     PageBody(key, leaf, s.lms, top = {
-        SubjectTop(course, s.back)
-        Tabs(names, TABS.indexOf(tab), subjectInk(course.colour)) { tab = TABS[it] }
+        SubjectTop(course)
+        Pills(Modifier.padding(top = 14.dp)) { names.forEachIndexed { i, name -> Chip(name, TABS[i] == tab) { tab = TABS[i] } } }
     }) {
         s.Fee(leaf)
         Spacer(Modifier.height(18.dp))
@@ -183,39 +189,49 @@ internal fun SubjectPage(path: String, first: Leaf, s: Place) {
     }
 }
 
-/** The subject's own colour, with its chapters as pillars. */
+/** Whose subject it is, and how far the trainee is in it. */
 @Composable
-private fun SubjectTop(course: Course, onBack: () -> Unit) {
-    LightStatusIcons()
-    Row(Modifier.fillMaxWidth().background(subjectColour(course.colour)).statusBarsPadding().padding(start = Edge, end = Edge, top = 10.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) {
-            RoundIcon(AppIcons.Back, say("Back"), onBack)
-            Spacer(Modifier.height(18.dp))
-            Text(course.name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 25.sp, lineHeight = 30.sp, letterSpacing = (-0.4).sp, modifier = Modifier.semantics { heading() })
-            Text(listOfNotNull(course.by, course.done.ifEmpty { null }).joinToString(", "), color = Color.White.copy(alpha = 0.85f), fontSize = 14.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp, bottom = 20.dp))
+private fun SubjectTop(course: Course) {
+    OnBar(course.name)
+    val c = MaterialTheme.colorScheme
+    val ink = subjectInk(course.colour)
+    val said = listOfNotNull(course.by, course.lessons)
+    if (said.isEmpty() && course.done.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = Edge).padding(top = 16.dp)) {
+        Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(ink.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { Icon(AppIcons.Book, contentDescription = null, Modifier.size(22.dp), tint = ink) }
+            Column(Modifier.weight(1f)) {
+                Text(said.joinToString(", ").ifEmpty { course.name }, color = c.onBackground, fontWeight = FontWeight.Bold, fontSize = 15.5.sp, lineHeight = 20.sp)
+                if (course.done.isNotEmpty()) Text(course.done, color = c.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 18.sp)
+            }
         }
-        if (LocalDensity.current.fontScale < 1.3f) Bars(course.parts, Modifier.align(Alignment.Bottom).height(118.dp), wide = 15)
+        if (course.done.isNotEmpty()) Meter(course.part, ink, Modifier.padding(top = 12.dp))
     }
 }
 
-/** Tabs under a page's top. With large letters they scroll. */
+/** The days of the week that have classes: one is pressed and the list begins there. */
 @Composable
-internal fun Tabs(names: List<String>, on: Int, ink: Color, onPick: (Int) -> Unit) {
+private fun DayStrip(days: List<Week.Day>, on: Int, onPick: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().background(c.surface)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Edge - 10.dp)) {
-            names.forEachIndexed { i, name ->
-                Column(Modifier.width(IntrinsicSize.Max).selectable(selected = i == on, role = Role.Tab) { onPick(i) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.heightIn(min = 49.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                        Text(name, color = if (i == on) c.onSurface else c.onSurfaceVariant, fontWeight = if (i == on) FontWeight.ExtraBold else FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
-                    }
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(3.dp).background(if (i == on) ink else Color.Transparent))
-                }
+    Row(Modifier.padding(top = 14.dp).fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        days.forEachIndexed { i, one ->
+            val here = i == on
+            val label = "${one.title}, ${one.sub}"
+            Column(
+                Modifier.weight(1f).widthIn(max = 72.dp).clip(RoundedCornerShape(12.dp)).background(if (here) c.primary else c.surface).border(1.dp, if (here) c.primary else c.outlineVariant, RoundedCornerShape(12.dp))
+                    .selectable(here, role = Role.Tab) { onPick(i) }.semantics { contentDescription = label }.padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val ink = if (here) c.onPrimary else c.onSurface
+                Fitting(shortDay(one.title), TextStyle(color = ink.copy(alpha = 0.8f)), 1, 7, 12, Modifier.clearAndSetSemantics {})
+                Fitting(one.sub.substringBefore(' '), TextStyle(color = ink, fontWeight = FontWeight.ExtraBold), 1, 10, 16, Modifier.clearAndSetSemantics {})
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.outlineVariant))
     }
 }
+
+/** "Tue" of "Tuesday", and the Bangla name without its end. */
+internal fun shortDay(name: String): String = if (name.all { it < '\u0100' }) name.take(3) else name.removeSuffix("বার")
 
 /** The way through a subject: its chapters one under the other on a line, the one the trainee is in open. */
 @Composable
@@ -298,7 +314,7 @@ internal fun LessonPage(path: String, leaf: Leaf, s: Place) {
     val c = MaterialTheme.colorScheme
     val ink = subjectInk(one.subject.colour)
     val busy by s.lms.busy.collectAsStateWithLifecycle()
-    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub, subjectColour(one.subject.colour), s.back, action = { one.edit?.let { edit -> RoundIcon(AppIcons.Pen, say("Change")) { s.lms.go(edit) } } }) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(one.title, one.sub, subjectColour(one.subject.colour), action = { one.edit?.let { edit -> SoftIcon(AppIcons.Pen, say("Change")) { s.lms.go(edit) } } }) }) {
         Spacer(Modifier.height(18.dp))
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             one.video?.let { Film(it, one.title, s.vm.learnSite, s.vm::openLink) }
@@ -358,7 +374,7 @@ internal fun RecordingPage(path: String, leaf: Leaf, s: Place) {
     // The part that was pressed; pressed again, it begins again.
     var part by remember(path) { mutableStateOf(-1) }
     var pressed by remember(path) { mutableStateOf(0) }
-    PageBody(path, leaf, s.lms, top = { Hero(one.title, listOf(one.subject.name, one.sub).joinToString(", "), subjectColour(one.subject.colour), s.back, action = { one.edit?.let { edit -> RoundIcon(AppIcons.Pen, say("Change")) { s.lms.go(edit) } } }) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(one.title, listOf(one.subject.name, one.sub).joinToString(", "), subjectColour(one.subject.colour), action = { one.edit?.let { edit -> SoftIcon(AppIcons.Pen, say("Change")) { s.lms.go(edit) } } }) }) {
         Spacer(Modifier.height(18.dp))
         one.video?.let { key(pressed) { Film(it, one.title, s.vm.learnSite, s.vm::openLink, from = one.parts.getOrNull(part)?.at) } }
         if (one.parts.isNotEmpty()) {
@@ -526,7 +542,7 @@ internal fun MaterialsPage(path: String, first: Leaf, s: Place) {
     val seen = read(leaf.sheet, Materials.serializer())
     val kinds = (seen ?: read(first.sheet, Materials.serializer()))?.kinds.orEmpty()
     PageBody(key, leaf, s.lms, top = {
-        Hero(say("Materials"), say("Slides, notes, PDFs and more from all your subjects."), onBack = s.back, action = { RoundIcon(AppIcons.Download, say("Files on this phone")) { shelf = true } }) {
+        Hero(say("Materials"), say("Slides, notes, PDFs and more from all your subjects."), action = { SoftIcon(AppIcons.Download, say("Files on this phone")) { shelf = true } }) {
             Search(typed, say("Search by name or subject")) { typed = it }
         }
     }) {
@@ -546,28 +562,29 @@ internal fun MaterialsPage(path: String, first: Leaf, s: Place) {
     if (shelf) Shelf(s.lms) { shelf = false }
 }
 
-/** A search field on a page's dark top. */
+/** A search field on a page's top. */
 @Composable
 internal fun Search(value: String, hint: String, onChange: (String) -> Unit) {
+    val c = MaterialTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
     BasicTextField(
         value, { onChange(it.take(80)) },
-        Modifier.padding(top = 16.dp).fillMaxWidth().semantics { contentDescription = say("Search") },
+        Modifier.padding(top = 14.dp).fillMaxWidth().semantics { contentDescription = say("Search") },
         singleLine = true,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White, fontSize = 15.5.sp),
-        cursorBrush = SolidColor(Color.White),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.onSurface, fontSize = 15.5.sp),
+        cursorBrush = SolidColor(c.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
         decorationBox = { field ->
-            Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.14f)).heightIn(min = 50.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(AppIcons.Search, contentDescription = null, Modifier.size(20.dp), tint = Color.White)
+            Row(Modifier.clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.outline, RoundedCornerShape(14.dp)).heightIn(min = 50.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(AppIcons.Search, contentDescription = null, Modifier.size(20.dp), tint = c.onSurfaceVariant)
                 Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) Text(hint, color = Color.White.copy(alpha = 0.75f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (value.isEmpty()) Text(hint, color = c.onSurfaceVariant, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     field()
                 }
                 if (value.isNotEmpty()) {
                     val clear = say("Clear")
-                    Box(Modifier.size(48.dp).clickable(role = Role.Button) { onChange("") }.semantics { contentDescription = clear }, contentAlignment = Alignment.Center) { Icon(AppIcons.Cross, contentDescription = null, Modifier.size(16.dp), tint = Color.White) }
+                    Box(Modifier.size(48.dp).clickable(role = Role.Button) { onChange("") }.semantics { contentDescription = clear }, contentAlignment = Alignment.Center) { Icon(AppIcons.Cross, contentDescription = null, Modifier.size(16.dp), tint = c.onSurfaceVariant) }
                 }
             }
         },
@@ -590,10 +607,10 @@ internal fun MaterialPage(path: String, leaf: Leaf, s: Place) {
     val busy by s.lms.busy.collectAsStateWithLifecycle()
     val form = "learn/materials/${one.id}/star"
     PageBody(path, leaf, s.lms, top = {
-        Hero(one.title, one.sub, subjectColour(one.colour), s.back, action = {
+        Hero(one.title, one.sub, subjectColour(one.colour), action = {
             if (s.lms.teacher) {
-                one.edit?.let { edit -> RoundIcon(AppIcons.Pen, say("Change")) { s.lms.go(edit) } }
-            } else RoundIcon(AppIcons.Star, if (one.starred) say("Saved for later. Press to undo") else say("Save for later"), on = one.starred) {
+                one.edit?.let { edit -> SoftIcon(AppIcons.Pen, say("Change")) { s.lms.go(edit) } }
+            } else SoftIcon(AppIcons.Star, if (one.starred) say("Saved for later. Press to undo") else say("Save for later"), on = one.starred) {
                 s.lms.send(form, JsonObject(mapOf("on" to JsonPrimitive(if (one.starred) 0 else 1)))) { s.lms.load(path) }
             }
         })
