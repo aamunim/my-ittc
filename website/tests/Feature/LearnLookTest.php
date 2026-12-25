@@ -47,7 +47,7 @@ class LearnLookTest extends LearnTestCase
         $mate = $this->trainee(['ittc_id' => '22222222-2222-4222-8222-222222222222', 'code' => 'ITTC-0002']);
         $got = Subject::progress($this->me, collect([$this->subject]))[$this->subject->id];
         $this->assertSame([75, [100, 50, 0]], [$got->share, $got->parts]);
-        $this->assertSame([0, [0, 0, 0]], array_values((array) Subject::progress($mate, collect([$this->subject]))[$this->subject->id]));
+        $this->assertSame([0, [0, 0, 0], 0, 4], array_values((array) Subject::progress($mate, collect([$this->subject]))[$this->subject->id]));
 
         $this->as($this->me)->get('/learn')->assertOk()->assertSee('75% done')->assertSee('Two 2')
             ->assertViewHas('week', fn ($w) => array_map(fn ($d) => $d[1], $w) === [false, true, false, true, false, false, false]);

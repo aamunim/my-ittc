@@ -108,7 +108,7 @@ private fun AccountPage(
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             // The statement is not in the menu below: it needs its own way back.
-            PageBar(title, onBack = if (s.page == Page.Statement) ({ vm.showPage(Page.Dashboard) }) else null)
+            PageBar(title, onBack = if (s.page == Page.Statement) ({ vm.showPage(Page.Dashboard) }) else null) { HelpButton() }
             Pulled(s.pageLoading, vm::loadPage, Modifier.fillMaxSize()) {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge).navigationBarsPadding(),

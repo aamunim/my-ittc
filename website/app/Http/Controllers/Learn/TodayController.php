@@ -53,7 +53,10 @@ class TodayController extends Controller
 
         return view('learn.today', ['classes' => $classes, 'quizzes' => $quizzes, 'tasks' => $tasks, 'next' => $me->shut('lesson') ? null : $this->next($me, $subjects), 'subjects' => $subjects,
             'done' => Subject::progress($me, $subjects), 'week' => $this->week($me), 'materials' => Material::of($me)->latest('id')->limit(3)->get(),
-            'came' => RollCall::marks(fn ($q) => $q->where('x.student_id', $me->id)->whereDate('day', today()))->pluck('state', 'class_id')]);
+            'came' => RollCall::marks(fn ($q) => $q->where('x.student_id', $me->id)->whereDate('day', today()))->pluck('state', 'class_id'),
+            // For the app's home.
+            'here' => request()->expectsJson() ? RollCall::share($me) : null,
+            'news' => request()->expectsJson() ? Notice::of($me)->whereNull('read_at')->latest('id')->first() : null]);
     }
 
     /** The days of this week, and on which of them the trainee did something: [[day, bool], ...]. */

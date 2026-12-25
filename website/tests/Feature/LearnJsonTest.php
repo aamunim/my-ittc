@@ -65,7 +65,10 @@ class LearnJsonTest extends LearnTestCase
             'tasks' => ['count' => 1, 'rows' => [['go' => ['task', $task->id], 'title' => 'Case study', 'sub' => 'Psychology, 3 days left', 'tag' => 'To do', 'tone' => 'y']]],
             'quizzes' => ['count' => 1, 'rows' => [['go' => ['quiz', $quiz->id], 'tag' => 'Start']]],
             'classes' => [['title' => 'Psychology', 'from' => '10:30 AM', 'to' => '11:20 AM', 'sub' => 'Sample Teacher, Room 201, starts in 30 minutes', 'off' => false, 'past' => false]],
+            'attendance' => ['part' => null, 'need' => 75], 'finished' => ['done' => 0], 'news' => null,
         ])->assertJsonCount(7, 'week');
+        $this->assertGreaterThan(0, $day->json('finished.all'));
+        $this->assertFalse($day->json('tasks.rows.0.late'));
         $this->assertNotEmpty($day->json('csrf'));
         $this->getJson('/bn/learn')->assertJson(['next' => ['title' => 'পাঠ'], 'classes' => [['from' => '১০:৩০ AM']]]);
         // The page itself is as it was.
@@ -157,12 +160,14 @@ class LearnJsonTest extends LearnTestCase
         $this->postJson("/learn/questions/$q->id/same")->assertOk();
         $this->postJson("/learn/questions/$q->id", ['body' => 'So.'])->assertJson(['ok' => 'Your answer is sent.']);
         $this->getJson("/learn/questions/$q->id")->assertJson(['can_delete' => false, 'question' => ['same' => true, 'others' => 1, 'answers' => [['body' => 'So.', 'best' => false, 'voice' => null]]]]);
+        $this->as($this->me)->getJson('/learn')->assertJson(['unread' => 1, 'news' => ['go' => ['question', $q->id], 'icon' => 'chat', 'new' => true]]);
         $this->as($this->me)->getJson('/learn/notices')->assertJson(['unread' => 0, 'rows' => [['go' => ['question', $q->id], 'icon' => 'chat', 'new' => true]]]);
         $this->assertSame(0, Notice::of($this->me)->whereNull('read_at')->count());
 
         $this->getJson('/learn/attendance')->assertJson(['part' => null, 'subjects' => []]);
         $class = ClassTime::create(['subject_id' => $this->subject->id, 'weekday' => 0, 'starts_at' => '10:30', 'ends_at' => '11:20']);
         RollCall::create(['class_id' => $class->id, 'subject_id' => $this->subject->id, 'day' => today(), 'starts_at' => '10:30', 'who' => 'x'])->students()->attach($this->me->id, ['state' => 'a']);
+        $this->getJson('/learn')->assertJson(['attendance' => ['part' => 0], 'news' => null]);
         $this->getJson('/learn/attendance')->assertJson(['part' => 0, 'low' => true, 'subjects' => [['name' => 'Psychology', 'percent' => '0']], 'missed' => [['name' => 'Psychology']]]);
 
         $this->getJson('/learn/teaching/edit')->assertJson(['id' => null, 'day' => today()->toDateString(), 'fixed' => false])->assertJsonCount(5, 'plan');

@@ -105,7 +105,8 @@ class Subject extends Model
             ->groupBy('c.id', 'c.subject_id', 'c.position')->orderBy('c.position')->orderBy('c.id')->toBase()->get()->groupBy('subject_id');
         $percent = fn ($chapters) => (int) round(100 * $chapters->sum('done') / max(1, $chapters->sum('lessons')));
 
-        return $subjects->mapWithKeys(fn ($s) => [$s->id => (object) ['share' => $percent($rows[$s->id] ?? collect()), 'parts' => ($rows[$s->id] ?? collect())->map(fn ($c) => $percent(collect([$c])))->all()]]);
+        return $subjects->mapWithKeys(fn ($s) => [$s->id => (object) ['share' => $percent($rows[$s->id] ?? collect()), 'parts' => ($rows[$s->id] ?? collect())->map(fn ($c) => $percent(collect([$c])))->all(),
+            'done' => (int) ($rows[$s->id] ?? collect())->sum('done'), 'lessons' => (int) ($rows[$s->id] ?? collect())->sum('lessons')]]);
     }
 
     /** How much of each subject its trainees have finished on average: [subject id => percent], without those that have no open lesson or no trainee. */
