@@ -108,12 +108,13 @@ private fun AccountPage(
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             // The statement is not in the menu below: it needs its own way back.
-            PageBar(title, onBack = if (s.page == Page.Statement) ({ vm.showPage(Page.Dashboard) }) else null) { HelpButton() }
+            TopBar(title, onBack = if (s.page == Page.Statement) ({ vm.showPage(Page.Dashboard) }) else null) { HelpButton() }
             Pulled(s.pageLoading, vm::loadPage, Modifier.fillMaxSize()) {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge).navigationBarsPadding(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    Spacer(Modifier.height(4.dp))
                     when {
                         !ready && s.pageLoading -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()

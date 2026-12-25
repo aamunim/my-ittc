@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.edit
 import bd.edu.ittc.my.api.ApiClient
+import bd.edu.ittc.my.brand.Brand
 import bd.edu.ittc.my.brand.BrandStore
 import bd.edu.ittc.my.session.Auth
 import bd.edu.ittc.my.learn.LearnClient
@@ -28,6 +29,7 @@ val versionLabel = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
 class MyIttcApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        Brand.ours = runCatching { resources.openRawResource(R.raw.college_logo).use { it.readBytes() } }.getOrNull()
         val look = getSharedPreferences("look", MODE_PRIVATE)
         Tongue.begin(look.getBoolean("bangla", false))
         Tongue.keep = { look.edit { putBoolean("bangla", it) } }

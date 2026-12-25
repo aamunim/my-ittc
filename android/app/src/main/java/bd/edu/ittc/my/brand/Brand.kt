@@ -20,8 +20,14 @@ data class Brand(
     /** The name to show: English when the office gave one, else the Bangla one. */
     val name: String? get() = profile.nameEn?.takeIf { it.isNotBlank() } ?: profile.nameBn?.takeIf { it.isNotBlank() }
 
-    /** The logo's bytes when it is a PNG or JPEG (an SVG cannot be shown here), or null. */
-    val logoBytes: ByteArray? by lazy { logoImage(profile.logo) }
+    /** The logo's bytes when it is a PNG or JPEG (an SVG cannot be shown here), else [ours]. */
+    val logoBytes: ByteArray? by lazy { logoImage(profile.logo) ?: ours }
+
+    companion object {
+        /** The college's logo as it came with the app: seen until the office's own is on the phone. */
+        @Volatile
+        var ours: ByteArray? = null
+    }
 }
 
 /** The office's web address as an https link, or null. */

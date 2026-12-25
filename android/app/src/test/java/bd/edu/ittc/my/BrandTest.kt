@@ -22,6 +22,18 @@ class BrandTest {
         assertNull(logoImage("data:image/png;base64,"))
     }
 
+    @Test fun theAppsOwnLogoUntilTheOfficesIsThere() {
+        Brand.ours = byteArrayOf(9)
+        try {
+            assertArrayEquals(byteArrayOf(9), Brand().logoBytes)
+            assertArrayEquals(byteArrayOf(9), Brand(InstitutionProfile(logo = "data:image/svg+xml;base64,PHN2Zz4=")).logoBytes)
+            assertArrayEquals(byteArrayOf(1, 2, 3), Brand(InstitutionProfile(logo = "data:image/png;base64,AQID")).logoBytes)
+        } finally {
+            Brand.ours = null
+        }
+        assertEquals(0xFFD8, java.io.File("src/main/res/raw/college_logo.jpg").readBytes().let { (it[0].toInt() and 255 shl 8) or (it[1].toInt() and 255) })
+    }
+
     @Test fun theNameToShow() {
         assertEquals("Test Institute", Brand(InstitutionProfile(nameBn = "টেস্ট", nameEn = "Test Institute")).name)
         assertEquals("টেস্ট", Brand(InstitutionProfile(nameBn = "টেস্ট", nameEn = " ")).name)

@@ -34,7 +34,7 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 | `.../receipt/` | Receipts as PDF (A5, with a QR code to the receipt check page) and saving them to Downloads; the practice teaching portfolio as PDF (A4) |
 | `.../learn/`, `.../ui/Learn.kt` | The LMS of students and teachers, drawn by the app from the website's JSON (`docs/app-api.md`); a page the app does not know opens in a WebView (`ui/Learn.kt`); files kept on the phone. A student is signed in with the app's sign-in (`POST /learn/app`), a teacher with the LMS's own (`/learn/login`), kept in the phone's cookies |
 | `.../PayOptions.kt` | The pay screen's choices, a typed amount, and the gateway charge as the server works it out |
-| `.../ui/` | The screens: `SignIn.kt`, `Home.kt` (dashboard and fees), `Pay.kt` (pay, result, receipts), `Kit.kt` (shared pieces), `Theme.kt` |
+| `.../ui/` | The screens: `SignIn.kt`, `Home.kt` (dashboard and fees), `Pay.kt` (pay, result, receipts), `Frame.kt` (the bar, tabs and menu that stay while pages change), `Kit.kt` (shared pieces), `Theme.kt` |
 | `.../util/Format.kt` | Taka, dates; reading roll numbers, phone numbers and codes (Bangla digits too); password rules |
 
 - Nothing is backed up: on a new phone the student signs in again.

@@ -18,15 +18,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -57,7 +54,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
@@ -132,57 +128,24 @@ fun HomeScreen(s: Screen.Home, vm: AppViewModel) {
     if (helpline) HelplineSheet(s.helplines) { helpline = false }
 }
 
-/** The menu at the foot of every page: five icons, each with its name. */
+/** The menu at the foot of every page. */
 @Composable
-private fun Menu(page: Page, modifier: Modifier, onOpen: (Page) -> Unit) {
-    val c = MaterialTheme.colorScheme
-    Column(modifier.fillMaxWidth().background(c.surface).pointerInput(Unit) {}, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.outlineVariant))
-        Row(Modifier.navigationBarsPadding().widthIn(max = 560.dp).fillMaxWidth().height(66.dp).padding(horizontal = 4.dp).selectableGroup()) {
-            for ((target, mark, label) in listOf(
-                Triple(Page.Dashboard, AppIcons.Home, say("Home")),
-                Triple(Page.Learn, AppIcons.School, say("Academic")),
-                Triple(Page.Fees, AppIcons.Card, say("Fees")),
-                Triple(Page.IdCard, AppIcons.IdCard, say("ID card")),
-                Triple(Page.Profile, AppIcons.Person, say("Profile")),
-            )) {
-                // The statement is opened from the fees.
-                val on = page == target || (target == Page.Fees && page == Page.Statement)
-                val ink = if (on) c.primary else c.onSurfaceVariant
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().selectable(selected = on, role = Role.Tab) { onOpen(target) }.semantics { contentDescription = label },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
-                ) {
-                    Icon(mark, contentDescription = null, Modifier.size(23.dp), tint = ink)
-                    BasicText(
-                        label,
-                        style = TextStyle(color = ink, fontFamily = Bricolage, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Center),
-                        maxLines = 1,
-                        softWrap = false,
-                        autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 12.sp),
-                        modifier = Modifier.padding(horizontal = 2.dp).clearAndSetSemantics {},
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** A round button on a page's own ground. */
-@Composable
-private fun SoftIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    Box(
-        Modifier.size(48.dp).clip(CircleShape).background(c.surfaceVariant).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = c.onSurface) }
-}
+private fun Menu(page: Page, modifier: Modifier, onOpen: (Page) -> Unit) = FootMenu(
+    listOf(
+        Foot(Page.Dashboard.name, AppIcons.Home, say("Home")),
+        Foot(Page.Learn.name, AppIcons.School, say("Academic")),
+        Foot(Page.Fees.name, AppIcons.Card, say("Fees")),
+        Foot(Page.IdCard.name, AppIcons.IdCard, say("ID card")),
+        Foot(Page.Profile.name, AppIcons.Person, say("Profile")),
+    ),
+    // The statement is opened from the fees.
+    (if (page == Page.Statement) Page.Fees else page).name, modifier,
+) { onOpen(Page.valueOf(it)) }
 
 /** The helpline, on every page of the app's own. */
 @Composable
 internal fun HelpButton() {
-    LocalHelp.current?.let { SoftIcon(AppIcons.Phone, say("Helpline"), it) }
+    LocalHelp.current?.let { SoftIcon(AppIcons.Phone, say("Helpline"), onClick = it) }
 }
 
 /** The logo, who is signed in, the helpline and the notices. */
@@ -198,10 +161,7 @@ private fun StudentHeader(s: Screen.Home, unread: Int, onNotices: () -> Unit) {
         }
         HelpButton()
         if (s.learn) {
-            Box {
-                SoftIcon(AppIcons.Bell, if (unread > 0) say("Notices, {0} new", unread) else say("Notices"), onNotices)
-                if (unread > 0) Count(unread, Modifier.align(Alignment.TopEnd).offset(4.dp, (-4).dp))
-            }
+            Bell(unread, onNotices)
         }
     }
 }
@@ -650,9 +610,10 @@ private fun FeesPage(s: Screen.Home, vm: AppViewModel) {
     val c = MaterialTheme.colorScheme
     val fees = s.fees
     Column(Modifier.fillMaxSize()) {
-        PageBar(say("Fees"), onBack = { vm.showPage(Page.Dashboard) }) { HelpButton() }
+        TopBar(say("Fees")) { HelpButton() }
         Pulled(s.loading, vm::loadFees, Modifier.fillMaxSize(), updating(s)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge).navigationBarsPadding()) {
+                Spacer(Modifier.height(16.dp))
                 when {
                     fees == null && s.loading -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()

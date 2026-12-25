@@ -77,8 +77,8 @@ internal fun TaskPage(path: String, leaf: Leaf, s: Place) {
     val c = MaterialTheme.colorScheme
     val busy by s.lms.busy.collectAsStateWithLifecycle()
     PageBody(path, leaf, s.lms, top = {
-        Hero(one.title, one.sub, subjectColour(one.colour), s.back, action = { RoundIcon(AppIcons.Pen, say("Change")) { s.lms.go("learn/work/edit/${one.id}") } }) {
-            if (one.hidden) Text(say("Hidden from the trainees"), color = Yellow, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+        Hero(one.title, one.sub, subjectColour(one.colour), action = { SoftIcon(AppIcons.Pen, say("Change")) { s.lms.go("learn/work/edit/${one.id}") } }) {
+            if (one.hidden) Text(say("Hidden from the trainees"), color = toneInk("y"), fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
         }
     }) {
         one.ready?.let { ready ->
@@ -153,8 +153,8 @@ internal fun ScriptPage(path: String, leaf: Leaf, s: Place) {
         }
     }
     PageBody(path, leaf, s.lms, top = {
-        Hero(one.title, one.task.name, subjectColour(one.colour), s.back) {
-            Text(listOfNotNull(one.sub.ifEmpty { null }, one.left).joinToString("\n"), color = Color.White.copy(alpha = 0.85f), fontSize = 13.5.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
+        Hero(one.title, one.task.name, subjectColour(one.colour)) {
+            Text(listOfNotNull(one.sub.ifEmpty { null }, one.left).joinToString("\n"), color = c.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
         }
     }, foot = if (back) null else ({
         Row(verticalAlignment = Alignment.Bottom) {

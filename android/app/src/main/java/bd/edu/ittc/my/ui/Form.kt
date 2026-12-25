@@ -126,7 +126,7 @@ internal fun typed(lms: Academic, page: String): Typed = remember(lms, page) { T
 @Composable
 internal fun FormPage(path: String, leaf: Leaf, s: Place) {
     val form = read(leaf.sheet, Form.serializer()) ?: return Unreadable(path, s.lms)
-    PageBody(path, leaf, s.lms, top = { Hero(form.title, form.sub, onBack = s.back) }) {
+    PageBody(path, leaf, s.lms, top = { Hero(form.title, form.sub) }) {
         Spacer(Modifier.height(18.dp))
         form.note?.let {
             Tip(it)

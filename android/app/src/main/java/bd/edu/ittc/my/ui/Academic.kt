@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,24 +15,30 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -42,9 +47,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -75,12 +82,15 @@ import bd.edu.ittc.my.AppViewModel
 import bd.edu.ittc.my.Page
 import bd.edu.ittc.my.Screen
 import bd.edu.ittc.my.api.errorText
+import bd.edu.ittc.my.learn.ACCOUNT
 import bd.edu.ittc.my.learn.Academic
 import bd.edu.ittc.my.learn.FeeNote
 import bd.edu.ittc.my.learn.Frame
 import bd.edu.ittc.my.learn.Leaf
 import bd.edu.ittc.my.learn.Line
 import bd.edu.ittc.my.learn.OFFICE
+import bd.edu.ittc.my.learn.OFFICE_LMS
+import bd.edu.ittc.my.learn.OFFICE_SITE
 import bd.edu.ittc.my.learn.Sheet
 import bd.edu.ittc.my.learn.TODAY
 import bd.edu.ittc.my.learn.isDrawn
@@ -128,6 +138,8 @@ fun AcademicPage(s: Screen.Home, vm: AppViewModel) {
     Pages(s, vm, lms)
 }
 
+private val WORK = listOf("learn/quizzes", "learn/marks")
+
 /** The open pages, the last one seen. [s] is null for a teacher. */
 @Composable
 internal fun Pages(s: Screen.Home?, vm: AppViewModel, lms: Academic) {
@@ -138,31 +150,48 @@ internal fun Pages(s: Screen.Home?, vm: AppViewModel, lms: Academic) {
     val open by lms.open.collectAsStateWithLifecycle()
     val leaves by lms.leaves.collectAsStateWithLifecycle()
     val said by lms.said.collectAsStateWithLifecycle()
+    val unread = leaves[TODAY]?.sheet?.frame?.unread ?: 0
     // Where a page was scrolled to is found again on coming back to it.
     val places = rememberSaveableStateHolder()
-    Box(Modifier.fillMaxSize().background(pale)) {
-        AnimatedContent(
-            open,
-            transitionSpec = {
-                val way = if (targetState.size >= initialState.size) 1 else -1
-                (slideInHorizontally(tween(180)) { way * it / 14 } + fadeIn(tween(180))) togetherWith fadeOut(tween(90))
-            },
-            contentKey = { it.last() },
-            label = "pages",
-        ) { list ->
-            val path = list.last()
-            places.SaveableStateProvider(path) {
-                if (isDrawn(path)) Drawn(path, leaves[wholeOf(path)] ?: Leaf(loading = true), s, vm, lms, leaves) else LearnPage(vm, lms, path)
-            }
+    // What the pages put on the bar, which stays where it is while they change.
+    val tops = remember { mutableStateMapOf<String, Top>() }
+    val path = open.last()
+    val here = remember(vm, lms, leaves) { Place(vm, lms, leaves) }
+    val menu = if (s != null) emptyList() else if (lms.office) officeMenu() else teacherMenu()
+    val place = placeOf(open, lms.teacher)
+    val first = path.substringBefore('?').let { p -> if (s != null) open.size == 1 else menu.any { it.path == p } || p in WORK }
+    Column(Modifier.fillMaxSize().background(pale)) {
+        val top = tops[path] ?: Top(nameOf(path))
+        TopBar(top.title, top.sub, if (first) null else here.back, line = s == null) {
+            top.action?.invoke(this) ?: if (!lms.office && !path.startsWith("learn/notices")) Bell(unread) { lms.go("learn/notices") } else Unit
         }
-        said?.let { words ->
-            LaunchedEffect(words) { delay(5000); lms.saidIt() }
-            Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(Edge)) {
+        if (s != null) TabRow(studentTabs(), place, lms::begin)
+        // The bar has kept clear of the phone's own above, and the menu of the one below.
+        val below = if (s == null) WindowInsets.navigationBars.add(WindowInsets(bottom = FootHeight)) else WindowInsets(0)
+        Box(Modifier.fillMaxWidth().weight(1f).consumeWindowInsets(WindowInsets.statusBars.add(below))) {
+            // In its place, no way to the side: only a light change.
+            AnimatedContent(open, transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(90)) }, contentKey = { it.last() }, label = "pages") { list ->
+                val one = list.last()
+                val put = remember(one) { { top: Top? -> tops[one]?.copy(action = null).let { had -> (top ?: had)?.let { tops[one] = it } } ?: Unit } }
+                places.SaveableStateProvider(one) {
+                    CompositionLocalProvider(LocalTop provides put) {
+                        when {
+                            one == ACCOUNT -> AccountPlace(here)
+                            one == OFFICE_SITE || one == OFFICE_LMS -> OfficePart(one, here)
+                            isDrawn(one) -> Drawn(one, leaves[wholeOf(one)] ?: Leaf(loading = true), s, vm, lms, leaves)
+                            else -> LearnPage(vm, lms, one)
+                        }
+                    }
+                }
+            }
+            said?.let { words ->
+                LaunchedEffect(words) { delay(5000); lms.saidIt() }
                 Row(
-                    Modifier.fillMaxWidth().clip(Soft).background(MaterialTheme.colorScheme.inverseSurface).clickable { lms.saidIt() }.padding(16.dp, 13.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    Modifier.align(Alignment.TopCenter).padding(Edge, 14.dp).fillMaxWidth().clip(Soft).background(MaterialTheme.colorScheme.inverseSurface).clickable { lms.saidIt() }.padding(16.dp, 13.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 ) { Text(words, color = MaterialTheme.colorScheme.inverseOnSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp) }
             }
         }
+        if (s == null) FootMenu(menu, place, onOpen = lms::begin)
     }
 }
 
@@ -172,7 +201,7 @@ private fun Drawn(path: String, leaf: Leaf, s: Screen.Home?, vm: AppViewModel, l
     val one = Place(vm, lms, leaves)
     val sheet = leaf.sheet
     if (sheet == null) {
-        if (leaf.loading || leaf.error == null) Coming(path, one) else DidNotCome(leaf.error, path, lms, onLeave = if (path == OFFICE) vm::leaveOffice else if (lms.teacher && path == TODAY) vm::leaveTeacher else null)
+        if (leaf.loading || leaf.error == null) Coming(path) else DidNotCome(leaf.error, path, lms, onLeave = if (path == OFFICE) vm::leaveOffice else if (lms.teacher && path == TODAY) vm::leaveTeacher else null)
         return
     }
     if (sheet.frame.shut) return Closed(path, sheet.frame, leaf, vm, lms)
@@ -180,7 +209,7 @@ private fun Drawn(path: String, leaf: Leaf, s: Screen.Home?, vm: AppViewModel, l
     if (sheet.frame.page == "portfolio") return PortfolioPage(path, leaf, one)
     if (s == null && staffPage(path, leaf, one)) return
     when (path.substringBefore('?')) {
-        TODAY -> if (s != null) TodayPage(path, leaf, s, vm, lms)
+        TODAY -> if (s != null) TodayPage(path, leaf, vm, lms)
         "learn/routine" -> RoutinePage(path, one)
         "learn/subjects" -> SubjectsPage(path, leaf, one)
         "learn/materials" -> MaterialsPage(path, leaf, one)
@@ -215,7 +244,7 @@ private fun Drawn(path: String, leaf: Leaf, s: Screen.Home?, vm: AppViewModel, l
 
 /** While a page comes that the phone does not have: its shape, so that what comes finds its place. The LMS's first page has a greeting. */
 @Composable
-internal fun Coming(path: String, s: Place) {
+internal fun Coming(path: String) {
     val c = MaterialTheme.colorScheme
     // A copy kept on the phone is here in a moment: nothing blinks before it.
     val late = later(200, path)
@@ -223,10 +252,6 @@ internal fun Coming(path: String, s: Place) {
     if (path == TODAY || path == OFFICE) return Box(Modifier.fillMaxSize().background(pale).alpha(seen)) { Opening() }
     val wait = say("Loading")
     Column(Modifier.fillMaxSize().background(pale).semantics { contentDescription = wait }) {
-        Hero("", colour = if (path.startsWith("learn/teaching")) Blue else Ink, onBack = s.back) {
-            // Where the title will be, over the empty one.
-            Box(Modifier.alpha(seen).height(0.dp)) { Box(Modifier.offset(y = (-15).dp).requiredSize(180.dp, 18.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f))) }
-        }
         Column(Modifier.alpha(seen).padding(horizontal = Edge, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             repeat(4) {
                 Card {
@@ -338,23 +363,44 @@ internal fun Kept(leaf: Leaf) {
     Box(Modifier.padding(top = 14.dp)) { ErrorText(if (since == null) leaf.error else leaf.error + " " + say("This is from {0}.", since)) }
 }
 
-/** The dark top of a page, round below, with the way back. */
+/**
+ * What stands over a page's first part. Its name and [action] go to the bar; [sub] says a little more, beside its
+ * subject's [colour], and [below] comes under it. With [card] both are on a card of that colour, in white.
+ */
 @Composable
-internal fun Hero(title: String, sub: String? = null, colour: Color = Ink, onBack: (() -> Unit)?, action: @Composable RowScope.() -> Unit = {}, below: @Composable ColumnScope.() -> Unit = {}) {
-    LightStatusIcons()
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)).background(colour).statusBarsPadding().padding(start = Edge, end = Edge, top = 10.dp, bottom = 22.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) RoundIcon(AppIcons.Back, say("Back"), onBack)
-            Spacer(Modifier.weight(1f))
-            action()
+internal fun Hero(title: String, sub: String? = null, colour: Color? = null, action: (@Composable RowScope.() -> Unit)? = null, card: (@Composable ColumnScope.() -> Unit)? = null, below: (@Composable ColumnScope.() -> Unit)? = null) {
+    OnBar(title, action = action)
+    Column(Modifier.fillMaxWidth().padding(horizontal = Edge)) {
+        if (card != null) {
+            Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colour ?: Ink).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (!sub.isNullOrEmpty()) Text(sub, color = Color.White.copy(alpha = 0.85f), fontSize = 14.5.sp, lineHeight = 20.sp)
+                card()
+            }
+        } else if (!sub.isNullOrEmpty()) {
+            Row(Modifier.padding(top = 14.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (colour != null) Box(Modifier.width(4.dp).fillMaxHeight().clip(CircleShape).background(if (isSystemInDarkTheme()) lerp(colour, Color.White, 0.5f) else colour))
+                Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.5.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
+            }
         }
-        Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 31.sp, letterSpacing = (-0.4).sp, modifier = Modifier.fillMaxWidth().padding(top = 14.dp).semantics { heading() })
-        if (!sub.isNullOrEmpty()) Text(sub, color = Color.White.copy(alpha = 0.82f), fontSize = 14.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp))
-        below()
+        below?.invoke(this)
     }
 }
+
+/** The work of a subject and its tests, one beside the other; for a teacher the marks too. */
+@Composable
+internal fun WorkPills(on: String, s: Place) {
+    OnBar(say("Work"))
+    Pills(Modifier.padding(top = 16.dp)) {
+        Chip(say("Assignments"), on == "learn/work") { s.lms.follow("learn/work") }
+        Chip(say("Quizzes"), on == "learn/quizzes") { s.lms.follow("learn/quizzes") }
+        if (s.lms.teacher) Chip(say("Marks"), on == "learn/marks") { s.lms.follow("learn/marks") }
+    }
+}
+
+/** Chips at a page's top, on as many lines as they need. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun Pills(modifier: Modifier = Modifier, content: @Composable () -> Unit) = FlowRow(modifier.fillMaxWidth().padding(horizontal = Edge).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 
 /** A round button on the dark top. */
 @Composable
@@ -439,19 +485,6 @@ internal fun Nothing(text: String, icon: ImageVector = AppIcons.Check) {
     }
 }
 
-/** The chapters of a subject as the logo's pillars, filled as far as they are finished. */
-@Composable
-internal fun Bars(parts: List<Int>, modifier: Modifier = Modifier, on: Color = Color.White, wide: Int = 11) {
-    val heights = listOf(0.55f, 0.75f, 0.95f, 0.68f, 0.86f)
-    Row(Modifier.height(76.dp).then(modifier), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
-        parts.take(5).forEachIndexed { i, part ->
-            Box(Modifier.width(wide.dp).fillMaxHeight(heights[i % 5]).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(on.copy(alpha = 0.26f)), contentAlignment = Alignment.BottomCenter) {
-                Box(Modifier.fillMaxWidth().fillMaxHeight(part.coerceIn(0, 100) / 100f).background(on))
-            }
-        }
-    }
-}
-
 /** How much of something, as a line. */
 @Composable
 internal fun Meter(part: Int, colour: Color, modifier: Modifier = Modifier) {
@@ -484,8 +517,8 @@ private fun Closed(path: String, frame: Frame, leaf: Leaf, vm: AppViewModel, lms
     val c = MaterialTheme.colorScheme
     val uri = LocalUriHandler.current
     Pulled(leaf.loading, { lms.load(path) }, Modifier.fillMaxSize(), since(leaf)) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = Edge), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(90.dp))
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(44.dp))
             Box(Modifier.size(84.dp).clip(CircleShape).background(c.error.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) { Icon(AppIcons.Lock, contentDescription = null, Modifier.size(36.dp), tint = c.error) }
             Text(frame.title.orEmpty(), color = c.onBackground, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp, lineHeight = 28.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 20.dp).semantics { heading() })
             Text(frame.text.orEmpty(), color = c.onSurfaceVariant, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 24.dp))
@@ -501,12 +534,15 @@ private fun Closed(path: String, frame: Frame, leaf: Leaf, vm: AppViewModel, lms
 @Composable
 private fun NotYet(onHome: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxSize().background(pale).padding(bottom = MenuSpace), contentAlignment = Alignment.Center) {
-        Centered {
-            Pillars(busy = false)
-            Text(say("Opening soon"), color = c.onBackground, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, textAlign = TextAlign.Center)
-            Text(say("Your lessons, classes and quizzes will be here. The college will tell you when it opens."), color = c.onSurfaceVariant, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
-            LinkButton(say("Home"), onHome)
+    Column(Modifier.fillMaxSize().background(pale)) {
+        TopBar(say("Academic"))
+        Box(Modifier.fillMaxSize().padding(bottom = MenuSpace), contentAlignment = Alignment.Center) {
+            Centered {
+                Pillars(busy = false)
+                Text(say("Opening soon"), color = c.onBackground, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, textAlign = TextAlign.Center)
+                Text(say("Your lessons, classes and quizzes will be here. The college will tell you when it opens."), color = c.onSurfaceVariant, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
+                LinkButton(say("Home"), onHome)
+            }
         }
     }
 }

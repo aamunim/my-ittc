@@ -26,6 +26,7 @@ import bd.edu.ittc.my.learn.MemoryLearnStore
 import bd.edu.ittc.my.learn.MemoryOfficeStore
 import bd.edu.ittc.my.learn.OFFICE
 import bd.edu.ittc.my.learn.OfficeStore
+import bd.edu.ittc.my.learn.ACCOUNT
 import bd.edu.ittc.my.learn.TODAY
 import bd.edu.ittc.my.learn.inTongue
 import bd.edu.ittc.my.learn.startAt
@@ -73,7 +74,7 @@ enum class Page { Dashboard, Learn, Fees, Profile, IdCard, Statement }
 fun pageOf(screen: Screen, learn: List<String>, staff: List<String>): String? = when (screen) {
     // Staff at work are not its users.
     Screen.Starting, is Screen.Problem, Screen.UpdateNeeded, Screen.Office, is Screen.OfficeEntry -> null
-    Screen.Teacher -> "/${staff.last()}"
+    Screen.Teacher -> staff.last().takeIf { it != ACCOUNT }?.let { "/$it" }
     is Screen.Pay, is Screen.PayResult -> "pay"
     is Screen.ReceiptList -> "receipts"
     is Screen.Home -> when (screen.page) {
@@ -859,8 +860,10 @@ class AppViewModel(
 
     /**
      * The names come with the config; the logo and the rest only when the logo's hash changed (or
-     * nothing is kept yet). A failure keeps what the phone has.
+     * nothing is kept yet). A failure keeps what the phone has, and is tried again a little later.
      */
+    private var branding: Job? = null
+
     private fun refreshBrand(i: Institution) {
         val kept = _brand.value
         val named = kept.copy(profile = kept.profile.copy(nameBn = i.nameBn ?: kept.profile.nameBn, nameEn = i.nameEn))
@@ -869,11 +872,16 @@ class AppViewModel(
             brandStore.save(named)
         }
         if (kept.complete && kept.profileHash == i.profileHash) return
-        viewModelScope.launch {
-            val profile = runCatching { api.institution() }.getOrNull() ?: return@launch
-            val fresh = Brand(profile, i.profileHash, complete = true)
-            _brand.value = fresh
-            brandStore.save(fresh)
+        branding?.cancel()
+        branding = viewModelScope.launch {
+            for (wait in listOf(0L, 5_000L, 30_000L, 120_000L)) {
+                delay(wait)
+                val profile = runCatching { api.institution() }.getOrNull() ?: continue
+                val fresh = Brand(profile, i.profileHash, complete = true)
+                _brand.value = fresh
+                brandStore.save(fresh)
+                break
+            }
         }
     }
 

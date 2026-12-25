@@ -69,13 +69,6 @@ fun dateTime(iso: String?, bangla: Boolean = Tongue.bangla): String {
     }
 }
 
-/** Good morning, afternoon or evening, for the hour of the day (0 to 23). */
-fun greeting(hour: Int): String = when (hour) {
-    in 5..11 -> say("Good morning")
-    in 12..16 -> say("Good afternoon")
-    else -> say("Good evening")
-}
-
 /** Initials for the avatar: "Student Name" -> "SN". */
 fun initials(name: String): String =
     name.split(' ', '.', '-').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "?" }

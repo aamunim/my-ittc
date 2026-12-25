@@ -73,7 +73,7 @@ internal fun RepoPage(path: String, first: Leaf, s: Place) {
     val seen = read(leaf.sheet, Repo.serializer())
     val courses = (seen ?: read(first.sheet, Repo.serializer()))?.courses.orEmpty()
     PageBody(key, leaf, s.lms, top = {
-        Hero(say("Teachers' repository"), say("Slides and files of every subject, class by class"), onBack = s.back, action = { RoundIcon(AppIcons.Download, say("Files on this phone")) { shelf = true } }) {
+        Hero(say("Teachers' repository"), say("Slides and files of every subject, class by class"), action = { SoftIcon(AppIcons.Download, say("Files on this phone")) { shelf = true } }) {
             Search(typed, say("Subject, class or file")) { typed = it }
         }
     }) {
@@ -147,8 +147,8 @@ internal fun RepoSubjectPage(path: String, leaf: Leaf, s: Place) {
     if (at >= 0) return ClassPage(path, leaf, all, at, saved, busy, files, s)
     var shelf by rememberSaveable { mutableStateOf(false) }
     PageBody(path, leaf, s.lms, top = {
-        Hero(all.name, listOfNotNull(all.courses.ifEmpty { null }, all.by).joinToString(", "), subjectColour(all.colour), s.back, action = { RoundIcon(AppIcons.Download, say("Files on this phone")) { shelf = true } }) {
-            Text(all.ready, color = Yellow, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+        Hero(all.name, listOfNotNull(all.courses.ifEmpty { null }, all.by).joinToString(", "), subjectColour(all.colour), action = { SoftIcon(AppIcons.Download, say("Files on this phone")) { shelf = true } }) {
+            Text(all.ready, color = toneInk("y"), fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
         }
     }) {
         Spacer(Modifier.height(18.dp))
@@ -177,7 +177,7 @@ private fun ClassPage(path: String, leaf: Leaf, all: Classes, at: Int, saved: Se
     val c = MaterialTheme.colorScheme
     fun nameOf(item: Classes.Item) = "${all.name} ${one.n}. ${item.title}"
     PageBody(path, leaf, s.lms, top = {
-        Hero(one.name, if (one.name == one.number) all.name else "${all.name}, ${one.number}", subjectColour(all.colour), s.back, action = { if (all.mine) RoundIcon(AppIcons.Pen, say("Change")) { s.lms.go("teachers/edit/class/${one.id}") } })
+        Hero(one.name, if (one.name == one.number) all.name else "${all.name}, ${one.number}", subjectColour(all.colour), action = { if (all.mine) SoftIcon(AppIcons.Pen, say("Change")) { s.lms.go("teachers/edit/class/${one.id}") } })
     }) {
         Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!one.about.isNullOrBlank()) Prose(one.about, s.vm::openLink)
