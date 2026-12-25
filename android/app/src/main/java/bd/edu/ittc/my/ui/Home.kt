@@ -1,8 +1,5 @@
 package bd.edu.ittc.my.ui
 
-import bd.edu.ittc.my.util.Tongue
-import bd.edu.ittc.my.util.dateTime
-import bd.edu.ittc.my.util.say
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -35,31 +33,31 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
@@ -70,12 +68,12 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.edu.ittc.my.AppViewModel
 import bd.edu.ittc.my.BuildConfig
 import bd.edu.ittc.my.Page
@@ -90,79 +88,57 @@ import bd.edu.ittc.my.brand.dialLink
 import bd.edu.ittc.my.brand.webLink
 import bd.edu.ittc.my.dueAlert
 import bd.edu.ittc.my.learn.Leaf
+import bd.edu.ittc.my.learn.Lecture
+import bd.edu.ittc.my.learn.Line
 import bd.edu.ittc.my.learn.TODAY
 import bd.edu.ittc.my.learn.Today
+import bd.edu.ittc.my.payOptions
 import bd.edu.ittc.my.pillars
-import bd.edu.ittc.my.util.greeting
+import bd.edu.ittc.my.util.dateTime
+import bd.edu.ittc.my.util.digits
+import bd.edu.ittc.my.util.say
 import bd.edu.ittc.my.util.shortDate
 import bd.edu.ittc.my.util.taka
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-/** Room at the end of a page for the menu floating over it. */
-val MenuSpace = 104.dp
+/** Room at the end of a page for the menu below it. */
+val MenuSpace = 92.dp
+
+/** Opens the helpline's numbers; null when the college gave none. */
+private val LocalHelp = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 @Composable
 fun HomeScreen(s: Screen.Home, vm: AppViewModel) {
     // Fees that fall due and news of the LMS.
     AskToTell()
     var helpline by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize()) {
-        when (s.page) {
-            Page.Dashboard -> Dashboard(s, vm)
-            Page.Fees -> FeesPage(s, vm)
-            Page.Profile -> ProfilePage(s, vm)
-            Page.IdCard -> IdCardPage(s, vm)
-            Page.Statement -> StatementPage(s, vm)
-            Page.Learn -> AcademicPage(s, vm)
-        }
-        Row(
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = Edge, vertical = 16.dp).widthIn(max = 480.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Menu(s.page, Modifier.weight(1f), vm::showPage)
-            if (s.helplines.isNotEmpty() && s.page != Page.Learn) {
-                Box(
-                    Modifier
-                        .size(60.dp)
-                        .shadow(8.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(Red)
-                        .clickable(role = Role.Button) { helpline = true }
-                        .semantics { contentDescription = say("Helpline") },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(AppIcons.Phone, contentDescription = null, Modifier.size(24.dp), tint = Color.White) }
+    CompositionLocalProvider(LocalHelp provides if (s.helplines.isEmpty()) null else ({ helpline = true })) {
+        Box(Modifier.fillMaxSize()) {
+            when (s.page) {
+                Page.Dashboard -> Dashboard(s, vm)
+                Page.Fees -> FeesPage(s, vm)
+                Page.Profile -> ProfilePage(s, vm)
+                Page.IdCard -> IdCardPage(s, vm)
+                Page.Statement -> StatementPage(s, vm)
+                Page.Learn -> AcademicPage(s, vm)
             }
+            Menu(s.page, Modifier.align(Alignment.BottomCenter), vm::showPage)
         }
     }
     if (helpline) HelplineSheet(s.helplines) { helpline = false }
 }
 
-/**
- * The menu floating over the bottom of every page: the open page is named, the others are icons.
- * With too little room for the name (a narrow phone, large letters) all are icons.
- */
+/** The menu at the foot of every page: five icons, each with its name. */
 @Composable
 private fun Menu(page: Page, modifier: Modifier, onOpen: (Page) -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val density = LocalDensity.current
-    val measurer = rememberTextMeasurer()
-    val nameStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp)
-    BoxWithConstraints(
-        modifier
-            .height(60.dp)
-            .shadow(8.dp, CircleShape)
-            .clip(CircleShape)
-            .background(if (dark) Color(0xFF23415B) else Ink)
-            .padding(8.dp),
-    ) {
-        val room = maxWidth
-        Row(Modifier.selectableGroup()) {
+    val c = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().background(c.surface).pointerInput(Unit) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.outlineVariant))
+        Row(Modifier.navigationBarsPadding().widthIn(max = 560.dp).fillMaxWidth().height(66.dp).padding(horizontal = 4.dp).selectableGroup()) {
             for ((target, mark, label) in listOf(
                 Triple(Page.Dashboard, AppIcons.Home, say("Home")),
                 Triple(Page.Learn, AppIcons.School, say("Academic")),
@@ -172,51 +148,59 @@ private fun Menu(page: Page, modifier: Modifier, onOpen: (Page) -> Unit) {
             )) {
                 // The statement is opened from the fees.
                 val on = page == target || (target == Page.Fees && page == Page.Statement)
-                // The name, if the other icons still have room beside it.
-                val named = on && room >= with(density) { measurer.measure(label, nameStyle).size.width.toDp() } + 58.dp + 36.dp * 4
-                Row(
-                    Modifier
-                        .fillMaxHeight()
-                        .then(if (named) Modifier else Modifier.weight(1f))
-                        .clip(CircleShape)
-                        .background(if (on) Color.White else Color.Transparent)
-                        .selectable(selected = on, role = Role.Tab) { onOpen(target) }
-                        .semantics { contentDescription = label }
-                        .padding(horizontal = if (named) 14.dp else 0.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                val ink = if (on) c.primary else c.onSurfaceVariant
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().selectable(selected = on, role = Role.Tab) { onOpen(target) }.semantics { contentDescription = label },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
                 ) {
-                    Icon(mark, contentDescription = null, Modifier.size(22.dp), tint = if (on) Ink else Color(0xFFB4CADB))
-                    if (named) Text(label, color = Ink, style = nameStyle, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+                    Icon(mark, contentDescription = null, Modifier.size(23.dp), tint = ink)
+                    BasicText(
+                        label,
+                        style = TextStyle(color = ink, fontFamily = Bricolage, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Center),
+                        maxLines = 1,
+                        softWrap = false,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 12.sp),
+                        modifier = Modifier.padding(horizontal = 2.dp).clearAndSetSemantics {},
+                    )
                 }
             }
         }
     }
 }
 
-/** The institute's logo, name and address; the student's photo opens the account menu. */
+/** A round button on a page's own ground. */
 @Composable
-private fun CollegeHeader(s: Screen.Home, vm: AppViewModel) {
+private fun SoftIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    val brand = LocalBrand.current
-    var menu by remember { mutableStateOf(false) }
-    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Logo(44, round = 0.16)
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).background(c.surfaceVariant).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = c.onSurface) }
+}
+
+/** The helpline, on every page of the app's own. */
+@Composable
+internal fun HelpButton() {
+    LocalHelp.current?.let { SoftIcon(AppIcons.Phone, say("Helpline"), it) }
+}
+
+/** The logo, who is signed in, the helpline and the notices. */
+@Composable
+private fun StudentHeader(s: Screen.Home, unread: Int, onNotices: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Logo(40, round = 0.16)
         Column(Modifier.weight(1f)) {
-            Text(brand.name ?: "MY ITTC", color = c.onBackground, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            brand.profile.address?.takeIf { it.isNotBlank() }?.let {
-                Text(it, color = c.onSurfaceVariant, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            Text(s.student.fullName, color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+            val status = s.student.status?.takeIf { it.isNotEmpty() && it != "active" }?.let { say(it.replace('_', ' ').replaceFirstChar { f -> f.uppercase() }) }
+            Text(listOfNotNull(listOfNotNull(s.student.course, s.student.batch).joinToString(" "), s.student.studentCode, status).filter { it.isNotEmpty() }.joinToString(", "), color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Box {
-            Box(
-                Modifier.clip(CircleShape).clickable(role = Role.Button) { menu = true }.semantics { contentDescription = say("Account menu") },
-            ) { Avatar(s.student.fullName, s.photo, 48) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text(say("Profile")) }, onClick = { menu = false; vm.showPage(Page.Profile) })
-                if (s.canChangePassword) DropdownMenuItem(text = { Text(say("Change password")) }, onClick = { menu = false; vm.changePasswordFromMenu() })
-                DropdownMenuItem(text = { Text(if (Tongue.bangla) "English" else "বাংলা") }, onClick = { menu = false; Tongue.turn(!Tongue.bangla) })
-                DropdownMenuItem(text = { Text(say("Sign out")) }, onClick = { menu = false; vm.signOut() })
+        HelpButton()
+        if (s.learn) {
+            Box {
+                SoftIcon(AppIcons.Bell, if (unread > 0) say("Notices, {0} new", unread) else say("Notices"), onNotices)
+                if (unread > 0) Count(unread, Modifier.align(Alignment.TopEnd).offset(4.dp, (-4).dp))
             }
         }
     }
@@ -245,47 +229,45 @@ private fun CollegeFooter(vm: AppViewModel) {
 
 private fun savedAt(millis: Long): String = dateTime(Instant.ofEpochMilli(millis).toString())
 
-// The dashboard: the institute, its two doors (the LMS and the fees) as pillars of its logo, and what
-// waits in either.
+// The dashboard: how far the student is with the classes, the lessons and the fees, what to do first, and
+// today's classes.
 
 @Composable
 private fun Dashboard(s: Screen.Home, vm: AppViewModel) {
     val c = MaterialTheme.colorScheme
-    val fees = s.fees
     val leaves by (vm.academic?.leaves ?: remember { MutableStateFlow(emptyMap()) }).collectAsStateWithLifecycle()
     val leaf = if (s.learn) leaves[TODAY] else null
     val shut = leaf?.sheet?.frame?.shut == true
     val today = if (shut) null else read(leaf?.sheet, Today.serializer())
     // The kept copy of another day: its classes are not today's.
     val old = leaf != null && Instant.ofEpochMilli(leaf.at).atZone(ZoneId.of("Asia/Dhaka")).toLocalDate() != LocalDate.now(ZoneId.of("Asia/Dhaka"))
-    Pulled(s.loading, vm::refreshHome, Modifier.fillMaxSize(), updating(s)) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().padding(horizontal = Edge),
-        ) {
-            CollegeHeader(s, vm)
-            Spacer(Modifier.height(20.dp))
-            if (s.notice != null) {
-                LaunchedEffect(s.notice) { delay(4000); vm.noticeShown() }
-                Tip(s.notice, Modifier.padding(bottom = 12.dp), mark = "✓", tint = Good)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(greeting(LocalTime.now(ZoneId.of("Asia/Dhaka")).hour), color = c.onSurfaceVariant, fontSize = 15.sp)
-                if (!s.student.status.isNullOrEmpty() && s.student.status != "active") {
-                    Pill(say(s.student.status.replace('_', ' ').replaceFirstChar { it.uppercase() }), c.onSurfaceVariant)
+    Pulled(s.loading, vm::refreshHome, Modifier.fillMaxSize().background(pale), updating(s)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)).background(c.surface).statusBarsPadding().padding(start = Edge, end = Edge, top = 12.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                StudentHeader(s, leaf?.sheet?.frame?.unread ?: 0) { vm.openLearn("learn/notices") }
+                if (s.notice != null) {
+                    LaunchedEffect(s.notice) { delay(4000); vm.noticeShown() }
+                    Tip(s.notice, mark = "✓", tint = Good)
                 }
+                Dials(dials(s.fees, today, lms = s.learn && !shut), s, vm)
             }
-            Text(s.student.fullName, color = c.onBackground, fontWeight = FontWeight.ExtraBold, fontSize = 25.sp, lineHeight = 29.sp, letterSpacing = (-0.5).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-            Spacer(Modifier.height(16.dp))
-            Gate(academicDoor(s.learn, shut, today, old), feesDoor(fees, s.loading), { vm.showPage(Page.Learn) }, { vm.showPage(Page.Fees) })
-            if (s.error != null) Box(Modifier.padding(top = 14.dp)) { ErrorText(s.error) }
-            if (s.stale && (!s.loading || s.error != null)) Text(savedText(s), color = c.onSurfaceVariant, fontSize = 12.5.sp, modifier = Modifier.padding(top = 10.dp))
-            Heading(say("To do"))
-            ToDo(s, if (old) today?.copy(classes = emptyList()) else today, leaf, vm)
-            Spacer(Modifier.height(20.dp))
-            IdCardRow(s) { vm.showPage(Page.IdCard) }
-            Spacer(Modifier.height(20.dp))
-            CollegeFooter(vm)
-            Spacer(Modifier.height(MenuSpace))
+            Column(Modifier.fillMaxWidth().padding(horizontal = Edge).navigationBarsPadding()) {
+                if (s.error != null) Box(Modifier.padding(top = 14.dp)) { ErrorText(s.error) }
+                if (s.stale && (!s.loading || s.error != null)) Text(savedText(s), color = c.onSurfaceVariant, fontSize = 12.5.sp, modifier = Modifier.padding(top = 10.dp))
+                Heading(say("Do these first"))
+                ToDo(s, today, leaf, vm)
+                TodaysClasses(s, today, shut, old, leaf, vm)
+                today?.news?.let {
+                    Spacer(Modifier.height(14.dp))
+                    NewsRow(it, vm::openLearn)
+                }
+                Spacer(Modifier.height(20.dp))
+                CollegeFooter(vm)
+                Spacer(Modifier.height(MenuSpace))
+            }
         }
     }
 }
@@ -294,159 +276,197 @@ private fun savedText(s: Screen.Home) = say("Saved information from {0}", savedA
 
 private fun updating(s: Screen.Home) = if (s.stale && s.error == null) say("Updating… saved {0}", savedAt(s.feesAt)) else null
 
-/** What stands on a door: a figure or a few words, and a line under it. */
-internal data class DoorSign(val big: String, val small: String, val alarm: Boolean = false)
+/** A figure of how far the student is. [part]: 0 to 100, or null when it is not known; [low]: less than it should be. */
+internal data class Dial(val name: String, val big: String, val sub: String, val part: Int?, val opens: String?, val low: Boolean = false)
 
-internal fun academicDoor(open: Boolean, shut: Boolean, today: Today?, old: Boolean = false): DoorSign {
-    if (!open) return DoorSign(say("Opening soon"), say("The college will tell you"))
-    if (shut) return DoorSign(say("Locked"), say("Opens when the fee is paid"))
-    if (today == null) return DoorSign(say("Your lessons"), say("Classes and quizzes"))
-    val next = today.classes.firstOrNull { !it.off && !it.past }
-    val classLine = when {
-        old -> say("Classes and quizzes")
-        next == null -> say("No more classes today")
-        next.now -> say("Class now: {0}", next.title)
-        else -> say("Next class {0}", next.from)
-    }
-    val waiting = today.tasks.count + today.quizzes.count
-    return DoorSign(if (waiting > 0) say("{0} waiting", waiting) else say("All done"), classLine)
-}
-
-internal fun feesDoor(fees: Fees?, loading: Boolean): DoorSign {
-    if (fees == null) return DoorSign(if (loading) "…" else "–", say(if (loading) "Loading" else "Could not load"))
-    val alert = dueAlert(fees)
-    if (fees.totals.payable > 0) return DoorSign(taka(fees.totals.payable), say(if (alert?.tone == Tone.Bad) "Overdue" else "Due now"), alarm = true)
-    val next = fees.installments.filter { it.balance > 0 }.minByOrNull { it.dueOn ?: "9999" } ?: return DoorSign(say("All paid"), say("Thank you!"))
-    return DoorSign(say("Nothing due"), if (next.dueOn.isNullOrBlank()) say("Next: {0}", taka(next.balance)) else say("Next: {0}, {1}", shortDate(next.dueOn), taka(next.balance)))
-}
-
-/** The two doors under the logo's beam, its white curve through both. The fees' one is red while something is to be paid. */
-@Composable
-private fun Gate(academic: DoorSign, fees: DoorSign, onAcademic: () -> Unit, onFees: () -> Unit) {
-    val back = MaterialTheme.colorScheme.background
-    val calm = if (isSystemInDarkTheme()) Color(0xFF23415B) else Ink
-    Column {
-        Box(Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(3.dp)).background(Blue))
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(IntrinsicSize.Min).heightIn(min = 232.dp).drawWithContent {
-                drawContent()
-                val curve = Path().apply {
-                    moveTo(-16.dp.toPx(), 152.dp.toPx())
-                    cubicTo(size.width * 0.2f, 106.dp.toPx(), size.width * 0.5f, 95.dp.toPx(), size.width * 0.84f, 102.dp.toPx())
-                }
-                drawPath(curve, back, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round))
+/** The classes, the lessons and the fees; without the LMS only the fees. */
+internal fun dials(fees: Fees?, today: Today?, lms: Boolean): List<Dial> {
+    fun percent(n: Int?) = if (n == null) "–" else digits("$n%")
+    val came = today?.attendance
+    val done = today?.finished
+    val lessons = done?.takeIf { it.all > 0 }?.let { 100 * it.done / it.all }
+    // What is to be paid in all: a student with a full discount has paid it.
+    val whole = fees?.let { it.totals.charged - it.totals.discounted } ?: 0.0
+    // 100 only when nothing is left.
+    val paid = fees?.takeIf { it.installments.isNotEmpty() || it.totals.charged > 0 }?.let { if (it.totals.balance <= 0) 100 else (100 * it.totals.paid / whole).toInt().coerceIn(0, 99) }
+    // With nothing to pay now, the day of the next installment.
+    val next = fees?.takeIf { it.totals.payable <= 0 }?.installments?.filter { it.balance > 0 && !it.dueOn.isNullOrBlank() }?.minByOrNull { it.dueOn.orEmpty() }
+        ?.let { say("Next: {0}", shortDate(it.dueOn).substringBeforeLast(' ')) }
+    return listOfNotNull(
+        Dial(
+            say("Attendance"), percent(came?.part),
+            when {
+                came == null -> ""
+                came.part == null -> say("No roll call yet")
+                else -> say("{0}% needed", came.need)
             },
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Door(AppIcons.School, say("Academic"), academic, Blue, Modifier.weight(1f), onAcademic)
-            Door(AppIcons.Card, say("Fees"), fees, if (fees.alarm) Bad else calm, Modifier.weight(1f).padding(top = 9.dp), onFees)
-        }
-    }
+            came?.part, "learn/attendance", low = came?.part != null && came.part < came.need,
+        ).takeIf { lms },
+        Dial(say("Lessons"), percent(lessons), if (done == null) "" else if (done.all == 0) say("None yet") else say("{0} of {1}", done.done, done.all), lessons, "learn/subjects").takeIf { lms },
+        Dial(say("Fees paid"), percent(paid), if (fees == null || paid == null) "" else if (lms) next ?: taka(fees.totals.paid) else listOfNotNull(say("{0} of {1} paid", taka(fees.totals.paid), taka(whole)), next).joinToString("\n"), paid, null),
+    )
 }
 
+/** The rings side by side; a single one with its words beside it. */
 @Composable
-private fun Door(icon: ImageVector, name: String, sign: DoorSign, colour: Color, modifier: Modifier, onOpen: () -> Unit) {
-    Column(
-        modifier
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(bottomStart = 5.dp, bottomEnd = 5.dp))
-            .background(colour)
-            .clickable(role = Role.Button, onClick = onOpen)
-            .semantics(mergeDescendants = true) {}
-            .padding(start = 14.dp, end = 12.dp, top = 16.dp, bottom = 14.dp),
-    ) {
-        // The curve runs below these.
-        Column(Modifier.height(138.dp)) {
-            Icon(icon, contentDescription = null, Modifier.size(26.dp), tint = Color.White)
-            BasicText(
-                name,
-                style = TextStyle(color = Color.White, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em),
-                maxLines = 1,
-                softWrap = false,
-                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 22.sp),
-                modifier = Modifier.padding(top = 6.dp),
-            )
+private fun Dials(list: List<Dial>, s: Screen.Home, vm: AppViewModel) {
+    val c = MaterialTheme.colorScheme
+    fun open(one: Dial) = if (one.opens != null) vm.openLearn(one.opens) else vm.showPage(Page.Fees)
+    @Composable
+    fun ring(one: Dial) = Ring(one.part ?: 0, one.big, null, 78, if (one.low) c.error else if (one.opens == null) c.onSurface else c.primary, c.onSurface)
+    val alone = list.singleOrNull()
+    if (alone != null) {
+        Row(
+            Modifier.fillMaxWidth().clip(Soft).clickable(role = Role.Button) { open(alone) },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            ring(alone)
+            Column(Modifier.weight(1f)) {
+                Text(alone.name, color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                if (alone.sub.isNotEmpty()) Text(alone.sub, color = c.onSurfaceVariant, fontSize = 14.sp, lineHeight = 19.sp)
+            }
         }
-        Spacer(Modifier.weight(1f))
-        Text(sign.big, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, lineHeight = 22.sp)
-        Text(sign.small, color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        list.forEach { one ->
+            Column(
+                Modifier.weight(1f).clip(Soft).clickable(role = Role.Button) { open(one) }.padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ring(one)
+                Spacer(Modifier.height(8.dp))
+                BasicText(
+                    one.name,
+                    style = TextStyle(color = c.onSurface, fontFamily = Bricolage, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 14.sp),
+                )
+                Text(one.sub, color = if (one.low) c.error else c.onSurfaceVariant, fontSize = 12.5.sp, lineHeight = 16.sp, textAlign = TextAlign.Center)
+            }
+        }
     }
 }
 
-/** What waits, the most pressing first: a fee to pay, today's classes, quizzes and assignments. */
+/** What waits, the most pressing first: a fee to pay, late work, quizzes and assignments. */
 @Composable
 private fun ToDo(s: Screen.Home, today: Today?, lms: Leaf?, vm: AppViewModel) {
     val c = MaterialTheme.colorScheme
     val fees = s.fees
-    val classes = today?.classes.orEmpty().filter { !it.off && !it.past }
-    val work = today?.quizzes?.rows.orEmpty().map { it to AppIcons.Quiz } + today?.tasks?.rows.orEmpty().map { it to AppIcons.Pen }
+    val work = waiting(today)
     val pay = fees?.takeIf { it.totals.payable > 0 }
-    if (pay == null && classes.isEmpty() && work.isEmpty()) {
+    if (pay == null && work.isEmpty()) {
         val coming = s.loading || lms?.loading == true
-        return when {
-            fees != null && s.learn && (today != null || lms?.sheet?.frame?.shut == true) -> Nothing(say("Nothing is waiting. Well done."))
-            fees != null && !s.learn -> Nothing(say("Your classes and work will show here."))
-            else -> Nothing(if (coming) say("Loading") else say("Could not load. Pull down to try again."), AppIcons.Calendar)
-        }
+        val known = !s.learn || today != null || lms?.sheet?.frame?.shut == true
+        return if (fees != null && known) Nothing(say("Nothing is waiting. Well done.")) else Nothing(if (coming) say("Loading") else say("Could not load. Pull down to try again."), AppIcons.Clock)
     }
-    fun open(path: String) {
-        vm.openLearn(path)
-    }
-    Card(padding = 0) {
-        var first = true
-        @Composable
-        fun line() {
-            if (!first) Box(Modifier.fillMaxWidth().padding(start = 68.dp).height(1.dp).background(c.outlineVariant))
-            first = false
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (pay != null) {
             val alert = dueAlert(pay)
-            val bad = alert?.tone == Tone.Bad
-            line()
-            ToDoRow(AppIcons.Card, say("Pay {0}", taka(pay.totals.payable)), (if (bad) alert.title else alert?.sub).orEmpty(), if (bad) say("Overdue") else say("Due now"), "r", c.error) { vm.showPage(Page.Fees) }
+            val late = alert?.tone == Tone.Bad
+            // Straight to paying where it is open; else the fees page says why it is not.
+            val ready = pay.online.enabled && !s.stale && payOptions(pay).isNotEmpty()
+            JobRow(AppIcons.Card, say("Pay {0}", taka(pay.totals.payable)), (if (late) alert.title else alert?.sub).orEmpty(), if (ready) say("Pay") else say("See"), late, main = true) { if (ready) vm.openPay() else vm.showPage(Page.Fees) }
         }
-        classes.take(3).forEach { one ->
-            line()
-            ToDoRow(AppIcons.Calendar, one.title, one.sub, if (one.now) say("Now") else one.from, if (one.now) "y" else "", subjectInk(one.colour)) { vm.openLearn(null) }
+        // Few enough that today's classes stay near.
+        val some = work.take(if (pay != null) 2 else 3)
+        some.forEach { (row, quiz) ->
+            JobRow(if (quiz) AppIcons.Quiz else AppIcons.Pen, row.title, row.sub, if (quiz) row.tag ?: say("Start") else say("Open"), row.late) { vm.openLearn(row.path) }
         }
-        work.take(6).forEach { (row, icon) ->
-            line()
-            LineRow(row, icon, ::open)
-        }
+        val all = (today?.tasks?.count ?: 0) + (today?.quizzes?.count ?: 0)
+        if (all > some.size) LinkButton(say("See all {0}", all), { vm.openLearn(null) }, Modifier.align(Alignment.CenterHorizontally))
     }
 }
 
+/** The work of the LMS, late first; true for a quiz. */
+internal fun waiting(today: Today?): List<Pair<Line, Boolean>> =
+    (today?.quizzes?.rows.orEmpty().map { it to true } + today?.tasks?.rows.orEmpty().map { it to false }).sortedByDescending { it.first.late }
+
+/** Something to do: the whole row does what its button says. */
 @Composable
-private fun ToDoRow(icon: ImageVector, title: String, sub: String, tag: String, tone: String, ink: Color, onOpen: () -> Unit) {
+private fun JobRow(icon: ImageVector, title: String, sub: String, act: String, late: Boolean, main: Boolean = false, onOpen: () -> Unit) {
     val c = MaterialTheme.colorScheme
+    val ink = if (late) c.error else c.primary
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 11.dp),
+        Modifier.fillMaxWidth().clip(Soft).background(c.surface).clickable(role = Role.Button, onClick = onOpen).heightIn(min = 68.dp).padding(start = 14.dp, end = 12.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(ink.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, Modifier.size(20.dp), tint = ink) }
+        Icon(icon, contentDescription = null, Modifier.size(23.dp), tint = ink)
         Column(Modifier.weight(1f)) {
-            Text(title, color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp)
-            if (sub.isNotEmpty()) Text(sub, color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp)
+            Text(title, color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (sub.isNotEmpty()) Text(sub, color = if (late) c.error else c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp)
         }
-        Tag(tag, tone)
+        Box(
+            Modifier.widthIn(min = 68.dp).heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(if (main) c.primary else c.primaryContainer).padding(horizontal = 12.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(act, color = if (main) c.onPrimary else c.onPrimaryContainer, fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 96.dp)) }
     }
 }
 
+/** What is left of today's classes as tiles, or why there are none. */
 @Composable
-private fun IdCardRow(s: Screen.Home, onOpen: () -> Unit) {
+private fun TodaysClasses(s: Screen.Home, today: Today?, shut: Boolean, old: Boolean, lms: Leaf?, vm: AppViewModel) {
+    if (!s.learn) {
+        Heading(say("Academic"))
+        return Nothing(say("Opening soon. The college will tell you."), AppIcons.School)
+    }
+    if (shut) {
+        Heading(say("Academic"))
+        return Nothing(say("Locked. It opens when the fee is paid."), AppIcons.Lock)
+    }
+    Heading(say("Classes today"), say("Routine")) { vm.openLearn("learn/routine") }
+    val all = today?.classes.orEmpty()
+    val left = all.filter { !it.off && !it.past }
+    when {
+        today == null || old -> Nothing(if (lms?.loading == true) say("Loading") else say("Could not load. Pull down to try again."), AppIcons.Calendar)
+        left.isEmpty() -> Nothing(if (all.isEmpty()) say("No classes today.") else say("No more classes today"), AppIcons.Calendar)
+        else -> {
+            val across = if (LocalDensity.current.fontScale > 1.25f) 1 else 2
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                left.chunked(across).forEach { pair ->
+                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { one -> ClassTile(one, Modifier.weight(1f)) { if (one.join != null) vm.openLink(one.join) else vm.openLearn("learn/routine") } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A class: dark while it runs. One that can be joined online opens its room. */
+@Composable
+private fun ClassTile(one: Lecture, modifier: Modifier, onOpen: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val ground = if (one.now) (if (isSystemInDarkTheme()) Color(0xFF23415B) else Ink) else c.surface
+    val soft = if (one.now) Color(0xFFC4D8E7) else c.onSurfaceVariant
+    Column(
+        modifier.fillMaxHeight().clip(Soft).background(ground).clickable(role = Role.Button, onClick = onOpen).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(if (one.now) say("Now, until {0}", one.to) else one.from, color = if (one.now) soft else c.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Text(one.title, color = if (one.now) Color.White else c.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 20.sp)
+        Text(one.sub, color = soft, fontSize = 13.sp, lineHeight = 17.sp)
+        if (one.join != null) Text(say("Join"), color = if (one.now) Color.White else c.primary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    }
+}
+
+/** The newest notice not read yet. */
+@Composable
+private fun NewsRow(one: Line, onOpen: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().clip(Soft).background(c.surfaceVariant).clickable(role = Role.Button, onClick = onOpen).padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().clip(Soft).background(c.surface).clickable(role = Role.Button) { onOpen(one.path ?: "learn/notices") }.heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(AppIcons.IdCard, contentDescription = null, Modifier.size(24.dp), tint = c.primary)
+        Icon(AppIcons.Bell, contentDescription = null, Modifier.size(23.dp), tint = c.primary)
         Column(Modifier.weight(1f)) {
-            Text(say("ID card"), color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text(listOfNotNull(s.student.studentCode, s.student.course, s.student.batch).joinToString(", "), color = c.onSurfaceVariant, fontSize = 13.sp)
+            Text(one.title, color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (one.sub.isNotEmpty()) Text(one.sub, color = c.onSurfaceVariant, fontSize = 13.sp)
         }
-        Icon(AppIcons.Next, contentDescription = null, Modifier.size(20.dp), tint = c.primary)
+        Icon(AppIcons.Next, contentDescription = null, Modifier.size(20.dp), tint = c.onSurfaceVariant)
     }
 }
 
@@ -630,7 +650,7 @@ private fun FeesPage(s: Screen.Home, vm: AppViewModel) {
     val c = MaterialTheme.colorScheme
     val fees = s.fees
     Column(Modifier.fillMaxSize()) {
-        PageBar(say("Fees"), onBack = { vm.showPage(Page.Dashboard) })
+        PageBar(say("Fees"), onBack = { vm.showPage(Page.Dashboard) }) { HelpButton() }
         Pulled(s.loading, vm::loadFees, Modifier.fillMaxSize(), updating(s)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge).navigationBarsPadding()) {
                 when {

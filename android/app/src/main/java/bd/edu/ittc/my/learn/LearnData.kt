@@ -50,6 +50,8 @@ data class Line(
     /** Notices. */
     val icon: String? = null,
     val new: Boolean = false,
+    /** Work whose day is past. */
+    val late: Boolean = false,
     /** A person. */
     val id: Long = 0,
     /** The page it opens, where [go] does not say it. */
@@ -115,7 +117,20 @@ data class Today(
     val classes: List<Lecture> = emptyList(),
     val subjects: List<Course> = emptyList(),
     val materials: List<Line> = emptyList(),
+    /** Null from a website that does not tell these yet. */
+    val attendance: Came? = null,
+    val finished: Finished? = null,
+    /** The newest notice not read yet. */
+    val news: Line? = null,
 ) {
+    /** [part]: the percent of classes the student was in, null before the first roll call. [need]: what the college asks for. */
+    @Serializable
+    data class Came(val part: Int? = null, val need: Int = 0)
+
+    /** The lessons that are open, and how many of them are finished. */
+    @Serializable
+    data class Finished(val done: Int = 0, val all: Int = 0)
+
     @Serializable
     data class Day(val day: String = "", val did: Boolean = false)
 

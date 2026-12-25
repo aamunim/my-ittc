@@ -100,6 +100,9 @@ class LearnJson
             'classes' => static::classes($d['classes'], today()->toDateString(), $d['came']),
             'subjects' => static::list($d['subjects'], fn ($s) => static::subject($s, $d['done'])),
             'materials' => $me->shut('lesson') ? [] : static::list($d['materials'], static::material(...)),
+            'attendance' => ['part' => $d['here'], 'need' => RollCall::LOW],
+            'finished' => ['done' => $d['done']->sum('done'), 'all' => $d['done']->sum('lessons')],
+            'news' => $d['news'] ? static::news($d['news']) : null,
         ];
     }
 
@@ -343,14 +346,19 @@ class LearnJson
 
     protected static function pageNotices(array $d): array
     {
+        return static::pages($d['notices'], static::news(...));
+    }
+
+    protected static function news(Notice $n): array
+    {
         // "to" for the pages the app does not know by their name.
-        $to = fn (Notice $n) => match ($n->data['go'][0]) {
+        $to = match ($n->data['go'][0]) {
             'notice' => ['to' => 'learn/notices/'.$n->data['go'][1]],
             'teaching', 'questions' => ['to' => 'learn/'.$n->data['go'][0]],
             default => [],
         };
 
-        return static::pages($d['notices'], fn (Notice $n) => $to($n) + ['icon' => $n->icon(), 'new' => ! $n->read_at] + static::row($n->data['go'] + [null, null], $n->words(), Local::shortDate($n->created_at).', '.Local::digits($n->created_at->format('g:i A'))));
+        return $to + ['icon' => $n->icon(), 'new' => ! $n->read_at] + static::row($n->data['go'] + [null, null], $n->words(), Local::shortDate($n->created_at).', '.Local::digits($n->created_at->format('g:i A')));
     }
 
     protected static function pageAttendance(array $d): array
@@ -448,7 +456,9 @@ class LearnJson
 
     protected static function task(Task $t): array
     {
-        return static::row(['task', $t->id], $t->t('title'), $t->about(), $t->tag(), $t->subject);
+        $paper = $t->mine();
+
+        return ['late' => (! $paper || $paper->state === 'back') && $t->lateBy() > 0] + static::row(['task', $t->id], $t->t('title'), $t->about(), $t->tag(), $t->subject);
     }
 
     protected static function quiz(Quiz $z): array

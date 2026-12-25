@@ -88,4 +88,10 @@ class RollCall extends Model
             return (object) (compact('here', 'late', 'absent', 'leave', 'all') + ['percent' => $all ? (int) round(100 * ($here + $late) / $all) : null]);
         })->filter(fn ($x) => $x->all);
     }
+
+    /** The percent of all classes a trainee was in, or null before the first roll call. */
+    public static function share(Student $student): ?int
+    {
+        return self::sums('student_id', fn ($q) => $q->where('x.student_id', $student->id))->first()?->percent;
+    }
 }

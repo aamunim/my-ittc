@@ -1,13 +1,14 @@
 package bd.edu.ittc.my
 
 import bd.edu.ittc.my.api.Fees
+import bd.edu.ittc.my.api.Installment
 import bd.edu.ittc.my.api.Totals
 import bd.edu.ittc.my.api.errorText
 import bd.edu.ittc.my.learn.Academic
 import bd.edu.ittc.my.api.ApiException
 import bd.edu.ittc.my.learn.Few
 import bd.edu.ittc.my.learn.Leaf
-import bd.edu.ittc.my.learn.Lecture
+import bd.edu.ittc.my.learn.Line
 import bd.edu.ittc.my.learn.Sheet
 import bd.edu.ittc.my.learn.TODAY
 import bd.edu.ittc.my.learn.Today
@@ -17,9 +18,8 @@ import bd.edu.ittc.my.ui.filmPage
 import bd.edu.ittc.my.ui.proseOf
 import bd.edu.ittc.my.learn.Answering
 import kotlinx.serialization.json.JsonObject
-import bd.edu.ittc.my.ui.DoorSign
-import bd.edu.ittc.my.ui.academicDoor
-import bd.edu.ittc.my.ui.feesDoor
+import bd.edu.ittc.my.ui.dials
+import bd.edu.ittc.my.ui.waiting
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Headers
 import androidx.lifecycle.viewModelScope
@@ -411,14 +411,26 @@ class LearnTest {
 
     private fun fees(payable: Double) = Fees(Student(id = "s1", studentCode = "R-1", fullName = "Test Student"), totals = Totals(payable = payable))
 
-    @Test fun `the doors of the dashboard say how it stands`() {
-        assertEquals("Opening soon", academicDoor(false, false, null).big)
-        assertEquals("Locked", academicDoor(true, true, null).big)
-        val today = Today(classes = listOf(Lecture(title = "Old", past = true), Lecture(title = "Off", off = true), Lecture(title = "Art", from = "2:00 PM")), tasks = Few(2), quizzes = Few(1))
-        assertEquals(DoorSign("3 waiting", "Next class 2:00 PM"), academicDoor(true, false, today))
-        assertEquals("No more classes today", academicDoor(true, false, today.copy(classes = emptyList())).small)
-        assertEquals(DoorSign("All paid", "Thank you!"), feesDoor(fees(0.0), false))
-        assertTrue(feesDoor(fees(500.0), false).alarm)
+    @Test fun `the rings of the dashboard say how it stands`() {
+        fun said(fees: Fees?, today: Today?, lms: Boolean = true) = dials(fees, today, lms).map { Triple(it.big, it.sub, it.low) }
+        val paid = fees(0.0).copy(totals = Totals(charged = 18000.0, discounted = 1000.0, paid = 8500.0, balance = 8500.0))
+        val today = Today(attendance = Today.Came(70, 75), finished = Today.Finished(3, 40))
+        assertEquals(listOf(Triple("70%", "75% needed", true), Triple("7%", "3 of 40", false), Triple("50%", "Tk 8,500", false)), said(paid, today))
+        assertEquals(listOf(Triple("50%", "Tk 8,500 of Tk 17,000 paid", false)), said(paid, null, lms = false))
+        val later = paid.copy(installments = listOf(Installment("b", "2", "2027-02-10", balance = 100.0), Installment("a", "1", "2027-01-10", balance = 100.0)))
+        assertEquals("Next: 10 Jan", dials(later, today, true).last().sub)
+        assertEquals("Tk 8,500", dials(later.copy(totals = later.totals.copy(payable = 100.0)), today, true).last().sub)
+        // Nothing known, nothing taught yet, and a fee that is nearly but not wholly paid.
+        assertEquals(listOf("–", "–", "–"), dials(null, Today(), true).map { it.big })
+        assertEquals(listOf("No roll call yet", "None yet"), dials(null, Today(attendance = Today.Came(null, 75), finished = Today.Finished()), true).map { it.sub }.take(2))
+        assertEquals("99%", dials(paid.copy(totals = Totals(charged = 1000.0, paid = 999.0, balance = 1.0)), null, false).single().big)
+        assertEquals("100%", dials(paid.copy(totals = Totals(charged = 1000.0, discounted = 1000.0)), null, false).single().big)
+    }
+
+    @Test fun `late work comes first`() {
+        val today = Today(tasks = Few(2, listOf(Line(title = "a"), Line(title = "b", late = true))), quizzes = Few(1, listOf(Line(title = "q"))))
+        assertEquals(listOf("b" to false, "q" to true, "a" to false), waiting(today).map { it.first.title to it.second })
+        assertTrue(waiting(null).isEmpty())
     }
 
     private fun answers(door: () -> MockResponse) {
