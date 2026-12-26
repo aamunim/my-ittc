@@ -156,6 +156,11 @@ const MESSAGES: Record<string, string> = {
   },
 };
 
+/** The transaction number is on another receipt: shown beside the number's own box. */
+export function isReferenceUsed(error: { message?: string }): boolean {
+  return error.message === "reference_used";
+}
+
 export function feeActionError(
   error: { code?: string; message?: string; details?: string },
   context: "payment" | "discount" = "payment",
@@ -169,6 +174,13 @@ export function feeActionError(
   if (error.message === "amount_exceeds_refundable") {
     const max = /refundable=([0-9.]+)/.exec(error.details ?? "")?.[1];
     return max ? say(`At most ${taka(max)} can be refunded from this receipt.`, `এই রসিদ থেকে সর্বোচ্চ ${taka(max)} ফেরত দেওয়া যায়।`) : say("This much cannot be refunded from this receipt.", "এই রসিদ থেকে এত টাকা ফেরত দেওয়া যায় না।");
+  }
+  if (isReferenceUsed(error)) {
+    const no = /receipt=(\S+)/.exec(error.details ?? "")?.[1];
+    return say(
+      `This transaction number is already on receipt ${no ?? ""}. If it is another payment with the same number, write the bank's name with it.`,
+      `এই লেনদেন নম্বরে আগেই রসিদ আছে: ${no ?? ""}। আলাদা পেমেন্টের নম্বর একই হলে সাথে ব্যাংকের নামও লিখুন।`,
+    );
   }
   const known = error.message ? MESSAGES[error.message] : undefined;
   if (known) return known;

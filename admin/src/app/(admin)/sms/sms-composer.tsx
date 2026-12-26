@@ -6,6 +6,7 @@ import { Notice, btn, inputClass } from "@/components/ui";
 import { bnNumber, taka } from "@/lib/format";
 import {
   SKIP_REASONS,
+  SMS_AT_ONCE,
   SMS_PLACEHOLDERS,
   fillTemplate,
   smsParts,
@@ -36,12 +37,25 @@ type Progress = {
   skipped?: { name: string; reason: string }[];
 };
 
+/** What a list has done so far, on top of the lists before it. */
+function addProgress(before: Progress, now: Progress, last: boolean): Progress {
+  const sent = before.sent + now.sent;
+  const failed = before.failed + now.failed;
+  return {
+    ...before,
+    sent,
+    failed,
+    queued: Math.max(before.total - sent - failed, 0),
+    error: now.error,
+    done: now.done && (last || Boolean(now.error)),
+  };
+}
+
 /** Sends a queued batch a few messages at a time until nothing is left or no progress is made. */
 async function drain(
   batchId: string,
   total: number,
   update: (p: Progress) => void,
-  extra: Partial<Progress> = {},
 ) {
   let last = -1;
   for (let i = 0; i < 100; i += 1) {
@@ -52,7 +66,6 @@ async function drain(
         sent: 0,
         failed: 0,
         queued: 0,
-        ...extra,
         error: r.message,
         done: true,
       });
@@ -63,7 +76,6 @@ async function drain(
       sent: r.sent,
       failed: r.failed,
       queued: r.queued,
-      ...extra,
       done: r.queued === 0,
     });
     if (r.queued === 0 || r.queued === last) {
@@ -73,7 +85,6 @@ async function drain(
           sent: r.sent,
           failed: r.failed,
           queued: r.queued,
-          ...extra,
           done: true,
           error:
             say("Some messages have not gone yet. Send them again from the list below in a moment.", "কিছু বার্তা এখনো যায়নি। একটু পরে নিচের তালিকা থেকে আবার পাঠান।"),
@@ -143,40 +154,42 @@ export function SmsComposer({
     setError(null);
     setProgress(null);
     try {
-      const q = await queueReminders(
-        chosen.map((r) => r.id),
-        template,
-        rid,
-      );
-      if (!q.ok) {
-        setError(q.message);
-        return;
-      }
+      // The database takes SMS_AT_ONCE people at a time: more go as several lists, one after another.
       const names = new Map(rows.map((r) => [r.id, r.name]));
-      const skipped = q.skipped.map((s) => ({
-        name: names.get(s.student_id) ?? "",
-        reason: SKIP_REASONS[s.reason] ?? s.reason,
-      }));
-      if (!q.batchId) {
-        setProgress({
-          total: 0,
-          sent: 0,
-          failed: 0,
-          queued: 0,
-          done: true,
-          skipped,
-        });
-        return;
+      const skipped: { name: string; reason: string }[] = [];
+      const lists: { id: string; queued: number }[] = [];
+      let refused: string | undefined;
+      for (let from = 0; from < chosen.length; from += SMS_AT_ONCE) {
+        const q = await queueReminders(
+          chosen.slice(from, from + SMS_AT_ONCE).map((r) => r.id),
+          template,
+          from === 0 ? rid : newRequestId(),
+        );
+        if (!q.ok) {
+          refused = q.message;
+          break;
+        }
+        skipped.push(
+          ...q.skipped.map((s) => ({
+            name: names.get(s.student_id) ?? "",
+            reason: SKIP_REASONS[s.reason] ?? s.reason,
+          })),
+        );
+        if (q.batchId) lists.push({ id: q.batchId, queued: q.queued });
       }
-      setProgress({
-        total: q.queued,
-        sent: 0,
-        failed: 0,
-        queued: q.queued,
-        done: false,
-        skipped,
-      });
-      await drain(q.batchId, q.queued, setProgress, { skipped });
+      if (refused) setError(refused);
+      if (refused && !lists.length) return;
+      const total = lists.reduce((n, l) => n + l.queued, 0);
+      let p: Progress = { total, sent: 0, failed: 0, queued: total, done: !lists.length, skipped };
+      setProgress(p);
+      for (const [i, list] of lists.entries()) {
+        const before = p;
+        await drain(list.id, list.queued, (now) => {
+          p = addProgress(before, now, i === lists.length - 1);
+          setProgress(p);
+        });
+        if (p.error) break;
+      }
     } catch {
       setError(
         say("The server did not answer. See in the list below what has gone; send the rest from there.", "সার্ভারের উত্তর আসেনি। নিচের তালিকায় দেখুন কী গেছে; বাকি থাকলে সেখান থেকে আবার পাঠান।"),

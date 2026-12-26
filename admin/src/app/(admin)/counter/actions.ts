@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Database } from "@/lib/database.types";
 import { requireRole } from "@/lib/auth";
-import { feeActionError } from "@/lib/fee-errors";
+import { feeActionError, isReferenceUsed } from "@/lib/fee-errors";
 import { METHOD_NAMES } from "@/lib/labels";
 import { parseAmount } from "@/lib/money";
 import { CAN } from "@/lib/roles";
@@ -52,6 +52,7 @@ export async function takePayment(studentId: string, _prev: PaymentState, formDa
   });
   if (error) {
     if (error.message === "amount_exceeds_due") return { errors: { amount: feeActionError(error) }, values };
+    if (isReferenceUsed(error)) return { errors: { reference: feeActionError(error) }, values };
     return { message: feeActionError(error), values };
   }
   const receiptId = (data as { receipt_id?: string } | null)?.receipt_id;

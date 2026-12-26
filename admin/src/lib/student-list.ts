@@ -87,6 +87,12 @@ export function whatsappLink(phone: string | null): string | null {
   return phone && /^01[3-9]\d{8}$/.test(phone) ? `https://wa.me/88${phone}` : null;
 }
 
+// A mobile number for a CSV: with a dash, or Excel takes it for a number and drops the first 0.
+// The import reads it back the same.
+export function csvPhone(phone: string | null | undefined): string {
+  return phone ? phone.replace(/^(01\d{3})(\d{6})$/, "$1-$2") : "";
+}
+
 // One CSV field: quoted when it holds a comma, quote or line break; a leading = + - @ is
 // defused so a spreadsheet does not run it as a formula.
 export function csvField(v: string | number | null | undefined): string {

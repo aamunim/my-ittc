@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { csvField, listHref, readListParams, whatsappLink } from "@/lib/student-list";
+import { normalizeBdPhone } from "@/lib/phone";
+import { csvField, csvPhone, listHref, readListParams, whatsappLink } from "@/lib/student-list";
 
 const C = "11111111-1111-4111-8111-111111111111";
 
@@ -25,6 +26,9 @@ describe("helpers", () => {
     expect(whatsappLink("01712345678")).toBe("https://wa.me/8801712345678");
     expect(whatsappLink("123")).toBeNull();
     expect(csvField('a,"b"')).toBe('"a,""b"""');
+    expect(csvPhone("01712345678")).toBe("01712-345678");
+    expect(normalizeBdPhone(csvPhone("01712345678"))).toBe("01712345678");
+    expect(csvPhone(null)).toBe("");
     expect(csvField("=1+1")).toBe("'=1+1");
     expect(csvField(null)).toBe("");
   });

@@ -66,6 +66,9 @@ describe("refunds", async () => {
     );
     expect(feeActionError({ message: "receipt_has_refunds" })).toContain("ফেরতের রসিদ");
   });
+  it("names the receipt that has the transaction number", () => {
+    expect(feeActionError({ message: "reference_used", details: "receipt=ITTC-2026-000012" })).toContain("ITTC-2026-000012");
+  });
 });
 
 describe("cancelling a ledger entry", () => {

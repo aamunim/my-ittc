@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { isRefundMethod } from "@/lib/approvals";
-import { feeActionError } from "@/lib/fee-errors";
+import { feeActionError, isReferenceUsed } from "@/lib/fee-errors";
 import { parseAmount, parseDate } from "@/lib/money";
 import type { Database } from "@/lib/database.types";
 import { METHOD_NAMES } from "@/lib/labels";
@@ -341,6 +341,7 @@ export async function reissueReceipt(
     p_note: note || null,
     ...(UUID.test(requestId) ? { p_client_request_id: requestId } : {}),
   });
+  if (error && isReferenceUsed(error)) return { errors: { reference: feeActionError(error) }, values };
   if (error) return { message: feeActionError(error), values };
   const newId = (data as { receipt_id?: string } | null)?.receipt_id;
   revalidatePath(`/receipts/${receiptId}`);

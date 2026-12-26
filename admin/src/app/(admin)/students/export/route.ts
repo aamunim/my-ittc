@@ -4,7 +4,7 @@ import { loadCourseOptions } from "@/lib/courses";
 import { todayDhaka } from "@/lib/format";
 import { STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { CAN } from "@/lib/roles";
-import { csvField, readListParams } from "@/lib/student-list";
+import { csvField, csvPhone, readListParams } from "@/lib/student-list";
 import { SORT_ORDER, applyListFilters } from "@/lib/student-list-query";
 import { createClient } from "@/lib/supabase/server";
 import { say } from "@/lib/say";
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
         [
           s.student_code,
           s.full_name,
-          s.phone,
+          csvPhone(s.phone),
           s.course_id ? courseName.get(s.course_id) : "",
           s.batch_id ? batchName.get(s.batch_id) : "",
           STUDENT_STATUS_NAMES[s.status],

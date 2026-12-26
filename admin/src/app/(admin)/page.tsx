@@ -4,7 +4,7 @@ import { Icon, type IconName } from "@/components/icons";
 import { Notice, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { dhakaHour, greeting, shortTaka, tillSummary } from "@/lib/dashboard";
-import { loadDailyCollections } from "@/lib/dashboard-load";
+import { loadDailyCollections, loadLateFees } from "@/lib/dashboard-load";
 import { bnDate, bnShortDay, bnNumber, bnTime, taka, todayDhaka, locale } from "@/lib/format";
 import { APPROVAL_KIND_NAMES, METHOD_NAMES } from "@/lib/labels";
 import { suspiciousActivity } from "@/lib/money-safety";
@@ -68,6 +68,7 @@ function Sparkline({ values }: { values: number[] }) {
   );
 }
 
+const LATE_SHOWN = 200; // names listed; the count and the sum are of all
 const card = "rounded-[20px] border border-line bg-card px-5 py-4.5";
 
 export default async function DashboardPage({ searchParams }: PageProps<"/">) {
@@ -75,7 +76,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const denied = (await searchParams).denied === "1";
   const supabase = await createClient();
 
-  const [dash, dues, recent, approvals, lateFees, days, flags, noPlan, mismatches] = await Promise.all([
+  const [dash, dues, recent, approvals, late, days, flags, noPlan, mismatches] = await Promise.all([
     supabase.rpc("staff_dashboard"),
     supabase.rpc("staff_batch_dues"),
     supabase
@@ -92,11 +93,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       .order("requested_at")
       .limit(3),
     // The nightly run's charges (it runs at 01:00 Dhaka, so they carry today's date).
-    supabase
-      .from("late_fee_charges")
-      .select("installment_id, tier, amount, students(id, full_name, student_code)")
-      .eq("charged_on", todayDhaka())
-      .limit(200),
+    loadLateFees(todayDhaka()),
     loadDailyCollections(),
     can(staff.role, "approve") ? supabase.rpc("suspicious_activity") : null,
     // Active students with no fee plan yet: nothing will be charged to them until they get one.
@@ -108,7 +105,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       ? supabase.from("online_payments").select("id", { count: "exact", head: true }).not("mismatch_at", "is", null).is("resolved_at", null)
       : null,
   ]);
-  for (const r of [dash, dues, recent, approvals, lateFees]) {
+  for (const r of [dash, dues, recent, approvals]) {
     if (r.error) throw new Error(r.error.message);
   }
   const d = dash.data as unknown as Dashboard;
@@ -135,7 +132,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
 
   const topDues = [...(dues.data ?? [])].sort((a, b) => Number(b.due_amount) - Number(a.due_amount)).slice(0, 5);
   const maxDue = Math.max(...topDues.map((b) => Number(b.due_amount)), 1);
-  const late = lateFees.data ?? [];
   // Red flags are a help, not the page: if they cannot be read, the dashboard still opens.
   if (flags?.error) console.error("suspicious_activity:", flags.error.message);
   const redFlags = flags && !flags.error ? suspiciousActivity(flags.data) : null;
@@ -187,7 +183,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
             {say("Late fees added tonight: ", "আজ রাতে বিলম্ব ফি যোগ হয়েছে: ")}<b>{say(`on ${bnNumber(late.length)} ${plural(bnNumber(late.length), "instalment", "instalments")}`, `${bnNumber(late.length)}টা কিস্তিতে`)}</b>{say(", in all ", ", মোট ")}<b>{taka(late.reduce((sum, x) => sum + Number(x.amount), 0))}</b>{say(" · List", " · তালিকা")}
           </summary>
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {late.map((x) =>
+            {late.slice(0, LATE_SHOWN).map((x) =>
               x.students ? (
                 <li key={`${x.installment_id}-${x.tier}`}>
                   <Link href={`/students/${x.students.id}`} className={btn.link}>
@@ -197,6 +193,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
                 </li>
               ) : null,
             )}
+            {late.length > LATE_SHOWN ? <li className="text-muted">{say(`${bnNumber(late.length - LATE_SHOWN)} more`, `আরও ${bnNumber(late.length - LATE_SHOWN)}টা`)}</li> : null}
           </ul>
         </details>
       ) : null}

@@ -4,6 +4,7 @@ import { bnDate, bnNumber, taka } from "@/lib/format";
 import { shortTaka } from "@/lib/dashboard";
 import { HEAT, heatStep } from "@/lib/report-view";
 import { daysBetween } from "@/lib/reports";
+import { csvPhone } from "@/lib/student-list";
 import { createClient } from "@/lib/supabase/server";
 import { plural, say } from "@/lib/say";
 import { AGING_LABEL, loadInsights } from "./insights";
@@ -126,8 +127,8 @@ export async function DuesReport({ sp, today, canSms }: { sp: Record<string, str
             ...d.rows.map((r) => [
               r.student_code,
               r.full_name,
-              r.phone ?? "",
-              r.guardian_phone ?? "",
+              csvPhone(r.phone),
+              csvPhone(r.guardian_phone),
               r.course ?? "",
               r.batch ?? "",
               n(r.balance),
