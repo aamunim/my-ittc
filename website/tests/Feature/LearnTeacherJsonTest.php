@@ -6,6 +6,9 @@ use App\Models\Learn\Answer;
 use App\Models\Learn\Attempt;
 use App\Models\Learn\BankQuestion;
 use App\Models\Learn\Batch;
+use App\Models\Learn\ClassCover;
+use App\Models\Learn\ClassLink;
+use App\Models\Learn\ClassOff;
 use App\Models\Learn\ClassTime;
 use App\Models\Learn\File;
 use App\Models\Learn\Grade;
@@ -205,5 +208,61 @@ class LearnTeacherJsonTest extends LearnTestCase
     private function pdf(string $name): File
     {
         return File::keep(UploadedFile::fake()->createWithContent($name, '%PDF-1.4 x'), ['pdf']);
+    }
+
+    public function test_a_teacher_gives_the_link_of_an_online_class(): void
+    {
+        $this->travelTo('2027-01-05 09:15:00'); // a Tuesday
+        $class = ClassTime::create(['subject_id' => $this->subject->id, 'weekday' => 2, 'starts_at' => '10:00', 'ends_at' => '11:00', 'room' => '201']);
+        $to = "learn/routine/$class->id/2027-01-05";
+        $this->getJson('/learn')->assertJson(['classes' => [['link' => $to, 'linked' => false, 'join' => null]]]);
+        $form = $this->getJson("/$to")->assertOk()->assertJson(['page' => 'teacher.edit-link', 'send' => $to, 'sub' => 'Psychology, Tuesday 5 January, 10:00 AM'])->json();
+        $this->assertSame([['link', ''], ['for', 'week']], array_map(fn ($f) => [$f['name'], $f['value']], $form['fields']));
+        $this->postJson("/$to", ['link' => 'the usual room', 'for' => 'week'])->assertUnprocessable()->assertJsonValidationErrors('link');
+        $this->postJson("/$to", ['link' => 'http://meet.example.com/a', 'for' => 'week'])->assertUnprocessable();
+        // Without its https://, for every week.
+        $this->postJson("/$to", ['link' => ' meet.example.com/abc ', 'for' => 'week'])->assertOk()->assertJson(['ok' => 'The link is saved.', 'to' => 'learn/routine?from=2027-01-05']);
+        $this->assertSame('https://meet.example.com/abc', $class->fresh()->link);
+        // A whole invitation, for one day.
+        $this->postJson("/$to", ['link' => "Join the meeting\nhttps://zoom.example.com/j/9?pwd=x.\nPasscode: 1", 'for' => 'day'])->assertOk();
+        $this->assertSame('https://meet.example.com/abc', $class->fresh()->link);
+        $this->getJson('/learn')->assertJson(['classes' => [['linked' => true, 'join' => 'https://zoom.example.com/j/9?pwd=x']]]);
+        $this->getJson("/$to")->assertJsonPath('fields.1.value', 'day')->assertJsonPath('fields.0.value', 'https://zoom.example.com/j/9?pwd=x');
+        $this->get('/learn/routine?from=2027-01-12')->assertOk()->assertSee('Change the class link');
+        $this->getJson("/learn/routine/$class->id/2027-01-12")->assertJsonPath('fields.0.value', 'https://meet.example.com/abc')->assertJsonPath('fields.1.value', 'week');
+        $this->as($this->one)->get('/learn')->assertSee('zoom.example.com')->assertDontSee('class link');
+        $this->get("/$to")->assertNotFound();
+        // Not online on that day, though it is on others; then as on the others again.
+        $this->as($this->me)->postJson("/$to", ['link' => '', 'for' => 'day'])->assertJson(['ok' => 'The class is not online now.']);
+        $this->getJson('/learn')->assertJson(['classes' => [['linked' => false, 'join' => null, 'sub' => 'Room 201, starts in 45 minutes']]]);
+        $this->postJson("/$to", ['link' => 'https://meet.example.com/abc', 'for' => 'day'])->assertOk();
+        $this->assertSame(0, ClassLink::count());
+
+        // Who stands in gives a link for that day only, and it goes when the class is given back.
+        $other = $this->teacher(['name_en' => 'Another Teacher', 'phone' => '01700000001']);
+        ClassCover::put($class, today(), $other);
+        $this->getJson("/$to")->assertNotFound();
+        $this->as($other)->getJson("/$to")->assertJsonCount(1, 'fields')->assertJson(['note' => 'It is for this day only.']);
+        $this->get("/$to")->assertOk()->assertSee('It is for this day only.')->assertDontSee('name="for"', false);
+        $this->postJson("/$to", ['link' => 'https://meet.example.com/other', 'for' => 'week'])->assertOk();
+        $this->assertSame(['https://meet.example.com/abc', 'https://meet.example.com/other'], [$class->fresh()->link, ClassLink::sole()->link]);
+        $this->getJson("/learn/routine/$class->id/2027-01-12")->assertNotFound();
+        ClassCover::put($class, today(), null);
+        $this->assertSame(0, ClassLink::count());
+
+        // The office's change is for every week, and for the days that had their own.
+        $this->as($this->me)->postJson("/$to", ['link' => 'https://meet.example.com/day', 'for' => 'day'])->assertOk();
+        $this->staff()->get("/staff/lms/routine/class/$class->id?day=2027-01-05")->assertOk()->assertSee('শিক্ষক আলাদা লিংক দিয়েছেন')->assertSee('meet.example.com/abc');
+        $this->staff()->post("/staff/lms/routine/class/$class->id", ['subject_id' => $this->subject->id, 'every' => 'week', 'weekday' => 2, 'starts_at' => '10:00', 'ends_at' => '11:00', 'link' => 'https://meet.example.com/abc'])->assertSessionHasNoErrors();
+        $this->assertSame(1, ClassLink::count());
+        $this->staff()->post("/staff/lms/routine/class/$class->id", ['subject_id' => $this->subject->id, 'every' => 'week', 'weekday' => 2, 'starts_at' => '10:00', 'ends_at' => '11:00', 'link' => 'https://meet.example.com/new'])->assertSessionHasNoErrors();
+        $this->assertSame(0, ClassLink::count());
+        // Neither when it is cancelled nor when it is over.
+        ClassOff::create(['class_id' => $class->id, 'day' => '2027-01-05']);
+        $this->as($this->me)->getJson("/$to")->assertNotFound();
+        ClassOff::query()->delete();
+        $this->travelTo('2027-01-05 11:30:00');
+        $this->postJson("/$to", ['link' => '', 'for' => 'week'])->assertNotFound();
+        $this->getJson('/learn')->assertJson(['classes' => [['link' => null]]]);
     }
 }

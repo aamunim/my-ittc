@@ -136,9 +136,10 @@ class OfficeLearnController extends OfficeController
     {
         self::falling($class, $day);
         $off = $class->offs()->whereDate('day', $day)->first();
+        $own = $class->links()->whereDate('day', $day)->first();
 
         return $this->form($class->subject->t('name'), "classes/$class->id/$day", [
-            self::field('text', 'link', __('Link of the online class'), $class->link, $class->on_day ? null : __('It stays for every week, until it is changed. Empty: the class is not online.'), 500),
+            self::field('text', 'link', __('Link of the online class'), $own ? $own->link : $class->link, $class->on_day ? null : __('It stays for every week, until it is changed. Empty: the class is not online.'), 500),
             self::field('choice', 'held', __('On this day'), $off ? '0' : '1', options: [['1', __('The class is held')], ['0', __('The class is cancelled')]]),
             self::field('text', 'why', __('Why, if you like'), $off?->why, __('Its trainees and teacher are told.'), 200, on: ['held', '0']),
         ], sub: collect([self::day($day), ClassTime::time($class->starts_at), $class->batch?->label()])->filter()->join(', '));
@@ -149,8 +150,9 @@ class OfficeLearnController extends OfficeController
         $on = self::falling($class, $day);
         $data = $request->validate(['link' => 'nullable|string|max:500|url:https', 'held' => 'required|boolean', 'why' => 'nullable|string|max:200'], [], ['link' => __('Link of the online class')]);
         $name = $class->subject->t('name');
-        if (($data['link'] ?? null) !== $class->link) {
-            $class->update(['link' => $data['link'] ?? null]);
+        $own = $class->links()->whereDate('day', $on)->first();
+        if (($data['link'] ?? null) !== ($own ? $own->link : $class->link)) {
+            $class->putLink($data['link'] ?? null);
             Activity::log('changed', __('LMS routine: :name', ['name' => $name]));
         }
         $off = $class->offs()->whereDate('day', $on)->exists();

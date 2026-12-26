@@ -99,6 +99,9 @@ data class Lecture(
     val join: String? = null,
     /** For its teacher: the page of its roll. */
     val call: String? = null,
+    /** For its teacher: the form of its online link, and whether it has one. */
+    val link: String? = null,
+    val linked: Boolean = false,
     val tag: String? = null,
     val tone: String = "",
 )

@@ -45,6 +45,8 @@ class ClassCover extends Model
             (bool) $was => $was->update(['teacher_id' => $to->id]),
             default => $class->covers()->create(['day' => $day, 'teacher_id' => $to->id]),
         };
+        // The link of that day was the room of whoever had it before.
+        $class->links()->whereDate('day', $day)->delete();
         if ($day->isPast() && ! $day->isToday()) {
             return true;
         }

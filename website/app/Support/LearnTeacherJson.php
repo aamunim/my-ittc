@@ -93,6 +93,14 @@ class LearnTeacherJson extends LearnJson
             + ['ask' => __('Was this class not recorded? Then it is not asked for any more.')];
     }
 
+    protected static function pageEditLink(array $d): array
+    {
+        return self::form(__('Link of the online class'), "learn/routine/{$d['class']->id}/".$d['day']->toDateString(), __('Save'), [
+            self::field('text', 'link', __('Link'), $d['class']->link, __('From Google Meet, Zoom or another. Empty: the class is not online.'), 2000),
+            ...($d['choices'] ? [self::field('choice', 'for', __('For which days'), $d['for'], options: $d['choices'])] : []),
+        ], note: $d['note'], sub: $d['about']);
+    }
+
     /** What the office's form in the app has too. */
     public static function recordingFields(Recording $r): array
     {
@@ -384,6 +392,7 @@ class LearnTeacherJson extends LearnJson
     {
         return array_map(fn ($line, $c) => [
             'sub' => collect([$c->batch?->label(), $c->place(), $c->insteadOf(), $c->off?->why, $c->stands($date)->in])->filter()->join(', '),
+            'link' => $c->takesLink($date) ? "learn/routine/$c->id/$date" : null, 'linked' => (bool) $c->link,
             'call' => ! $c->off && $date <= today()->toDateString() ? self::call($c, $date) : null,
         ] + $line, parent::classes($classes, $date), $classes->values()->all());
     }

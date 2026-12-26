@@ -172,7 +172,7 @@ internal fun Parts(parts: List<Part>, onOpen: (String) -> Unit) {
 
 /** The classes of one day, by the clock. */
 @Composable
-internal fun Classes(classes: List<Lecture>, onJoin: (String) -> Unit, onCall: (String) -> Unit) {
+internal fun Classes(classes: List<Lecture>, onJoin: (String) -> Unit, onOpen: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
     Card(padding = 0) {
         classes.forEachIndexed { i, one ->
@@ -191,6 +191,12 @@ internal fun Classes(classes: List<Lecture>, onJoin: (String) -> Unit, onCall: (
                 Column(Modifier.weight(1f).then(dim)) {
                     Text(one.title, color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp, textDecoration = if (one.off) TextDecoration.LineThrough else null)
                     if (one.sub.isNotEmpty()) Text(one.sub, color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp)
+                    if (one.link != null) {
+                        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onOpen(one.link) }.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(AppIcons.Link, contentDescription = null, Modifier.size(16.dp), tint = c.primary)
+                            Text(if (one.linked) say("Change the class link") else say("Add a class link"), color = c.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                        }
+                    }
                 }
                 // One over the other: beside them the name keeps its room.
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
@@ -200,7 +206,7 @@ internal fun Classes(classes: List<Lecture>, onJoin: (String) -> Unit, onCall: (
                         }
                     }
                     if (one.call != null) {
-                        Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(c.primary.copy(alpha = 0.12f)).clickable(role = Role.Button, onClickLabel = say("Call the roll")) { onCall(one.call) }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(c.primary.copy(alpha = 0.12f)).clickable(role = Role.Button, onClickLabel = say("Call the roll")) { onOpen(one.call) }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                             Text(say("Roll"), color = c.primary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     } else if (one.join == null) {

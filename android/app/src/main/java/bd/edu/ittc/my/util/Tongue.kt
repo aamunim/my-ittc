@@ -415,6 +415,8 @@ internal val BANGLA = mapOf(
     "Teaching" to "পাঠদান",
     "Attendance" to "হাজিরা",
     "Join" to "যোগ দিন",
+    "Add a class link" to "ক্লাসের লিংক দিন",
+    "Change the class link" to "ক্লাসের লিংক বদলান",
     "1 answer" to "১টি উত্তর",
     "1 lesson" to "১টি পাঠ",
     "A spoken answer" to "মুখে বলা উত্তর",
