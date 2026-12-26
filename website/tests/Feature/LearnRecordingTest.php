@@ -197,6 +197,14 @@ class LearnRecordingTest extends LearnTestCase
         $this->app()->post("/$to", ['link' => 'nothing', 'held' => '1'])->assertUnprocessable();
         $this->app()->post("/$to", ['link' => 'https://meet.example.com/b', 'held' => '1', 'why' => ''])->assertOk();
         $this->assertSame('https://meet.example.com/b', ClassTime::latest('id')->value('link'));
+        // Another link of that day only is shown, and saved as it is changes nothing.
+        ClassTime::latest('id')->first()->links()->create(['day' => '2027-01-06', 'link' => 'https://meet.example.com/day']);
+        $this->app()->get("/$to")->assertJsonPath('fields.0.value', 'https://meet.example.com/day');
+        $this->app()->post("/$to", ['link' => 'https://meet.example.com/day', 'held' => '1'])->assertOk();
+        $this->assertSame('https://meet.example.com/b', ClassTime::latest('id')->value('link'));
+        $this->app()->post("/$to", ['link' => 'https://meet.example.com/c', 'held' => '1'])->assertOk();
+        $this->assertSame(0, ClassTime::latest('id')->first()->links()->count());
+        $this->app()->post("/$to", ['link' => 'https://meet.example.com/b', 'held' => '1'])->assertOk();
         $this->app()->post("/$to", ['link' => 'https://meet.example.com/b', 'held' => '0', 'why' => 'Rain'])->assertOk()->assertJson(['ok' => 'The class is cancelled.']);
         $this->assertSame(['Rain', 2], [ClassOff::sole()->why, Notice::where('kind', 'off')->count()]);
         $this->app()->get('/staff/app/lms/classes')->assertJsonPath('rows.1.tag', 'Cancelled');

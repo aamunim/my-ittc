@@ -51,6 +51,11 @@ class ClassTime extends Model
         return $this->hasMany(ClassCover::class, 'class_id')->orderBy('day');
     }
 
+    public function links(): HasMany
+    {
+        return $this->hasMany(ClassLink::class, 'class_id')->orderBy('day');
+    }
+
     /** The classes this one goes to: a trainee's batch, or what a teacher takes. */
     public static function of(Student|Teacher $who): Builder
     {
@@ -71,7 +76,7 @@ class ClassTime extends Model
         $holidays = Holiday::between($from, $from->addDays($count - 1))->get();
         $who = $of instanceof Teacher ? $of : null;
         $of = $who ? static::where(fn ($q) => $q->whereIn('id', static::of($who)->select('id'))->orWhereHas('covers', fn ($q) => $then($q)->where('teacher_id', $who->id))) : $of;
-        $all = $of->with(['subject.teachers', 'teacher', 'batch', 'offs' => $then, 'covers' => fn ($q) => $then($q)->with('teacher')])->orderBy('starts_at')->orderBy('id')->get();
+        $all = $of->with(['subject.teachers', 'teacher', 'batch', 'offs' => $then, 'links' => $then, 'covers' => fn ($q) => $then($q)->with('teacher')])->orderBy('starts_at')->orderBy('id')->get();
 
         return collect(range(0, $count - 1))->mapWithKeys(function ($i) use ($from, $all, $holidays, $who) {
             $day = $from->addDays($i);
@@ -82,6 +87,9 @@ class ClassTime extends Model
                 $one = clone $c;
                 $one->off = $c->offs->first(fn ($o) => $o->day->isSameDay($day));
                 $one->cover = $c->covers->first(fn ($o) => $o->day->isSameDay($day));
+                if ($own = $c->links->first(fn ($o) => $o->day->isSameDay($day))) {
+                    $one->setAttribute('link', $own->link)->syncOriginalAttribute('link');
+                }
                 // An extra class of that day was put there on purpose.
                 if ($holiday && ! $c->on_day) {
                     $one->holiday = $holiday;
@@ -138,6 +146,14 @@ class ClassTime extends Model
         return ! $this->off && $this->falls(today()) && $this->starts_at <= $now && $now < $this->ends_at;
     }
 
+    /** Gives it this link from now on, in place of those of single days ahead too. Says whether anything changed. */
+    public function putLink(?string $link): bool
+    {
+        $gone = $this->links()->whereDate('day', '>=', today())->delete();
+
+        return $this->update(['link' => $link]) && $this->wasChanged('link') || $gone > 0;
+    }
+
     /** How it stands on this day (Y-m-d): over or not, in how many minutes it starts, and whether to join it now. */
     public function stands(string $date): object
     {
@@ -152,6 +168,12 @@ class ClassTime extends Model
             'in' => $in !== null && $in <= 60 ? trans_choice('starts in :n minute|starts in :n minutes', $in, ['n' => Local::digits($in)]) : null,
             'join' => ! $this->off && $this->link && $isToday && $clock < $this->ends_at ? $this->link : null,
         ];
+    }
+
+    /** Whether its teacher can still give it a link for this day (Y-m-d). */
+    public function takesLink(string $date): bool
+    {
+        return ! $this->off && ! $this->stands($date)->past;
     }
 
     public static function time(string $at): string

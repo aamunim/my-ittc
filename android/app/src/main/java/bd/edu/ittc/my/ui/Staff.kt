@@ -108,7 +108,7 @@ internal fun staffPage(path: String, leaf: Leaf, s: Place): Boolean {
         "call" -> CallPage(path, leaf, s)
         "teaching" -> TraineesPage(path, leaf, s)
         "observe" -> ObservePage(path, leaf, s)
-        "edit-task", "edit-quiz", "edit-bank", "edit-lesson", "edit-material", "edit-recording" -> FormPage(path, leaf, s)
+        "edit-task", "edit-quiz", "edit-bank", "edit-lesson", "edit-material", "edit-recording", "edit-link" -> FormPage(path, leaf, s)
         "repo.index" -> RepoPage(path, leaf, s)
         "repo.subject" -> RepoSubjectPage(path, leaf, s)
         "repo.edit" -> FormPage(path, leaf, s)

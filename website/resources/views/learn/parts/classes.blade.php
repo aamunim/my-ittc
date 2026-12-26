@@ -5,7 +5,7 @@
         @php $at = $c->stands($date); $state = $came[$c->id] ?? null; @endphp
         <li @class([$c->subject->colour(), 'now' => $at->now, 'cut' => $c->off, 'past' => $at->past])>
             <time>{{ ClassTime::time($c->starts_at) }}<small>{{ ClassTime::time($c->ends_at) }}</small></time>
-            <div><b>{{ $c->subject->t('name') }}</b><small>{{ collect([$me->isTeacher() ? $c->batch?->label() : $c->takenBy(), $c->place(), $me->isTeacher() ? $c->insteadOf() : null, $c->off?->why, $at->in])->filter()->join(', ') }}</small></div>
+            <div><b>{{ $c->subject->t('name') }}</b><small>{{ collect([$me->isTeacher() ? $c->batch?->label() : $c->takenBy(), $c->place(), $me->isTeacher() ? $c->insteadOf() : null, $c->off?->why, $at->in])->filter()->join(', ') }}</small>@if ($me->isTeacher() && $c->takesLink($date))<a class="online" href="{{ route('learn.class.link', [$c->id, $date]) }}"><x-icon name="link"/>{{ $c->link ? __('Change the class link') : __('Add a class link') }}</a>@endif</div>
             @if ($c->off)<span class="tag r">{{ __('Cancelled') }}</span>
             @elseif ($at->join)<a class="btn sm blue" href="{{ $at->join }}" target="_blank" rel="noopener noreferrer">{{ __('Join') }}</a>
             @elseif ($at->now)<span class="tag y">{{ __('Now') }}</span>

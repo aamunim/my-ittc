@@ -751,7 +751,7 @@ class LearnTest {
     }
 
     @Test fun `a teacher's pages are the app's own`() {
-        listOf("learn/work/edit", "learn/work/edit/4", "learn/work/paper/9", "learn/quizzes/edit?subject=2", "learn/quizzes/bank", "learn/quizzes/bank/2", "learn/quizzes/bank/2/7", "learn/subjects/2/edit-lesson", "learn/subjects/2/edit-material/8?lesson=1", "learn/attendance/5/2026-12-23", "learn/teaching/portfolio", "learn/teaching/portfolio/3", "learn/teaching/observe/3", "learn/teaching/observe/3/9").forEach { assertTrue(it, isDrawn(it)) }
+        listOf("learn/work/edit", "learn/work/edit/4", "learn/work/paper/9", "learn/quizzes/edit?subject=2", "learn/quizzes/bank", "learn/quizzes/bank/2", "learn/quizzes/bank/2/7", "learn/subjects/2/edit-lesson", "learn/subjects/2/edit-material/8?lesson=1", "learn/attendance/5/2026-12-23", "learn/routine/5/2026-12-23", "learn/teaching/portfolio", "learn/teaching/portfolio/3", "learn/teaching/observe/3", "learn/teaching/observe/3/9").forEach { assertTrue(it, isDrawn(it)) }
     }
 
     @Test fun `common questions, a whole notice and the result sheet`() {

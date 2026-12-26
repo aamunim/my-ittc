@@ -23,7 +23,7 @@
             <label class="fld" data-for="once"><span>{{ __('Date') }}</span><input type="date" name="on_day" value="{{ old('on_day', $c->on_day?->toDateString() ?? (Calendar::day(request('on'))?->toDateString())) }}"></label></div>
         <div class="two-of"><label class="fld"><span>{{ __('Begins') }}</span><input type="time" name="starts_at" value="{{ old('starts_at', $c->starts_at) }}" required></label><label class="fld"><span>{{ __('Ends') }}</span><input type="time" name="ends_at" value="{{ old('ends_at', $c->ends_at) }}" required></label></div>
         <label class="fld"><span>{{ __('Room') }}</span><input name="room" value="{{ old('room', $c->room) }}" maxlength="100"></label>
-        <label class="fld"><span>{{ __('Link, for an online class') }}</span><input name="link" value="{{ old('link', $c->link) }}" placeholder="https://meet.google.com/…" maxlength="500"></label>
+        <label class="fld"><span>{{ __('Link, for an online class') }}</span><input name="link" value="{{ old('link', $c->link) }}" placeholder="https://meet.google.com/…" maxlength="500">@if ($day && $c->exists && $c->links()->whereDate('day', $day)->exists())<small>{{ __('On this day the teacher has given another link. A change here is for every week, that day too.') }}</small>@endif</label>
     </div>
     <footer><button class="btn">{{ $c->exists ? __('Save') : __('Add the class') }}</button>@if ($c->exists)<button class="btn line danger" form="drop">{{ __('Delete from the routine') }}</button>@endif</footer>
 </form>

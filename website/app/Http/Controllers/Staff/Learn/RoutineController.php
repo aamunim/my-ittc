@@ -178,8 +178,11 @@ class RoutineController extends Controller
         $weekly = $data['every'] === 'week';
         unset($data['every']);
         $class->fill(['weekday' => $weekly ? $data['weekday'] : null, 'on_day' => $weekly ? null : $data['on_day']] + $data)->save();
+        if (! $new && $class->wasChanged('link')) {
+            $class->putLink($class->link);
+        }
         // Days off that no longer fall on it.
-        $class->offs()->get()->concat($class->covers()->get())->reject(fn ($off) => $class->falls($off->day))->each->delete();
+        $class->offs()->get()->concat($class->covers()->get())->concat($class->links()->get())->reject(fn ($off) => $class->falls($off->day))->each->delete();
         Activity::log($new ? 'added' : 'changed', __('LMS routine: :name', ['name' => $class->subject->t('name')]));
 
         return redirect()->route('staff.lms.routine', array_filter(['batch' => $class->batch_id, 'from' => $class->on_day?->toDateString()]))->with('ok', $new ? __('The class is added.') : __('Saved.'));

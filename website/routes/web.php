@@ -497,6 +497,7 @@ $learn = function () {
     });
     Route::middleware('learn:teacher')->group(function () {
         Route::match(['get', 'post'], 'attendance/{class}/{date}', [AttendanceController::class, 'call'])->whereNumber('class')->where('date', '20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])')->name('call');
+        Route::match(['get', 'post'], 'routine/{class}/{date}', [TodayController::class, 'link'])->whereNumber('class')->where('date', '20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])')->name('class.link');
         Route::match(['get', 'post'], 'teaching/observe/{student}/{id?}', [TeachingController::class, 'observe'])->whereNumber(['student', 'id'])->name('observe');
         Route::put('marks/{subject}/{batch}', [GradeController::class, 'save'])->whereNumber(['subject', 'batch'])->name('marks.save');
         Route::controller(QuizController::class)->prefix('quizzes')->whereNumber(['id', 'subject'])->group(function () {

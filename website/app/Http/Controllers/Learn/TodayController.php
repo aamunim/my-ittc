@@ -21,12 +21,14 @@ use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Task;
 use App\Support\AppApi;
+use App\Support\Calendar;
 use App\Support\Learn;
 use App\Support\Local;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class TodayController extends Controller
@@ -76,6 +78,39 @@ class TodayController extends Controller
         $me = Learn::me();
 
         return view('learn.routine', ['from' => $from, 'days' => ClassTime::days($me->isTeacher() ? $me : ClassTime::of($me), $from, 7), 'holidays' => Holiday::between(today(), today()->addDays(60))->get()]);
+    }
+
+    /** A teacher's own link for a class of the routine: of every week, or of this day only. */
+    public function link(Request $request, int $class, string $date): View|RedirectResponse
+    {
+        $day = Calendar::day($date);
+        $one = $day ? ClassTime::days(Learn::me(), $day, 1)->first()->firstWhere('id', $class) : null;
+        abort_if(! $one?->takesLink($date), 404);
+        $class = ClassTime::findOrFail($class);
+        // One who stands in has the class on this day only.
+        $free = ! $class->on_day && ! $one->cover;
+        if ($request->isMethod('GET')) {
+            return view('learn.teacher.edit-link', ['class' => $one, 'day' => $day, 'for' => $class->links()->whereDate('day', $day)->exists() ? 'day' : 'week',
+                'about' => collect([$one->subject->t('name'), $one->batch?->label(), Learn::day($day).' '.Local::shortDate($day), ClassTime::time($one->starts_at)])->filter()->join(', '),
+                'choices' => $free ? [['week', __('Every week, until it is changed')], ['day', __('Only :day', ['day' => Local::shortDate($day)])]] : [],
+                'note' => $free ? null : __('It is for this day only.')]);
+        }
+        // What Meet and Zoom copy is a whole invitation, or an address without its https://.
+        $given = is_string($given = $request->input('link')) ? trim($given) : '';
+        $given = preg_match('~https://[^\s<>"]+~i', $given, $m) ? rtrim($m[0], '.,)') : (preg_match('~^[a-z\d-]+(\.[a-z\d-]+)+/\S+$~i', $given) ? "https://$given" : $given);
+        $request->merge(['link' => $given === '' ? null : $given]);
+        $data = $request->validate(['link' => 'nullable|string|max:500|url:https', 'for' => [$free ? 'required' : 'nullable', Rule::in(['week', 'day'])]], [], ['link' => __('Link of the online class'), 'for' => __('For which days')]);
+        $link = $data['link'] ?? null;
+        if ($class->on_day || ($free && $data['for'] === 'week')) {
+            $class->update(['link' => $link]);
+            $class->links()->whereDate('day', $day)->delete();
+        } elseif ($link === $class->link) {
+            $class->links()->whereDate('day', $day)->delete();
+        } else {
+            ($class->links()->whereDate('day', $day)->first() ?? $class->links()->make(['day' => $day]))->fill(['link' => $link])->save();
+        }
+
+        return redirect()->route('learn.routine', ['from' => $day->toDateString()])->with('ok', $link ? __('The link is saved.') : __('The class is not online now.'));
     }
 
     /** Where to go on: the lesson last opened and not finished, or the first that is not. */
