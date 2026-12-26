@@ -3,6 +3,7 @@
 import { requireRole } from "@/lib/auth";
 import { CAN } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { SMS_AT_ONCE } from "@/lib/sms";
 import { say } from "@/lib/say";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -49,7 +50,7 @@ export async function queueReminders(
     ...new Set(studentIds.filter((x) => typeof x === "string" && UUID.test(x))),
   ];
   if (!ids.length) return { ok: false, message: ERRORS.no_students };
-  if (ids.length > 500) return { ok: false, message: ERRORS.too_many };
+  if (ids.length > SMS_AT_ONCE) return { ok: false, message: ERRORS.too_many };
   if (typeof template !== "string" || !template.trim() || template.length > 600)
     return { ok: false, message: ERRORS.invalid_template };
   if (!UUID.test(requestId))

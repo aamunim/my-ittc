@@ -43,6 +43,9 @@ export const SMS_PROVIDERS = [
   },
 ] as const;
 
+/** The most people one list may have (queue_due_reminders). */
+export const SMS_AT_ONCE = 500;
+
 export const SMS_PLACEHOLDERS: { key: string; label: string }[] = [
   { key: "{name}", get label() {
     return say("The student's name", "স্টুডেন্টের নাম");

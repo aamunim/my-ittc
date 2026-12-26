@@ -131,12 +131,12 @@ export default async function RegisterPage({ searchParams }: PageProps<"/receipt
 
       <form id="register-book" action="/receipts/register" className="flex flex-wrap items-end gap-2 print:hidden">
         <FormAutoSubmit formId="register-book" />
-        <label className="flex flex-col gap-1 text-[13px] text-muted">
+        <label className="flex max-w-full min-w-0 flex-col gap-1 text-[13px] text-muted">
           {say("Series and year", "সিরিজ ও সাল")}
           <select
             name="book"
             defaultValue={`${s.id}:${y.year}`}
-            className="h-10 rounded-lg border border-line bg-card px-2 text-[15px] text-ink"
+            className="h-10 max-w-full rounded-lg border border-line bg-card px-2 text-[15px] text-ink"
           >
             {books.map((b) => (
               <option key={`${b.s.id}:${b.y.year}`} value={`${b.s.id}:${b.y.year}`}>
