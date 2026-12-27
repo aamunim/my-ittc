@@ -26,6 +26,12 @@ describe("settings status", () => {
     expect(s.gateway).toBe(false);
     expect(s.receipt).toBe(true);
   });
+  it("EPS is ready only with all five of its details", () => {
+    const eps = { ...base.gateway, gateway: "eps" as const, eps_merchant_hint: "…123", eps_store_hint: "…456", eps_username_hint: "…com", has_eps_password: true, has_eps_hash_key: true };
+    expect(sectionReady({ ...base, gateway: eps }).gateway).toBe(true);
+    expect(sectionReady({ ...base, gateway: { ...eps, has_eps_hash_key: false } }).gateway).toBe(false);
+    expect(sectionReady({ ...base, gateway: { ...eps, eps_store_hint: null } }).gateway).toBe(false);
+  });
 
   it("does not call security ready without the key or with staff missing 2FA", () => {
     expect(sectionReady({ ...base, hasKey: false, staff2fa: null }).security).toBe(false);

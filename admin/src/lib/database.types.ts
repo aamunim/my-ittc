@@ -54,6 +54,7 @@ export type Database = {
           institution_address: string | null;
           institution_logo: string | null;
           moneybag_live: boolean;
+          eps_live: boolean;
           online_gateway: string;
           online_payment_enabled: boolean;
           sslcommerz_live: boolean;
@@ -1147,6 +1148,7 @@ export type Database = {
           bank_tran_id: string | null;
           card_type: string | null;
           charge: number;
+          checked_at: string | null;
           created_at: string;
           finished_at: string | null;
           gateway: string;
@@ -2383,6 +2385,10 @@ export type Database = {
           p_reason: string;
         };
         Returns: Json;
+      };
+      save_eps_settings: {
+        Args: { p_live: boolean; p_merchant_id?: string; p_store_id?: string; p_username?: string; p_password?: string; p_hash_key?: string };
+        Returns: undefined;
       };
       save_payment_gateway: {
         Args: {

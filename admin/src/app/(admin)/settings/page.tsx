@@ -383,7 +383,7 @@ export default async function SettingsPage({
           {section === "gateway" ? (
             <>
               <p className="text-sm text-muted">
-                {say("SSLCommerz or Moneybag: choose the one you will use and enter the details from its portal. Test in the sandbox first.", "SSLCommerz বা Moneybag: যেটা দিয়ে টাকা নেবেন সেটা বাছুন, আর তাদের পোর্টাল থেকে পাওয়া তথ্য এখানে দিন। প্রথমে sandbox-এ পরীক্ষা করে নিন।")}
+                {say("SSLCommerz, Moneybag or EPS: choose the one you will use and enter the details from its portal. Test in the sandbox first.", "SSLCommerz, Moneybag বা EPS: যেটা দিয়ে টাকা নেবেন সেটা বাছুন, আর তাদের পোর্টাল থেকে পাওয়া তথ্য এখানে দিন। প্রথমে sandbox-এ পরীক্ষা করে নিন।")}
               </p>
               <Card className="p-5">
                 <GatewayForm

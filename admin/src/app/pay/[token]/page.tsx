@@ -6,6 +6,7 @@ import { Notice } from "@/components/ui";
 import { taka } from "@/lib/format";
 import { getInstitution } from "@/lib/institution-load";
 import { PAY_TOKEN, PAY_TRAN, appReturnUrl, toPayInfo, toPayResult } from "@/lib/pay";
+import { checkOpenPayments } from "@/lib/pay-check";
 import { createClient } from "@/lib/supabase/server";
 import { say } from "@/lib/say";
 import { PayForm } from "./pay-form";
@@ -15,20 +16,25 @@ export function generateMetadata(): Metadata {
 }
 
 // Public: the link staff send a student. Shows a masked name and what is owed; pays through
-// the gateway chosen in Settings (SSLCommerz or Moneybag), which brings the student back here
+// the gateway chosen in Settings (SSLCommerz, Moneybag or EPS), which brings the student back here
 // with ?tran= after paying.
 export default async function PayPage({ params, searchParams }: PageProps<"/pay/[token]">) {
   const { token } = await params;
   const tran = (await searchParams).tran;
   const supabase = await createClient();
   const valid = PAY_TOKEN.test(token);
-  const [info, result, institution] = await Promise.all([
-    valid ? supabase.rpc("pay_link_info", { p_token: token }).then((r) => toPayInfo(r.data)) : null,
-    valid && typeof tran === "string" && PAY_TRAN.test(tran)
-      ? supabase.rpc("pay_link_result", { p_token: token, p_tran_id: tran }).then((r) => toPayResult(r.data))
-      : null,
-    getInstitution(),
-  ]);
+  const load = () =>
+    Promise.all([
+      valid ? supabase.rpc("pay_link_info", { p_token: token }).then((r) => toPayInfo(r.data)) : null,
+      valid && typeof tran === "string" && PAY_TRAN.test(tran)
+        ? supabase.rpc("pay_link_result", { p_token: token, p_tran_id: tran }).then((r) => toPayResult(r.data))
+        : null,
+    ]);
+  const institutionLoad = getInstitution();
+  let [info, result] = await load();
+  // The student may have paid at EPS and closed the page before coming back.
+  if (info?.unconfirmed && (await checkOpenPayments(token))) [info, result] = await load();
+  const institution = await institutionLoad;
 
   return (
     <main className="flex min-h-screen justify-center p-4 sm:items-center">

@@ -56,6 +56,7 @@ import {
   type Session,
   toSession,
 } from "../_shared/app_api.ts";
+import { epsCheckDue } from "../_shared/eps.ts";
 import { chosenGateway, type Opened, openOrFail, START_ERRORS } from "../_shared/checkout.ts";
 import { type Base, readBase, rpc } from "../_shared/sslcommerz.ts";
 
@@ -382,13 +383,24 @@ async function photo(e: Env, token: string, studentId: string): Promise<Response
   });
 }
 
+// Whether an answer may change once EPS is asked about payments left open.
+function mayBeOpen(part: string, data: unknown): boolean {
+  if (part === "fees") return (data as { online?: { gateway?: unknown } } | null)?.online?.gateway === "eps";
+  return part === "payments" && Array.isArray(data) && data.some((p) => p?.status === "started");
+}
+
 async function idRoutes(e: Env, req: Request, route: NonNullable<ReturnType<typeof idRoute>>): Promise<Response> {
   const token = bearer(req.headers.get("Authorization"));
   if (!token) return fail("unauthorized");
   if (route.kind === "payment") {
     if (req.method !== "GET") return fail("method_not_allowed");
-    const r = await userData(e, token, "app_payment", { p_tran_id: route.tranId });
+    let r = await userData(e, token, "app_payment", { p_tran_id: route.tranId });
     if ("fail" in r) return r.fail;
+    const p = r.data as { status?: unknown; student_id?: unknown } | null;
+    if (p?.status === "started" && typeof p.student_id === "string" && (await epsCheckDue(e, { p_student_id: p.student_id }))) {
+      r = await userData(e, token, "app_payment", { p_tran_id: route.tranId });
+      if ("fail" in r) return r.fail;
+    }
     return r.data ? ok({ payment: r.data }) : fail("not_found");
   }
   if (route.part === "pay") {
@@ -407,8 +419,13 @@ async function idRoutes(e: Env, req: Request, route: NonNullable<ReturnType<type
     "id-card": "app_id_card",
     statement: "app_statement",
   }[route.part];
-  const r = await userData(e, token, fn, { p_student_id: route.studentId });
+  let r = await userData(e, token, fn, { p_student_id: route.studentId });
   if ("fail" in r) return r.fail;
+  // Theirs (the database answered): a payment they left open at EPS may have been paid.
+  if (mayBeOpen(route.part, r.data) && (await epsCheckDue(e, { p_student_id: route.studentId }))) {
+    r = await userData(e, token, fn, { p_student_id: route.studentId });
+    if ("fail" in r) return r.fail;
+  }
   const isObject = r.data !== null && typeof r.data === "object" && !Array.isArray(r.data);
   if (route.part === "fees" || route.part === "statement") return isObject ? ok(r.data) : fail("unavailable");
   if (route.part === "profile") return isObject ? ok({ profile: r.data }) : fail("unavailable");

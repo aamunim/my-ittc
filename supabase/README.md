@@ -59,6 +59,7 @@ migrations and the tests that check them.
 | `20270118090000_app_login_panel` | The panel's side of the app's password sign-in. `staff_app_login()` (any staff) shows one student's state; `staff_app_login_target()` and `staff_app_login_saved()` (super admin, accounts) let the panel's server link the Auth account it made or updated with the service key: only a `@students.invalid` account that is no staff member's and no other student's. Setting a password ends the account's sessions (`auth.sessions`) and links first, so a half-done reset still asks for a new password; a student whose Auth account was deleted gets a new one. `staff_app_login_enable()` and `staff_app_login_unlock()` stop a sign-in or open a lock. `staff_batch_app_logins()` lists a batch; `app_login_overview()` counts for the settings page. Every change is in `audit_log` as action `APP_LOGIN` on the student, never with the password. |
 | `20270201090000_online_payment_checks` | Online payments the office has to look at. `online_payment_mismatch()` (service role) keeps on the attempt what came in when the amount or currency is not the one asked for (`mismatch_*`; no receipt is made); `resolve_online_mismatch()` (super admin, accounts) closes it with a note. `online_payment_recheck_gateway()` lets staff who take payments ask SSLCommerz again. `online_payments_overview()` gives the totals of the panel's Online payments page. |
 | `20270202090000_app_update_ip_website` | `app_settings.app_min_version` can be set from the panel (super admin; below 100000). `ip_lock_website` (off by default, `set_ip_lock_website()`, super admin): with the IP list on, `staff_session_check()` answers `ip_blocked` to the website's Staff only from an address that is not on the list. |
+| `20270204090000_eps` | EPS as a third online gateway (`online_gateway` = `eps`, `eps_live`). `save_eps_settings()` (super admin) keeps its five details in Vault; `gateway_config()` gives them to the edge functions. Each EPS attempt gets a 20-digit number. `online_payment_checks_due()` (service role) names the open attempts to ask EPS about when the student is back, `pay_link_info()` says when there are some (`unconfirmed`), and `gateway_test_allowed()` guards the panel's connection test. |
 
 ## Rules the schema keeps
 
@@ -160,7 +161,7 @@ before every deploy.
 - Filling a receipt's `pdf_path` and `template_version_id` needs the service role (server side
   only); nobody else may update receipts.
 
-## Online payments (SSLCommerz, Moneybag)
+## Online payments (SSLCommerz, Moneybag, EPS)
 
 Two Edge Functions in `functions/` (deployed by the **Deploy database** workflow; `config.toml` turns off their JWT check, because the pay page and SSLCommerz call them without one):
 
@@ -190,6 +191,18 @@ A super admin can choose **Moneybag** instead of SSLCommerz on the same Settings
 - Moneybag's public API has no refunds: refunds stay manual.
 
 Sandbox test: save the sandbox API key on Settings, choose Moneybag and sandbox, switch payments on, open a student's pay link and pay on the Moneybag sandbox page. The receipt appears on the student's page.
+
+### EPS
+
+A super admin can choose **EPS** (Easy Payment System) on the same page, with the merchant ID, store ID, user name, password and hash key EPS gives. The sandbox and live have different ones.
+
+- `pay-start` signs in (`Auth/GetToken`) and opens the payment (`EPSEngine/InitializeEPS`). Every call has an `x-hash` header: HMAC-SHA512 of the user name, or of the payment's number, with the hash key's own characters, in base64. Sandbox `sandboxpgapi.eps.com.bd`; live `pgapi.eps.com.bd`, which EPS's guide does not name: confirm it with EPS before going live.
+- EPS takes a number of digits only, so each EPS attempt has one, kept in `gateway_session_id` and sent as `merchantTransactionId`; our `tran_id` goes along as `CustomerOrderId`.
+- `eps-callback` handles the student's return (`/<token>/<tran_id>/<ok|fail|cancel>`). It asks `EPSEngine/CheckMerchantTransactionStatus`, and only `Success` for that number counts. Then `online_payment_finish()` checks the amount and issues the receipt once.
+- EPS's guide has no notification (IPN); their site describes one, not built here yet. So when a student paid and closed the page, the open attempt is asked about when they next open the pay link or the app (`online_payment_checks_due()`: the last three days, once a minute). Staff can ask from the Online payments page.
+- **Test the connection** on Settings signs in with what is saved. It does not check the merchant and store ID; the first payment does.
+
+Sandbox test: save the sandbox details on Settings, choose EPS and sandbox, press Test the connection, switch payments on, and pay from a student's pay link.
 
 Unit tests for the shared code: `deno test supabase/functions/_shared/`.
 

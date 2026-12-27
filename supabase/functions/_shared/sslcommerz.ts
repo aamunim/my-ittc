@@ -219,12 +219,12 @@ export function queryToTries(json: unknown): { valIds: string[]; ended: "failed"
 }
 
 // Staff asking again: asks the database, as the caller, whether they may.
-export async function askAsStaff(supabaseUrl: string, anonKey: string, auth: string, fn: string, tranId: string): Promise<unknown> {
+export async function askAsStaff(supabaseUrl: string, anonKey: string, auth: string, fn: string, tranId?: string): Promise<unknown> {
   if (!anonKey || !auth.startsWith("Bearer ")) return null;
   const res = await fetch(`${supabaseUrl}/rest/v1/rpc/${fn}`, {
     method: "POST",
     headers: { apikey: anonKey, Authorization: auth, "Content-Type": "application/json" },
-    body: JSON.stringify({ p_tran_id: tranId }),
+    body: JSON.stringify(tranId === undefined ? {} : { p_tran_id: tranId }),
   });
   return res.ok ? await res.json().catch(() => null) : null;
 }

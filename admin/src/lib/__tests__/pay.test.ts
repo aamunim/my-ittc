@@ -9,6 +9,7 @@ const info: PayInfo = {
   enabled: true,
   gateway: "sslcommerz",
   test_mode: false,
+  unconfirmed: false,
   charge_percent: 0,
   installments: [
     { id: "i1", label: "কিস্তি ১", due_on: "2026-12-05", due: 3000 },
@@ -60,6 +61,7 @@ describe("gateway charge", () => {
 describe("gateways", () => {
   it("reads which gateway and whether it is a test", () => {
     expect(toPayInfo({ ...info, gateway: "moneybag", test_mode: true })).toMatchObject({ gateway: "moneybag", test_mode: true });
+    expect(toPayInfo({ ...info, gateway: "eps", unconfirmed: true })).toMatchObject({ gateway: "eps", unconfirmed: true });
     expect(toPayInfo({ ...info, gateway: "other" })?.gateway).toBe("sslcommerz");
   });
   it("sends the student only to a gateway's own page", () => {
@@ -69,6 +71,8 @@ describe("gateways", () => {
     expect(isGatewayPage("http://sandbox.moneybag.com.bd/x")).toBe(false);
     expect(isGatewayPage("https://evilmoneybag.com.bd/x")).toBe(false);
     expect(isGatewayPage("https://moneybag.com.bd.evil.com/x")).toBe(false);
+    expect(isGatewayPage("https://pg.eps.com.bd/PG?data=x")).toBe(true);
+    expect(isGatewayPage("https://steps.com.bd/x")).toBe(false);
     expect(isGatewayPage("not a url")).toBe(false);
   });
 });

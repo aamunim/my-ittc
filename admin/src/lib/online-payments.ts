@@ -8,7 +8,7 @@ type Status = Database["public"]["Enums"]["online_payment_status"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const GATEWAYS = { sslcommerz: "SSLCommerz", moneybag: "Moneybag" } as const;
+export const GATEWAYS = { sslcommerz: "SSLCommerz", moneybag: "Moneybag", eps: "EPS" } as const;
 export type Gateway = keyof typeof GATEWAYS;
 export const gatewayName = (g: string): string => (Object.hasOwn(GATEWAYS, g) ? GATEWAYS[g as Gateway] : g);
 
