@@ -2554,5 +2554,8 @@
     "The phones tell only the place in the app, never who it was. Send what is under Details to whoever makes the app.": "ফোন শুধু অ্যাপের কোথায় হয়েছে তা জানায়, কার ফোন তা নয়। Details-এর লেখাটা অ্যাপ যিনি বানান তাঁকে পাঠান।",
     "version :v": "সংস্করণ :v",
     "last on :phone, Android :android, :at": "শেষবার :phone, Android :android, :at",
-    "Mended": "ঠিক হয়েছে"
+    "Mended": "ঠিক হয়েছে",
+    "You are no longer a trainee here, so the LMS is closed to you.": "আপনি এখন আর এখানকার প্রশিক্ষণার্থী নন, তাই LMS আপনার জন্য বন্ধ।",
+    "Your new pages were not taken: the teacher has marked your work in the meantime.": "নতুন পাতাগুলো নেওয়া হয়নি: এর মধ্যে শিক্ষক আপনার খাতা দেখে ফেলেছেন।",
+    "Completed the course. The LMS stays open, but no class or work waits for them.": "কোর্স শেষ করেছেন। LMS খোলা থাকবে, তবে তাঁর কোনো ক্লাস বা কাজ বাকি ধরা হবে না।"
 }

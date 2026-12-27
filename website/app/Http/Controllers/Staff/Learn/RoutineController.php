@@ -236,7 +236,7 @@ class RoutineController extends Controller
             return;
         }
         $data = ['name' => $class->subject->names(), 'day' => $day->toDateString(), 'go' => ['routine']];
-        Notice::tell('student', $class->subject->students()->when($class->batch_id, fn ($q, $id) => $q->where('batch_id', $id))->pluck('id'), 'off', $data);
+        Notice::tell('student', $class->subject->studying()->when($class->batch_id, fn ($q, $id) => $q->where('batch_id', $id))->pluck('id'), 'off', $data);
         Notice::tell('teacher', ($by = $class->covers()->whereDate('day', $day)->value('teacher_id')) ? [$by] : $class->ownTeachers()->modelKeys(), 'off', $data);
     }
 

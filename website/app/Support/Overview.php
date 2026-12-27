@@ -29,8 +29,8 @@ class Overview
     {
         $tasks = Task::where('is_published', true)->where('due_on', '<', today()->toDateString())->where('due_on', '>=', today()->subDays(7 * self::WEEKS)->toDateString())
             ->whereHas('subject', fn ($q) => $q->where('is_published', true))->with('subject.batches', 'extensions')->get();
-        $batches = Student::where('is_active', true)->selectRaw('batch_id, count(*) as n')->groupBy('batch_id')->toBase()->get();
-        $papers = Paper::whereIn('task_id', $tasks->modelKeys())->join('learn_students as s', 's.id', '=', 'student_id')->where('s.is_active', true)
+        $batches = Student::studying()->selectRaw('batch_id, count(*) as n')->groupBy('batch_id')->toBase()->get();
+        $papers = Paper::whereIn('task_id', $tasks->modelKeys())->join('learn_students as s', 's.id', '=', 'student_id')->where('s.is_active', true)->where('s.is_finished', false)
             ->selectRaw('task_id, s.batch_id, count(*) as n')->groupBy('task_id', 's.batch_id')->toBase()->get()->groupBy('task_id');
 
         return self::weeks($tasks->map(function (Task $t) use ($batches, $papers) {

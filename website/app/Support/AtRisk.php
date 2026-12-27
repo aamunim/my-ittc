@@ -36,6 +36,9 @@ class AtRisk
 
         return $students->each(function (Student $s) use ($tasks, $papers, $calls) {
             $why = [];
+            if ($s->is_finished) {
+                return $s->setAttribute('why', $why);
+            }
             if ($s->seen_at && ($days = (int) $s->seen_at->diffInDays(now())) >= self::AWAY) {
                 $why[] = trans_choice(':days day away from the LMS|:days days away from the LMS', $days, ['days' => Local::digits($days)]);
             }

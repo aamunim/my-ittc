@@ -92,7 +92,7 @@ class Reminders
     /** Those who have a school, and more classes to teach. */
     private static function diaries(): Collection
     {
-        return Student::where('is_active', true)->whereNotNull('school_id')->has('taught', '<', Taught::goal())->whereDoesntHave('taught', fn ($q) => $q->where('day', '>', today()->subDays(self::DIARY)->toDateString()))
+        return Student::studying()->whereNotNull('school_id')->has('taught', '<', Taught::goal())->whereDoesntHave('taught', fn ($q) => $q->where('day', '>', today()->subDays(self::DIARY)->toDateString()))
             ->with('batch')->get(['id', 'batch_id'])->groupBy('batch_id')
             ->map(fn ($some, $batch) => self::row('diary-'.(int) $batch, 'school', __('Practice Teaching diary'), [$some[0]->batch?->label(), __('no class written for :n days', ['n' => Local::digits(self::DIARY)])], 'student', $some->pluck('id'), trans_choice('trainee|trainees', $some->count()), 'diary', ['go' => ['teaching', null]]))->values();
     }

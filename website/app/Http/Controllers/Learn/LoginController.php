@@ -104,7 +104,7 @@ class LoginController extends Controller
         $student = LearnSync::fromApp($home->json());
         if (! $student?->is_active || ! Learn::lets($student)) {
             rescue(fn () => $this->api->call('POST', '/auth/logout', token: $token), report: false);
-            $this->fail($student?->is_active ? __('The LMS is not open to you now.') : __('No trainee was found with this number.'));
+            $this->fail($student?->is_active ? __('The LMS is not open to you now.') : ($student ? __('You are no longer a trainee here, so the LMS is closed to you.') : __('No trainee was found with this number.')));
         }
         // Old sign-ins that nobody uses any more.
         Login::where('checked_at', '<', now()->subDays(60))->delete();

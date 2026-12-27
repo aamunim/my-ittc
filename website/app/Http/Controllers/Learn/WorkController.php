@@ -64,11 +64,15 @@ class WorkController extends Controller
             throw ValidationException::withMessages(['pages' => __('The pages are too large together. At most :n MB.', ['n' => Local::digits($cap)])]);
         }
         $files = File::keepAll(array_values($request->file('pages')), ['pdf', ...File::PICTURES], 'pages');
-        $old = DB::transaction(function () use ($task, $me, $files) {
+        $late = false;
+        $old = DB::transaction(function () use ($task, $me, $files, &$late) {
             // Two sends at once: the second waits here for the first.
             $paper = $task->papers()->createOrFirst(['student_id' => $me->id], ['first_at' => now(), 'sent_at' => now(), 'times' => 0]);
             $paper = Paper::lockForUpdate()->findOrFail($paper->id);
             if ($paper->times && ! $task->takes($paper)) {
+                // Still "sent": the button was pressed twice, and the first one stands.
+                $late = $paper->state !== 'sent';
+
                 return $files;
             }
             $old = $paper->files()->get()->push($paper->voice)->filter()->all();
@@ -79,6 +83,10 @@ class WorkController extends Controller
         });
         foreach ($old as $file) {
             $file->delete();
+        }
+        // Marked while the pages were on their way.
+        if ($late) {
+            return redirect()->route('learn.task', $id)->with('notice', __('Your new pages were not taken: the teacher has marked your work in the meantime.'));
         }
 
         return redirect()->route('learn.task', $id)->with('ok', __('Your work is submitted.'));

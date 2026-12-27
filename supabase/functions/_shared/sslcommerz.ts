@@ -63,7 +63,9 @@ export function readStartRequest(body: unknown): StartRequest | null {
   const amount = typeof b.amount === "number" ? b.amount : NaN;
   const inst = b.installment_id ?? null;
   if (!TOKEN.test(token)) return null;
-  if (!Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) !== amount * 100) return null;
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  // Whole paisa only. 10.03 * 100 is 1002.9999999999999 in floating point, so compare loosely.
+  if (Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) return null;
   if (inst !== null && (typeof inst !== "string" || !UUID.test(inst))) return null;
   return { token, amount, installmentId: inst as string | null };
 }

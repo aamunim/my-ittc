@@ -108,10 +108,10 @@ class Quiz extends Model
         return [$this->title, $this->title_en];
     }
 
-    /** The active trainees it is given to. */
+    /** The active trainees it is given to. Who completed the course is one only if they took it. */
     public function students(): Builder
     {
-        return $this->subject->students()->when($this->batch_id, fn ($q) => $q->where('batch_id', $this->batch_id));
+        return $this->subject->students()->where(fn ($q) => $q->where('is_finished', false)->orWhereIn('id', $this->attempts()->select('student_id')))->when($this->batch_id, fn ($q) => $q->where('batch_id', $this->batch_id));
     }
 
     public function mine(): ?Attempt

@@ -34,7 +34,7 @@ class AttendanceController extends Controller
         $day = Calendar::day($date);
         $class = $day ? ClassTime::days($me, $day, 1)->first()->firstWhere('id', $class) : null;
         abort_if(! $class || $class->off || $day->isFuture(), 404);
-        $students = $class->subject->students()->when($class->batch_id, fn ($q) => $q->where('batch_id', $class->batch_id))->orderBy('code')->get();
+        $students = $class->subject->studying()->when($class->batch_id, fn ($q) => $q->where('batch_id', $class->batch_id))->orderBy('code')->get();
         $call = RollCall::where('class_id', $class->id)->whereDate('day', $day)->first();
         if ($request->isMethod('GET')) {
             $leaves = Leave::between($day, $day)->whereIn('student_id', $students->modelKeys())->pluck('student_id');

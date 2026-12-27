@@ -67,12 +67,18 @@ class Subject extends Model
             : static::where('is_published', true)->where(fn ($q) => $q->doesntHave('batches')->orWhereHas('batches', fn ($q) => $q->whereKey($who->batch_id)));
     }
 
-    /** The active trainees who learn it. */
+    /** The active trainees who learn it, also those who completed the course. */
     public function students(): Builder
     {
         $batches = $this->batches->modelKeys();
 
         return Student::where('is_active', true)->when($batches, fn ($q) => $q->whereIn('batch_id', $batches));
+    }
+
+    /** Those of them who are taught now. */
+    public function studying(): Builder
+    {
+        return $this->students()->where('is_finished', false);
     }
 
     /** For a notice: in both languages. */
@@ -114,9 +120,9 @@ class Subject extends Model
     {
         $lessons = Lesson::open()->join('learn_chapters as c', 'c.id', '=', 'learn_lessons.chapter_id');
         $open = (clone $lessons)->selectRaw('c.subject_id, count(*) as n')->groupBy('c.subject_id')->toBase()->pluck('n', 'subject_id');
-        $done = $lessons->join('learn_progress as p', 'p.lesson_id', '=', 'learn_lessons.id')->whereNotNull('p.done_at')->join('learn_students as s', 's.id', '=', 'p.student_id')->where('s.is_active', true)
+        $done = $lessons->join('learn_progress as p', 'p.lesson_id', '=', 'learn_lessons.id')->whereNotNull('p.done_at')->join('learn_students as s', 's.id', '=', 'p.student_id')->where('s.is_active', true)->where('s.is_finished', false)
             ->selectRaw('c.subject_id, s.batch_id, count(*) as n')->groupBy('c.subject_id', 's.batch_id')->toBase()->get()->groupBy('subject_id');
-        $trainees = Student::where('is_active', true)->selectRaw('batch_id, count(*) as n')->groupBy('batch_id')->toBase()->get();
+        $trainees = Student::studying()->selectRaw('batch_id, count(*) as n')->groupBy('batch_id')->toBase()->get();
 
         return $subjects->mapWithKeys(function (self $s) use ($open, $done, $trainees) {
             $mine = fn ($rows) => $rows->filter(fn ($r) => $s->batches->isEmpty() || $s->batches->contains('id', $r->batch_id))->sum('n');

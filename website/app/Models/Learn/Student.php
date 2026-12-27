@@ -4,6 +4,7 @@ namespace App\Models\Learn;
 
 use App\Support\Learn;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -16,7 +17,7 @@ class Student extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'is_exempt' => 'boolean', 'overdue' => 'integer', 'overdue_since' => 'immutable_date', 'fees_at' => 'datetime', 'seen_at' => 'datetime'];
+        return ['is_active' => 'boolean', 'is_finished' => 'boolean', 'is_exempt' => 'boolean', 'overdue' => 'integer', 'overdue_since' => 'immutable_date', 'fees_at' => 'datetime', 'seen_at' => 'datetime'];
     }
 
     public function logins(): HasMany
@@ -55,6 +56,12 @@ class Student extends Model
     public function contacts(): HasMany
     {
         return $this->hasMany(Contact::class)->latest('id');
+    }
+
+    /** Those who are taught now: not who left, nor who completed the course. */
+    public static function studying(): Builder
+    {
+        return static::where('is_active', true)->where('is_finished', false);
     }
 
     public function isTeacher(): bool

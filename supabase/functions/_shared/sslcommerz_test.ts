@@ -32,6 +32,7 @@ Deno.test("config from the database needs every value and an https site", () => 
 Deno.test("start request is checked", () => {
   assertEquals(readStartRequest({ token: TOKEN, amount: 3000 }), { token: TOKEN, amount: 3000, installmentId: null });
   assertEquals(readStartRequest({ token: TOKEN, amount: 10.5, installment_id: "0b0e4a52-6f1d-4a7e-9a59-2b8d1c3e4f50" })?.amount, 10.5);
+  for (const amount of [10.03, 10.12, 19999.99]) assertEquals(readStartRequest({ token: TOKEN, amount })?.amount, amount);
   assertEquals(readStartRequest({ token: TOKEN, amount: 10.555 }), null);
   assertEquals(readStartRequest({ token: TOKEN, amount: -1 }), null);
   assertEquals(readStartRequest({ token: "nope", amount: 1 }), null);

@@ -40,7 +40,7 @@ class TeachingController extends Controller
         $page = max(1, $request->integer('page'));
 
         return view('staff.lms.schools', [
-            'schools' => $schools, 'at' => $at, 'words' => $words, 'goal' => $goal, 'without' => $all->whereNull('school_id')->count(), 'placed' => $all->whereNotNull('school_id')->count(),
+            'schools' => $schools, 'at' => $at, 'words' => $words, 'goal' => $goal, 'without' => $all->whereNull('school_id')->where('is_finished', false)->count(), 'placed' => $all->whereNotNull('school_id')->count(),
             'students' => new LengthAwarePaginator($list->forPage($page, 30), $list->count(), 30, $page, ['path' => $request->url(), 'query' => $request->except('page')]),
         ]);
     }
@@ -48,7 +48,7 @@ class TeachingController extends Controller
     /** Those with no school yet, to be given one. */
     public function without(): View
     {
-        return Panel::beside('staff.lms.pane-give', ['schools' => School::withCount('students')->orderBy('name')->get(), 'batches' => self::byBatch(Student::whereNull('school_id'))], __('Give them schools'), ['Practice Teaching', route('staff.lms.schools')]);
+        return Panel::beside('staff.lms.pane-give', ['schools' => School::withCount('students')->orderBy('name')->get(), 'batches' => self::byBatch(Student::studying()->whereNull('school_id'))], __('Give them schools'), ['Practice Teaching', route('staff.lms.schools')]);
     }
 
     public function give(Request $request): RedirectResponse
