@@ -10,7 +10,7 @@ import { type RecheckState, type ResolveState, recheckOnline, resolveMismatch } 
 
 const small = `${btn.secondary} h-8! px-3! text-[13px]!`;
 
-// "Ask the gateway again" for one unconfirmed payment. SSLCommerz finds it by our own ID;
+// "Ask the gateway again" for one unconfirmed payment. SSLCommerz and EPS find it by our own ID;
 // Moneybag may need its transaction ID.
 export function OnlineRecheck({ tranId, gateway, studentId }: { tranId: string; gateway: Gateway; studentId: string }) {
   const [state, action] = useActionState<RecheckState, FormData>(async (prev, formData) => {

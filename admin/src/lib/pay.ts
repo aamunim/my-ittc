@@ -15,12 +15,14 @@ export type PayInfo = {
   test_mode: boolean;
   /** The gateway's share the student pays on top, in percent; 0 when the institute bears it. */
   charge_percent: number;
+  /** An earlier payment is still open: ask its gateway before showing what is owed. */
+  unconfirmed: boolean;
   installments: PayInstallment[];
 };
 export type PayResult = { status: "started" | "paid" | "failed" | "cancelled"; amount: number; charge: number; receipt_no: string | null; verify_token: string | null; fromApp: boolean };
 
-export type Gateway = "sslcommerz" | "moneybag";
-export const GATEWAY_NAMES: Record<Gateway, string> = { sslcommerz: "SSLCommerz", moneybag: "Moneybag" };
+export type Gateway = "sslcommerz" | "moneybag" | "eps";
+export const GATEWAY_NAMES: Record<Gateway, string> = { sslcommerz: "SSLCommerz", moneybag: "Moneybag", eps: "EPS" };
 
 /** The only pages pay-start may send a student to: the gateway's own, over https. */
 export function isGatewayPage(url: string): boolean {
@@ -32,7 +34,7 @@ export function isGatewayPage(url: string): boolean {
   }
   if (u.protocol !== "https:") return false;
   const h = u.hostname.toLowerCase();
-  return [/(^|\.)sslcommerz\.com$/, /(^|\.)moneybag\.com\.bd$/].some((re) => re.test(h));
+  return [/(^|\.)sslcommerz\.com$/, /(^|\.)moneybag\.com\.bd$/, /(^|\.)eps\.com\.bd$/].some((re) => re.test(h));
 }
 
 export const PAY_TOKEN = /^[0-9a-f]{32}$/;
@@ -52,9 +54,10 @@ export function toPayInfo(raw: unknown): PayInfo | null {
     payable,
     partial_allowed: r.partial_allowed === true,
     enabled: r.enabled === true,
-    gateway: r.gateway === "moneybag" ? "moneybag" : "sslcommerz",
+    gateway: r.gateway === "moneybag" || r.gateway === "eps" ? r.gateway : "sslcommerz",
     test_mode: r.test_mode === true,
     charge_percent: Number.isFinite(num(r.charge_percent)) && num(r.charge_percent) > 0 ? num(r.charge_percent) : 0,
+    unconfirmed: r.unconfirmed === true,
     installments: list
       .map((x) => x as Record<string, unknown>)
       .map((x) => ({ id: String(x.id), label: String(x.label ?? ""), due_on: String(x.due_on ?? ""), due: num(x.due) }))

@@ -1,7 +1,8 @@
-// Opening a payment at the gateway chosen on the Settings page (SSLCommerz or Moneybag), once
+// Opening a payment at the gateway chosen on the Settings page (SSLCommerz, Moneybag or EPS), once
 // online_payment_start has made the attempt. Shared by pay-start (the pay link) and app-api.
+import { type EpsAttempt, epsOpen, toEpsConfig } from "./eps.ts";
 import { checkoutBody, checkoutResult, moneybagApi, toMoneybagConfig } from "./moneybag.ts";
-import { type Attempt, type Base, gatewayHost, rpc, sessionForm, sessionResult, toConfig } from "./sslcommerz.ts";
+import { type Base, gatewayHost, rpc, sessionForm, sessionResult, toConfig } from "./sslcommerz.ts";
 
 // Database errors from online_payment_start that the student can be told about.
 export const START_ERRORS = [
@@ -16,12 +17,12 @@ export const START_ERRORS = [
   "amount_too_large",
 ] as const;
 
-export type Opened = Attempt & { gateway?: string };
+export type Opened = EpsAttempt & { gateway?: string };
 
 // The chosen gateway's settings, if it is switched on and set up.
 export async function chosenGateway(base: Base): Promise<{ raw: Record<string, unknown> } | null> {
   const { data: raw } = await rpc<Record<string, unknown> | null>(base, "gateway_config", {});
-  const chosen = raw?.gateway === "moneybag" ? toMoneybagConfig(base, raw) : toConfig(base, raw);
+  const chosen = raw?.gateway === "moneybag" ? toMoneybagConfig(base, raw) : raw?.gateway === "eps" ? toEpsConfig(base, raw) : toConfig(base, raw);
   return raw && chosen?.enabled ? { raw } : null;
 }
 
@@ -45,6 +46,10 @@ export async function openCheckout(base: Base, raw: unknown, a: Opened, token: s
         if (kept.error) console.error("online_payment_opened", a.tran_id, kept.error);
       }
       return "url" in result ? { url: result.url } : result;
+    }
+    if (a.gateway === "eps") {
+      const c = toEpsConfig(base, raw);
+      return c ? await epsOpen(c, a, token) : { error: "eps not set up" };
     }
     const c = toConfig(base, raw);
     if (!c) return { error: "sslcommerz not set up" };

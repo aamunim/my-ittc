@@ -13,6 +13,8 @@ const TRAN = /^ITTC[0-9A-F]{20}$/;
 const TXN = /^[A-Za-z0-9_.:-]{4,100}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const CALLBACKS = { sslcommerz: "sslcommerz-callback", moneybag: "moneybag-callback", eps: "eps-callback" } as const satisfies Record<Gateway, string>;
+
 // Asks the payment's own gateway again about one that is not confirmed yet, through its edge
 // function, which holds the gateway's secrets and checks this staff member's token itself. For
 // Moneybag staff may paste the transaction ID from its portal when none is known here.
@@ -23,7 +25,7 @@ export async function recheckOnline(tranId: string, gateway: Gateway, studentId:
   if (!TRAN.test(tranId)) return { message: say("The payment was not found.", "পেমেন্টটা পাওয়া যায়নি।"), tone: "bad" };
   if (txn && !TXN.test(txn)) return { message: say("The transaction ID is not right.", "ট্রানজেকশন আইডি ঠিক নেই।"), tone: "bad" };
   const supabase = await createClient();
-  const { data, error } = await supabase.functions.invoke(gateway === "moneybag" ? "moneybag-callback" : "sslcommerz-callback", {
+  const { data, error } = await supabase.functions.invoke(CALLBACKS[gateway], {
     body: txn ? { recheck: tranId, transaction_id: txn } : { recheck: tranId },
   });
   // Even without an answer something may have been recorded.

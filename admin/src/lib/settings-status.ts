@@ -1,4 +1,5 @@
 // The settings page: which sections are set up, and the first-time setup checklist.
+import type { Gateway } from "@/lib/pay";
 import type { Institution } from "@/lib/institution";
 import { say } from "@/lib/say";
 
@@ -28,7 +29,7 @@ export const isSettingSection = (v: unknown): v is SettingSection => typeof v ==
 
 export type SetupInput = {
   institution: Pick<Institution, "logo" | "address" | "phone">;
-  gateway: { enabled: boolean; gateway?: "sslcommerz" | "moneybag"; store_id_hint: string | null; has_password: boolean; moneybag_key_hint?: string | null };
+  gateway: { enabled: boolean; gateway?: Gateway } & GatewaySaved;
   sms: { enabled: boolean };
   // When a super admin said the institute's own email server is set in Supabase; null: not yet.
   smtpConfirmedAt: string | null;
@@ -46,13 +47,32 @@ export type SetupInput = {
 
 export type SetupItem = { key: string; label: string; done: boolean; href: string };
 
+/** What the database says is saved for each gateway: hints and yes or no, never the secrets. */
+export type GatewaySaved = {
+  store_id_hint: string | null;
+  has_password: boolean;
+  moneybag_key_hint?: string | null;
+  eps_merchant_hint?: string | null;
+  eps_store_hint?: string | null;
+  eps_username_hint?: string | null;
+  has_eps_password?: boolean;
+  has_eps_hash_key?: boolean;
+};
+
+/** Whether a gateway has all it needs. Same as _gateway_ready(). */
+export function gatewaySaved(g: GatewaySaved, gateway: Gateway): boolean {
+  if (gateway === "moneybag") return Boolean(g.moneybag_key_hint);
+  if (gateway === "eps") return Boolean(g.eps_merchant_hint && g.eps_store_hint && g.eps_username_hint && g.has_eps_password && g.has_eps_hash_key);
+  return Boolean(g.store_id_hint) && g.has_password;
+}
+
 export function sectionReady(input: SetupInput): Record<SettingSection, boolean> {
   const g = input.gateway;
   const mfa = input.staff2fa;
   return {
     institution: Boolean(input.institution.logo && input.institution.address && input.institution.phone),
     receipt: input.hasDefaultTemplate,
-    gateway: g.enabled && (g.gateway === "moneybag" ? Boolean(g.moneybag_key_hint) : Boolean(g.store_id_hint) && g.has_password),
+    gateway: g.enabled && gatewaySaved(g, g.gateway ?? "sslcommerz"),
     sms: input.sms.enabled,
     email: Boolean(input.smtpConfirmedAt),
     security: input.hasKey && mfa !== null && mfa.withMfa >= mfa.active,

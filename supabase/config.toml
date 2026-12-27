@@ -14,6 +14,11 @@ verify_jwt = false
 [functions.moneybag-callback]
 verify_jwt = false
 
+# EPS: the student's browser, the pay page asking about an open payment, and the panel, whose staff
+# token the function checks itself.
+[functions.eps-callback]
+verify_jwt = false
+
 # The student app's API. Sign-in has no token yet; the routes that need one send the student's
 # own token to the database, which checks it.
 [functions.app-api]
