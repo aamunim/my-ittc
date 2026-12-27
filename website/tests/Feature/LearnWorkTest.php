@@ -104,6 +104,16 @@ class LearnWorkTest extends LearnTestCase
         $this->assertSame(1, File::count());
     }
 
+    public function test_pages_that_come_as_the_teacher_marks_are_not_said_to_be_taken(): void
+    {
+        $url = '/learn/work/'.$this->task()->id;
+        $this->as($this->me)->post($url, $this->pages('1.pdf'))->assertSessionHas('ok');
+        $first = Paper::sole()->files->modelKeys();
+        File::created(fn () => Paper::sole()->update(['state' => 'draft']));
+        $this->post($url, $this->pages('2.pdf'))->assertRedirect($url)->assertSessionHas('notice')->assertSessionMissing('ok');
+        $this->assertSame([$first, 1, 1], [Paper::sole()->files->modelKeys(), Paper::sole()->times, File::count()]);
+    }
+
     public function test_the_late_rule_the_size_and_the_fee(): void
     {
         $task = $this->task(['due_on' => today()->subDays(2)]);

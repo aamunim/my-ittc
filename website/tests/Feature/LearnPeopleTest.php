@@ -166,6 +166,37 @@ class LearnPeopleTest extends LearnTestCase
         $this->as($this->teacher())->post('/learn/pay')->assertNotFound();
     }
 
+    public function test_paying_what_has_paisa_asks_for_no_more_than_is_due(): void
+    {
+        $me = $this->trainee(['overdue' => 1001, 'overdue_since' => today()->subDays(20)]);
+        $this->api([
+            '/students/*/fees' => Http::response(['totals' => ['balance' => 1000.5, 'payable' => 1000.5], 'installments' => [['id' => 'i', 'due_on' => today()->subDays(20)->toDateString(), 'balance' => 1000.5, 'status' => 'overdue']]]),
+            '/students/*/pay' => Http::response(['checkout_url' => 'https://pay.test/x']),
+        ]);
+        $this->as($me)->post('/learn/pay')->assertOk()->assertSee('1,000.50');
+        Http::assertSent(fn (Sent $r) => str_ends_with($r->url(), '/pay') && $r['amount'] === 1000.5);
+    }
+
+    public function test_who_left_does_not_come_in_and_who_completed_does(): void
+    {
+        $home = fn ($status) => $this->home(of: ['status' => $status]);
+        $this->api([
+            '/auth/password/login' => Http::response(['session' => $this->tokens(), 'must_change_password' => false, 'students' => $home('active')['students']]),
+            '/home*' => Http::sequence()->push($home('dropped'))->push($home('completed'))->push($home('dropped')),
+            '/auth/logout' => Http::response(['ok' => true]),
+            '/auth/refresh' => Http::response(['session' => $this->tokens('a3')]),
+        ]);
+        $in = ['who' => 'ITTC-0001', 'password' => 'secret-pass'];
+        $this->post('/learn/login', $in)->assertSessionHasErrors(['who' => 'You are no longer a trainee here, so the LMS is closed to you.']);
+        $this->post('/learn/login', $in)->assertRedirect('/learn');
+        $this->assertSame([true, true], [Student::sole()->is_active, Student::sole()->is_finished]);
+        $this->get('/learn')->assertOk();
+        // Dropped later: out at the next look.
+        Login::sole()->update(['checked_at' => now()->subHour()]);
+        $this->get('/learn')->assertRedirect('/learn/login');
+        $this->assertFalse(Student::sole()->is_active);
+    }
+
     public function test_a_teacher_signs_in_with_a_password_of_their_own(): void
     {
         $this->staff()->post('/staff/lms/teachers', ['name' => 'নমুনা শিক্ষক', 'phone' => '1234'])->assertSessionHasErrors('phone');

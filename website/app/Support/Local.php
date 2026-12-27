@@ -36,9 +36,11 @@ class Local
     }
 
     /** ৳15,000 and, for lakhs, ৳1,50,000. */
-    public static function money(int $taka): string
+    public static function money(int|float $taka): string
     {
-        return '৳'.self::digits(preg_replace('/\B(?=(\d\d)*\d{3}$)/', ',', (string) $taka));
+        $paisa = is_float($taka) && $taka != (int) $taka ? substr(sprintf('%.2f', $taka), -3) : '';
+
+        return '৳'.self::digits(preg_replace('/\B(?=(\d\d)*\d{3}$)/', ',', (string) (int) $taka).$paisa);
     }
 
     public static function date(?CarbonInterface $date): string

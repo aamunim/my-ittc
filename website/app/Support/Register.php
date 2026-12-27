@@ -68,7 +68,7 @@ class Register
         }
 
         // Those of the batch now, and those who were in one of its classes that month.
-        $people = Student::where('batch_id', $batch->id)->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $marks->pluck('student_id')->unique()))->orderBy('code')->get();
+        $people = Student::where('batch_id', $batch->id)->where(fn ($q) => $q->where(fn ($q) => $q->where('is_active', true)->where('is_finished', false))->orWhereIn('id', $marks->pluck('student_id')->unique()))->orderBy('code')->get();
         $rows = $people->map(function (Student $student) use ($columns, $states) {
             $was = $columns->map(fn ($c) => $c->call ? $states[$c->call][$student->id] ?? null : null);
             [$here, $late, $absent, $leave] = array_map(fn ($state) => $was->filter(fn ($s) => $s === $state)->count(), ['p', 'l', 'a', 'v']);

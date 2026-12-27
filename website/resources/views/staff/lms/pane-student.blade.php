@@ -9,6 +9,7 @@
     <div class="ptabs" role="tablist">@foreach (['how' => __('Overview'), 'care' => __('Calls and leave'), 'work' => __('Work'), 'marks' => __('Marks'), 'teach' => __('Teaching')] as $key => $label)<button type="button" role="tab" data-tab="{{ $key }}" aria-selected="{{ $key === $tab ? 'true' : 'false' }}">{{ $label }}</button>@endforeach</div>
     <section data-part="how" @if ($tab !== 'how') hidden @endif>
         @unless ($s->is_active)<p class="note">{{ __('No longer an active trainee in MY ITTC.') }}</p>@endunless
+        @if ($s->is_active && $s->is_finished)<p class="note">{{ __('Completed the course. The LMS stays open, but no class or work waits for them.') }}</p>@endif
         <div class="rings">@include('staff.lms.ring', ['of' => $s->share, 'low' => false, 'name' => __('Finished')])@include('staff.lms.ring', ['of' => $s->attends, 'low' => $s->attends < RollCall::LOW, 'name' => __('Attendance')])@include('staff.lms.ring', ['of' => $handed, 'low' => $handed < 50, 'name' => __('Handed in')])</div>
         @if ($s->leave)<p class="whys"><em class="tag b">{{ __('On leave until :day', ['day' => Local::shortDate($s->leave->to_day)]) }}</em></p>@endif
         @if ($s->why)<p class="whys">@foreach ($s->why as $why)<em class="tag r">{{ $why }}</em> @endforeach</p>@endif

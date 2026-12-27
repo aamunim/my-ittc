@@ -81,7 +81,7 @@ class Recording extends Model
     /** The trainees it is for. */
     public function students(): Builder
     {
-        return $this->subject->students()->when($this->batch_id, fn ($q, $id) => $q->where('batch_id', $id));
+        return $this->subject->studying()->when($this->batch_id, fn ($q, $id) => $q->where('batch_id', $id));
     }
 
     public function open(Student $who): void

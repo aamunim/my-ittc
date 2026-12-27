@@ -110,10 +110,10 @@ class Task extends Model
         return $this->papers->first();
     }
 
-    /** The active trainees it is given to. */
+    /** The active trainees it is given to. Who completed the course is one only with something handed in. */
     public function students(): Builder
     {
-        return $this->subject->students()->when($this->batch_id, fn ($q) => $q->where('batch_id', $this->batch_id));
+        return $this->subject->students()->where(fn ($q) => $q->where('is_finished', false)->orWhereIn('id', $this->papers()->select('student_id')))->when($this->batch_id, fn ($q) => $q->where('batch_id', $this->batch_id));
     }
 
     public function points(): int

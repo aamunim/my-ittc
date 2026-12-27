@@ -133,8 +133,10 @@ class TodayController extends Controller
             $fees = $api->call('GET', "/students/$me->ittc_id/fees", token: $token);
             $me->setFees($fees->json('installments') ?? [], $fees->json('totals.balance'));
             // Without part payments it is the whole due or nothing.
-            $payable = (int) ceil($fees->json('totals.payable', 0));
+            $payable = round((float) $fees->json('totals.payable', 0), 2);
             $amount = $fees->json('online.partial_allowed', true) ? min($me->overdue, $payable) : $payable;
+            // Never more than what is due, so its paisa stay.
+            $amount = $amount == (int) $amount ? (int) $amount : $amount;
             if ($fees->successful() && $amount <= 0) {
                 $me->save();
 

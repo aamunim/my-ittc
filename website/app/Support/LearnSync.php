@@ -65,7 +65,9 @@ class LearnSync
         $student = Student::firstOrNew(['ittc_id' => $one['id']]);
         $student->fill([
             'code' => mb_substr($one['student_code'], 0, 40), 'name' => mb_substr($one['full_name'], 0, 200),
-            'batch_id' => Batch::named($course, $batch)?->id, 'is_active' => ($one['status'] ?? '') !== 'archived',
+            'batch_id' => Batch::named($course, $batch)?->id,
+            // Who left does not come in; who completed the course does.
+            'is_active' => ! in_array($one['status'] ?? '', ['archived', 'dropped']), 'is_finished' => ($one['status'] ?? '') === 'completed',
         ]);
 
         return $student;

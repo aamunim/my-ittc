@@ -83,6 +83,25 @@ class LearnAttendanceTest extends LearnTestCase
         $this->assertNull(RollCall::orderBy('id')->first()->class_id);
     }
 
+    public function test_no_class_or_work_waits_for_who_completed_the_course(): void
+    {
+        $url = "/learn/attendance/{$this->class->id}/".today()->toDateString();
+        $some = array_map(fn ($i) => Task::create(['subject_id' => $this->subject->id, 'title' => "কাজ $i", 'due_on' => today()->subDays($i), 'rubric' => [['সব', 20]], 'is_published' => true]), [1, 2]);
+        $this->as($this->teacher)->post($url, ['state' => [$this->me->id => 'p', $this->mate->id => 'a']])->assertSessionHas('ok');
+        $this->mate->update(['is_finished' => true]);
+        $this->get($url)->assertOk()->assertDontSee('Second Trainee');
+        // What was marked before stays.
+        $this->post($url, ['state' => [$this->me->id => 'l']])->assertSessionHas('ok');
+        $this->assertSame(['l', 'a'], RollCall::sole()->students()->orderBy('code')->pluck('state')->all());
+        $this->get('/learn/work/'.$some[0]->id)->assertOk()->assertSee('Test Trainee')->assertDontSee('Second Trainee');
+        $this->assertNotContains('ITTC-0002', AtRisk::all()->pluck('code'));
+        // Who handed it in is still counted, and the teacher can still mark the subject.
+        $some[0]->papers()->create(['student_id' => $this->mate->id, 'state' => 'sent', 'sent_at' => now(), 'first_at' => now()]);
+        $this->assertSame([3, 2], array_map(fn ($t) => $t->students()->count(), $some));
+        $this->assertSame(3, $this->subject->students()->count());
+        $this->staff()->get("/staff/lms/trainees/{$this->mate->id}")->assertOk()->assertSee('কোর্স শেষ করেছেন');
+    }
+
     public function test_who_is_worth_a_call(): void
     {
         app()->setLocale('bn');

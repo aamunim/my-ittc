@@ -47,7 +47,7 @@ class AttendanceController extends Controller
         }
 
         $ids = (clone $students)->reorder()->pluck('id');
-        $low = $sums->only($ids)->filter(fn ($x) => $x->percent < RollCall::LOW)->sortBy('percent');
+        $low = $sums->only((clone $students)->where('is_finished', false)->reorder()->pluck('id'))->filter(fn ($x) => $x->percent < RollCall::LOW)->sortBy('percent');
         $page = $students->paginate(60)->withQueryString();
         [$days, $cells] = self::grid($which, $page->modelKeys());
 
@@ -142,7 +142,7 @@ class AttendanceController extends Controller
         $call = RollCall::where('class_id', $class->id)->whereDate('day', today())->with(['changes.student', 'students' => fn ($q) => $q->orderBy('code')])->first();
 
         return view('staff.lms.pane-class', ['class' => $class, 'call' => $call, 'state' => Overview::state($class, (bool) $call),
-            'count' => $class->subject->students()->when($class->batch_id, fn ($q) => $q->where('batch_id', $class->batch_id))->count()]);
+            'count' => $class->subject->studying()->when($class->batch_id, fn ($q) => $q->where('batch_id', $class->batch_id))->count()]);
     }
 
     /** Its address of before. */

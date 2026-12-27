@@ -50,7 +50,7 @@ class Holiday extends Model
     {
         foreach (static::where('is_told', false)->whereDate('from_day', '<=', today()->addDays(self::SOON))->whereDate('to_day', '>=', today())->get() as $one) {
             $data = ['name' => [$one->name, $one->name_en], 'day' => $one->from_day->toDateString(), 'till' => $one->to_day->toDateString(), 'go' => ['routine']];
-            Notice::nudge('student', Student::where('is_active', true)->pluck('id'), 'holiday', $data, "holiday-$one->id");
+            Notice::nudge('student', Student::studying()->pluck('id'), 'holiday', $data, "holiday-$one->id");
             Notice::nudge('teacher', Teacher::where('is_active', true)->pluck('id'), 'holiday', $data, "holiday-$one->id");
             $one->update(['is_told' => true]);
         }
