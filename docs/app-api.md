@@ -243,7 +243,7 @@ Not for students, staff or teachers: every route but `login` answers `not_princi
 
 | Route | Body | Data |
 |---|---|---|
-| `day` | `day` (today when left out) | `day`, `today`, `off_why`, `hours`, `device`, `tell`, `now`, `no_out` (who had no time of leaving on the last day before today), `people` with `status`, `came`, `went`, `late_min`, `corrected`, `why`, `until`, `marked`, `inside_min`, `outside_min`, `outs`, `early_min`, `state`, `out_since`, `no_out` |
+| `day` | `day` (today when left out) | `day`, `today`, `off_why`, `hours`, `device`, `tell`, `now`, `no_out` (who had no time of leaving on the last day before today), `people` with `status`, `came`, `went`, `late_min`, `corrected`, `why`, `until`, `marked`, `inside_min`, `outside_min`, `outs`, `early_min`, `state`, `out_since`, `no_out`, `leave_kind` |
 | `month` | `month` (any day in it) | each person's `days`, `on_time`, `late`, `absent`, `leave`, `duty`, `late_min`, `inside_min`, `outside_min`, `outs`, `early`, `no_out`, up to today |
 | `insight` | `month` | the month against the one before (`now`, `before`), `weekdays`, and `people` with `finds`: what stands out ([kinds in the migration](../supabase/migrations/20270208090000_attendance_insight.sql)) |
 | `trend` | `person`, `month` | the last six months of one person: `days`, `on_time`, `late`, `absent`, `came` (minutes after midnight), `inside`, `outside` (minutes a day), `whole` (the days those are of) |
@@ -251,7 +251,12 @@ Not for students, staff or teachers: every route but `login` answers `not_princi
 | `person` | `person`, `month` | the person, and `days` as in `day`, each with its `times`: `at`, `kind`, `button`, `made`, `why`, `added` |
 | `add-time` | `person`, `day`, `at`, `button` (`in`, `out`, `break_out`, `break_in`), `why` | a missed time, or what the record of that minute was |
 | `remove-time` | `id` (a time's `added`) | |
-| `mark` | `person`, `from`, `to`, `kind`, `came`, `went`, `why` | `kind`: `present`, `leave`, `duty`, or `device` to take a correction back |
+| `mark` | `person`, `from`, `to`, `kind`, `came`, `went`, `why`, `leave_kind` | `kind`: `present`, `leave`, `duty`, or `device` to take a correction back; `leave_kind`: `casual` (when left out) or `medical` |
+| `leave` | `year` | `casual`, `medical`: the days a year for everyone (null: not said); `people`, each with `casual` and `medical`: `due`, `own` (their own number, or null), `before` (taken before the app was in use), `taken` (with `before`) |
+| `leave-person` | `person`, `year` | the same of one person; `absent` and `leave`: days until today without leave and with it; `leaves`: `from`, `to`, `days`, `kind`, `why` |
+| `leave-count` | `person`, `from`, `to`, `leave_kind` | what the days would use up: `days` (the working ones), `off`, and `years`: `year`, `due`, `taken`, `days` |
+| `save-leave` | `year`, `casual`, `medical` | counts from that year on |
+| `save-leave-person` | `person`, `year`, `casual`, `medical` (null: as everyone), `before_casual`, `before_medical` | |
 | `settings` | | `hours`, `holidays`, `people`, `tell`, `device`, and `unknown`: numbers the device sent that are nobody's |
 | `save-hours` | `starts`, `late_after`, `ends`, `weekly_off` (0 Sunday to 6 Saturday) | counts from today; the days before keep theirs |
 | `save-tell` | `absent_at`, `cut_off`, `out_min` (0: off), `early`, `no_out`, `summary` | the last four stay as they are when left out |
