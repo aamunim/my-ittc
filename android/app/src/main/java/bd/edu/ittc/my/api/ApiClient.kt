@@ -101,6 +101,10 @@ class ApiClient(
     suspend fun newVoice(token: String, sound: ByteArray): HeadVoice =
         dataOf(call(Request.Builder().url("$baseUrl/v1/attendance/new-voice").post(sound.toRequestBody("audio/mp4".toMediaType())), token, patient), HeadVoice.serializer())
 
+    /** Sends one's own recording as the answer to a task. */
+    suspend fun taskAnswer(token: String, task: Long, sound: ByteArray): HeadVoice =
+        dataOf(call(Request.Builder().url("$baseUrl/v1/attendance/my-voice?task=$task").post(sound.toRequestBody("audio/mp4".toMediaType())), token, patient), HeadVoice.serializer())
+
     suspend fun voiceAgain(token: String, id: String): HeadVoice = slow(token, "voice-again", id, HeadVoice.serializer())
 
     /** Tasks proposed out of a recording's words. */

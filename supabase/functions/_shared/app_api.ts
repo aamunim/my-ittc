@@ -49,6 +49,8 @@ export const ERRORS: Record<string, { status: number; message: string }> = {
   photos_full: { status: 409, message: "একটা কাজে ৫টার বেশি ছবি দেওয়া যাবে না।" },
   too_large: { status: 413, message: "ফাইলটা অনেক বড়।" },
   voice_off: { status: 409, message: "মুখের কথা লেখা এখনো চালু হয়নি।" },
+  time_asked: { status: 409, message: "সময় আগেই চাওয়া হয়েছে।" },
+  week_over: { status: 409, message: "সাপ্তাহিক কাজ পরের বারের আগেই শেষ করতে হয়।" },
   nothing_said: { status: 409, message: "এখনো কিছু লেখা হয়নি।" },
   already_given: { status: 409, message: "এই কাজগুলো আগেই দেওয়া হয়েছে।" },
   ai_off: { status: 409, message: "কথা থেকে কাজ বানানো এখনো চালু হয়নি।" },

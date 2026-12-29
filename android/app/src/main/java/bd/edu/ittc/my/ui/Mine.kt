@@ -48,6 +48,7 @@ import bd.edu.ittc.my.head.HeadPage
 import bd.edu.ittc.my.head.HeadPerson
 import bd.edu.ittc.my.head.HeadSettings
 import bd.edu.ittc.my.head.HeadSignIn
+import bd.edu.ittc.my.head.HeadTask
 import bd.edu.ittc.my.head.LeaveAsk
 import bd.edu.ittc.my.head.MyLeave
 import bd.edu.ittc.my.head.askMyLeave
@@ -121,9 +122,12 @@ internal fun MinePage(desk: HeadDesk) {
                     Text(first, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 29.sp)
                     if (second != null) Text(second, color = Color(0xFFC9DDED), fontSize = 15.sp, lineHeight = 21.sp)
                 }
-                SoftButton(say("My month"), Modifier.padding(top = 12.dp).fillMaxWidth(), onClick = month)
-                TaskCard(say("Came back to me"), mine.tasks.filter { it.state == "back" }, mine.today, true) { desk.turnTo(HeadPage.MyTasks); desk.go(HeadPage.MyTask(it.id, it.title)) }
-                TaskCard(say("My tasks"), mine.tasks.filter { it.state == "open" }, mine.today, true) { desk.turnTo(HeadPage.MyTasks); desk.go(HeadPage.MyTask(it.id, it.title)) }
+                val open = { it: HeadTask -> desk.turnTo(HeadPage.MyTasks); desk.go(HeadPage.MyTask(it.id, it.title)) }
+                // What came back is waited for the longest.
+                val todo = mine.tasks.filter { it.state == "back" } + mine.tasks.filter { it.state == "open" }
+                todo.firstOrNull()?.let { NextTask(it, mine.today) { open(it) } }
+                TaskCard(say("After that"), todo.drop(1), mine.today, true, open)
+                SoftButton(say("My month"), Modifier.padding(top = 16.dp).fillMaxWidth(), onClick = month)
                 if (mine.answers.isNotEmpty()) {
                     Heading(say("The principal's answer"))
                     Card(padding = 0) {
@@ -269,6 +273,10 @@ internal fun AskedFor(desk: HeadDesk, asks: List<LeaveAsk>, title: String?, onDo
                     }
                 }
                 Text(ask.why, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp))
+                listOfNotNull(
+                    ask.left?.let { if (it < 0) say("No days left of this leave") else if (it == 1) say("1 day left before this") else say("{0} days left before this", it) },
+                    ask.others?.let { if (it.isEmpty()) say("Nobody else is away then") else say("Also away then: {0}", it.joinToString(", ")) },
+                ).joinToString(". ").takeIf { it.isNotEmpty() }?.let { Text(it, color = c.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp)) }
                 Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SoftButton(say("Allow"), Modifier.weight(1f), strong = true, enabled = !busy) { answerIt(ask.id, true, "") }
                     SoftButton(say("Say no"), Modifier.weight(1f), enabled = !busy) { no = ask.id }

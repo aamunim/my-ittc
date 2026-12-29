@@ -66,6 +66,10 @@ sealed interface HeadPage {
     data class AskLeave(val today: String) : HeadPage
     data object MyTasks : HeadPage
     data class MyTask(val id: Long, val title: String) : HeadPage
+    /** The answer to a task, spoken. */
+    data class MyAnswer(val id: Long) : HeadPage
+    /** Asks for a later day than [due]. */
+    data class MoreTime(val id: Long, val title: String, val due: String) : HeadPage
     data object Account : HeadPage
 }
 
@@ -108,6 +112,8 @@ class HeadDesk(
     private val line = Mutex()
     /** Photos of tasks looked at last, in memory only. */
     private val pictures = LinkedHashMap<String, ByteArray>()
+    /** Comments on one's tasks that were typed and not sent, while other pages are open. */
+    val unsent = mutableMapOf<Long, String>()
     /** Who signs out while an answer is on its way gets nothing of it. */
     private var turn = 0
 
@@ -148,6 +154,7 @@ class HeadDesk(
         _open.value = listOf(first)
         _got.value = emptyMap()
         pictures.clear()
+        unsent.clear()
         _busy.value = false
     }
 
@@ -218,6 +225,9 @@ class HeadDesk(
         put(askVoice(it.id).key) { _ -> Got(it) }
         done(it)
     }
+
+    /** Sends one's spoken answer to a task; [done] gets the recording's id. */
+    fun answerTask(task: Long, sound: ByteArray, failed: (String) -> Unit, done: (String) -> Unit) = act(failed, { token -> api.taskAnswer(token, task, sound) }) { done(it.id) }
 
     /** Has a recording written down that could not be before. */
     fun speakAgain(id: String, failed: (String) -> Unit, done: (HeadVoice) -> Unit) = act(failed, { token -> api.voiceAgain(token, id) }) {

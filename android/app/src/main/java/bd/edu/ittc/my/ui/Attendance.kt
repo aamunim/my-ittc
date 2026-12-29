@@ -191,6 +191,8 @@ fun HeadScreen(vm: AppViewModel) {
                     is HeadPage.NewTask -> NewTaskPage(desk, page)
                     HeadPage.Speak -> SpeakPage(desk)
                     is HeadPage.Said -> SaidPage(desk, page)
+                    is HeadPage.MyAnswer -> SpeakPage(desk, page.id)
+                    is HeadPage.MoreTime -> MoreTimePage(desk, page)
                     is HeadPage.Proposed -> ProposedPage(desk, page)
                     HeadPage.MyTasks -> MyTasksPage(desk)
                     is HeadPage.MyTask -> MyTaskPage(desk, page)
@@ -200,7 +202,7 @@ fun HeadScreen(vm: AppViewModel) {
             SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(12.dp))
         }
         // What is being written has the whole height.
-        if (page is HeadPage.Correct || page is HeadPage.Time || page is HeadPage.Edit || page is HeadPage.LeaveOf || page is HeadPage.AskLeave || page is HeadPage.Task || page is HeadPage.NewTask || page is HeadPage.MyTask || page == HeadPage.Speak || page is HeadPage.Said || page is HeadPage.Proposed || page == HeadPage.Password) return@Column
+        if (page is HeadPage.Correct || page is HeadPage.Time || page is HeadPage.Edit || page is HeadPage.LeaveOf || page is HeadPage.AskLeave || page is HeadPage.Task || page is HeadPage.NewTask || page is HeadPage.MyTask || page == HeadPage.Speak || page is HeadPage.Said || page is HeadPage.MyAnswer || page is HeadPage.MoreTime || page is HeadPage.Proposed || page == HeadPage.Password) return@Column
         if (desk.mine) {
             FootMenu(listOf(Foot("mine", AppIcons.Home, say("My day")), Foot("tasks", AppIcons.Tasks, say("Tasks")), Foot("leave", AppIcons.Sun, say("Leave"))), if (open.any { it is HeadPage.MyLeave }) "leave" else if (HeadPage.MyTasks in open) "tasks" else "mine") {
                 desk.turnTo(if (it == "leave") HeadPage.MyLeave() else if (it == "tasks") HeadPage.MyTasks else HeadPage.Mine)
@@ -317,7 +319,7 @@ private fun TodayPage(desk: HeadDesk) {
                 if (day.offWhy == null) {
                     if (day.missing.isNotEmpty()) {
                         Heading(if (day.missing.any { it.status == "waiting" }) say("Not here yet") else say("Did not come"))
-                        Rows(day.missing, onOpen = open)
+                        Rows(day.missing, call = true, onOpen = open)
                     }
                     val late = day.people.filter { it.status == "late" }
                     if (late.isNotEmpty()) {
@@ -340,7 +342,7 @@ private fun TodayPage(desk: HeadDesk) {
 /** What only the principal can settle: leave asked for, answered here, and finished tasks to look at. */
 @Composable
 private fun WaitsForYou(desk: HeadDesk, day: HeadDay, onDone: () -> Unit) {
-    val many = day.asks.size + day.tasks.size
+    val many = day.asks.size + day.tasks.size + day.times.size
     if (many == 0) return
     val c = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -349,6 +351,13 @@ private fun WaitsForYou(desk: HeadDesk, day: HeadDay, onDone: () -> Unit) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (day.asks.isNotEmpty()) AskedFor(desk, day.asks, null, onDone)
+        day.times.forEach { task ->
+            Card {
+                Text(say("{0} asks for more time", task.name), color = c.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 18.sp)
+                Text(task.title, fontWeight = FontWeight.Bold, fontSize = 15.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(bottom = 4.dp))
+                AskedTime(desk, task.id, task.due, task.more, onDone)
+            }
+        }
         if (day.tasks.isNotEmpty()) Card(padding = 0) {
             day.tasks.forEachIndexed { i, task ->
                 if (i > 0) Rule()
@@ -449,8 +458,9 @@ private fun wordsOf(row: DayRow): Triple<String, String?, Color> {
 }
 
 @Composable
-private fun Rows(people: List<HeadDay.Row>, words: @Composable (HeadDay.Row) -> Triple<String, String?, Color> = { wordsOf(it) }, onOpen: (HeadDay.Row) -> Unit) {
+private fun Rows(people: List<HeadDay.Row>, words: @Composable (HeadDay.Row) -> Triple<String, String?, Color> = { wordsOf(it) }, onOpen: (HeadDay.Row) -> Unit, call: Boolean = false) {
     val c = MaterialTheme.colorScheme
+    val uri = LocalUriHandler.current
     Card(padding = 0) {
         people.forEachIndexed { i, one ->
             if (i > 0) Rule()
@@ -469,6 +479,7 @@ private fun Rows(people: List<HeadDay.Row>, words: @Composable (HeadDay.Row) -> 
                     Text(word, color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     if (more != null) Text(more, color = c.onSurfaceVariant, fontSize = 13.sp)
                 }
+                one.phone?.takeIf { call }?.let { phone -> SoftIcon(AppIcons.Phone, say("Call {0}", one.name)) { runCatching { uri.openUri("tel:$phone") } } }
             }
         }
     }

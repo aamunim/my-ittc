@@ -160,6 +160,9 @@ export const ACTIONS: Record<string, Record<string, (v: unknown) => boolean>> = 
   "my-tick": { id: whole, on: flag },
   "my-send-task": { id: whole, comment: long },
   "my-remove-photo": { photo: text },
+  "my-remove-voice": { id: whole },
+  "my-more-time": { id: whole, due: text, why: text },
+  "answer-time": { id: whole, ok: flag, why: text },
   "my-day": {},
   "my-month": { month: text },
   "my-leave": { year: whole },
@@ -178,10 +181,12 @@ export const WAKES: Record<string, "principal" | "staff"> = {
   "give-tasks": "staff",
   "answer-task": "staff",
   "my-send-task": "principal",
+  "my-more-time": "principal",
+  "answer-time": "staff",
 };
 
 // The database answers these with the photos and recordings whose files are to be deleted.
-export const DROPS_FILES = ["remove-task", "my-remove-photo", "remove-voice"];
+export const DROPS_FILES = ["remove-task", "my-remove-photo", "my-remove-voice", "remove-voice"];
 
 // A photo's place in the bucket, as the database gives it.
 export const isPhotoPath = (v: unknown): v is string => typeof v === "string" && /^[0-9]{1,18}\/[0-9a-f-]{36}\.jpg$/.test(v);

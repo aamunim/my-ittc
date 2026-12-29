@@ -51,6 +51,8 @@ fun errorText(code: String, retryAfter: Int? = null): String = when (code) {
     "photos_full" -> say("No more photos can be added to this task.")
     "voice_off" -> say("Writing down speech is not set up yet.")
     "voice_busy" -> say("Too much is being written down now. Try again in a minute.")
+    "time_asked" -> say("You asked for more time already.")
+    "week_over" -> say("A weekly task has to be done before the next one.")
     "nothing_said" -> say("Nothing is written down yet.")
     "already_given" -> say("These tasks were given already.")
     "ai_off" -> say("Making tasks out of words is not set up yet. You can write the task yourself.")

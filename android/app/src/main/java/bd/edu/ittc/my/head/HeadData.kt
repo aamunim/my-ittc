@@ -59,6 +59,8 @@ data class HeadDay(
     val asks: List<LeaveAsk> = emptyList(),
     /** Tasks that wait to be checked. */
     val tasks: List<HeadTask> = emptyList(),
+    /** Tasks somebody asks more time for. */
+    val times: List<HeadTask> = emptyList(),
 ) {
     /** [state], today only: in, out (since [outSince]) or left. */
     @Serializable
@@ -79,6 +81,7 @@ data class HeadDay(
         @SerialName("leave_kind") override val leaveKind: String? = null,
         val state: String? = null,
         @SerialName("out_since") val outSince: String? = null,
+        val phone: String? = null,
     ) : DayRow
 
     @Serializable
@@ -290,6 +293,10 @@ data class LeaveAsk(
     val name: String = "",
     val post: String = "",
     val days: Int = 0,
+    /** Days left of this kind, these not counted; null: not set, or an older server. */
+    val left: Int? = null,
+    /** Who else is away on one of the days; null: an older server. */
+    val others: List<String>? = null,
 )
 
 /** One's own day, for the staff. [day] null: not on the list on this day. [answers]: leave the principal answered in the last week. */
@@ -334,6 +341,8 @@ data class HeadTask(
     val things: Int = 0,
     val ticked: Int = 0,
     val photos: Int = 0,
+    /** It can't be sent without one. */
+    val photo: Boolean = false,
     val late: Int = 0,
     val backs: Int = 0,
     val weekly: Boolean = false,
@@ -341,7 +350,12 @@ data class HeadTask(
     @SerialName("has_comment") val hasComment: Boolean = false,
     /** The hour it is due by: "12:00". */
     val at: String? = null,
+    val more: MoreTime? = null,
 )
+
+/** More time asked for a task. [state]: asked, given or refused. [due]: the day asked for. [at]: when. */
+@Serializable
+data class MoreTime(val state: String, val due: String, val why: String = "", val answer: String = "", val at: String = "")
 
 /** Tasks, everyone's or one's own; [people]: whom one can be given to, for the principal. */
 @Serializable
@@ -369,7 +383,14 @@ data class HeadWork(
     @SerialName("sent_at") val sentAt: String? = null,
     val list: List<Thing> = emptyList(),
     val pictures: List<String> = emptyList(),
+    val more: MoreTime? = null,
+    /** What the principal said of it, when they may hear it; and what they answered. */
+    val voice: Sound? = null,
+    val reply: Sound? = null,
 ) {
+    @Serializable
+    data class Sound(val id: String, val seconds: Double? = null, val text: String = "")
+
     @Serializable
     data class Thing(val id: Long, val text: String, val done: Boolean = false)
 }
@@ -619,8 +640,15 @@ fun askNews(day: HeadDay): List<News> = day.asks.map { News("ask ${it.id}", "ask
 /** Tasks sent to the principal: each time one is sent. */
 fun taskNews(day: HeadDay): List<News> = day.tasks.map { News("task ${it.id} ${it.backs}", "task ${it.id}", say("{0} finished a task", it.name), it.title) }
 
+/** More time asked for a task. */
+fun timeNews(day: HeadDay): List<News> = day.times.map { News("time ${it.id} ${it.more?.at}", "time ${it.id}", say("{0} asks for more time", it.name), listOf(it.title, it.more?.why.orEmpty()).filter { t -> t.isNotEmpty() }.joinToString(". ")) }
+
 /** What is new for one of the staff: once each. */
 fun mineNews(mine: HeadMine): List<News> = mine.tasks.mapNotNull {
+    val more = it.more?.takeIf { m -> m.state != "asked" && it.state in listOf("open", "back") } ?: return@mapNotNull null
+    val title = if (more.state == "given") say("You have more time") else say("No more time for this task")
+    News("time ${it.id} ${more.at} ${more.state}", "time ${it.id}", title, listOf(say("{0}, due {1}", it.title, briefDay(it.due)), more.answer).filter { t -> t.isNotEmpty() }.joinToString(". "))
+} + mine.tasks.mapNotNull {
     val (title, text) = when (it.state) {
         "open" -> say("A new task for you") to say("{0}, due {1}", it.title, briefDay(it.due))
         "back" -> say("A task came back to you") to listOf(it.title, it.answer).filter { t -> t.isNotEmpty() }.joinToString(". ")
