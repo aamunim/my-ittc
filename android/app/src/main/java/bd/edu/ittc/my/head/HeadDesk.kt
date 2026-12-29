@@ -12,8 +12,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** The principal's pages, and those of the staff about themselves. */
 sealed interface HeadPage {
@@ -35,6 +38,9 @@ sealed interface HeadPage {
     data class LeaveRules(val year: Int? = null) : HeadPage
     /** The same for one person, and what they had before the app was in use. */
     data class LeaveOf(val id: String, val name: String, val year: Int) : HeadPage
+    data object Tasks : HeadPage
+    data class Task(val id: Long, val title: String) : HeadPage
+    data class NewTask(val today: String) : HeadPage
     /** [month] null: this one. */
     data class Month(val month: String? = null) : HeadPage
     /** What stands out in a month and the one before. */
@@ -51,6 +57,8 @@ sealed interface HeadPage {
     data class MyLeave(val year: Int? = null) : HeadPage
     /** [today] is where the days begin to be chosen. */
     data class AskLeave(val today: String) : HeadPage
+    data object MyTasks : HeadPage
+    data class MyTask(val id: Long, val title: String) : HeadPage
     data object Account : HeadPage
 }
 
@@ -89,6 +97,10 @@ class HeadDesk(
 
     private val asking = mutableMapOf<String, Job>()
     private var leftAt: Long? = null
+    /** What is sent goes one after the other. */
+    private val line = Mutex()
+    /** Photos of tasks looked at last, in memory only. */
+    private val pictures = LinkedHashMap<String, ByteArray>()
     /** Who signs out while an answer is on its way gets nothing of it. */
     private var turn = 0
 
@@ -128,6 +140,7 @@ class HeadDesk(
         leftAt = null
         _open.value = listOf(first)
         _got.value = emptyMap()
+        pictures.clear()
         _busy.value = false
     }
 
@@ -174,11 +187,29 @@ class HeadDesk(
         _busy.value = true
         val mine = turn
         scope.launch {
-            val got = call(failed, block)
+            val got = line.withLock { call(failed, block) }
             if (mine != turn) return@launch
             _busy.value = false
             if (got != null) done(got)
         }
+    }
+
+    /** A thing of a task ticked, or not any more. The page does not wait for it, but what is sent after it does. */
+    fun tick(id: Long, on: Boolean, failed: (String) -> Unit) {
+        val mine = turn
+        scope.launch {
+            line.withLock {
+                if (mine == turn) call(failed) { token -> api.headSend(token, "my-tick", JsonObject(mapOf("id" to JsonPrimitive(id), "on" to JsonPrimitive(on)))) }
+            }
+        }
+    }
+
+    fun addPhoto(task: Long, jpeg: ByteArray, failed: (String) -> Unit, done: () -> Unit) = act(failed, { token -> api.addTaskPhoto(token, task, jpeg) }) { done() }
+
+    /** A photo of a task; null when it did not come. */
+    suspend fun picture(id: String): ByteArray? = pictures[id] ?: call({}) { token -> api.taskPhoto(token, id) ?: ByteArray(0) }?.takeIf { it.isNotEmpty() }?.also {
+        pictures[id] = it
+        while (pictures.size > 12) pictures.remove(pictures.keys.first())
     }
 
     fun changePassword(current: String, new: String, failed: (String) -> Unit, done: () -> Unit) {

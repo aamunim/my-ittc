@@ -117,6 +117,8 @@ import bd.edu.ittc.my.head.askTrend
 import bd.edu.ittc.my.head.minuteClock
 import bd.edu.ittc.my.head.Look
 import bd.edu.ittc.my.head.Looks
+import bd.edu.ittc.my.head.HeadTaskMonth
+import bd.edu.ittc.my.head.askTaskMonth
 import bd.edu.ittc.my.head.askTimes
 import bd.edu.ittc.my.head.kindName
 import bd.edu.ittc.my.head.madeName
@@ -179,24 +181,30 @@ fun HeadScreen(vm: AppViewModel) {
                     HeadPage.Mine -> MinePage(desk)
                     is HeadPage.MyLeave -> MyLeavePage(desk, page)
                     is HeadPage.AskLeave -> AskLeavePage(desk, page)
+                    HeadPage.Tasks -> TasksPage(desk)
+                    is HeadPage.Task -> TaskPage(desk, page)
+                    is HeadPage.NewTask -> NewTaskPage(desk, page)
+                    HeadPage.MyTasks -> MyTasksPage(desk)
+                    is HeadPage.MyTask -> MyTaskPage(desk, page)
                     HeadPage.Account -> AccountPage(desk, vm)
                 }
             }
             SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(12.dp))
         }
         // What is being written has the whole height.
-        if (page is HeadPage.Correct || page is HeadPage.Time || page is HeadPage.Edit || page is HeadPage.LeaveOf || page is HeadPage.AskLeave || page == HeadPage.Password) return@Column
+        if (page is HeadPage.Correct || page is HeadPage.Time || page is HeadPage.Edit || page is HeadPage.LeaveOf || page is HeadPage.AskLeave || page is HeadPage.Task || page is HeadPage.NewTask || page is HeadPage.MyTask || page == HeadPage.Password) return@Column
         if (desk.mine) {
-            FootMenu(listOf(Foot("mine", AppIcons.Home, say("My day")), Foot("leave", AppIcons.Sun, say("Leave"))), if (open.any { it is HeadPage.MyLeave }) "leave" else "mine") {
-                desk.turnTo(if (it == "leave") HeadPage.MyLeave() else HeadPage.Mine)
+            FootMenu(listOf(Foot("mine", AppIcons.Home, say("My day")), Foot("tasks", AppIcons.Tasks, say("Tasks")), Foot("leave", AppIcons.Sun, say("Leave"))), if (open.any { it is HeadPage.MyLeave }) "leave" else if (HeadPage.MyTasks in open) "tasks" else "mine") {
+                desk.turnTo(if (it == "leave") HeadPage.MyLeave() else if (it == "tasks") HeadPage.MyTasks else HeadPage.Mine)
             }
             return@Column
         }
-        val on = open.asReversed().firstNotNullOfOrNull { if (it is HeadPage.Month) "month" else if (it is HeadPage.Leave) "leave" else if (it == HeadPage.Settings) "settings" else null } ?: "today"
-        FootMenu(listOf(Foot("today", AppIcons.Home, say("Today")), Foot("leave", AppIcons.Sun, say("Leave")), Foot("month", AppIcons.Calendar, say("Month")), Foot("settings", AppIcons.Settings, say("Settings"))), on) {
+        val on = open.asReversed().firstNotNullOfOrNull { if (it is HeadPage.Month) "month" else if (it is HeadPage.Leave) "leave" else if (it == HeadPage.Tasks) "tasks" else if (it == HeadPage.Settings) "settings" else null } ?: "today"
+        FootMenu(listOf(Foot("today", AppIcons.Home, say("Today")), Foot("leave", AppIcons.Sun, say("Leave")), Foot("tasks", AppIcons.Tasks, say("Tasks")), Foot("month", AppIcons.Calendar, say("Month")), Foot("settings", AppIcons.Settings, say("Settings"))), on) {
             desk.turnTo(
                 when (it) {
                     "leave" -> HeadPage.Leave()
+                    "tasks" -> HeadPage.Tasks
                     "month" -> HeadPage.Month()
                     "settings" -> HeadPage.Settings
                     else -> HeadPage.Today
@@ -288,6 +296,10 @@ private fun TodayPage(desk: HeadDesk) {
                 if (day.asks.isNotEmpty()) {
                     Spacer(Modifier.height(16.dp))
                     Card(padding = 0) { SettingRow(if (day.asks.size == 1) say("{0} asks for leave", day.asks[0].name) else say("{0} people ask for leave", day.asks.size), icon = AppIcons.Next) { desk.turnTo(HeadPage.Leave()) } }
+                }
+                if (day.tasks.isNotEmpty()) {
+                    Spacer(Modifier.height(if (day.asks.isEmpty()) 16.dp else 10.dp))
+                    Card(padding = 0) { SettingRow(if (day.tasks.size == 1) say("{0} finished a task", day.tasks[0].name) else say("{0} finished tasks to check", day.tasks.size), icon = AppIcons.Next) { desk.turnTo(HeadPage.Tasks) } }
                 }
                 DeviceNote(day.device)
                 if (day.out.isNotEmpty()) {
@@ -878,7 +890,9 @@ private fun MonthPage(desk: HeadDesk, page: HeadPage.Month, snack: SnackbarHostS
     val c = MaterialTheme.colorScheme
     val brand = LocalBrand.current
     val files = rememberFileSaver(snack)
-    var hours by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf("days") }
+    val hours = tab == "hours"
+    val given = if (tab == "tasks") answer(desk, askTaskMonth(now)) else null
     Column(Modifier.fillMaxSize()) {
         TopBar(say("Month report"), all?.let { if (it.to < it.today) say("{0} working days", it.days) else say("{0} working days so far", it.days) })
         HeadBody(got, { desk.load(ask) }) {
@@ -890,15 +904,15 @@ private fun MonthPage(desk: HeadDesk, page: HeadPage.Month, snack: SnackbarHostS
                 Spacer(Modifier.height(14.dp))
                 if (all.people.isEmpty()) return@Part Nothing(say("Nobody is on the list in this month."), AppIcons.Person)
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.outlineVariant).padding(4.dp).selectableGroup()) {
-                    listOf(false to say("Days"), true to say("Hours")).forEach { (key, name) ->
-                        Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(11.dp)).background(if (hours == key) c.surface else Color.Transparent).selectable(hours == key, role = Role.Tab) { hours = key }, contentAlignment = Alignment.Center) {
-                            Text(name, color = if (hours == key) c.onSurface else c.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    listOf("days" to say("Days"), "hours" to say("Hours"), "tasks" to say("Tasks")).forEach { (key, name) ->
+                        Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(11.dp)).background(if (tab == key) c.surface else Color.Transparent).selectable(tab == key, role = Role.Tab) { tab = key }, contentAlignment = Alignment.Center) {
+                            Text(name, color = if (tab == key) c.onSurface else c.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         }
                     }
                 }
                 Spacer(Modifier.height(14.dp))
                 val duty = all.people.any { it.duty > 0 }
-                Card(padding = 0) {
+                if (given != null) TaskCounts(given) else Card(padding = 0) {
                     Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(say("Name"), color = c.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, modifier = Modifier.weight(2.7f))
                         (if (hours) listOf(say("Hours inside"), say("Times out"), say("Left early"), say("No leaving")) else listOf(say("On time"), say("Late"), say("Absent"), say("Leave")) + if (duty) listOf(say("Duty")) else emptyList()).forEach {
@@ -930,15 +944,42 @@ private fun MonthPage(desk: HeadDesk, page: HeadPage.Month, snack: SnackbarHostS
                         }
                     }
                 }
-                Text(if (hours) say("Days without a time of leaving, and today until they leave, are not in the hours.") else say("The Excel file has every time in and out too, and the leave of the year."), color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
-                Box(Modifier.padding(top = 14.dp)) { Card(padding = 0) { SettingRow(say("What stands out")) { desk.go(HeadPage.Insight(now)) } } }
+                Text(if (given != null) say("Of the tasks due in this month. On time or late goes by the day it was first sent.") else if (hours) say("Days without a time of leaving, and today until they leave, are not in the hours.") else say("The Excel file has every time in and out too, and the leave of the year."), color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
+                if (given == null) Box(Modifier.padding(top = 14.dp)) { Card(padding = 0) { SettingRow(say("What stands out")) { desk.go(HeadPage.Insight(now)) } } }
                 Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SoftButton(if (files.saving == "pdf") say("Saving…") else say("Save as PDF"), Modifier.weight(1f), strong = true, enabled = files.saving == null) {
-                        files.save(SaveJob("pdf", monthFile(all, "pdf"), "application/pdf", "report") { monthPdf(all, brand.name ?: "MY ITTC", brand.logoBytes) })
+                        files.save(SaveJob("pdf", monthFile(all, "pdf"), "application/pdf", "report") { monthPdf(all, brand.name ?: "MY ITTC", brand.logoBytes, desk.fetch(askTaskMonth(now))) })
                     }
                     SoftButton(if (files.saving == "xlsx") say("Saving…") else say("Save as Excel"), Modifier.weight(1f), enabled = files.saving == null) {
-                        files.save(SaveJob("xlsx", monthFile(all, "xlsx"), SHEET, "report") { monthSheet(all, desk.fetch(askTimes(now)), desk.fetch(askLeaves(now.take(4).toInt()))) })
+                        files.save(SaveJob("xlsx", monthFile(all, "xlsx"), SHEET, "report") { monthSheet(all, desk.fetch(askTimes(now)), desk.fetch(askLeaves(now.take(4).toInt())), desk.fetch(askTaskMonth(now))) })
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Each person's tasks of the month. */
+@Composable
+private fun TaskCounts(got: Got) {
+    val c = MaterialTheme.colorScheme
+    val all = got.data as? HeadTaskMonth ?: return if (got.error != null) ErrorText(got.error) else Box(Modifier.fillMaxWidth().padding(36.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    if (all.people.isEmpty()) return Nothing(say("No task was due in this month."), AppIcons.Tasks)
+    Card(padding = 0) {
+        val names = listOf(say("Given"), say("On time"), say("Late"), say("Not yet"))
+        Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(say("Name"), color = c.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, modifier = Modifier.weight(2.7f))
+            names.forEach { Fitting(it.replaceFirst(' ', '\n'), TextStyle(color = c.onSurfaceVariant, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center), if (' ' in it) 2 else 1, 7, 12, Modifier.weight(1f).padding(horizontal = 1.dp)) }
+        }
+        all.people.forEach { p ->
+            Rule()
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(2.7f))
+                listOf(p.given to c.onSurface, p.onTime to toneInk("g"), p.late to lateInk(), p.notYet to c.onSurface).forEachIndexed { i, (many, ink) ->
+                    Text(
+                        digits("$many"), color = if (many == 0) c.onSurfaceVariant else ink, fontWeight = if (many > 0 && i in 1..2) FontWeight.Bold else FontWeight.Normal, fontSize = 15.sp,
+                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f).semantics { contentDescription = "${names[i]} ${digits("$many")}" },
+                    )
                 }
             }
         }

@@ -30,6 +30,9 @@ import bd.edu.ittc.my.head.ASK_MINE
 import bd.edu.ittc.my.head.HeadMine
 import bd.edu.ittc.my.head.HeadSignIn
 import bd.edu.ittc.my.head.LeaveAsk
+import bd.edu.ittc.my.head.HeadTask
+import bd.edu.ittc.my.head.Person
+import bd.edu.ittc.my.head.taskNews
 import bd.edu.ittc.my.head.askNews
 import bd.edu.ittc.my.head.mineNews
 import bd.edu.ittc.my.head.worthAsking
@@ -190,6 +193,35 @@ class HeadTest {
         val day = HeadDay("2026-12-25", "2026-12-25", offWhy = "Weekly holiday", asks = listOf(LeaveAsk(1, "medical", "2026-12-30", "2026-12-31", "Doctor", name = "Sample Two")))
         val news = askNews(day).single()
         assertEquals("Sample Two asks for leave" to "Medical, Wed 30 Dec to Thu 31 Dec, Doctor", news.title to news.text)
+    }
+
+    @Test fun `ticks go one after the other, and before the task is sent`() = runBlocking {
+        session.save(kotlinx.serialization.json.Json.decodeFromString("""{"access_token":"t","refresh_token":"r","expires_at":9999999999}"""))
+        val desk = vm().head!!
+        says["attendance/my-tick"] = 200 to """{"data":null}"""
+        says["attendance/my-send-task"] = 409 to """{"error":{"code":"photo_needed","message":"x"}}"""
+        var wrong: String? = null
+        desk.tick(1, true) { wrong = it }
+        desk.tick(2, true) { wrong = it }
+        desk.send("my-send-task", body("comment" to "x"), { wrong = it }) {}
+        until { wrong != null }
+        assertEquals("Add a photo to send it.", wrong)
+        assertFalse(desk.busy.value)
+        Unit
+    }
+
+    @Test fun `tasks are told of once for each turn they take`() {
+        fun task(state: String, backs: Int = 0, answer: String = "") = HeadTask(7, "Exam hall", "2026-12-30", state, name = "Sample Two", backs = backs, answer = answer)
+        fun mine(vararg tasks: HeadTask) = mineNews(HeadMine("2026-12-29", Person("a", "Sample Two"), tasks = tasks.toList()))
+        val new = mine(task("open")).single()
+        assertEquals("A new task for you" to "Exam hall, due Wed 30 Dec", new.title to new.text)
+        val back = mine(task("back", 1, "A light is off")).single()
+        assertEquals("A task came back to you" to "Exam hall. A light is off", back.title to back.text)
+        assertTrue(mine(task("sent")).isEmpty())
+        assertEquals("Your task is approved", mine(task("done", 1)).single().title)
+        assertEquals(3, setOf(new.key, back.key, mine(task("back", 2)).single().key).size)
+        val sent = taskNews(HeadDay("2026-12-29", "2026-12-29", tasks = listOf(task("sent")))).single()
+        assertEquals("Sample Two finished a task" to "Exam hall", sent.title to sent.text)
     }
 
     @Test fun `it opens locked, and locks again after a while away`() = runBlocking {
