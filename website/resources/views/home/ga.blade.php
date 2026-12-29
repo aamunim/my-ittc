@@ -3,13 +3,6 @@
     $fees = $site->fees();
     $whole = Local::money($fees->sum('amount'));
     $sections = array_filter($site->sections(), fn ($s) => $s['show'] && (! isset($s['block']) || $s['block']->isLive()));
-    // What the site knows by itself, where staff have not written a number or a text of their own.
-    $known = [
-        'batch' => [$site->get('admission_batch'), $site->get('admission_title')],
-        'fee' => $fees->isNotEmpty() ? [$whole, __('Fee for the whole course')] : [null, null],
-        'rating' => $reviewCount ? [__(':n rating', ['n' => $rating]), trans_choice('From :count trainee review|From :count trainee reviews', $reviewCount, ['count' => Local::digits($reviewCount)])] : [null, null],
-    ];
-    $stats = collect($site->rows('stats_rows'))->map(fn ($r) => filled($r['number']) ? [$r['number'], $r['text']] : [$known[$r['from']][0] ?? null, $r['text'] ?: ($known[$r['from']][1] ?? null)])->filter(fn ($s) => filled($s[0]));
     $news = $news->isEmpty() ? $notices->take(2) : $news;
     $empty = array_filter(['gallery' => $photos->isEmpty(), 'reviews' => $reviews->isEmpty(), 'faq' => $faqs->isEmpty()]);
     $sections = array_diff_key($sections, $empty);

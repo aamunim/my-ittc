@@ -174,13 +174,14 @@ class RecordController extends Controller
         if (in_array($kind, ['slide', 'block'])) {
             $record->type = $kind;
             $site = app(Site::class);
-            $site->design = 'ga';
+            // The designs that show them: the Gold one, and for a section of their own the Black one too.
+            $site->design = $kind === 'block' && $site->design === 'gha' ? 'gha' : 'ga';
             if ($kind === 'block') {
                 // Seen now, whatever its switch and dates say.
                 $site->blocks()->put('block-'.($record->id ?? 'new'), $record->forceFill(['is_published' => true, 'published_on' => today(), 'ends_on' => null]));
             }
 
-            return SiteController::homeView($kind === 'slide' ? $record : null)->with('preview', 'ga');
+            return SiteController::homeView($kind === 'slide' ? $record : null)->with('preview', $site->design);
         }
 
         return ($kind === 'page' ? view('page', ['page' => $record]) : SiteController::itemView($record))

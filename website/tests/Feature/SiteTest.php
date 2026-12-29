@@ -225,6 +225,30 @@ class SiteTest extends TestCase
         $this->get('/faq')->assertSeeInOrder(['প্রথম প্রশ্ন', 'দ্বিতীয় প্রশ্ন']);
     }
 
+    public function test_the_black_home_shows_what_the_site_has_and_its_menu_and_search_work_without_scripts(): void
+    {
+        app(Site::class)->save('design', 'gha');
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertOk()->assertSee('css/gha.css')->assertSeeInOrder(['class="new1"', 'B.Ed. admission 2027 is open', 'id="all"', 'College', 'Staff only', '<h1>', '2002'], false)
+            ->assertDontSee('class="vd"', false)->assertDontSee('sand', false)->assertDontSee('question papers')->assertDontSee('data-photo', false);
+
+        $this->item(['type' => 'news', 'title' => '', 'title_en' => 'First news', 'link' => '/faq', 'position' => 1]);
+        $this->item(['type' => 'faq', 'title' => '', 'title_en' => 'Who can apply?', 'body_en' => '<p>Anyone with a degree</p>']);
+        $this->item(['type' => 'question', 'title' => 'x', 'category' => 'আবশ্যিক']);
+        $this->item(['type' => 'demo', 'title' => '', 'title_en' => 'No video of it']);
+        $this->item(['type' => 'demo', 'title' => '', 'title_en' => 'A demo class', 'link' => 'https://youtu.be/AqpbHPyCmAA']);
+        $this->item(['type' => 'block', 'layout' => 'words', 'title' => '', 'title_en' => 'Lab school', 'place' => 'phone']);
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSee('<a href="'.url('/faq').'" class="new1">First news', false)->assertSeeInOrder(['A demo class', 'All 1 question papers', 'Who can apply?', 'only-phone', 'Lab school'])->assertDontSee('No video of it');
+        $this->get('/bn')->assertOk()->assertSee('নিয়ম, ফি ও কিস্তি');
+
+        $this->get('/search')->assertOk()->assertSee('noindex')->assertSee('class="groups"', false);
+        $this->get('/search?q=degree')->assertSee('/faq#q-', false)->assertDontSee('A demo class');
+        $this->get('/search?q=zzz')->assertSee('Nothing was found');
+        $this->item(['type' => 'blog', 'title' => '', 'title_en' => 'Waiting post', 'published_on' => today()->addDay()]);
+        $this->get('/bn/search?q=waiting')->assertSee('এই নামে কিছু পাওয়া যায়নি')->assertDontSee('Waiting post');
+    }
+
     public function test_ga_news_strip_keeps_staff_order_and_last_days(): void
     {
         app(Site::class)->save('design', 'ga');
@@ -393,7 +417,7 @@ class SiteTest extends TestCase
         }
         Person::create(['kind' => 'review', 'name' => '', 'name_en' => 'Unrated person', 'link' => 'https://youtu.be/AqpbHPyCmAA']);
         Person::create(['kind' => 'review', 'name' => '', 'name_en' => 'Waiting person', 'is_published' => false]);
-        foreach (['ko', 'kho', 'ga'] as $design) {
+        foreach (array_keys(config('site.designs')) as $design) {
             app(Site::class)->save('design', $design);
             $this->app->forgetScopedInstances();
             $home = $this->get('/')->assertOk()->assertSeeInOrder(['4.9', 'Person 2.', 'Unrated person', 'Person 14.', 'Person 5.'])->assertDontSee('Person 4.')->assertDontSee('Waiting');
@@ -418,12 +442,12 @@ class SiteTest extends TestCase
         $hidden->photos()->create(['path' => 'images/h1.webp', 'is_pinned' => true]);
         $names = Album::pictures(12)->map(fn ($p) => basename($p->path, '.webp'))->all();
         $this->assertSame(['o9', 'n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'o1', 'o2', 'o3', 'o4', 'o5'], $names);
-        foreach (['ko', 'kho', 'ga'] as $design) {
+        foreach (array_keys(config('site.designs')) as $design) {
             app(Site::class)->save('design', $design);
             $this->app->forgetScopedInstances();
             $home = $this->get('/')->assertOk()->assertSeeInOrder(['o9.webp', 'Old day', 'n1.webp', 'New day']);
             $this->assertSame(12, substr_count($home->getContent(), 'data-photo>'));
-            $this->assertSame(1, substr_count($home->getContent(), '<dialog'));
+            $this->assertSame(1, substr_count($home->getContent(), '<dialog class="viewer"'));
         }
         $this->get('/gallery/'.$album->id)->assertOk()->assertSee('data-reel', false)->assertSee('<span class="who"> </span>', false);
     }

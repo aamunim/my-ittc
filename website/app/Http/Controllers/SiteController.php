@@ -37,13 +37,58 @@ class SiteController extends Controller
             'average' => $average,
             'rating' => Local::digits(number_format($average, 1)),
             'reviews' => self::picked(Person::shown('review'), $site->picks('reviews_pick')) ?? Person::shown('review')->newest()->limit((int) $site->get('reviews_count') ?: 12)->get(),
-        ] + ($site->design === 'ga' ? [
-            'news' => self::news(),
-            'frames' => self::frames($site, $first),
+        ] + (in_array($site->design, ['ga', 'gha']) ? [
+            'stats' => self::stats($site, $rated->count(), $average),
             'questions' => Item::categories('question')->sortByDesc('n')->take(4),
             'questionCount' => Item::shown('question')->count(),
             'faqs' => self::picked(Item::shown('faq'), $site->picks('faq_pick')) ?? Item::asked()->limit((int) $site->get('faq_count') ?: 6)->get(),
-        ] : []));
+        ] : []) + match ($site->design) {
+            'ga' => ['news' => self::news(), 'frames' => self::frames($site, $first)],
+            'gha' => ['doors' => self::doors(), 'demo' => Item::shown('demo')->newest()->limit(20)->get()->first(fn ($i) => $i->video())],
+            default => [],
+        });
+    }
+
+    /** The numbers below the large picture: [number, text]. What the site knows by itself stands where staff have not written a number or a text of their own. */
+    private static function stats(Site $site, int $reviews, float $average): Collection
+    {
+        $fees = $site->fees();
+        $known = [
+            'batch' => [$site->get('admission_batch'), $site->get('admission_title')],
+            'fee' => $fees->isNotEmpty() ? [Local::money($fees->sum('amount')), __('Fee for the whole course')] : [null, null],
+            'rating' => $reviews ? [__(':n rating', ['n' => Local::digits(number_format($average, 1))]), trans_choice('From :count trainee review|From :count trainee reviews', $reviews, ['count' => Local::digits($reviews)])] : [null, null],
+        ];
+
+        return collect($site->rows('stats_rows'))->map(fn ($r) => filled($r['number']) ? [$r['number'], $r['text']] : [$known[$r['from']][0] ?? null, $r['text'] ?: ($known[$r['from']][1] ?? null)])->filter(fn ($s) => filled($s[0]));
+    }
+
+    /** The first cards of the Black design, of the pages that are on the site: [title, a few words, address]. */
+    private static function doors(): array
+    {
+        $pages = Page::shown()->whereIn('slug', ['admission', 'curriculum', 'nu-affiliation'])->get()->keyBy('slug');
+        $words = Local::bangla() ? 1 : 2;
+
+        return collect(['admission' => 'admission-page', 'curriculum' => 'curriculum', 'nu-affiliation' => 'nu-affiliation'])->intersectByKeys($pages)
+            ->map(fn ($look, $slug) => [$pages[$slug]->t('title'), config('site.menu_looks')[$look][$words], route('page', $slug)])->values()->all();
+    }
+
+    /** Pages, lists and albums with these words; those with them in the title first. Without words, the whole menu. */
+    public function search(Request $request): View
+    {
+        $search = mb_substr(trim((string) $request->string('q')), 0, 80);
+        $found = collect();
+        if ($search !== '') {
+            $texts = ['title', 'title_en', 'body', 'body_en'];
+            $found = Panel::like(Page::shown(), $texts, $search)->limit(20)->get()->map(fn ($p) => [__('Page'), $p->t('title'), route('page', $p->slug)])->toBase();
+            foreach (config('site.lists') as $type => $list) {
+                $found = $found->concat(Panel::like(Item::shown($type), $texts, $search)->newest()->limit(20)->get()
+                    ->map(fn ($i) => [Site::label($list), $i->t('title'), $type === 'faq' ? route('list', 'faq')."#q-$i->id" : $i->href()]));
+            }
+            $found = $found->concat(Panel::like(Album::shown(), ['title', 'title_en'], $search)->limit(20)->get()->map(fn ($a) => [__('Photos'), $a->t('title'), route('album', $a->id)]));
+            $found = $found->sortByDesc(fn ($f) => mb_stripos((string) $f[1], $search) !== false)->values();
+        }
+
+        return view('search', ['search' => $search, 'found' => $found]);
     }
 
     /** The records staff chose, in their order; null when they chose none that can be shown. */

@@ -6,8 +6,8 @@ is no Node build. The database holds everything visitors read; staff change it f
 
 - `config/site.php`: the menu, the lists (notices, blog, question bank...), the settings and their
   defaults. A new list or setting is a line here.
-- Three designs, `ko`, `kho` and `ga`, switched in Staff only → Design. They share every page; only
-  `resources/views/home/<design>.blade.php` and the `.ko` / `.kho` rules of `public/css/site.css` differ; `ga` has its own `public/css/ga.css`, loaded after it,
+- Four designs, `ko`, `kho`, `ga` and `gha`, switched in Staff only → Design. They share every page; only
+  `resources/views/home/<design>.blade.php` and the `.ko` / `.kho` rules of `public/css/site.css` differ; `ga` and `gha` each have their own `public/css/<design>.css`, loaded after it,
   and its own header, `resources/views/parts/ga-top.blade.php`: the top part scrolls away and the menu stays.
 - English at `/`, Bangla at `/bn`: `PageLanguage` picks the language from the address and puts `/bn` in
   every link of a Bangla page. In views, `__('English')` with its Bangla in `lang/bn.json`; numbers and

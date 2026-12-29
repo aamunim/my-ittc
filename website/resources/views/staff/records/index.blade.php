@@ -9,7 +9,7 @@
         <a class="btn blue" href="{{ route('staff.records.create', $kind) }}"><x-icon name="plus"/>{{ __('New: :one', ['one' => $spec['one']]) }}</a>
     </div>
     @if ($kind === 'slide')<p class="hint">{{ __('In the Gold design these are the large picture of the home page, up to ten, in the order you number them. A slide without a picture has the large picture of the settings. With no slides, the texts of the settings are shown over the newest gallery photos.') }} <a href="{{ route('staff.section', 'slider') }}">{{ __('Change the design and movement of the slider') }}</a></p>@endif
-    @if ($kind === 'news')<p class="hint">{{ __('In the Gold design these take turns in the thin line below the menu of the home page. With no news here, the two newest notices are shown.') }}</p>@endif
+    @if ($kind === 'news')<p class="hint">{{ __('In the Gold design these take turns in the thin line below the menu of the home page. With no news here, the two newest notices are shown. In the Black design the first of them stands beside the logo.') }}</p>@endif
     @if ($kind === 'notice')<p class="hint">{{ __('Each notice has its own page, with its PDF on it.') }} <a href="{{ route('staff.section', 'kinds') }}">{{ __('Change the kinds of notices') }}</a></p>@endif
     <div class="bar">
         <nav class="tabs" aria-label="{{ __('Which to show') }}">
