@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,6 +66,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +93,7 @@ import bd.edu.ittc.my.util.initials
 import bd.edu.ittc.my.util.say
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -125,6 +128,13 @@ private fun DueTag(task: HeadTask, today: String, mine: Boolean) {
     }
 }
 
+/** How far it is: a piece for each thing. */
+@Composable
+internal fun Steps(done: Int, all: Int, ink: Color, modifier: Modifier = Modifier) = Row(modifier.padding(top = 5.dp).fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    val off = MaterialTheme.colorScheme.outlineVariant
+    repeat(all) { Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (it < done) ink else off)) }
+}
+
 /** One of a list. [person]: whose it is, for the principal. */
 @Composable
 internal fun TaskRow(task: HeadTask, today: String, mine: Boolean, onOpen: () -> Unit) {
@@ -156,6 +166,7 @@ internal fun TaskRow(task: HeadTask, today: String, mine: Boolean, onOpen: () ->
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(task.title, fontWeight = FontWeight.Bold, fontSize = 15.5.sp, lineHeight = 20.sp)
             if (more != null) Text(more, color = c.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 18.sp)
+            if (task.things > 1 && (task.state == "open" || task.state == "back")) Steps(task.ticked, task.things, if (task.late > 0) c.error else c.primary)
         }
         DueTag(task, today, mine)
     }
@@ -180,9 +191,9 @@ internal fun TaskCard(title: String, tasks: List<HeadTask>, today: String, mine:
 internal fun TasksPage(desk: HeadDesk) {
     val got = answer(desk, ASK_TASKS)
     val all = got.data as? HeadTasks
-    var show by rememberSaveable { mutableStateOf("all") }
+    var show by rememberSaveable { mutableStateOf("day") }
     Column(Modifier.fillMaxSize()) {
-        TopBar(say("Tasks"), all?.let { if (it.people.size == 1) say("1 person") else say("{0} people", it.people.size) }) {
+        TopBar(say("Tasks"), all?.let { say("{0} going on, {1} to check", it.tasks.count { t -> t.state == "open" || t.state == "back" }, it.tasks.count { t -> t.state == "sent" }) }) {
             if (all != null && all.people.isNotEmpty()) SoftIcon(AppIcons.Plus, say("Give a task")) { desk.go(HeadPage.NewTask(all.today)) }
         }
         HeadBody(got, { desk.load(ASK_TASKS) }) {
@@ -198,21 +209,26 @@ internal fun TasksPage(desk: HeadDesk) {
                 val check = all.tasks.filter { it.state == "sent" }
                 val doing = all.tasks.filter { it.state == "open" || it.state == "back" }
                 val late = doing.filter { it.late > 0 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    fun named(name: String, many: Int) = if (many == 0) name else "$name ${digits("$many")}"
-                    listOf("all" to say("All"), "check" to named(say("To check"), check.size), "late" to named(say("Late"), late.size), "done" to say("Finished")).forEach { (key, name) -> Chip(name, key == show) { show = key } }
+                FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("day" to say("By day"), "person" to say("By person"), "done" to say("Finished")).forEach { (key, name) -> Chip(name, key == show) { show = key } }
                 }
-                val groups = listOf(
-                    Triple("check", say("Done, for you to check"), check),
-                    Triple("late", say("Late"), late),
-                    Triple("doing", say("Being done"), doing - late.toSet()),
-                    Triple("done", say("Finished in the last 30 days"), all.tasks.filter { it.state == "done" }.reversed()),
-                ).filter { it.third.isNotEmpty() && if (show == "all") it.first != "done" else it.first == show }
+                val groups = when (show) {
+                    "done" -> listOf(say("Finished in the last 30 days") to all.tasks.filter { it.state == "done" }.reversed())
+                    "person" -> all.tasks.filter { it.state != "done" }.groupBy { it.person }.values.sortedBy { it[0].name }.map { it[0].name to it }
+                    else -> {
+                        val rest = doing - late.toSet()
+                        val week = LocalDate.parse(all.today).plusDays(7).toString()
+                        listOf(
+                            say("Done, for you to check") to check, say("Late") to late, say("Today") to rest.filter { it.due <= all.today },
+                            say("In the next 7 days") to rest.filter { it.due > all.today && it.due <= week }, say("Later") to rest.filter { it.due > week },
+                        )
+                    }
+                }.filter { it.second.isNotEmpty() }
                 if (groups.isEmpty()) {
                     Spacer(Modifier.height(16.dp))
                     Nothing(say("Nothing here now."))
                 }
-                groups.forEach { (_, name, tasks) -> TaskCard(name, tasks, all.today, false) { desk.go(HeadPage.Task(it.id, it.title)) } }
+                groups.forEach { (name, tasks) -> TaskCard(name, tasks, all.today, false) { desk.go(HeadPage.Task(it.id, it.title)) } }
             }
         }
     }
@@ -224,7 +240,7 @@ internal fun NewTaskPage(desk: HeadDesk, page: HeadPage.NewTask) {
     val busy by desk.busy.collectAsStateWithLifecycle()
     var title by rememberSaveable { mutableStateOf("") }
     var things by rememberSaveable { mutableStateOf(arrayListOf("", "")) }
-    var whom by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var whom by rememberSaveable { mutableStateOf(listOfNotNull(page.whom).toCollection(ArrayList())) }
     var due by rememberSaveable { mutableStateOf(page.today) }
     var photo by rememberSaveable { mutableStateOf(false) }
     var weekly by rememberSaveable { mutableStateOf(false) }
@@ -378,6 +394,7 @@ internal fun TaskPage(desk: HeadDesk, page: HeadPage.Task) {
                     else if (one.state == "back") Tag(say("Sent back"), c.error)
                 }
                 Told(one, say("You said"))
+                Pictures(desk, one)
                 if (one.list.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
                     Card(padding = 0) {
@@ -391,14 +408,14 @@ internal fun TaskPage(desk: HeadDesk, page: HeadPage.Task) {
                         }
                     }
                 }
-                Seen(desk, one)
+                Comment(one)
                 ErrorText(problem)
                 if (one.state == "sent") {
                     Spacer(Modifier.height(18.dp))
                     Words(say("Your answer (if any)"), why, { why = it }, lines = 2, most = 300)
                     Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         SoftButton(say("Send back"), Modifier.weight(1f), enabled = !busy) { answerIt(false) }
-                        SoftButton(say("Approve"), Modifier.weight(1f), strong = true, enabled = !busy) { answerIt(true) }
+                        SoftButton(say("Good, finished"), Modifier.weight(1f), strong = true, enabled = !busy) { answerIt(true) }
                     }
                 }
                 Column(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -428,13 +445,16 @@ private fun Told(one: HeadWork, by: String) {
     Tip("$by: ${one.answer}", mark = if (one.state == "back") "!" else "i", tint = if (one.state == "back") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
 }
 
-/** The photos and the comment, to look at. */
 @Composable
-private fun Seen(desk: HeadDesk, one: HeadWork) {
+private fun Pictures(desk: HeadDesk, one: HeadWork) {
     if (one.pictures.isNotEmpty()) {
         Heading(if (one.pictures.size == 1) say("Photo") else say("Photos"))
-        if (one.pictures.size == 1) Shot(desk, one.pictures[0], Modifier.fillMaxWidth().height(210.dp)) else Pairs(one.pictures.map<String, @Composable (Modifier) -> Unit> { id -> { m -> Shot(desk, id, m) } })
+        if (one.pictures.size == 1) Shot(desk, one.pictures[0], Modifier.fillMaxWidth().height(230.dp)) else Pairs(one.pictures.map<String, @Composable (Modifier) -> Unit> { id -> { m -> Shot(desk, id, m) } })
     }
+}
+
+@Composable
+private fun Comment(one: HeadWork) {
     if (one.comment.isNotEmpty()) {
         Heading(say("Comment"))
         Card { Text(one.comment, fontSize = 15.5.sp, lineHeight = 21.sp) }
@@ -446,7 +466,7 @@ private fun Seen(desk: HeadDesk, one: HeadWork) {
 private fun Pairs(cells: List<@Composable (Modifier) -> Unit>) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     cells.chunked(2).forEach { line ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            line.forEach { cell -> Box(Modifier.weight(1f)) { cell(Modifier.fillMaxWidth().height(120.dp)) } }
+            line.forEach { cell -> Box(Modifier.weight(1f)) { cell(Modifier.fillMaxWidth().height(150.dp)) } }
             if (line.size == 1) Spacer(Modifier.weight(1f))
         }
     }
@@ -575,7 +595,8 @@ internal fun MyTaskPage(desk: HeadDesk, page: HeadPage.MyTask) {
                     }
                 }
                 if (!open) {
-                    Seen(desk, one)
+                    Pictures(desk, one)
+                    Comment(one)
                     return@Part
                 }
                 Heading(if (one.photo) say("Photo (needed)") else say("Photo (if any)"))

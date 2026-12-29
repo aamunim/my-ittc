@@ -40,7 +40,8 @@ sealed interface HeadPage {
     data class LeaveOf(val id: String, val name: String, val year: Int) : HeadPage
     data object Tasks : HeadPage
     data class Task(val id: Long, val title: String) : HeadPage
-    data class NewTask(val today: String) : HeadPage
+    /** [whom]: chosen already. */
+    data class NewTask(val today: String, val whom: String? = null) : HeadPage
     /** [month] null: this one. */
     data class Month(val month: String? = null) : HeadPage
     /** What stands out in a month and the one before. */
