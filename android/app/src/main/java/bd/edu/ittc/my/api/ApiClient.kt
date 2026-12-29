@@ -1,10 +1,12 @@
 package bd.edu.ittc.my.api
 
 import bd.edu.ittc.my.head.Drafts
+import bd.edu.ittc.my.head.HeadAnswer
 import bd.edu.ittc.my.head.HeadVoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -110,8 +112,18 @@ class ApiClient(
     /** Tasks proposed out of a recording's words. */
     suspend fun voiceTasks(token: String, id: String): Drafts = slow(token, "voice-tasks", id, Drafts.serializer())
 
-    private suspend fun <T : Any> slow(token: String, action: String, id: String, kind: KSerializer<T>): T =
-        dataOf(call(Request.Builder().url("$baseUrl/v1/attendance/$action").post(obj("id" to id).toString().toRequestBody(jsonType)), token, patient), kind)
+    /** A question about the office, answered from its records. */
+    suspend fun headAsk(token: String, question: String): HeadAnswer = slow(token, "ask", question, HeadAnswer.serializer(), "q")
+
+    /** The words of a recording (MP4) that is not kept. */
+    suspend fun dictate(token: String, sound: ByteArray): String =
+        dataOf(call(Request.Builder().url("$baseUrl/v1/attendance/dictate").post(sound.toRequestBody("audio/mp4".toMediaType())), token, patient), Dictated.serializer()).text
+
+    @Serializable
+    private class Dictated(val text: String = "")
+
+    private suspend fun <T : Any> slow(token: String, action: String, id: String, kind: KSerializer<T>, field: String = "id"): T =
+        dataOf(call(Request.Builder().url("$baseUrl/v1/attendance/$action").post(obj(field to id).toString().toRequestBody(jsonType)), token, patient), kind)
 
     /** A recording's sound, or null when it is gone. */
     suspend fun voiceSound(token: String, id: String): ByteArray? = picture(token, "/v1/attendance/voice/$id")

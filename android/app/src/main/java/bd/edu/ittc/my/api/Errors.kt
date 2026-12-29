@@ -56,6 +56,8 @@ fun errorText(code: String, retryAfter: Int? = null): String = when (code) {
     "nothing_said" -> say("Nothing is written down yet.")
     "already_given" -> say("These tasks were given already.")
     "ai_off" -> say("Making tasks out of words is not set up yet. You can write the task yourself.")
+    "ask_off" -> say("Answering questions is not set up yet. The day in short works without it.")
+    "ask_failed" -> say("No answer was found. Try asking it another way.")
     "ai_busy" -> say("It is very busy now. Try again in a minute.")
     "ai_failed" -> say("No tasks could be made of these words. Try again, or write the task yourself.")
     "asks_closed" -> say("The principal has closed asking for leave in the app.")

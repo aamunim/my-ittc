@@ -41,6 +41,7 @@ import bd.edu.ittc.my.head.HeadTask
 import bd.edu.ittc.my.head.Person
 import bd.edu.ittc.my.head.taskNews
 import bd.edu.ittc.my.head.askNews
+import bd.edu.ittc.my.head.dayShort
 import bd.edu.ittc.my.head.mineNews
 import bd.edu.ittc.my.head.worthAsking
 import bd.edu.ittc.my.session.Auth
@@ -455,6 +456,28 @@ class HeadTest {
         assertEquals(one, one.asOf("2026-12-31", setOf("a", "b")))
         assertEquals(one.copy(people = emptyList(), due = ""), one.asOf("2027-01-01", setOf("b")))
         assertEquals("""{"people":["a"],"title":"Files","things":["One"],"due":"2026-12-31","at":"","photo":false,"weekly":false,"said":""}""", one.toJson().toString())
+    }
+
+    @Test
+    fun theDayInShortSaysOnlyWhatIsInTheRecords() {
+        fun row(name: String, status: String, came: String? = null) = HeadDay.Row(id = name, name = name, status = status, came = came)
+        val people = listOf(row("ক", "on_time", "08:50"), row("খ", "late", "09:24"), row("গ", "absent"), row("ঘ", "leave"))
+        val tasks = listOf(
+            HeadTask(1, "A", "2026-12-29", state = "done", sentAt = "2026-12-29T13:40"), HeadTask(2, "B", "2026-12-28", state = "done", sentAt = "2026-12-28T13:40"),
+            HeadTask(3, "C", "2026-12-27", state = "open", late = 2),
+        )
+        val day = HeadDay("2026-12-29", "2026-12-29", people = people)
+        assertEquals("আজ ৪ জনের ২ জন এসেছেন। দেরিতে এসেছেন খ। আসেননি গ। ছুটিতে আছেন ঘ। আজ ১টা কাজ শেষ হয়েছে। একটা কাজে ২ দিন দেরি হয়েছে।", dayShort(day, tasks))
+        assertEquals("আজ ১ জনের সবাই এসেছেন।", dayShort(day.copy(people = people.take(1)), emptyList()))
+        assertEquals("আজ ছুটির দিন।", dayShort(day.copy(offWhy = "Weekly holiday", people = listOf(row("ক", "off"))), emptyList()))
+    }
+
+    @Test
+    fun aQuestionIsAnsweredWithTheRecordsBesideIt() = runBlocking {
+        says["attendance/ask"] = 200 to """{"data":{"answer":"Two","people":[{"id":"a","name":"Sample One","month":{"days":20,"on_time":18,"late":2,"late_min":30}},{"id":"b","name":"Sample Two","month":null}]}}"""
+        val got = ApiClient(server.url("/api").toString()).headAsk("t", "Who was late?")
+        assertEquals("Two" to listOf(2, null), got.answer to got.people.map { it.month?.late })
+        assertTrue(asked.last(), asked.last().startsWith("attendance/ask") && "\"q\":\"Who was late?\"" in asked.last())
     }
 
     @Test
