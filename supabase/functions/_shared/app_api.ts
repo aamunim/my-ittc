@@ -34,6 +34,7 @@ export const ERRORS: Record<string, { status: number; message: string }> = {
   invalid_time: { status: 400, message: "সময়টা ঠিক নেই। শেষের সময় শুরুর পরে হতে হবে।" },
   invalid_name: { status: 400, message: "নাম লিখুন।" },
   reason_needed: { status: 400, message: "কারণ লিখুন।" },
+  push_off: { status: 409, message: "সাথে সাথে খবর পাঠানো এখনো চালু হয়নি।" },
   time_ahead: { status: 400, message: "এই সময়টা এখনো আসেনি।" },
   no_working_day: { status: 409, message: "এই দিনগুলোতে অফিস বন্ধ।" },
   device_no_taken: { status: 409, message: "ডিভাইসের এই নম্বর আরেকজনের।" },

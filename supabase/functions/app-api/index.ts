@@ -38,6 +38,7 @@
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase; the
 // anon key stays here, on the server. verify_jwt is off in config.toml: sign-in has no token yet,
 // and the routes that need one check it through the database.
+import { push, readAccount } from "../_shared/push.ts";
 import {
   API_VERSION,
   ERRORS,
@@ -356,6 +357,13 @@ async function attendance(e: Env, req: Request, action: string): Promise<Respons
   const args = actionArgs(action, body);
   if (!args) return fail("invalid_request");
   const res = await asUser(e, token, `attendance_${action.replaceAll("-", "_")}`, args);
+  if (res.status < 300 && action === "test-push") {
+    const account = readAccount(Deno.env.get("FIREBASE_SERVICE_ACCOUNT"));
+    if (!account) return fail("push_off");
+    const done = await push(account, [String(args.p_token)], "test").catch(() => ({ ok: false, sent: 0, gone: [] }));
+    await rpc(e, "attendance_push_done", { p_ok: done.sent > 0, p_gone: done.gone });
+    return done.sent > 0 ? ok({ data: null }) : fail("push_off");
+  }
   if (res.status < 300) return ok({ data: res.data ?? null });
   const code = dbError(res.data);
   if (code && ERRORS[code]) return fail(code);
