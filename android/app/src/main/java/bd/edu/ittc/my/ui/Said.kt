@@ -79,9 +79,9 @@ private const val BARS = 28
 private val Mist = Color(0xFFC9DCEB)
 private val Lifted = Color(0xFF16344F)
 
-/** Speaks; the recording begins by itself, and is sent when the red button is pressed. */
+/** [task]: one of the staff answers it; null: the principal says tasks. Speaks; the recording begins by itself, and is sent when the red button is pressed. */
 @Composable
-internal fun SpeakPage(desk: HeadDesk) {
+internal fun SpeakPage(desk: HeadDesk, task: Long? = null) {
     val busy by desk.busy.collectAsStateWithLifecycle()
     val files = phoneFiles()
     // Recorded and not sent: it was cut off, or sending failed.
@@ -93,6 +93,11 @@ internal fun SpeakPage(desk: HeadDesk) {
         val sound = runCatching { file.readBytes() }.getOrNull()
         if (sound == null) {
             kept = ""
+        } else if (task != null) {
+            desk.answerTask(task, sound, { problem = it }) {
+                file.delete()
+                desk.back()
+            }
         } else {
             desk.speak(sound, { problem = it }) {
                 files.toHear(it.id).let { place -> if (!file.renameTo(place)) file.delete() }
@@ -137,7 +142,7 @@ internal fun SpeakPage(desk: HeadDesk) {
             Box(Modifier.size(48.dp).clip(CircleShape).background(Lifted).clickable(role = Role.Button, onClick = leave).semantics { contentDescription = close }, contentAlignment = Alignment.Center) {
                 Icon(AppIcons.Cross, contentDescription = null, Modifier.size(20.dp), tint = Color.White)
             }
-            Text(say("Say the tasks"), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, modifier = Modifier.weight(1f).semantics { heading() })
+            Text(if (task == null) say("Say the tasks") else say("Say your answer"), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, modifier = Modifier.weight(1f).semantics { heading() })
             if (recorder.on) {
                 Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFFFF5A62)))
                 Text(clock(recorder.long), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -154,13 +159,13 @@ internal fun SpeakPage(desk: HeadDesk) {
                 },
                 color = Color.White, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 32.sp, textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
-            Text(if (busy) say("This can take a minute. Please keep the app open.") else say("Name the person, the work and the day. Several tasks in one go are fine."), color = Mist, fontSize = 16.sp, lineHeight = 23.sp, textAlign = TextAlign.Center)
+            Text(if (busy) say("This can take a minute. Please keep the app open.") else if (task == null) say("Name the person, the work and the day. Several tasks in one go are fine.") else say("Say how it went, or what stands in the way. The principal hears it."), color = Mist, fontSize = 16.sp, lineHeight = 23.sp, textAlign = TextAlign.Center)
             (problem ?: recorder.problem)?.let {
                 Text(it, color = Color(0xFFFFD3D5), fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.clip(Soft).background(Color(0xFF5A1F2B)).padding(horizontal = 16.dp, vertical = 12.dp))
             }
             if (!busy && !recorder.on && kept.isNotEmpty()) {
                 Voice(kept, say("Your recording"), sizeOf(File(kept).length())) { File(kept) }
-                MainButton(say("Write it down"), { send(File(kept)) }, icon = AppIcons.Pen)
+                MainButton(if (task == null) say("Write it down") else say("Send"), { send(File(kept)) }, icon = AppIcons.Pen)
             }
         }
         if (!busy) {

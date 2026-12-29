@@ -1,5 +1,8 @@
 package bd.edu.ittc.my
 
+import kotlinx.coroutines.job
+import kotlinx.coroutines.cancelAndJoin
+import androidx.lifecycle.viewModelScope
 import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.Login
 import bd.edu.ittc.my.head.Device
@@ -10,7 +13,9 @@ import bd.edu.ittc.my.head.HeadPage
 import bd.edu.ittc.my.head.summaryNews
 import bd.edu.ittc.my.head.minuteClock
 import bd.edu.ittc.my.head.HeadInsight
+import bd.edu.ittc.my.head.MoreTime
 import bd.edu.ittc.my.head.News
+import bd.edu.ittc.my.head.timeNews
 import bd.edu.ittc.my.head.inOutNews
 import bd.edu.ittc.my.head.HeadPerson
 import bd.edu.ittc.my.head.HeadRules
@@ -84,6 +89,8 @@ class HeadTest {
     /** What the server says to each path. */
     private val says = mutableMapOf<String, Pair<Int, String>>()
 
+    private val started = mutableListOf<AppViewModel>()
+
     @Before fun begin() {
         Dispatchers.setMain(Dispatchers.Unconfined)
         server.dispatcher = object : Dispatcher() {
@@ -98,12 +105,14 @@ class HeadTest {
     }
 
     @After fun end() {
+        // Nothing may still be on Main when it is put back.
+        runBlocking { started.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         server.close()
         Dispatchers.resetMain()
     }
 
     private fun vm() = ApiClient(server.url("/api").toString()).let {
-        AppViewModel(it, Auth(it, MemorySessionStore(null)), 1, now = { time }, entries = entries, headAuth = Auth(it, session), canLock = { secure }, onHeadRules = { r -> rules += r })
+        AppViewModel(it, Auth(it, MemorySessionStore(null)), 1, now = { time }, entries = entries, headAuth = Auth(it, session), canLock = { secure }, onHeadRules = { r -> rules += r }).also { started += it }
     }
 
     private suspend fun until(done: () -> Boolean) = withTimeout(5000) { while (!done()) delay(10) }
@@ -446,5 +455,16 @@ class HeadTest {
         assertEquals(one, one.asOf("2026-12-31", setOf("a", "b")))
         assertEquals(one.copy(people = emptyList(), due = ""), one.asOf("2027-01-01", setOf("b")))
         assertEquals("""{"people":["a"],"title":"Files","things":["One"],"due":"2026-12-31","at":"","photo":false,"weekly":false,"said":""}""", one.toJson().toString())
+    }
+
+    @Test
+    fun moreTimeIsToldOfToBoth() {
+        fun task(state: String) = HeadTask(7, "Exam hall", "2026-12-30", name = "Sample Two", more = MoreTime(state, "2027-01-02", "Books came late", if (state == "asked") "" else "Fine", "2026-12-29T10:00"))
+        val asked = timeNews(HeadDay("2026-12-29", "2026-12-29", times = listOf(task("asked")))).single()
+        assertEquals("Sample Two asks for more time" to "Exam hall. Books came late", asked.title to asked.text)
+        fun told(state: String) = mineNews(HeadMine("2026-12-29", Person("a", "Sample Two"), tasks = listOf(task(state)))).map { it.title }
+        assertEquals(listOf("A new task for you"), told("asked"))
+        assertTrue("You have more time" in told("given"))
+        assertTrue("No more time for this task" in told("refused"))
     }
 }

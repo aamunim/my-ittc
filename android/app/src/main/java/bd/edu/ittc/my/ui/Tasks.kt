@@ -23,13 +23,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -78,6 +83,7 @@ import bd.edu.ittc.my.head.HeadTask
 import bd.edu.ittc.my.head.HeadTasks
 import bd.edu.ittc.my.head.HeadVoices
 import bd.edu.ittc.my.head.HeadWork
+import bd.edu.ittc.my.head.MoreTime
 import bd.edu.ittc.my.head.askMyTask
 import bd.edu.ittc.my.head.askTask
 import bd.edu.ittc.my.util.briefDay
@@ -150,6 +156,7 @@ internal fun TaskRow(task: HeadTask, today: String, mine: Boolean, onOpen: () ->
             say("with a comment").takeIf { task.hasComment && task.state == "sent" },
             say("due {0}", briefDay(task.due)).takeIf { task.late > 0 && task.state != "done" },
             say("every week").takeIf { task.weekly },
+            say("asks for more time").takeIf { task.more?.state == "asked" },
             (if (task.backs == 1) say("sent back once") else say("sent back {0} times", task.backs)).takeIf { task.backs > 0 && task.state != "done" },
         ).joinToString(", ").ifEmpty { null }
     }
@@ -284,7 +291,14 @@ internal fun TaskPage(desk: HeadDesk, page: HeadPage.Task) {
                     else if (one.state == "back") Tag(say("Sent back"), c.error)
                 }
                 Told(one, say("You said"))
-                if (one.said.isNotEmpty()) Tip(say("In your words: {0}", one.said))
+                if (one.said.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Tip(say("In your words: {0}", one.said))
+                }
+                if (one.more?.state == "asked" && one.state != "sent" && one.state != "done") {
+                    Heading(say("Asks for more time"))
+                    Card { AskedTime(desk, one.id, one.due, one.more) { desk.load(ask) } }
+                }
                 Pictures(desk, one)
                 if (one.list.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
@@ -300,6 +314,7 @@ internal fun TaskPage(desk: HeadDesk, page: HeadPage.Task) {
                     }
                 }
                 Comment(one)
+                one.reply?.let { Spoken(desk, it, say("{0} answered", one.name)) }
                 ErrorText(problem)
                 if (one.state == "sent") {
                     Spacer(Modifier.height(18.dp))
@@ -326,6 +341,47 @@ internal fun TaskPage(desk: HeadDesk, page: HeadPage.Task) {
             desk.send("remove-task", of(page.id), { problem = it }, desk::back)
         }
     }
+}
+
+/** A recording that belongs to a task, with its words. */
+@Composable
+private fun Spoken(desk: HeadDesk, sound: HeadWork.Sound, by: String) {
+    val files = phoneFiles()
+    DisposableEffect(sound.id) { onDispose { files.toHear(sound.id).delete() } }
+    Spacer(Modifier.height(14.dp))
+    Card {
+        Text(by, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.5.sp, modifier = Modifier.padding(bottom = 8.dp))
+        Voice(sound.id, by, sound.seconds?.let { clock((it * 1000).toInt()) }.orEmpty()) {
+            files.toHear(sound.id).also { place ->
+                if (place.length() == 0L) {
+                    val bytes = desk.sound(sound.id)
+                    withContext(Dispatchers.IO) { place.writeBytes(bytes) }
+                }
+            }
+        }
+        if (sound.text.isNotEmpty()) Text(sound.text, fontSize = 15.5.sp, lineHeight = 23.sp, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+/** The time somebody asks for, with the principal's yes and no. */
+@Composable
+internal fun AskedTime(desk: HeadDesk, id: Long, due: String, more: MoreTime?, onDone: () -> Unit) {
+    if (more == null) return
+    val busy by desk.busy.collectAsStateWithLifecycle()
+    var no by rememberSaveable { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    fun answerIt(ok: Boolean, why: String) {
+        problem = null
+        desk.send("answer-time", of(id, "ok" to JsonPrimitive(ok), "why" to JsonPrimitive(why)), { problem = it }, onDone)
+    }
+    Text(say("Until {0} instead of {1}", briefDay(more.due), briefDay(due)), color = toneInk("y"), fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, lineHeight = 19.sp)
+    Text(more.why, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp))
+    ErrorText(problem)
+    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SoftButton(say("Allow"), Modifier.weight(1f), strong = true, enabled = !busy) { answerIt(true, "") }
+        SoftButton(say("Say no"), Modifier.weight(1f), enabled = !busy) { no = true }
+    }
+    if (no) WhyDialog(say("Say no"), say("Why (if you like)"), say("Say no"), { no = false }) { answerIt(false, it) }
 }
 
 /** What the principal answered. */
@@ -438,6 +494,54 @@ internal fun MyTasksPage(desk: HeadDesk) {
     }
 }
 
+/** The task to go on with, large. */
+@Composable
+internal fun NextTask(task: HeadTask, today: String, onOpen: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Heading(say("Next"))
+    Card(onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(say("From the principal"), color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            DueTag(task, today, true)
+        }
+        Text(task.title, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, lineHeight = 29.sp, modifier = Modifier.padding(vertical = 8.dp))
+        if (task.state == "back" && task.answer.isNotEmpty()) Text(task.answer, color = c.error, fontSize = 15.sp, lineHeight = 20.sp)
+        if (task.things > 0) Steps(task.ticked, task.things, c.primary)
+        listOfNotNull(tickedWords(task), say("a photo is needed").takeIf { task.photo && task.photos == 0 }).joinToString(", ").takeIf { it.isNotEmpty() }?.let {
+            Text(it, color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+        }
+        Spacer(Modifier.height(14.dp))
+        SoftButton(if (task.ticked == 0 && task.state == "open") say("Begin") else say("Go on"), Modifier.fillMaxWidth(), strong = true, onClick = onOpen)
+    }
+}
+
+/** Asks the principal for a later day. */
+@Composable
+internal fun MoreTimePage(desk: HeadDesk, page: HeadPage.MoreTime) {
+    val busy by desk.busy.collectAsStateWithLifecycle()
+    var day by rememberSaveable { mutableStateOf("") }
+    var why by rememberSaveable { mutableStateOf("") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val c = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().imePadding()) {
+        TopBar(say("More time"), page.title, onBack = { if (!busy) desk.back() })
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Edge, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            DayField(say("Until which day"), day, { day = it })
+            Words(say("Why"), why, { why = it }, lines = 3, most = 300)
+            Text(say("It stays due {0} until the principal says yes.", briefDay(page.due)), color = c.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp)
+            ErrorText(problem)
+            MainButton(say("Ask the principal"), {
+                problem = when {
+                    day <= page.due -> say("Choose a day after {0}.", briefDay(page.due))
+                    why.isBlank() -> say("Write why.")
+                    else -> null
+                }
+                if (problem == null) desk.send("my-more-time", of(page.id, "due" to JsonPrimitive(day), "why" to JsonPrimitive(why.trim())), { problem = it }, desk::back)
+            }, busy = busy, icon = AppIcons.Check)
+        }
+    }
+}
+
 /** One's own task: ticked, photographed and sent. */
 @Composable
 internal fun MyTaskPage(desk: HeadDesk, page: HeadPage.MyTask) {
@@ -447,7 +551,7 @@ internal fun MyTaskPage(desk: HeadDesk, page: HeadPage.MyTask) {
     val busy by desk.busy.collectAsStateWithLifecycle()
     // Shown at once; the server hears of them one after the other.
     val ticks = remember { mutableStateMapOf<Long, Boolean>() }
-    var words by rememberSaveable { mutableStateOf<String?>(null) }
+    var words by rememberSaveable { mutableStateOf(desk.unsent[page.id]) }
     var out by rememberSaveable { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     val c = MaterialTheme.colorScheme
@@ -458,6 +562,23 @@ internal fun MyTaskPage(desk: HeadDesk, page: HeadPage.MyTask) {
             val open = one.state == "open" || one.state == "back"
             Part {
                 Told(one, say("The principal said"))
+                one.voice?.let { Spoken(desk, it.copy(text = one.said), say("The principal said")) } ?: one.said.takeIf { it.isNotEmpty() }?.let {
+                    Spacer(Modifier.height(12.dp))
+                    Tip(say("The principal said") + ": " + it)
+                }
+                one.more?.takeIf { open }?.let {
+                    Spacer(Modifier.height(12.dp))
+                    Tip(
+                        listOf(
+                            when (it.state) {
+                                "asked" -> say("You asked for time until {0}. The principal has not answered yet.", briefDay(it.due))
+                                "given" -> say("You have time until {0}.", briefDay(it.due))
+                                else -> say("No more time. It stays due {0}.", briefDay(one.due))
+                            },
+                            it.answer,
+                        ).filter { t -> t.isNotEmpty() }.joinToString(" "),
+                    )
+                }
                 val left = one.list.count { !(ticks[it.id] ?: it.done) }
                 if (one.list.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -488,13 +609,28 @@ internal fun MyTaskPage(desk: HeadDesk, page: HeadPage.MyTask) {
                 if (!open) {
                     Pictures(desk, one)
                     Comment(one)
+                    one.reply?.let { Spoken(desk, it, say("Your answer")) }
                     return@Part
                 }
                 Heading(if (one.photo) say("Photo (needed)") else say("Photo (if any)"))
                 val cells = one.pictures.map<String, @Composable (Modifier) -> Unit> { id -> { m -> Shot(desk, id, m) { if (!busy) out = id } } }
                 Pairs(if (one.pictures.size < PHOTOS) cells + { m -> AddPhoto(desk, page.id, busy, m, { problem = it }) { desk.load(ask) } } else cells)
                 Spacer(Modifier.height(18.dp))
-                Words(say("Comment (if any)"), words ?: one.comment, { words = it }, lines = 3, most = 1000)
+                Words(say("Comment (if any)"), words ?: one.comment, {
+                    words = it
+                    desk.unsent[page.id] = it
+                }, lines = 3, most = 1000)
+                one.reply?.let {
+                    Spoken(desk, it, say("Your answer"))
+                    LinkButton(say("Remove the recording"), {
+                        problem = null
+                        desk.send("my-remove-voice", of(page.id), { problem = it }) { desk.load(ask) }
+                    }, enabled = !busy, muted = true)
+                }
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuietButton(if (one.reply == null) say("Answer by voice") else say("Speak again"), { desk.go(HeadPage.MyAnswer(page.id)) }, Modifier.weight(1f), enabled = !busy)
+                    if (one.more?.state != "asked") QuietButton(say("More time"), { desk.go(HeadPage.MoreTime(page.id, page.title, one.due)) }, Modifier.weight(1f), enabled = !busy)
+                }
                 Spacer(Modifier.height(14.dp))
                 ErrorText(problem)
                 val wait = when {
@@ -508,7 +644,10 @@ internal fun MyTaskPage(desk: HeadDesk, page: HeadPage.MyTask) {
                     desk.send("my-send-task", of(page.id, "comment" to JsonPrimitive((words ?: one.comment).trim())), {
                         problem = it
                         desk.load(ask)
-                    }, desk::back)
+                    }) {
+                        desk.unsent.remove(page.id)
+                        desk.back()
+                    }
                 }
                 if (wait != null) Text(wait, color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
             }

@@ -1,5 +1,8 @@
 package bd.edu.ittc.my
 
+import kotlinx.coroutines.job
+import kotlinx.coroutines.cancelAndJoin
+import androidx.lifecycle.viewModelScope
 import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.Login
 import bd.edu.ittc.my.api.Session
@@ -44,12 +47,16 @@ class EntryTest {
     private val lms = MemoryLearnStore()
     private val both = Login(password = true, otp = true)
 
+    private val started = mutableListOf<AppViewModel>()
+
     @Before fun begin() {
         Dispatchers.setMain(Dispatchers.Unconfined)
         server.start()
     }
 
     @After fun end() {
+        // Nothing may still be on Main when it is put back.
+        runBlocking { started.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         server.close()
         Dispatchers.resetMain()
     }
@@ -71,7 +78,7 @@ class EntryTest {
     private fun site() = LearnClient(server.url("/").toString().trimEnd('/'))
 
     private fun vm(entries: MemoryEntryStore, lms: MemoryLearnStore = this.lms) = ApiClient(server.url("/api").toString()).let {
-        AppViewModel(it, Auth(it, MemorySessionStore(null)), 1, learnStore = lms, now = { time }, staffLearn = site(), officeLearn = site(), officeStore = office, entries = entries)
+        AppViewModel(it, Auth(it, MemorySessionStore(null)), 1, learnStore = lms, now = { time }, staffLearn = site(), officeLearn = site(), officeStore = office, entries = entries).also { started += it }
     }
 
     private suspend fun until(done: () -> Boolean) = withTimeout(5000) { while (!done()) delay(10) }
@@ -213,7 +220,7 @@ class EntryTest {
         val waiting = listOf(Later(1, "learn/teaching/observe/3/9", JsonObject(emptyMap())))
         val lms = MemoryLearnStore().apply { owner = "01700000000"; later = waiting }
         val api = ApiClient(server.url("/api").toString())
-        val vm = AppViewModel(api, Auth(api, MemorySessionStore(Session("a", "r", Long.MAX_VALUE / 2))), 1, learnStore = lms, now = { time })
+        val vm = AppViewModel(api, Auth(api, MemorySessionStore(Session("a", "r", Long.MAX_VALUE / 2))), 1, learnStore = lms, now = { time }).also { started += it }
         vm.signOut()
         until { lms.cleared > 0 }
         assertEquals("01700000000" to waiting, lms.owner to lms.later)

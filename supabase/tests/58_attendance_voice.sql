@@ -38,7 +38,7 @@ select tests.logout();
 select tests.login('00000000-0000-0000-0000-000000000582', 'aal1');
 select tests.throws($$select public.attendance_new_voice()$$, 'not_principal', 'the staff give no tasks');
 select tests.throws((select format('select public.attendance_voice(%L)', j ->> 'id') from v), 'not_principal', 'nor read it');
-select tests.throws((select format('select public.attendance_voice_file(%L)', j ->> 'id') from v), 'not_principal', 'nor hear it');
+select tests.throws((select format('select public.attendance_voice_file(%L)', j ->> 'id') from v), 'not_found', 'nor hear it');
 select tests.ok(public.attendance_dictate() ? 'names', 'but may speak instead of writing');
 select tests.logout();
 
