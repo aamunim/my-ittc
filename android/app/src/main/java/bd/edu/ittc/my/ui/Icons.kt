@@ -67,4 +67,6 @@ object AppIcons {
     val Mic = icon("mic", "M9 6 a3 3 0 0 1 6 0 V11 a3 3 0 0 1 -6 0 Z M5 11 a7 7 0 0 0 14 0 M12 18 V21")
     val Mail = icon("mail", "M3 5 H21 V19 H3 Z M3 6 L12 13 L21 6")
     val Minus = icon("minus", "M5 12 H19")
+    val Face = icon("face", "M4 8 V6 a2 2 0 0 1 2 -2 H8 M16 4 H18 a2 2 0 0 1 2 2 V8 M20 16 V18 a2 2 0 0 1 -2 2 H16 M8 20 H6 a2 2 0 0 1 -2 -2 V16 M9 10 V11 M15 10 V11 M9 15 C10.8 16.5 13.2 16.5 15 15")
+    val Settings = icon("settings", "M4 7 H13 M17 7 H20 M4 17 H7 M11 17 H20 M13 7 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0 M7 17 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0")
 }

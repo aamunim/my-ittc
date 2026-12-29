@@ -593,10 +593,10 @@ internal fun Search(value: String, hint: String, onChange: (String) -> Unit) {
 
 /** One of a few to choose from. */
 @Composable
-internal fun Chip(name: String, on: Boolean, onPick: () -> Unit) {
+internal fun Chip(name: String, on: Boolean, side: Int = 16, onPick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Box(
-        Modifier.heightIn(min = 44.dp).clip(CircleShape).background(if (on) c.primary else c.surface).border(1.dp, if (on) c.primary else c.outlineVariant, CircleShape).selectable(on, role = Role.Tab, onClick = onPick).padding(horizontal = 16.dp),
+        Modifier.heightIn(min = 44.dp).clip(CircleShape).background(if (on) c.primary else c.surface).border(1.dp, if (on) c.primary else c.outlineVariant, CircleShape).selectable(on, role = Role.Tab, onClick = onPick).padding(horizontal = side.dp),
         contentAlignment = Alignment.Center,
     ) { Text(name, color = if (on) c.onPrimary else c.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }

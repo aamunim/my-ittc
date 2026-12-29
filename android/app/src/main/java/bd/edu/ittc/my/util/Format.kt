@@ -3,6 +3,7 @@ package bd.edu.ittc.my.util
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 
@@ -67,6 +68,43 @@ fun dateTime(iso: String?, bangla: Boolean = Tongue.bangla): String {
     } catch (_: Exception) {
         shortDate(iso, bangla)
     }
+}
+
+private val WEEK = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+private val BANGLA_WEEK = listOf("সোম", "মঙ্গল", "বুধ", "বৃহস্পতি", "শুক্র", "শনি", "রবি")
+private val LONG_MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+private val BANGLA_LONG_MONTHS = listOf("জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর")
+
+/** A day of the week, 0 Sunday to 6 Saturday. */
+fun weekday(day: Int, bangla: Boolean = Tongue.bangla): String = ((day + 6) % 7).let { if (bangla) BANGLA_WEEK[it] + "বার" else WEEK[it] }
+
+/** Over a calendar: 0 Sunday to 6 Saturday. */
+fun weekdayInShort(day: Int, bangla: Boolean = Tongue.bangla): String = if (bangla) listOf("রবি", "সোম", "মঙ্গল", "বুধ", "বৃহঃ", "শুক্র", "শনি")[day] else weekday(day, false).take(3)
+
+/** "2026-12-29" -> "Tuesday, 29 December". */
+fun longDay(iso: String, bangla: Boolean = Tongue.bangla): String {
+    val d = runCatching { LocalDate.parse(iso) }.getOrNull() ?: return iso
+    val name = weekday(d.dayOfWeek.value % 7, bangla)
+    return if (bangla) "$name, ${banglaDigits("${d.dayOfMonth}")} ${BANGLA_LONG_MONTHS[d.monthValue - 1]}" else "$name, ${d.dayOfMonth} ${LONG_MONTHS[d.monthValue - 1]}"
+}
+
+/** "2026-12-29" -> "Tue 29 Dec". */
+fun briefDay(iso: String, bangla: Boolean = Tongue.bangla): String {
+    val d = runCatching { LocalDate.parse(iso) }.getOrNull() ?: return iso
+    val i = d.dayOfWeek.value - 1
+    return if (bangla) "${BANGLA_WEEK[i]} ${banglaDigits("${d.dayOfMonth}")} ${BANGLA_MONTHS[d.monthValue - 1]}" else "${WEEK[i].take(3)} ${d.dayOfMonth} ${MONTHS[d.monthValue - 1]}"
+}
+
+/** "2026-12-01" -> "December 2026". */
+fun monthName(iso: String, bangla: Boolean = Tongue.bangla): String {
+    val d = runCatching { LocalDate.parse(iso) }.getOrNull() ?: return iso
+    return if (bangla) "${BANGLA_LONG_MONTHS[d.monthValue - 1]} ${banglaDigits("${d.year}")}" else "${LONG_MONTHS[d.monthValue - 1]} ${d.year}"
+}
+
+/** "09:24" -> "9:24 AM"; "" for none. */
+fun clock(at: String?): String {
+    val t = runCatching { LocalTime.parse(at) }.getOrNull() ?: return ""
+    return digits("${(t.hour + 11) % 12 + 1}:${t.minute.toString().padStart(2, '0')}") + if (t.hour < 12) " AM" else " PM"
 }
 
 /** Initials for the avatar: "Student Name" -> "SN". */

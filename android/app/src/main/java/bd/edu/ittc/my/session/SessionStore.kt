@@ -23,8 +23,8 @@ interface SessionStore {
  * The session, encrypted with an AES key that lives in the Android Keystore and never leaves it.
  * Nothing here is backed up (see data_extraction_rules.xml); on a new phone the student signs in again.
  */
-class KeystoreSessionStore(context: Context) : SessionStore {
-    private val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
+class KeystoreSessionStore(context: Context, name: String = "session") : SessionStore {
+    private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
 
     override fun load(): Session? {

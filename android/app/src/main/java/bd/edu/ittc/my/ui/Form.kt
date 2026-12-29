@@ -80,6 +80,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.edu.ittc.my.learn.Academic
 import bd.edu.ittc.my.learn.Form
 import bd.edu.ittc.my.learn.Leaf
+import bd.edu.ittc.my.util.clock
 import bd.edu.ittc.my.util.digits
 import bd.edu.ittc.my.util.latinDigits
 import bd.edu.ittc.my.util.say
@@ -250,7 +251,7 @@ internal fun Label(text: String) = Text(text, color = MaterialTheme.colorScheme.
 
 /** Looks as a text field, and opens something when it is pressed. */
 @Composable
-private fun Opener(text: String, icon: ImageVector, about: String, onOpen: () -> Unit) {
+internal fun Opener(text: String, icon: ImageVector, about: String, onOpen: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().clip(Soft).background(c.surface).border(1.dp, c.outlineVariant, Soft).clickable(role = Role.Button, onClickLabel = say("Choose"), onClick = onOpen).semantics { contentDescription = "$about: $text" }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -295,31 +296,40 @@ internal fun DayField(label: String?, day: String, onChange: (String) -> Unit, e
 }
 
 /** A time of day, "14:30". */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ClockField(at: String, about: String, onChange: (String) -> Unit) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val time = runCatching { LocalTime.parse(at) }.getOrDefault(LocalTime.of(9, 0))
     Opener(clockWords(time), AppIcons.Clock, about) { picking = true }
     if (picking) {
-        val c = MaterialTheme.colorScheme
-        val state = rememberTimePickerState(time.hour, time.minute, is24Hour = false)
-        AlertDialog(
-            onDismissRequest = { picking = false },
-            text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimePicker(state, colors = TimePickerDefaults.colors(clockDialColor = c.surfaceVariant, periodSelectorSelectedContainerColor = c.primary, periodSelectorSelectedContentColor = c.onPrimary, timeSelectorUnselectedContainerColor = c.surfaceVariant)) } },
-            confirmButton = {
-                LinkButton(say("Choose"), {
-                    onChange(String.format(Locale.US, "%02d:%02d", state.hour, state.minute))
-                    picking = false
-                })
-            },
-            dismissButton = { LinkButton(say("Cancel"), { picking = false }, muted = true) },
-        )
+        ClockDialog(time, { picking = false }) {
+            onChange(it)
+            picking = false
+        }
     }
 }
 
+/** Asks for a time of day. [none]: the words of a button for no time at all, which gives "". */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ClockDialog(time: LocalTime, onClose: () -> Unit, none: String? = null, onPick: (String) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val state = rememberTimePickerState(time.hour, time.minute, is24Hour = false)
+    AlertDialog(
+        onDismissRequest = onClose,
+        text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimePicker(state, colors = TimePickerDefaults.colors(clockDialColor = c.surfaceVariant, periodSelectorSelectedContainerColor = c.primary, periodSelectorSelectedContentColor = c.onPrimary, timeSelectorUnselectedContainerColor = c.surfaceVariant)) } },
+        confirmButton = {
+            LinkButton(say("Choose"), { onPick(String.format(Locale.US, "%02d:%02d", state.hour, state.minute)) })
+        },
+        dismissButton = {
+            if (none != null) LinkButton(none, { onPick("") }, muted = true)
+            LinkButton(say("Cancel"), onClose, muted = true)
+        },
+    )
+}
+
 /** "2:30 PM". */
-internal fun clockWords(at: LocalTime): String = digits("${(at.hour + 11) % 12 + 1}:${at.minute.toString().padStart(2, '0')}") + if (at.hour < 12) " AM" else " PM"
+internal fun clockWords(at: LocalTime): String = clock(at.toString())
 
 /** One of [options], [[value, name], ...]: a few as chips, more in a list of their own. */
 @Composable

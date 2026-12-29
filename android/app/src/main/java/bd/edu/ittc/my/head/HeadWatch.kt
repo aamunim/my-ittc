@@ -1,0 +1,129 @@
+package bd.edu.ittc.my.head
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import bd.edu.ittc.my.MainActivity
+import bd.edu.ittc.my.MyIttcApp
+import bd.edu.ittc.my.R
+import bd.edu.ittc.my.api.ApiException
+import bd.edu.ittc.my.session.SignedOut
+import bd.edu.ittc.my.util.clock
+import bd.edu.ittc.my.util.say
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.concurrent.TimeUnit
+import kotlinx.serialization.json.Json
+
+/** Tells the principal who is not there at the time they chose, and that the device is cut off. The phone asks the server itself. */
+class HeadWatch(private val context: Context) {
+    private val prefs = context.getSharedPreferences("head-watch", Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true }
+
+    val rules: HeadRules? get() = prefs.getString(RULES, null)?.let { runCatching { json.decodeFromString(HeadRules.serializer(), it) }.getOrNull() }
+    val told: String? get() = prefs.getString(TOLD, null)
+
+    fun learn(rules: HeadRules) = prefs.edit { putString(RULES, json.encodeToString(HeadRules.serializer(), rules)) }
+
+    fun start() {
+        // Fifteen minutes is the least the phone allows.
+        val work = PeriodicWorkRequestBuilder<HeadWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, work)
+    }
+
+    /** Signed out: what was shown goes too. */
+    fun stop() {
+        WorkManager.getInstance(context).cancelUniqueWork(NAME)
+        NotificationManagerCompat.from(context).run {
+            cancel(ABSENT, 1)
+            cancel(CUT, 1)
+        }
+        prefs.edit { clear() }
+    }
+
+    fun tell(day: HeadDay, at: String) {
+        day.tell?.let { learn(HeadRules(day.hours, it)) }
+        val from = day.tell?.absentAt
+        if (from != null && at >= from && told != day.today) {
+            val names = missingNews(day, at)
+            val shown = names == null || show(
+                ABSENT,
+                if (names.size == 1) say("{0} is not here yet", names[0]) else say("{0} are not here yet", names.size),
+                if (names.size == 1) say("Staff attendance") else names.take(12).joinToString(", ") + if (names.size > 12) " +${names.size - 12}" else "",
+            )
+            if (shown) prefs.edit { putString(TOLD, day.today) }
+        }
+        val device = day.device ?: return
+        if (device.state != "cut_off") {
+            NotificationManagerCompat.from(context).cancel(CUT, 1)
+        } else if (day.tell?.cutOff == true && day.offWhy == null && at in day.hours.starts..day.hours.ends && prefs.getString(CUT, null) != device.seen) {
+            // Once for each time it goes.
+            if (show(CUT, say("The attendance device is cut off"), say("Last heard from at {0}. Look at its power and internet.", clock(device.seen?.substringAfter('T'))))) prefs.edit { putString(CUT, device.seen) }
+        }
+    }
+
+    private fun show(tag: String, title: String, text: String): Boolean {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "Staff attendance", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = Intent(context, MainActivity::class.java).setAction("head.$tag").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val note = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_news)
+            .setColor(0xFF0F75BD.toInt())
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .build()
+        NotificationManagerCompat.from(context).notify(tag, 1, note)
+        return true
+    }
+
+    private companion object {
+        const val NAME = "head-watch"
+        const val CHANNEL = "attendance"
+        const val RULES = "rules"
+        const val TOLD = "told"
+        const val ABSENT = "absent"
+        const val CUT = "cut"
+    }
+}
+
+class HeadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val app = applicationContext as MyIttcApp
+        if (!app.headAuth.signedIn) {
+            app.headWatch.stop()
+            return Result.success()
+        }
+        val now = LocalDateTime.now(ZoneId.of("Asia/Dhaka"))
+        if (!worthAsking(app.headWatch.rules, now, app.headWatch.told)) return Result.success()
+        val ask = askDay(null)
+        try {
+            app.headWatch.tell(app.headAuth.call { app.api.head(it, ask.action, ask.body, ask.kind) }, now.toLocalTime().toString().take(5))
+        } catch (_: SignedOut) {
+            app.headWatch.stop()
+        } catch (_: ApiException) {
+            // The next time asks again.
+        }
+        return Result.success()
+    }
+}

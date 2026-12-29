@@ -74,12 +74,12 @@ private fun edge() = Paint().apply {
 private fun lay(text: String, by: TextPaint, wide: Float, middle: Boolean) = StaticLayout.Builder.obtain(text, 0, text.length, by, (wide - 2 * PAD).toInt())
     .setAlignment(if (middle) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL).build()
 
-private fun Pages.high(wide: List<Float>, cells: List<String>, by: (Int) -> TextPaint): Float = cells.indices.maxOf { lay(cells[it], by(it), wide[it], it > 0).height } + 2 * PAD
+internal fun Pages.high(wide: List<Float>, cells: List<String>, by: (Int) -> TextPaint): Float = cells.indices.maxOf { lay(cells[it], by(it), wide[it], it > 0).height } + 2 * PAD
 
 private fun Pages.row(wide: List<Float>, cells: List<String>, by: TextPaint, fill: Int) = row(wide, cells, { by }, fill)
 
 /** Cells beside each other with a line around each, all as high as the highest. */
-private fun Pages.row(wide: List<Float>, cells: List<String>, by: (Int) -> TextPaint, fill: Int? = null) {
+internal fun Pages.row(wide: List<Float>, cells: List<String>, by: (Int) -> TextPaint, fill: Int? = null) {
     val high = high(wide, cells, by)
     room(high)
     var x = PAGE_SIDE

@@ -30,6 +30,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** An Excel file. */
+const val SHEET = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
 /** What to save: [what] names it in messages ("receipt", "statement", "card"). */
 class SaveJob(val key: String, val fileName: String, val mime: String, val what: String, val make: () -> ByteArray)
 
@@ -61,6 +64,7 @@ fun rememberFileSaver(snack: SnackbarHostState): FileSaver {
     // "Save as" knows the file's type from the start, so one for each type the app saves.
     val saveAsPdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf"), onChosen)
     val saveAsPng = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png"), onChosen)
+    val saveAsSheet = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(SHEET), onChosen)
     return FileSaver(saving) { job ->
         if (saving != null) return@FileSaver
         saving = job.key
@@ -80,7 +84,13 @@ fun rememberFileSaver(snack: SnackbarHostState): FileSaver {
                 done(scope, snack, context, uri, job, if (picture) say("Saved to Pictures › MY ITTC") else say("Saved to Downloads › MY ITTC"))
             } else {
                 waiting = job to bytes
-                runCatching { (if (job.mime == "image/png") saveAsPng else saveAsPdf).launch(job.fileName) }.onFailure {
+                runCatching {
+                    when (job.mime) {
+                        "image/png" -> saveAsPng
+                        SHEET -> saveAsSheet
+                        else -> saveAsPdf
+                    }.launch(job.fileName)
+                }.onFailure {
                     waiting = null
                     saving = null
                     snack.showSnackbar(say("Could not save the {0}.", say(job.what)))

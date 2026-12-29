@@ -33,6 +33,7 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 | `.../brand/` | The institute's name, logo and address (from `/v1/institution`), kept on the phone |
 | `.../receipt/` | Receipts as PDF (A5, with a QR code to the receipt check page) and saving them to Downloads; the practice teaching portfolio as PDF (A4) |
 | `.../learn/`, `.../ui/Learn.kt` | The LMS of students and teachers, drawn by the app from the website's JSON (`docs/app-api.md`); a page the app does not know opens in a WebView (`ui/Learn.kt`); files kept on the phone. A student is signed in with the app's sign-in (`POST /learn/app`), a teacher with the LMS's own (`/learn/login`), kept in the phone's cookies |
+| `.../head/`, `.../ui/Attendance.kt`, `.../ui/HeadDoor.kt` | Staff attendance, for the principal only: a sign-in of its own under the sign-in screen, kept apart from a student's (`session/`), pages from `/v1/attendance/*`, the month as PDF and Excel. It opens with the phone's own lock, again after 3 minutes away. Nothing of it is kept on the phone but the office hours |
 | `.../PayOptions.kt` | The pay screen's choices, a typed amount, and the gateway charge as the server works it out |
 | `.../ui/` | The screens: `SignIn.kt`, `Home.kt` (dashboard and fees), `Pay.kt` (pay, result, receipts), `Frame.kt` (the bar, tabs and menu that stay while pages change), `Kit.kt` (shared pieces), `Theme.kt` |
 | `.../util/Format.kt` | Taka, dates; reading roll numbers, phone numbers and codes (Bangla digits too); password rules |
@@ -46,6 +47,8 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
   the website about every half hour (not from 10 pm to 7 am) and shows what is new. Android may delay it.
 - Fees: `DueWatch.kt` asks the API a few times a day and tells, by a notification, three days before a fee is due,
   on its day, and once a week while something is overdue.
+- Staff attendance: `head/HeadWatch.kt` asks the API every 15 minutes, only on working days and in office hours, and tells the
+  principal once a day who is not there, and once each time the device is cut off.
 - Crashes: `Crash.kt` writes down where the app crashed (kinds of errors and lines, never their messages, no name) and
   tells `POST /count/crash` of the website at the next start. The office sees them in Staff only → Site health. The
   release keeps the names of the code (`-dontobfuscate`), so the lines can be read.
