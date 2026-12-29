@@ -5,6 +5,8 @@ import bd.edu.ittc.my.api.Login
 import bd.edu.ittc.my.head.Device
 import bd.edu.ittc.my.head.HeadDay
 import bd.edu.ittc.my.head.HeadPage
+import bd.edu.ittc.my.head.News
+import bd.edu.ittc.my.head.inOutNews
 import bd.edu.ittc.my.head.HeadPerson
 import bd.edu.ittc.my.head.HeadRules
 import bd.edu.ittc.my.head.HeadSettings
@@ -173,7 +175,7 @@ class HeadTest {
         says["attendance/mark"] = 400 to """{"error":{"code":"no_working_day","message":"x"}}"""
         var wrong: String? = null
         var done = 0
-        desk.go(HeadPage.Correct("a", "Sample One", "2026-12-25", "leave"))
+        desk.go(HeadPage.Correct("a", "Sample One", "2026-12-25"))
         desk.send("mark", body("person" to "a", "went" to null), { wrong = it }, { done++ })
         until { wrong != null }
         assertEquals("There is no working day among these.", wrong)
@@ -212,6 +214,27 @@ class HeadTest {
         assertNull(missingNews(all.copy(people = all.people.drop(1)), "10:20"))
     }
 
+    @Test fun `who is out too long, who left early and who had no leaving are told`() {
+        val all = HeadDay(
+            "2026-12-29", "2026-12-29", tell = Tell(outMin = 45, early = true, noOut = true), noOut = HeadDay.Forgot("2026-12-28", listOf("Sample Four")),
+            people = listOf(
+                HeadDay.Row("a", "Sample One", status = "on_time", came = "09:00", state = "out", outSince = "11:10"),
+                HeadDay.Row("b", "Sample Two", status = "late", came = "09:30", went = "16:20", state = "left", earlyMin = 40),
+                HeadDay.Row("c", "Sample Three", status = "on_time", came = "09:00", state = "in"),
+            ),
+        )
+        assertEquals(listOf("out a 11:10", "early b 16:20", "no_out 2026-12-28"), inOutNews(all, "11:55").map { it.key })
+        assertEquals("Sample One is out for 45 min", inOutNews(all, "11:55").first().title)
+        assertEquals(listOf("early b 16:20", "no_out 2026-12-28"), inOutNews(all, "11:54").map { it.key })
+        assertEquals(emptyList<News>(), inOutNews(all.copy(tell = Tell()), "12:30"))
+        assertEquals(emptyList<News>(), inOutNews(all.copy(offWhy = "Weekly holiday"), "12:30"))
+        assertEquals(listOf(listOf("c"), listOf("a"), listOf("b")), listOf(all.inside, all.out, all.gone).map { g -> g.map { it.id } })
+        val rules = HeadRules(Hours("09:00", 10, "17:00", listOf(5)), all.tell!!)
+        assertTrue(worthAsking(rules, LocalDateTime.parse("2026-12-29T17:15"), null))
+        assertFalse(worthAsking(rules, LocalDateTime.parse("2026-12-29T17:21"), null))
+        assertFalse(worthAsking(rules, LocalDateTime.parse("2026-12-29T08:59"), null))
+    }
+
     @Test fun `the server's answers are read`() {
         val json = Json { ignoreUnknownKeys = true }
         val s = json.decodeFromString(HeadSettings.serializer(), """{"today":"2026-12-29","device":{"state":"none","seen":null},"hours":{"starts":"09:00","late_after":10,"ends":"17:00","weekly_off":[5]},"tell":{"absent_at":null,"cut_off":false},"holidays":[{"day":"2026-12-16","title":"Victory Day"}],"people":[{"id":"a","name":"Sample One","post":"","phone":null,"device_no":null}],"unknown":[{"device_no":"9","name":null}]}""")
@@ -219,6 +242,9 @@ class HeadTest {
         assertEquals("9", s.unknown.single().deviceNo)
         val p = json.decodeFromString(HeadPerson.serializer(), """{"month":"2026-12-01","today":"2026-12-29","person":{"id":"a","name":"Sample One","post":"","phone":null,"device_no":"7","from_day":"2026-12-28","to_day":null},"days":[{"day":"2026-12-28","status":"on_time","came":"08:56","went":"17:04","late_min":null,"corrected":true,"why":"Forgot","until":"2026-12-28","off_why":null}]}""")
         assertEquals("Forgot", p.days.single().why)
+        val d = json.decodeFromString(HeadPerson.Day.serializer(), """{"day":"2026-12-28","status":"on_time","came":"08:55","went":null,"inside_min":null,"outside_min":null,"outs":1,"early_min":null,"no_out":true,"marked":false,"state":null,"times":[{"at":"08:55","kind":"came","button":"in","made":"button","why":null,"added":null},{"at":"13:00","kind":"out","button":null,"made":"guess","why":null,"added":3}]}""")
+        assertTrue(d.noOut)
+        assertEquals(listOf(null, 3L), d.times.map { it.added })
     }
 
     @Test fun `days and times are in words`() {
@@ -231,10 +257,11 @@ class HeadTest {
 
     @Test fun `the Excel file holds the names as they are`() {
         val files = mutableMapOf<String, String>()
-        ZipInputStream(excel(listOf(listOf("Name", "Late"), listOf("A & <B>\u0001 \"C\"", 3))).inputStream()).use { zip ->
+        ZipInputStream(excel(listOf("One" to listOf(listOf("Name", "Late"), listOf("A & <B>\u0001 \"C\"", 3)), "Two" to listOf(listOf("Day")))).inputStream()).use { zip ->
             while (true) files[zip.nextEntry?.name ?: break] = zip.readBytes().decodeToString()
         }
-        assertEquals(6, files.size)
+        assertEquals(7, files.size)
+        assertTrue("xl/worksheets/sheet2.xml" in files)
         val sheet = files.getValue("xl/worksheets/sheet1.xml")
         assertTrue(sheet, """<t xml:space="preserve">A &amp; &lt;B&gt; "C"</t></is></c><c><v>3</v></c></row>""" in sheet)
         val parser = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()

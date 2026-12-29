@@ -58,6 +58,8 @@ object AppIcons {
     val Link = icon("link", "M10 14 a4 4 0 0 0 6 0.5 l3 -3 a4 4 0 0 0 -6 -6 l-1 1 M14 10 a4 4 0 0 0 -6 -0.5 l-3 3 a4 4 0 0 0 6 6 l1 -1")
     val Picture = icon("picture", "M3 5 H21 V19 H3 Z M3 16 L8 11 L13 16 L16 13 L21 18 M15 9 H15.1")
     val Star = icon("star", "M12 3 L14.7 8.7 L21 9.5 L16.4 13.8 L17.6 20 L12 17 L6.4 20 L7.6 13.8 L3 9.5 L9.3 8.7 Z")
+    val GoIn = icon("go-in", "M4 12 H15 M10 7 L15 12 L10 17 M19 4 V20")
+    val GoOut = icon("go-out", "M20 12 H9 M14 7 L9 12 L14 17 M5 4 V20")
     val Next = icon("next", "M9 5 L16 12 L9 19")
     val Camera = icon("camera", "M4 8 H8 L10 5 H14 L16 8 H20 V19 H4 Z M12 10 a3.2 3.2 0 1 0 0.01 0")
     val Before = icon("before", "M15 5 L8 12 L15 19")

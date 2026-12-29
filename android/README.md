@@ -48,7 +48,8 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
 - Fees: `DueWatch.kt` asks the API a few times a day and tells, by a notification, three days before a fee is due,
   on its day, and once a week while something is overdue.
 - Staff attendance: `head/HeadWatch.kt` asks the API every 15 minutes, only on working days and in office hours, and tells the
-  principal once a day who is not there, and once each time the device is cut off.
+  principal once a day who is not there and who had no time of leaving the day before, and once each: someone out too
+  long, someone who left early, the device cut off. What was told today is kept by id until sign-out.
 - Crashes: `Crash.kt` writes down where the app crashed (kinds of errors and lines, never their messages, no name) and
   tells `POST /count/crash` of the website at the next start. The office sees them in Staff only → Site health. The
   release keeps the names of the code (`-dontobfuscate`), so the lines can be read.

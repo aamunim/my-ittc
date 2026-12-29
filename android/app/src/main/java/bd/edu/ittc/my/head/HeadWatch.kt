@@ -56,6 +56,8 @@ class HeadWatch(private val context: Context) {
             cancel(ABSENT, 1)
             cancel(CUT, 1)
         }
+        // Those of single people too.
+        context.getSystemService(NotificationManager::class.java).run { activeNotifications.filter { it.notification.channelId == CHANNEL }.forEach { cancel(it.tag, it.id) } }
         prefs.edit { clear() }
     }
 
@@ -71,6 +73,10 @@ class HeadWatch(private val context: Context) {
             )
             if (shown) prefs.edit { putString(TOLD, day.today) }
         }
+        // Once each; what was told of earlier days is forgotten.
+        val before = prefs.getStringSet(NEWS, null).orEmpty().filter { it.startsWith(day.today) }.toSet()
+        val now = inOutNews(day, at).filter { "${day.today} ${it.key}" !in before && show(it.tag, it.title, it.text) }
+        if (now.isNotEmpty()) prefs.edit { putStringSet(NEWS, before + now.map { "${day.today} ${it.key}" }) }
         val device = day.device ?: return
         if (device.state != "cut_off") {
             NotificationManagerCompat.from(context).cancel(CUT, 1)
@@ -102,6 +108,7 @@ class HeadWatch(private val context: Context) {
         const val CHANNEL = "attendance"
         const val RULES = "rules"
         const val TOLD = "told"
+        const val NEWS = "news"
         const val ABSENT = "absent"
         const val CUT = "cut"
     }

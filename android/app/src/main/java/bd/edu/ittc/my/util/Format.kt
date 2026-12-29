@@ -78,6 +78,9 @@ private val BANGLA_LONG_MONTHS = listOf("জানুয়ারি", "ফে�
 /** A day of the week, 0 Sunday to 6 Saturday. */
 fun weekday(day: Int, bangla: Boolean = Tongue.bangla): String = ((day + 6) % 7).let { if (bangla) BANGLA_WEEK[it] + "বার" else WEEK[it] }
 
+/** "45 min", "6 h 52 min". */
+fun span(minutes: Int): String = if (minutes < 60) say("{0} min", minutes) else say("{0} h {1} min", minutes / 60, minutes % 60)
+
 /** Over a calendar: 0 Sunday to 6 Saturday. */
 fun weekdayInShort(day: Int, bangla: Boolean = Tongue.bangla): String = if (bangla) listOf("রবি", "সোম", "মঙ্গল", "বুধ", "বৃহঃ", "শুক্র", "শনি")[day] else weekday(day, false).take(3)
 
