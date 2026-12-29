@@ -47,7 +47,8 @@ export const ERRORS: Record<string, { status: number; message: string }> = {
   not_ticked: { status: 409, message: "আগে সবগুলোতে টিক দিন।" },
   photo_needed: { status: 409, message: "একটা ছবি যোগ করুন।" },
   photos_full: { status: 409, message: "একটা কাজে ৫টার বেশি ছবি দেওয়া যাবে না।" },
-  too_large: { status: 413, message: "ছবিটা অনেক বড়।" },
+  too_large: { status: 413, message: "ফাইলটা অনেক বড়।" },
+  voice_off: { status: 409, message: "মুখের কথা লেখা এখনো চালু হয়নি।" },
   asks_closed: { status: 409, message: "অ্যাপে ছুটি চাওয়া এখন বন্ধ।" },
   // Paying.
   online_disabled: { status: 409, message: "অনলাইনে টাকা দেওয়া এখন বন্ধ আছে। অফিসে টাকা দিন।" },

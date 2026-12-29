@@ -27,6 +27,9 @@
 //   POST /v1/attendance/give-sign-in (the principal) { person } -> { data: { login, password } }
 //   POST /v1/attendance/my-photo?task=<id> (the staff)  a JPEG, up to 1 MB
 //   GET  /v1/attendance/photo/<id>  -> the picture (image/jpeg)
+//   POST /v1/attendance/new-voice   (the principal) an MP4 recording, up to 4 MB -> { data } written down word for word
+//   POST /v1/attendance/voice-again (the principal) { id } -> { data }   when that failed
+//   GET  /v1/attendance/voice/<id>  -> the recording (audio/mp4)
 //   POST /v1/attendance/<action>    (signed in) the action's fields -> { data }
 // A student the signed-in person may not see is not_found.
 // Ways in: the SMS code, and the roll number with a password (when the office turns it on).
@@ -65,7 +68,8 @@ import {
   type Session,
   toSession,
 } from "../_shared/app_api.ts";
-import { ACTIONS, actionArgs, DROPS_PHOTOS, firstPassword, isJpeg, isPhotoPath, PHOTO_MOST, WAKES } from "../_shared/attendance.ts";
+import { ACTIONS, actionArgs, DROPS_FILES, firstPassword, isJpeg, isPhotoPath, PHOTO_MOST, WAKES } from "../_shared/attendance.ts";
+import { hear, isM4a, isVoicePath, VOICE_MOST } from "../_shared/voice.ts";
 import { epsCheckDue } from "../_shared/eps.ts";
 import { chosenGateway, type Opened, openOrFail, START_ERRORS } from "../_shared/checkout.ts";
 import { type Base, readBase, rpc } from "../_shared/sslcommerz.ts";
@@ -395,20 +399,21 @@ async function giveSignIn(e: Env, token: string, body: Record<string, unknown>):
   return ok({ data: { login: ready.data, password } });
 }
 
-// Photos of tasks, in a private bucket nobody else reaches. The path always comes from the database.
+// Photos of tasks and recordings, in private buckets nobody else reaches. The path always comes from the database.
 async function photoFile(e: Env, method: "GET" | "POST" | "DELETE", path: string, bytes?: Uint8Array<ArrayBuffer>): Promise<Response> {
   const headers: Record<string, string> = { apikey: e.serviceKey };
   if (e.serviceKey.startsWith("eyJ")) headers.Authorization = `Bearer ${e.serviceKey}`;
-  if (bytes) headers["Content-Type"] = "image/jpeg";
-  return await fetch(`${e.supabaseUrl}/storage/v1/object/${method === "GET" ? "authenticated/" : ""}task-photos/${path}`, { method, headers, body: bytes, signal: AbortSignal.timeout(20000) });
+  const voice = isVoicePath(path);
+  if (bytes) headers["Content-Type"] = voice ? "audio/mp4" : "image/jpeg";
+  return await fetch(`${e.supabaseUrl}/storage/v1/object/${method === "GET" ? "authenticated/" : ""}${voice ? "task-voices" : "task-photos"}/${path}`, { method, headers, body: bytes, signal: AbortSignal.timeout(20000) });
 }
 
 // A file that stays behind is seen by nobody: its row is gone.
 async function dropPhotos(e: Env, paths: unknown): Promise<void> {
-  for (const path of Array.isArray(paths) ? paths.filter(isPhotoPath) : []) {
+  for (const path of Array.isArray(paths) ? paths.filter((p) => isPhotoPath(p) || isVoicePath(p)) : []) {
     const res = await photoFile(e, "DELETE", path).catch(() => null);
     await res?.body?.cancel();
-    if (!res?.ok) console.error("task photo delete", res?.status ?? "error");
+    if (!res?.ok) console.error("task file delete", res?.status ?? "error");
   }
 }
 
@@ -432,19 +437,73 @@ async function addPhoto(e: Env, req: Request, token: string): Promise<Response> 
   return ok({ data: null });
 }
 
-async function showPhoto(e: Env, token: string, id: string): Promise<Response> {
+async function showFile(e: Env, token: string, kind: "photo" | "voice", id: string): Promise<Response> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return fail("not_found");
-  const place = await asUser(e, token, "attendance_photo", { p_photo: id });
-  if (place.status >= 300) return failedAs("photo", place);
-  if (!isPhotoPath(place.data)) return fail("not_found");
+  const place = kind === "photo" ? await asUser(e, token, "attendance_photo", { p_photo: id }) : await asUser(e, token, "attendance_voice_file", { p_id: id });
+  if (place.status >= 300) return failedAs(kind, place);
+  if (!(kind === "photo" ? isPhotoPath : isVoicePath)(place.data)) return fail("not_found");
   const res = await photoFile(e, "GET", place.data);
   if (!res.ok) {
     await res.body?.cancel();
     if (res.status === 400 || res.status === 404) return fail("not_found");
-    console.error("task photo", res.status);
+    console.error("task", kind, res.status);
     return fail("unavailable");
   }
-  return new Response(await res.arrayBuffer(), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store" } });
+  return new Response(await res.arrayBuffer(), { headers: { "Content-Type": kind === "photo" ? "image/jpeg" : "audio/mp4", "Cache-Control": "private, no-store" } });
+}
+
+// After the answer has gone, where the runtime can.
+async function later(work: Promise<unknown>): Promise<void> {
+  if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(work);
+  else await work;
+}
+
+// Written down, kept, and as it now stands. problem: why it could not be written down; the
+// recording is kept all the same, and voice-again tries it again.
+async function writeDown(e: Env, token: string, id: string, names: unknown, bytes: Uint8Array<ArrayBuffer>): Promise<Response> {
+  const got = await hear(bytes, names);
+  let problem = "error" in got ? got.error : null;
+  if (!("error" in got)) {
+    const kept = await rpc(e, "attendance_voice_heard", { p_id: id, p_seconds: got.seconds, p_heard: got.heard });
+    if (kept.error) {
+      console.error("voice heard", kept.error);
+      problem = "unavailable";
+    }
+  }
+  const res = await asUser(e, token, "attendance_voice", { p_id: id });
+  return res.status >= 300 ? failedAs("voice", res) : ok({ data: { ...res.data as Record<string, unknown>, problem } });
+}
+
+async function newVoice(e: Env, req: Request, token: string): Promise<Response> {
+  if (Number(req.headers.get("Content-Length") ?? 0) > VOICE_MOST) return fail("too_large");
+  const bytes = new Uint8Array(await req.arrayBuffer());
+  if (bytes.byteLength > VOICE_MOST) return fail("too_large");
+  if (!isM4a(bytes)) return fail("invalid_request");
+  const made = await asUser(e, token, "attendance_new_voice", {});
+  if (made.status >= 300) return failedAs("new-voice", made);
+  const { id, names } = made.data as { id: string; names: unknown };
+  const res = await photoFile(e, "POST", `${id}.m4a`, bytes).catch(() => null);
+  await res?.body?.cancel();
+  if (!res?.ok) {
+    console.error("task voice", res?.status ?? "error");
+    await asUser(e, token, "attendance_remove_voice", { p_id: id }).catch(() => null);
+    return fail("unavailable");
+  }
+  await later(rpc<string[]>(e, "attendance_voices_old", {}).then((old) => dropPhotos(e, old.data)).catch(() => null));
+  return await writeDown(e, token, id, names, bytes);
+}
+
+async function voiceAgain(e: Env, token: string, body: Record<string, unknown>): Promise<Response> {
+  if (typeof body.id !== "string" || !/^[0-9a-f-]{36}$/.test(body.id)) return fail("invalid_request");
+  const made = await asUser(e, token, "attendance_voice_again", { p_id: body.id });
+  if (made.status >= 300) return failedAs("voice-again", made);
+  const file = await photoFile(e, "GET", `${body.id}.m4a`).catch(() => null);
+  if (!file?.ok) {
+    await file?.body?.cancel();
+    console.error("task voice", file?.status ?? "error");
+    return fail("unavailable");
+  }
+  return await writeDown(e, token, body.id, (made.data as { names: unknown }).names, new Uint8Array(await file.arrayBuffer()));
 }
 
 // Wakes the phones that should hear of it. Never throws.
@@ -462,13 +521,15 @@ async function wake(e: Env, whom: "principal" | "staff", people: unknown): Promi
 }
 
 async function attendance(e: Env, req: Request, action: string): Promise<Response> {
-  if (action === "my-photo" || action.startsWith("photo/")) {
-    if (req.method !== (action === "my-photo" ? "POST" : "GET")) return fail("method_not_allowed");
+  const file = /^(photo|voice)\/(.*)$/.exec(action);
+  if (action === "my-photo" || action === "new-voice" || file) {
+    if (req.method !== (file ? "GET" : "POST")) return fail("method_not_allowed");
     const token = bearer(req.headers.get("Authorization"));
     if (!token) return fail("unauthorized");
-    return action === "my-photo" ? await addPhoto(e, req, token) : await showPhoto(e, token, action.slice(6));
+    if (file) return await showFile(e, token, file[1] as "photo" | "voice", file[2]);
+    return action === "my-photo" ? await addPhoto(e, req, token) : await newVoice(e, req, token);
   }
-  const known = action === "login" || action === "password" || action === "give-sign-in" || Object.hasOwn(ACTIONS, action);
+  const known = action === "login" || action === "password" || action === "give-sign-in" || action === "voice-again" || Object.hasOwn(ACTIONS, action);
   if (!known) return fail("not_found");
   if (req.method !== "POST") return fail("method_not_allowed");
   const text = await req.text();
@@ -479,6 +540,7 @@ async function attendance(e: Env, req: Request, action: string): Promise<Respons
   if (!token) return fail("unauthorized");
   if (action === "password") return await principalPassword(e, req, token, body);
   if (action === "give-sign-in") return await giveSignIn(e, token, body);
+  if (action === "voice-again") return await voiceAgain(e, token, body);
   const args = actionArgs(action, body);
   if (!args) return fail("invalid_request");
   const res = await asUser(e, token, `attendance_${action.replaceAll("-", "_")}`, args);
@@ -494,14 +556,12 @@ async function attendance(e: Env, req: Request, action: string): Promise<Respons
     if (typeof res.data === "string") await account(e, "DELETE", res.data).catch(() => null);
     return ok({ data: null });
   }
-  if (DROPS_PHOTOS.includes(action)) {
+  if (DROPS_FILES.includes(action)) {
     await dropPhotos(e, res.data);
     return ok({ data: null });
   }
   if (Object.hasOwn(WAKES, action)) {
-    const told = wake(e, WAKES[action], res.data);
-    if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(told);
-    else await told;
+    await later(wake(e, WAKES[action], res.data));
     return ok({ data: null });
   }
   return ok({ data: res.data ?? null });

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -205,14 +206,19 @@ internal fun TabRow(tabs: List<Foot>, on: String, onOpen: (String) -> Unit) {
 /** How high [FootMenu] is, without the phone's own bar below it. */
 internal val FootHeight = 67.dp
 
-/** The menu at the foot of every page: icons, each with its name. */
+/** The menu at the foot of every page: icons, each with its name. [middle]: a round button between them, for what is done most. */
 @Composable
-internal fun FootMenu(places: List<Foot>, on: String, modifier: Modifier = Modifier, onOpen: (String) -> Unit) {
+internal fun FootMenu(places: List<Foot>, on: String, modifier: Modifier = Modifier, middle: Foot? = null, onOpen: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth().background(c.surface).pointerInput(Unit) {}, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.outlineVariant))
         Row(Modifier.navigationBarsPadding().widthIn(max = 560.dp).fillMaxWidth().height(FootHeight - 1.dp).padding(horizontal = 4.dp).selectableGroup()) {
-            places.forEach { one ->
+            places.forEachIndexed { i, one ->
+                if (middle != null && i == places.size / 2) Box(Modifier.width(72.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(56.dp).clip(CircleShape).background(Blue).clickable(role = Role.Button) { onOpen(middle.path) }.semantics { contentDescription = middle.label }, contentAlignment = Alignment.Center) {
+                        Icon(middle.icon, contentDescription = null, Modifier.size(26.dp), tint = Color.White)
+                    }
+                }
                 val here = one.path == on
                 val ink = if (here) c.primary else c.onSurfaceVariant
                 Column(

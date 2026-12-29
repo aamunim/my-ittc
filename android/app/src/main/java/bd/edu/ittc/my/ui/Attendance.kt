@@ -189,6 +189,8 @@ fun HeadScreen(vm: AppViewModel) {
                     HeadPage.Tasks -> TasksPage(desk)
                     is HeadPage.Task -> TaskPage(desk, page)
                     is HeadPage.NewTask -> NewTaskPage(desk, page)
+                    HeadPage.Speak -> SpeakPage(desk)
+                    is HeadPage.Said -> SaidPage(desk, page)
                     HeadPage.MyTasks -> MyTasksPage(desk)
                     is HeadPage.MyTask -> MyTaskPage(desk, page)
                     HeadPage.Account -> AccountPage(desk, vm)
@@ -197,7 +199,7 @@ fun HeadScreen(vm: AppViewModel) {
             SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(12.dp))
         }
         // What is being written has the whole height.
-        if (page is HeadPage.Correct || page is HeadPage.Time || page is HeadPage.Edit || page is HeadPage.LeaveOf || page is HeadPage.AskLeave || page is HeadPage.Task || page is HeadPage.NewTask || page is HeadPage.MyTask || page == HeadPage.Password) return@Column
+        if (page is HeadPage.Correct || page is HeadPage.Time || page is HeadPage.Edit || page is HeadPage.LeaveOf || page is HeadPage.AskLeave || page is HeadPage.Task || page is HeadPage.NewTask || page is HeadPage.MyTask || page == HeadPage.Speak || page is HeadPage.Said || page == HeadPage.Password) return@Column
         if (desk.mine) {
             FootMenu(listOf(Foot("mine", AppIcons.Home, say("My day")), Foot("tasks", AppIcons.Tasks, say("Tasks")), Foot("leave", AppIcons.Sun, say("Leave"))), if (open.any { it is HeadPage.MyLeave }) "leave" else if (HeadPage.MyTasks in open) "tasks" else "mine") {
                 desk.turnTo(if (it == "leave") HeadPage.MyLeave() else if (it == "tasks") HeadPage.MyTasks else HeadPage.Mine)
@@ -205,8 +207,8 @@ fun HeadScreen(vm: AppViewModel) {
             return@Column
         }
         val on = open.asReversed().firstNotNullOfOrNull { if (it is HeadPage.Month) "month" else if (it is HeadPage.Everyone || it is HeadPage.Leave) "people" else if (it == HeadPage.Tasks) "tasks" else null } ?: "today"
-        FootMenu(listOf(Foot("today", AppIcons.Home, say("Today")), Foot("tasks", AppIcons.Tasks, say("Tasks")), Foot("people", AppIcons.Person, say("People")), Foot("month", AppIcons.Chart, say("Report"))), on) {
-            desk.turnTo(
+        FootMenu(listOf(Foot("today", AppIcons.Home, say("Today")), Foot("tasks", AppIcons.Tasks, say("Tasks")), Foot("people", AppIcons.Person, say("People")), Foot("month", AppIcons.Chart, say("Report"))), on, middle = Foot("speak", AppIcons.Mic, say("Say the tasks"))) {
+            if (it == "speak") desk.go(HeadPage.Speak) else desk.turnTo(
                 when (it) {
                     "people" -> HeadPage.Everyone()
                     "tasks" -> HeadPage.Tasks

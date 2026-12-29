@@ -558,9 +558,19 @@ internal fun Voice(file: Attached, lms: Academic) {
     Voice(file.url, file.name, file.size) { files.ofRepo(file) ?: files.toRead(file).also { if (!it.isNew()) lms.bring(file.url, it) } }
 }
 
+/** Lets a page play a part of the sound [Voice] has, and know where it is ([at], ms; null when it is still). */
+internal class Cue {
+    var at by mutableStateOf<Int?>(null)
+    internal var part by mutableStateOf<IntRange?>(null)
+
+    fun play(from: Int, to: Int) {
+        part = from.coerceAtLeast(0)..to
+    }
+}
+
 /** The sound [id]. [bring] gives its file on the phone. */
 @Composable
-internal fun Voice(id: String, name: String, size: String, bring: suspend () -> File) {
+internal fun Voice(id: String, name: String, size: String, cue: Cue? = null, bring: suspend () -> File) {
     val c = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val player = remember(id) { MediaPlayer() }
@@ -582,13 +592,31 @@ internal fun Voice(id: String, name: String, size: String, bring: suspend () -> 
     LaunchedEffect(playing) {
         while (playing) {
             at = runCatching { player.currentPosition }.getOrDefault(at)
-            delay(250)
+            cue?.at = at
+            cue?.part?.let {
+                if (at >= it.last) {
+                    runCatching { player.pause() }
+                    cue.part = null
+                    playing = false
+                }
+            }
+            delay(if (cue == null) 250 else 100)
         }
+        cue?.at = null
+    }
+
+    fun begin() {
+        cue?.part?.let {
+            player.seekTo(it.first)
+            at = it.first
+        }
+        player.start()
     }
 
     fun press() {
         problem = null
         if (ready) {
+            cue?.part = null
             if (playing) player.pause() else player.start()
             playing = !playing
             return
@@ -609,7 +637,7 @@ internal fun Voice(id: String, name: String, size: String, bring: suspend () -> 
                 }
                 ready = true
                 // It may have taken a while, and the app may be out of sight by now.
-                if (seen) player.start()
+                if (seen) begin()
                 playing = seen
             } catch (e: ApiException) {
                 problem = e.message
@@ -624,6 +652,15 @@ internal fun Voice(id: String, name: String, size: String, bring: suspend () -> 
             } finally {
                 busy = false
             }
+        }
+    }
+    LaunchedEffect(cue?.part) {
+        if (cue?.part == null) return@LaunchedEffect
+        if (ready) {
+            begin()
+            playing = true
+        } else {
+            press()
         }
     }
     val long = if (ready) player.duration.coerceAtLeast(1) else 1

@@ -149,6 +149,9 @@ export const ACTIONS: Record<string, Record<string, (v: unknown) => boolean>> = 
   "end-weekly": { id: whole },
   "remove-task": { id: whole },
   "task-month": { month: text },
+  "voice": { id: text },
+  "save-voice": { id: text, own: (v) => typeof v === "string" && v.length <= 8000 },
+  "remove-voice": { id: text },
   "my-tasks": {},
   "my-task": { id: whole },
   "my-tick": { id: whole, on: flag },
@@ -173,8 +176,8 @@ export const WAKES: Record<string, "principal" | "staff"> = {
   "my-send-task": "principal",
 };
 
-// The database answers these with the photos whose files are to be deleted.
-export const DROPS_PHOTOS = ["remove-task", "my-remove-photo"];
+// The database answers these with the photos and recordings whose files are to be deleted.
+export const DROPS_FILES = ["remove-task", "my-remove-photo", "remove-voice"];
 
 // A photo's place in the bucket, as the database gives it.
 export const isPhotoPath = (v: unknown): v is string => typeof v === "string" && /^[0-9]{1,18}\/[0-9a-f-]{36}\.jpg$/.test(v);
