@@ -101,7 +101,7 @@
   // The Black design: Search opens beside itself, Menu comes down over the page.
   const all = document.getElementById('all');
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const lid = document.querySelector('.lid');
+  const lid = document.querySelector('header.lid');
   if (lid) {
     const find = document.getElementById('find');
     const opener = lid.querySelector('[data-all=find]');
