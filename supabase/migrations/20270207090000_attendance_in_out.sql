@@ -154,18 +154,19 @@ $$;
 --   early_min    left before the end, by more than the minutes allowed for being late
 --   state        today: in, out (since out_since) or left
 --   no_out       a day that is over, without a time of leaving
-alter type public._attendance_row
-  add attribute marked boolean,
-  add attribute inside_min integer,
-  add attribute outside_min integer,
-  add attribute outs integer,
-  add attribute early_min integer,
-  add attribute state text,
-  add attribute out_since time,
-  add attribute no_out boolean;
+-- A type of its own, since a function's columns cannot be added to: the two functions that give the
+-- old one are made anew.
+create type public._attendance_day_row as (
+  person_id uuid, day date, status text, came time, went time, late_min integer,
+  corrected boolean, why text, until date, off_why text,
+  marked boolean, inside_min integer, outside_min integer, outs integer, early_min integer,
+  state text, out_since time, no_out boolean
+);
+drop function public._attendance_rows(date, date, uuid);
+drop function public._attendance_row_json(public._attendance_row);
 
-create or replace function public._attendance_rows(p_from date, p_to date, p_person uuid default null)
-returns setof public._attendance_row
+create function public._attendance_rows(p_from date, p_to date, p_person uuid default null)
+returns setof public._attendance_day_row
 language sql
 stable
 security definer
@@ -241,7 +242,7 @@ as $$
   from told
 $$;
 
-create or replace function public._attendance_row_json(r public._attendance_row)
+create function public._attendance_row_json(r public._attendance_day_row)
 returns jsonb
 language sql
 stable
@@ -571,6 +572,8 @@ $$;
 
 -- --- Who may call what ----------------------------------------------------------------------
 
+revoke execute on function public._attendance_rows(date, date, uuid) from public, anon, authenticated;
+revoke execute on function public._attendance_row_json(public._attendance_day_row) from public, anon, authenticated;
 revoke execute on function public._attendance_times(date, date, uuid) from public, anon, authenticated;
 revoke execute on function public._attendance_time_json(public._attendance_time) from public, anon, authenticated;
 revoke execute on function public._attendance_tell_json() from public, anon, authenticated;
