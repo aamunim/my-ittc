@@ -48,6 +48,9 @@ interface LearnStore {
     /** On signing out: nothing of the LMS stays on the phone. */
     fun clear()
 
+    /** Another one's turn on this phone: as [clear], but what a teacher gave without internet waits for them to sign in again. */
+    fun leave()
+
     /** Another teacher signed in: nothing of the one before stays. */
     fun sweep()
 }
@@ -67,8 +70,12 @@ class MemoryLearnStore(override var teacher: Boolean = false) : LearnStore {
         pages[path] = sheet to 1L
     }
     override fun clear() {
+        later = emptyList()
+        leave()
+    }
+    override fun leave() {
         teacher = false
-        sweep()
+        if (later.isEmpty()) sweep() else pages.clear()
         cleared++
     }
     override fun sweep() {
@@ -270,9 +277,14 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
     fun address(file: File) = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 
     override fun clear() {
+        queue.delete()
+        leave()
+    }
+
+    override fun leave() {
         teacher = false
         news().stop()
-        sweep()
+        if (later.isEmpty()) sweep() else wipe()
         CookieManager.getInstance().run {
             removeAllCookies(null)
             flush()
@@ -283,6 +295,10 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
     override fun sweep() {
         owner = ""
         queue.delete()
+        wipe()
+    }
+
+    private fun wipe() {
         dir.deleteRecursively()
         shots.deleteRecursively()
         leaves.deleteRecursively()

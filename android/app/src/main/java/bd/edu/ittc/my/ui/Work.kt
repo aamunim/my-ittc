@@ -407,13 +407,14 @@ internal fun AnswerPage(path: String, leaf: Leaf, s: Place) {
     val chosen by quiz.chosen.collectAsStateWithLifecycle()
     val trouble by quiz.trouble.collectAsStateWithLifecycle()
     val ending by quiz.ending.collectAsStateWithLifecycle()
+    val ends by quiz.ends.collectAsStateWithLifecycle()
     val all = paper.questions
     var at by rememberSaveable(paper.attempt) { mutableIntStateOf(all.indices.firstOrNull { it !in chosen } ?: 0) }
     var asking by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberScrollState()
     LaunchedEffect(at) { scroll.scrollTo(0) }
     Column(Modifier.fillMaxSize().background(Night)) {
-        OnBar(paper.title) { quiz.ends?.let { TimeLeft(it) } }
+        OnBar(paper.title) { ends?.let { TimeLeft(it) } }
         Row(Modifier.fillMaxWidth().padding(start = Edge, end = Edge, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             all.indices.forEach { i ->
                 val name = say("Question {0} of {1}", i + 1, all.size)

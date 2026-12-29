@@ -165,8 +165,8 @@ export default async function ReceiptPage({
   );
   const canAsk = can(staff.role, "approve") && !r.cancelled_at;
   const cancelPending = pending.some((p) => p.kind === "cancel_receipt");
-  // A super admin cancels at once, except a receipt they took themselves (that one still asks).
-  const cancelNow = can(staff.role, "cancelReceiptNow") && r.received_by !== staff.id;
+  // A super admin cancels at once, except a receipt they took or corrected themselves (that one still asks).
+  const cancelNow = can(staff.role, "cancelReceiptNow") && r.received_by !== staff.id && r.reissued_by !== staff.id;
   // Correct a wrong payment receipt: a super admin cancels and reissues in one step; once it is
   // cancelled (e.g. after approval), anyone who takes payments issues the right one.
   const reissue =
@@ -175,7 +175,7 @@ export default async function ReceiptPage({
         ? can(staff.role, "takePayment")
           ? "after"
           : null
-        : cancelNow && r.reissued_by !== staff.id
+        : cancelNow
           ? "now"
           : null
       : null;

@@ -95,6 +95,7 @@ describe("isOwnReceipt", async () => {
     expect(isOwnReceipt({ kind: "cancel_receipt", receipt: { receivedBy: "u1" } }, "u1")).toBe(true);
     expect(isOwnReceipt({ kind: "cancel_receipt", receipt: { receivedBy: "u2" } }, "u1")).toBe(false);
     expect(isOwnReceipt({ kind: "cancel_receipt", receipt: { receivedBy: null } }, "u1")).toBe(false);
+    expect(isOwnReceipt({ kind: "cancel_receipt", receipt: { receivedBy: "u2", reissuedBy: "u1" } }, "u1")).toBe(true);
     expect(isOwnReceipt({ kind: "discount", receipt: null }, "u1")).toBe(false);
   });
 });

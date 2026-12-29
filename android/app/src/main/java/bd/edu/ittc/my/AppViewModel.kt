@@ -484,13 +484,7 @@ class AppViewModel(
 
     private fun dropTeacher() {
         staff?.forget()
-        if (learnStore.later.isEmpty()) {
-            learnStore.clear()
-        } else {
-            // Points of theirs still wait on this phone for them to sign in again.
-            learnStore.teacher = false
-            learnStore.watch(false)
-        }
+        learnStore.leave()
     }
 
     fun onTeacher(change: (Screen.TeacherEntry) -> Screen.TeacherEntry) = _screen.update { if (it is Screen.TeacherEntry && !it.busy) change(it).copy(error = null) else it }
@@ -902,7 +896,7 @@ class AppViewModel(
     private fun signedOut() {
         syncing?.cancel()
         academic?.forget()
-        if (offline.load() != null) learnStore.clear()
+        if (offline.load() != null) learnStore.leave()
         offline.save(null)
     }
 
@@ -1487,7 +1481,7 @@ class AppViewModel(
         students = emptyList()
         offline.save(null)
         academic?.forget()
-        learnStore.clear()
+        learnStore.leave()
         viewModelScope.launch {
             auth.signOut()
             _screen.value = signInScreen()

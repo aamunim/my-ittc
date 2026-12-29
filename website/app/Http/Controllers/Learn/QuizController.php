@@ -10,6 +10,7 @@ use App\Models\Learn\Quiz;
 use App\Models\Learn\Subject;
 use App\Support\Learn;
 use App\Support\Local;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -114,7 +115,7 @@ class QuizController extends Controller
     }
 
     /** The answers so far, sent while answering ("save"), or all of them. */
-    public function answer(Request $request, int $id): RedirectResponse|Response
+    public function answer(Request $request, int $id): RedirectResponse|Response|JsonResponse
     {
         $me = Learn::me();
         $attempt = Attempt::where('student_id', $me->id)->with('quiz')->findOrFail($id);
@@ -130,7 +131,8 @@ class QuizController extends Controller
             $attempt->finish($attempt->ends_at);
         }
         if ($request->boolean('save')) {
-            return response()->noContent($attempt->done_at ? 410 : 204);
+            // The teacher may have changed when it closes: the page goes by what is left now.
+            return $attempt->done_at || ! $attempt->ends_at ? response()->noContent($attempt->done_at ? 410 : 204) : response()->json(['left' => self::left($attempt)]);
         }
 
         return redirect()->route($attempt->quiz_id ? 'learn.quiz' : 'learn.practice', $attempt->quiz_id ?? $attempt->id);
@@ -138,7 +140,12 @@ class QuizController extends Controller
 
     private function paper(Attempt $attempt, string $title): View
     {
-        return view('learn.answer', ['attempt' => $attempt, 'title' => $title, 'left' => $attempt->ends_at ? max(0, (int) now()->diffInSeconds($attempt->ends_at)) : null]);
+        return view('learn.answer', ['attempt' => $attempt, 'title' => $title, 'left' => $attempt->ends_at ? self::left($attempt) : null]);
+    }
+
+    private static function left(Attempt $attempt): int
+    {
+        return max(0, (int) now()->diffInSeconds($attempt->ends_at));
     }
 
     /** With a lesson to read again for each question that was not right: the first one of its chapter. */

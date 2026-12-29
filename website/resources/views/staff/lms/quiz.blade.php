@@ -20,7 +20,7 @@
                 <div class="two-of"><label class="fld"><span>{{ __('Opens') }}</span><input type="datetime-local" name="opens_at" value="{{ $quiz->opens_at->format('Y-m-d\TH:i') }}" required></label><label class="fld"><span>{{ __('Closes') }}</span><input type="datetime-local" name="closes_at" value="{{ $quiz->closes_at->format('Y-m-d\TH:i') }}" required></label></div>
             </section>
             <section data-step>
-                @if ($begun)<div class="box lms"><p><b>{{ __('Someone has taken it already, so its questions, time and batch stay as they are.') }}</b></p></div>
+                @if ($begun)<div class="box lms"><p><b>{{ __('Someone has taken it already, so its questions, minutes and batch stay as they are. When you change when it closes, those who are taking it now get that too.') }}</b></p></div>
                 @elseif ($all->isEmpty())<div class="box lms"><p>{{ __('This subject has no questions in the bank yet.') }}</p><a class="btn" href="{{ route('staff.lms.bank.question', $subject) }}">{{ __('Add questions') }}</a></div>
                 @else
                     <div class="picker">

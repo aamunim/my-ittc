@@ -351,6 +351,7 @@ class LearnTest {
         val quiz = Answering(this, mapOf(0 to 1), null, System::currentTimeMillis, send = {
             if (broken) throw ApiException("network").also { broken = false }
             sent += it.said()
+            null
         }, ended = { ended++ })
         quiz.choose(1, 2)
         withTimeout(5000) { quiz.trouble.first { it != null } }
@@ -369,13 +370,32 @@ class LearnTest {
     @Test fun `a quiz ends when its time is up, or when the website says so`() = runBlocking {
         var ended = 0
         val sent = mutableListOf<String>()
-        Answering(this, emptyMap(), System.currentTimeMillis() + 100, System::currentTimeMillis, { sent += it.said() }, { ended++ })
+        Answering(this, emptyMap(), System.currentTimeMillis() + 100, System::currentTimeMillis, { sent += it.said(); 0 }, { ended++ })
         withTimeout(5000) { while (ended == 0) kotlinx.coroutines.delay(10) }
-        assertEquals(listOf("{}!"), sent)
+        // It asks once more before it ends: there may be more time.
+        assertEquals(listOf("{}", "{}!"), sent)
         val other = Answering(this, emptyMap(), System.currentTimeMillis() + 60_000, System::currentTimeMillis, { throw ApiException(Answering.OVER) }, { ended++ })
         other.choose(0, 0)
         withTimeout(5000) { while (ended == 1) kotlinx.coroutines.delay(10) }
         assertTrue(other.ending.value)
+    }
+
+    @Test fun `a quiz goes on when the teacher gives more time meanwhile`() = runBlocking {
+        var ended = 0
+        val sent = mutableListOf<String>()
+        val quiz = Answering(this, emptyMap(), System.currentTimeMillis() + 100, System::currentTimeMillis, { sent += it.said(); 60 }, { ended++ })
+        val until = quiz.ends.value!!
+        withTimeout(5000) { quiz.ends.first { it!! > until + 50_000 } }
+        assertEquals(false, quiz.ending.value)
+        assertEquals(listOf("{}"), sent)
+        // Another answer a moment later does not make the clock jump.
+        val now = quiz.ends.value
+        quiz.choose(0, 1)
+        withTimeout(5000) { while (sent.size < 2) delay(10) }
+        assertEquals(now, quiz.ends.value)
+        quiz.finish()
+        withTimeout(5000) { while (ended == 0) delay(10) }
+        assertEquals("{\"0\":1}!", sent.last())
     }
 
     @Test fun `pages are handed in as files`() = runBlocking {
@@ -670,6 +690,20 @@ class LearnTest {
         assertEquals(listOf("3/9 {\"points\":2}", "3 {\"points\":3}", "3 {\"points\":4}"), sent)
         // It is written down a moment after it is said.
         withTimeout(5000) { while (store.later.isNotEmpty()) delay(10) }
+        scope.coroutineContext.job.cancelAndJoin()
+    }
+
+    @Test fun `a quiz taken once more begins anew`() = runBlocking {
+        val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.Default + kotlinx.coroutines.Job())
+        val lms = staff(scope, MemoryLearnStore()) { MockResponse(code = 204) }
+        val exam = bd.edu.ittc.my.learn.Exam(attempt = 7)
+        val first = lms.answering("learn/quizzes/3", exam, bd.edu.ittc.my.learn.Leaf(at = 0))
+        first.finish()
+        // The clock here always says 1.
+        withTimeout(5000) { while (lms.answering("learn/quizzes/3", exam, bd.edu.ittc.my.learn.Leaf(at = 2)) === first) delay(10) }
+        val again = lms.answering("learn/quizzes/3", exam, bd.edu.ittc.my.learn.Leaf(at = 2))
+        assertEquals(false, again.ending.value)
+        assertTrue(again === lms.answering("learn/quizzes/3", exam, bd.edu.ittc.my.learn.Leaf(at = 2)))
         scope.coroutineContext.job.cancelAndJoin()
     }
 

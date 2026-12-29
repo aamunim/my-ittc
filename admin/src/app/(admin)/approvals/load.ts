@@ -32,6 +32,7 @@ export type ApprovalItem = {
     kind: string;
     receivedAt: string;
     receivedBy: string | null;
+    reissuedBy: string | null;
   } | null;
   // The amount at stake: the request's own, or the receipt's for a cancellation.
   value: number;
@@ -49,7 +50,7 @@ export type ApprovalItem = {
 };
 
 const SELECT =
-  "id, kind, status, amount, reason, payload, requested_by, requested_at, decided_by, decided_at, decision_note, approved_amount, question_open, student_id, students!approvals_student_id_fkey(student_code, full_name), receipts!approvals_receipt_id_fkey(id, receipt_no, amount, kind, received_at, received_by), entry_id";
+  "id, kind, status, amount, reason, payload, requested_by, requested_at, decided_by, decided_at, decision_note, approved_amount, question_open, student_id, students!approvals_student_id_fkey(student_code, full_name), receipts!approvals_receipt_id_fkey(id, receipt_no, amount, kind, received_at, received_by, reissued_by), entry_id";
 
 export type ApprovalFilter =
   | { tab: "pending" }
@@ -202,6 +203,7 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
           kind: r.receipts.kind,
           receivedAt: r.receipts.received_at,
           receivedBy: r.receipts.received_by,
+          reissuedBy: r.receipts.reissued_by,
         }
       : null;
     const m = r.status === "pending" ? money.get(r.student_id) : undefined;
@@ -261,6 +263,7 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
                 ? {
                     receivedAt: receipt.receivedAt,
                     receivedBy: receipt.receivedBy,
+                    reissuedBy: receipt.reissuedBy,
                   }
                 : null,
               now,

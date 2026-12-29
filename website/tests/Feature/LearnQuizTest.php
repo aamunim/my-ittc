@@ -102,7 +102,7 @@ class LearnQuizTest extends LearnTestCase
         $right = $try->sheet[0]['right'];
         $wrong = ($try->sheet[1]['right'] + 1) % 3;
         $answers = "/learn/quizzes/answers/$try->id";
-        $this->postJson($answers, ['save' => 1, 'a' => [0 => $right, 2 => 7, 9 => 0]])->assertNoContent();
+        $this->postJson($answers, ['save' => 1, 'a' => [0 => $right, 2 => 7, 9 => 0]])->assertOk()->assertJson(fn ($j) => $j->where('left', fn ($n) => $n > 590 && $n <= 600));
         $this->assertSame([0 => $right], $try->refresh()->answers);
         $this->post("$url/start");
         $this->assertSame(1, Attempt::count());
@@ -122,6 +122,41 @@ class LearnQuizTest extends LearnTestCase
         $this->staff()->get('/staff/lms/quizzes')->assertSee('৩৩%');
         $this->assertSame([100, 0, 0], Work::right([$this->subject->id])->sortKeys()->pluck('percent')->sortDesc()->values()->all());
         $this->staff()->get("/staff/lms/quiz/$quiz->id")->assertOk()->assertSee('দিয়ে ফেলেছেন, তাই');
+    }
+
+    /** The teacher sends the form again with another closing time. */
+    private function closes(Quiz $quiz, $at): void
+    {
+        $this->as($this->teacher)->post("/learn/quizzes/edit/$quiz->id", ['title_en' => 'Quiz one', 'opens_at' => $quiz->opens_at->format('Y-m-d\TH:i'), 'closes_at' => $at->format('Y-m-d\TH:i'), 'is_published' => 1])->assertSessionHasNoErrors()->assertRedirect();
+    }
+
+    public function test_those_taking_it_get_the_new_closing_time(): void
+    {
+        $this->travelTo(now()->startOfMinute());
+        $quiz = $this->quiz(['minutes' => null, 'closes_at' => now()->addMinutes(30)]);
+        $late = $this->trainee(['ittc_id' => '22222222-2222-4222-8222-222222222222', 'code' => 'ITTC-0002']);
+        $this->as($this->me)->post("/learn/quizzes/$quiz->id/start");
+        $try = Attempt::sole();
+        $this->closes($quiz, now()->addHours(2));
+        $this->assertTrue($try->refresh()->ends_at->equalTo(now()->addHours(2)));
+        $this->travel(40)->minutes();
+        $this->as($this->me, ['checked_at' => now()->addDay(), 'expires_at' => now()->addDays(2)])->postJson("/learn/quizzes/answers/$try->id", ['save' => 1, 'a' => [0 => 0]])->assertOk()->assertJson(['left' => 80 * 60]);
+        // Earlier: at once, but never before now.
+        $this->closes($quiz, now()->subMinutes(5));
+        $this->assertTrue($try->refresh()->ends_at->equalTo(now()));
+        // Whose time had run out stays finished.
+        $this->travel(5)->minutes();
+        $this->closes($quiz, now()->addHour());
+        $this->assertNotNull($try->refresh()->done_at);
+        // With minutes they never get more than those.
+        $short = $this->quiz(['closes_at' => now()->addMinutes(4)]);
+        $this->as($late, ['checked_at' => now()->addDay(), 'expires_at' => now()->addDays(2)])->post("/learn/quizzes/$short->id/start");
+        $try = Attempt::where('quiz_id', $short->id)->sole();
+        $this->assertTrue($try->ends_at->equalTo(now()->addMinutes(4)));
+        $begun = now();
+        $this->travel(1)->minutes();
+        $this->closes($short, now()->addDay());
+        $this->assertTrue($try->refresh()->ends_at->equalTo($begun->addMinutes(10)));
     }
 
     public function test_time_runs_out(): void

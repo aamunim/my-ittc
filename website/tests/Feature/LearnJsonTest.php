@@ -132,7 +132,7 @@ class LearnJsonTest extends LearnTestCase
         $this->assertGreaterThan(590, $on->json('left'));
         $right = array_search('The right one', $on->json('questions.0.options'));
         $id = $on->json('attempt');
-        $this->postJson("/learn/quizzes/answers/$id", ['save' => 1, 'a' => [$right]])->assertNoContent();
+        $this->postJson("/learn/quizzes/answers/$id", ['save' => 1, 'a' => [$right]])->assertOk()->assertJsonStructure(['left']);
         $this->getJson("/learn/quizzes/$quiz->id")->assertJson(['questions' => [['mine' => $right]]]);
         $this->postJson("/learn/quizzes/answers/$id")->assertJson(['to' => "learn/quizzes/$quiz->id"]);
         $this->getJson("/bn/learn/quizzes/$quiz->id")->assertJson(['page' => 'result', 'score' => '১', 'part' => 100, 'practice' => null, 'answers' => [['ok' => true, 'mine' => 'The right one', 'why' => 'Because']]]);

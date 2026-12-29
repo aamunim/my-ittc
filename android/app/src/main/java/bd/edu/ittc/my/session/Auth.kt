@@ -23,11 +23,10 @@ class Auth(
 
     val signedIn: Boolean get() = store.load() != null
 
-    fun start(session: Session) = store.save(session)
+    fun start(session: Session) = synchronized(store) { store.save(session) }
 
     suspend fun signOut() {
-        val s = store.load()
-        store.save(null)
+        val s = synchronized(store) { store.load().also { store.save(null) } }
         if (s != null) api.logout(s.accessToken)
     }
 
@@ -41,6 +40,11 @@ class Auth(
         }
     }
 
+    /** Keeps [fresh] in the place of [was]. False when they signed out while it was being fetched. */
+    private fun keep(fresh: Session?, was: Session): Boolean = synchronized(store) {
+        (store.load()?.refreshToken == was.refreshToken).also { if (it) store.save(fresh) }
+    }
+
     private suspend fun token(forceRefresh: Boolean, stale: String? = null): String = lock.withLock {
         val s = store.load() ?: throw SignedOut()
         // Another call may have refreshed while this one waited.
@@ -50,12 +54,12 @@ class Auth(
             api.refresh(s.refreshToken).session
         } catch (e: ApiException) {
             if (e.code == "unauthorized" || e.code == "invalid_request") {
-                store.save(null)
+                keep(null, s)
                 throw SignedOut()
             }
             throw e
         }
-        store.save(fresh)
+        if (!keep(fresh, s)) throw SignedOut()
         fresh.accessToken
     }
 }
