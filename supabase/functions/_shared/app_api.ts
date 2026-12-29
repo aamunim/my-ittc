@@ -49,6 +49,11 @@ export const ERRORS: Record<string, { status: number; message: string }> = {
   photos_full: { status: 409, message: "একটা কাজে ৫টার বেশি ছবি দেওয়া যাবে না।" },
   too_large: { status: 413, message: "ফাইলটা অনেক বড়।" },
   voice_off: { status: 409, message: "মুখের কথা লেখা এখনো চালু হয়নি।" },
+  nothing_said: { status: 409, message: "এখনো কিছু লেখা হয়নি।" },
+  already_given: { status: 409, message: "এই কাজগুলো আগেই দেওয়া হয়েছে।" },
+  ai_off: { status: 409, message: "কথা থেকে কাজ বানানো এখনো চালু হয়নি।" },
+  ai_busy: { status: 503, message: "এখন অনেক চাপ। এক মিনিট পরে আবার চেষ্টা করুন।" },
+  ai_failed: { status: 502, message: "এই কথা থেকে কাজ বানানো যায়নি। আবার চেষ্টা করুন।" },
   asks_closed: { status: 409, message: "অ্যাপে ছুটি চাওয়া এখন বন্ধ।" },
   // Paying.
   online_disabled: { status: 409, message: "অনলাইনে টাকা দেওয়া এখন বন্ধ আছে। অফিসে টাকা দিন।" },

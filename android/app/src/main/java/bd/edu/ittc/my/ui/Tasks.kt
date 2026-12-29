@@ -23,20 +23,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,7 +54,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -70,8 +62,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -79,16 +71,17 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.edu.ittc.my.head.ASK_MY_TASKS
 import bd.edu.ittc.my.head.ASK_TASKS
+import bd.edu.ittc.my.head.ASK_VOICES
 import bd.edu.ittc.my.head.HeadDesk
 import bd.edu.ittc.my.head.HeadPage
 import bd.edu.ittc.my.head.HeadTask
 import bd.edu.ittc.my.head.HeadTasks
+import bd.edu.ittc.my.head.HeadVoices
 import bd.edu.ittc.my.head.HeadWork
 import bd.edu.ittc.my.head.askMyTask
 import bd.edu.ittc.my.head.askTask
 import bd.edu.ittc.my.util.briefDay
 import bd.edu.ittc.my.util.clock
-import bd.edu.ittc.my.util.digits
 import bd.edu.ittc.my.util.initials
 import bd.edu.ittc.my.util.say
 import java.io.ByteArrayOutputStream
@@ -97,7 +90,6 @@ import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -107,6 +99,9 @@ private const val THINGS = 20
 private const val PHOTOS = 5
 
 private fun of(id: Long, vararg more: Pair<String, JsonPrimitive>) = JsonObject(mapOf("id" to JsonPrimitive(id)) + more)
+
+/** ", 12:00 PM", or nothing. */
+internal fun byHour(at: String?) = if (at.isNullOrEmpty()) "" else ", " + clock(at)
 
 private fun lateWords(days: Int) = if (days == 1) say("1 day late") else say("{0} days late", days)
 
@@ -123,7 +118,7 @@ private fun DueTag(task: HeadTask, today: String, mine: Boolean) {
         task.state == "done" -> if (task.late > 0) Tag(lateWords(task.late), toneInk("y")) else Tag(say("On time"), toneInk("g"))
         mine && task.state == "back" -> Tag(say("Do again"), c.error)
         task.late > 0 -> Tag(lateWords(task.late), c.error)
-        task.due == today -> Tag(say("Today"), toneInk("y"))
+        task.due == today -> Tag(say("Today") + byHour(task.at), toneInk("y"))
         else -> Tag(briefDay(task.due), c.onSurfaceVariant)
     }
 }
@@ -186,11 +181,30 @@ internal fun TaskCard(title: String, tasks: List<HeadTask>, today: String, mine:
 
 // The principal's.
 
+/** Something that was said and not given yet. */
+@Composable
+private fun WaitingVoice(one: HeadVoices.One, today: String, onOpen: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val day = one.madeAt.take(10)
+    Row(
+        Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(Soft).background(c.primaryContainer).clickable(role = Role.Button, onClick = onOpen).heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(AppIcons.Mic, contentDescription = null, Modifier.size(22.dp), tint = c.onPrimaryContainer)
+        Column(Modifier.weight(1f)) {
+            Text(say("Said, not given yet"), color = c.onPrimaryContainer, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text((if (day == today) say("Today") else briefDay(day)) + ", " + clock(one.madeAt.drop(11)) + if (one.text.isEmpty()) "" else ": " + one.text, color = c.onPrimaryContainer, fontSize = 13.5.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(AppIcons.Next, contentDescription = null, Modifier.size(18.dp), tint = c.onPrimaryContainer)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TasksPage(desk: HeadDesk) {
     val got = answer(desk, ASK_TASKS)
     val all = got.data as? HeadTasks
+    val voices = (answer(desk, ASK_VOICES).data as? HeadVoices)?.voices.orEmpty()
     var show by rememberSaveable { mutableStateOf("day") }
     Column(Modifier.fillMaxSize()) {
         TopBar(say("Tasks"), all?.let { say("{0} going on, {1} to check", it.tasks.count { t -> t.state == "open" || t.state == "back" }, it.tasks.count { t -> t.state == "sent" }) }) {
@@ -201,6 +215,7 @@ internal fun TasksPage(desk: HeadDesk) {
             Part {
                 Spacer(Modifier.height(16.dp))
                 if (all.people.isEmpty()) return@Part Nothing(say("Nobody is on the list yet. Add the staff with their numbers on the device."), AppIcons.Person)
+                voices.forEach { WaitingVoice(it, all.today) { desk.go(HeadPage.Said(it.id)) } }
                 if (all.tasks.isEmpty()) {
                     Nothing(say("No task is given yet."), AppIcons.Tasks)
                     Spacer(Modifier.height(14.dp))
@@ -234,137 +249,12 @@ internal fun TasksPage(desk: HeadDesk) {
     }
 }
 
-@Composable
-internal fun NewTaskPage(desk: HeadDesk, page: HeadPage.NewTask) {
-    val people = (answer(desk, ASK_TASKS).data as? HeadTasks)?.people.orEmpty()
-    val busy by desk.busy.collectAsStateWithLifecycle()
-    var title by rememberSaveable { mutableStateOf("") }
-    var things by rememberSaveable { mutableStateOf(arrayListOf("", "")) }
-    var whom by rememberSaveable { mutableStateOf(listOfNotNull(page.whom).toCollection(ArrayList())) }
-    var due by rememberSaveable { mutableStateOf(page.today) }
-    var photo by rememberSaveable { mutableStateOf(false) }
-    var weekly by rememberSaveable { mutableStateOf(false) }
-    var choosing by rememberSaveable { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    val c = MaterialTheme.colorScheme
-    val chosen = people.filter { it.id in whom }
-    Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(say("Give a task"), onBack = { if (!busy) desk.back() })
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Edge, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Words(say("Task"), title, { title = it }, most = 150, single = true)
-            Column {
-                Named(say("Things to do"))
-                Card(padding = 0) {
-                    things.forEachIndexed { i, text ->
-                        val name = say("Thing {0}", i + 1)
-                        Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(digits("${i + 1}"), color = c.primary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.widthIn(min = 22.dp))
-                            BasicTextField(
-                                text, { new -> things = ArrayList(things).also { it[i] = new.take(200) } },
-                                Modifier.weight(1f).padding(vertical = 8.dp).semantics { contentDescription = name },
-                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.onSurface, fontSize = 15.5.sp, lineHeight = 21.sp),
-                                cursorBrush = SolidColor(c.primary),
-                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                            )
-                        }
-                        Rule()
-                    }
-                    if (things.size < THINGS) Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { things = ArrayList(things + "") }.heightIn(min = 50.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(AppIcons.Plus, contentDescription = null, Modifier.size(20.dp), tint = c.primary)
-                        Text(say("Add one more"), color = c.primary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    }
-                }
-            }
-            Column {
-                Named(say("For whom"))
-                Card(padding = 0) {
-                    SettingRow(
-                        if (chosen.isEmpty()) say("Choose") else chosen.take(3).joinToString(", ") { it.name } + if (chosen.size > 3) " +${digits("${chosen.size - 3}")}" else "",
-                        if (chosen.isEmpty()) null else if (chosen.size == 1) say("1 person") else say("{0} people", chosen.size),
-                    ) { choosing = true }
-                }
-                val without = chosen.filter { !it.signsIn }
-                if (without.isNotEmpty()) Text(say("No sign-in yet, so they will not see it in the app: {0}", without.joinToString(", ") { it.name }), color = toneInk("y"), fontSize = 13.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
-            }
-            DayField(say("To be done by"), due, { due = it })
-            Card(padding = 0) {
-                Switched(say("A photo is needed"), say("It can't be sent without one"), photo) { photo = it }
-                Rule()
-                Switched(say("Again every week"), say("The next one comes by itself"), weekly) { weekly = it }
-            }
-            ErrorText(problem)
-            MainButton(say("Give the task"), {
-                problem = when {
-                    title.isBlank() -> say("Write what the task is.")
-                    chosen.isEmpty() -> say("Choose for whom it is.")
-                    due < page.today -> say("Choose today or a later day.")
-                    else -> null
-                }
-                if (problem == null) desk.send(
-                    "give-task",
-                    JsonObject(
-                        mapOf(
-                            "people" to JsonArray(chosen.map { JsonPrimitive(it.id) }), "title" to JsonPrimitive(title.trim()),
-                            "things" to JsonArray(things.map { it.trim() }.filter { it.isNotEmpty() }.map { JsonPrimitive(it) }),
-                            "due" to JsonPrimitive(due), "photo" to JsonPrimitive(photo), "weekly" to JsonPrimitive(weekly),
-                        ),
-                    ),
-                    { problem = it }, desk::back,
-                )
-            }, busy = busy, icon = AppIcons.Check)
-        }
-    }
-    if (choosing) WhomDialog(people, whom, { choosing = false }) {
-        whom = ArrayList(it)
-        choosing = false
-    }
-}
-
-@Composable
-internal fun Named(text: String) = Text(text, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, modifier = Modifier.padding(bottom = 6.dp))
-
-@Composable
-private fun Switched(name: String, more: String, on: Boolean, onTurn: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox, onValueChange = onTurn).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
-) {
-    Column(Modifier.weight(1f)) {
-        Text(name, fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp, lineHeight = 20.sp)
-        Text(more, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 18.sp)
-    }
-    Checkbox(on, null)
-}
-
-@Composable
-private fun WhomDialog(people: List<HeadTasks.Whom>, chosen: List<String>, onClose: () -> Unit, onPick: (List<String>) -> Unit) {
-    var now by rememberSaveable { mutableStateOf(ArrayList(chosen)) }
-    @Composable
-    fun Line(name: String, on: Boolean, onTurn: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox, onValueChange = onTurn).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(on, null)
-        Text(name, fontSize = 16.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 12.dp))
-    }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(say("For whom"), fontWeight = FontWeight.ExtraBold, fontSize = 19.sp) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (people.size > 1) {
-                    Line(say("Everyone"), people.all { it.id in now }) { now = if (it) ArrayList(people.map { p -> p.id }) else arrayListOf() }
-                    Rule()
-                }
-                people.forEach { one -> Line(one.name, one.id in now) { now = ArrayList(if (it) now + one.id else now - one.id) } }
-            }
-        },
-        confirmButton = { LinkButton(say("Choose"), { onPick(now) }, enabled = now.isNotEmpty()) },
-        dismissButton = { LinkButton(say("Cancel"), onClose, muted = true) },
-    )
-}
-
 /** When it was sent, or is due. */
 private fun whenWords(one: HeadWork): String {
     val sent = one.sentAt
     return if (sent != null && (one.state == "sent" || one.state == "done")) {
         if (sent.startsWith(one.today)) say("Sent today at {0}", clock(sent.substringAfter('T'))) else say("Sent {0} at {1}", briefDay(sent.take(10)), clock(sent.substringAfter('T')))
-    } else if (one.due == one.today) say("Due today") else say("Due {0}", briefDay(one.due))
+    } else if (one.due == one.today) say("Due today") + byHour(one.at) else say("Due {0}", briefDay(one.due)) + byHour(one.at)
 }
 
 /** The principal looks at one: approves it or sends it back once it is sent. */
@@ -394,6 +284,7 @@ internal fun TaskPage(desk: HeadDesk, page: HeadPage.Task) {
                     else if (one.state == "back") Tag(say("Sent back"), c.error)
                 }
                 Told(one, say("You said"))
+                if (one.said.isNotEmpty()) Tip(say("In your words: {0}", one.said))
                 Pictures(desk, one)
                 if (one.list.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))

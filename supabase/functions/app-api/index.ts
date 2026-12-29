@@ -29,6 +29,7 @@
 //   GET  /v1/attendance/photo/<id>  -> the picture (image/jpeg)
 //   POST /v1/attendance/new-voice   (the principal) an MP4 recording, up to 4 MB -> { data } written down word for word
 //   POST /v1/attendance/voice-again (the principal) { id } -> { data }   when that failed
+//   POST /v1/attendance/voice-tasks (the principal) { id } -> { data }   tasks proposed out of the words
 //   GET  /v1/attendance/voice/<id>  -> the recording (audio/mp4)
 //   POST /v1/attendance/<action>    (signed in) the action's fields -> { data }
 // A student the signed-in person may not see is not_found.
@@ -69,6 +70,8 @@ import {
   toSession,
 } from "../_shared/app_api.ts";
 import { ACTIONS, actionArgs, DROPS_FILES, firstPassword, isJpeg, isPhotoPath, PHOTO_MOST, WAKES } from "../_shared/attendance.ts";
+import { askAi } from "../_shared/ai.ts";
+import { readDrafts, type Said, tasksAsk, TASKS_SCHEMA, TASKS_SYSTEM } from "../_shared/drafts.ts";
 import { hear, isM4a, isVoicePath, VOICE_MOST } from "../_shared/voice.ts";
 import { epsCheckDue } from "../_shared/eps.ts";
 import { chosenGateway, type Opened, openOrFail, START_ERRORS } from "../_shared/checkout.ts";
@@ -506,6 +509,22 @@ async function voiceAgain(e: Env, token: string, body: Record<string, unknown>):
   return await writeDown(e, token, body.id, (made.data as { names: unknown }).names, new Uint8Array(await file.arrayBuffer()));
 }
 
+// Tasks out of the words. Nobody hears of them: the principal looks them over and gives them (give-tasks).
+async function voiceTasks(e: Env, token: string, body: Record<string, unknown>): Promise<Response> {
+  if (typeof body.id !== "string" || !/^[0-9a-f-]{36}$/.test(body.id)) return fail("invalid_request");
+  const res = await asUser(e, token, "attendance_voice_tasks", { p_id: body.id });
+  if (res.status >= 300) return failedAs("voice-tasks", res);
+  const said = res.data as Said;
+  const got = await askAi(TASKS_SYSTEM, tasksAsk(said), TASKS_SCHEMA);
+  if ("error" in got) return fail(got.error);
+  const drafts = readDrafts(got.data, said);
+  if (!drafts) return fail("ai_failed");
+  // The app has them either way; kept, they need not be asked for again.
+  const kept = await rpc(e, "attendance_voice_drafted", { p_id: body.id, p_text: said.text, p_drafts: drafts });
+  if (kept.error) console.error("voice drafted", kept.error);
+  return ok({ data: drafts });
+}
+
 // Wakes the phones that should hear of it. Never throws.
 async function wake(e: Env, whom: "principal" | "staff", people: unknown): Promise<void> {
   const firebase = readAccount(Deno.env.get("FIREBASE_SERVICE_ACCOUNT"));
@@ -529,11 +548,11 @@ async function attendance(e: Env, req: Request, action: string): Promise<Respons
     if (file) return await showFile(e, token, file[1] as "photo" | "voice", file[2]);
     return action === "my-photo" ? await addPhoto(e, req, token) : await newVoice(e, req, token);
   }
-  const known = action === "login" || action === "password" || action === "give-sign-in" || action === "voice-again" || Object.hasOwn(ACTIONS, action);
+  const known = action === "login" || action === "password" || action === "give-sign-in" || action === "voice-again" || action === "voice-tasks" || Object.hasOwn(ACTIONS, action);
   if (!known) return fail("not_found");
   if (req.method !== "POST") return fail("method_not_allowed");
   const text = await req.text();
-  const body = text.length <= 20000 ? readJson(text) : null;
+  const body = text.length <= (action === "give-tasks" ? 200_000 : 20_000) ? readJson(text) : null;
   if (!body) return fail("invalid_request");
   if (action === "login") return await principalLogin(e, req, body);
   const token = bearer(req.headers.get("Authorization"));
@@ -541,6 +560,7 @@ async function attendance(e: Env, req: Request, action: string): Promise<Respons
   if (action === "password") return await principalPassword(e, req, token, body);
   if (action === "give-sign-in") return await giveSignIn(e, token, body);
   if (action === "voice-again") return await voiceAgain(e, token, body);
+  if (action === "voice-tasks") return await voiceTasks(e, token, body);
   const args = actionArgs(action, body);
   if (!args) return fail("invalid_request");
   const res = await asUser(e, token, `attendance_${action.replaceAll("-", "_")}`, args);

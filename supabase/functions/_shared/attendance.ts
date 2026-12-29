@@ -149,6 +149,9 @@ export const ACTIONS: Record<string, Record<string, (v: unknown) => boolean>> = 
   "end-weekly": { id: whole },
   "remove-task": { id: whole },
   "task-month": { month: text },
+  "give-tasks": { tasks: (v) => Array.isArray(v) && v.length <= 30, voice: text, hear: flag },
+  "ahead": {},
+  "voices": {},
   "voice": { id: text },
   "save-voice": { id: text, own: (v) => typeof v === "string" && v.length <= 8000 },
   "remove-voice": { id: text },
@@ -172,6 +175,7 @@ export const WAKES: Record<string, "principal" | "staff"> = {
   "my-ask": "principal",
   "answer-leave": "staff",
   "give-task": "staff",
+  "give-tasks": "staff",
   "answer-task": "staff",
   "my-send-task": "principal",
 };

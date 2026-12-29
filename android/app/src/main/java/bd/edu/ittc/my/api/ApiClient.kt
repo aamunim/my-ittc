@@ -1,5 +1,6 @@
 package bd.edu.ittc.my.api
 
+import bd.edu.ittc.my.head.Drafts
 import bd.edu.ittc.my.head.HeadVoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -100,8 +101,13 @@ class ApiClient(
     suspend fun newVoice(token: String, sound: ByteArray): HeadVoice =
         dataOf(call(Request.Builder().url("$baseUrl/v1/attendance/new-voice").post(sound.toRequestBody("audio/mp4".toMediaType())), token, patient), HeadVoice.serializer())
 
-    suspend fun voiceAgain(token: String, id: String): HeadVoice =
-        dataOf(call(Request.Builder().url("$baseUrl/v1/attendance/voice-again").post(obj("id" to id).toString().toRequestBody(jsonType)), token, patient), HeadVoice.serializer())
+    suspend fun voiceAgain(token: String, id: String): HeadVoice = slow(token, "voice-again", id, HeadVoice.serializer())
+
+    /** Tasks proposed out of a recording's words. */
+    suspend fun voiceTasks(token: String, id: String): Drafts = slow(token, "voice-tasks", id, Drafts.serializer())
+
+    private suspend fun <T : Any> slow(token: String, action: String, id: String, kind: KSerializer<T>): T =
+        dataOf(call(Request.Builder().url("$baseUrl/v1/attendance/$action").post(obj("id" to id).toString().toRequestBody(jsonType)), token, patient), kind)
 
     /** A recording's sound, or null when it is gone. */
     suspend fun voiceSound(token: String, id: String): ByteArray? = picture(token, "/v1/attendance/voice/$id")

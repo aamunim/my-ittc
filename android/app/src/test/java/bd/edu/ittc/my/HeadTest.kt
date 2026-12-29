@@ -3,6 +3,8 @@ package bd.edu.ittc.my
 import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.Login
 import bd.edu.ittc.my.head.Device
+import bd.edu.ittc.my.head.Draft
+import bd.edu.ittc.my.head.HeadAhead
 import bd.edu.ittc.my.head.HeadDay
 import bd.edu.ittc.my.head.HeadPage
 import bd.edu.ittc.my.head.summaryNews
@@ -420,5 +422,29 @@ class HeadTest {
         assertTrue(sheet, """<t xml:space="preserve">A &amp; &lt;B&gt; "C"</t></is></c><c><v>3</v></c></row>""" in sheet)
         val parser = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
         files.values.forEach { parser.parse(it.byteInputStream()) }
+    }
+
+    @Test
+    fun aTasksDayThatDoesNotSuit() {
+        val ahead = HeadAhead(
+            listOf(HeadAhead.Off("2027-01-01", "Weekly holiday")),
+            listOf(HeadAhead.Away("a", "2026-12-31", "leave"), HeadAhead.Away("b", "2027-01-02", "duty")),
+        )
+        assertEquals(listOf("a"), ahead.awayOn(listOf("a", "b"), "2026-12-31").map { it.person })
+        assertEquals("Weekly holiday", ahead.closed("2027-01-01"))
+        assertEquals("2027-01-02", ahead.free(listOf("a"), "2026-12-31"))
+        assertEquals("2027-01-03", ahead.free(listOf("a", "b"), "2026-12-31"))
+        assertEquals("2026-12-30", ahead.free(listOf("a"), "2026-12-30"))
+    }
+
+    @Test
+    fun aDraftIsGivenOnlyWhenNothingIsMissing() {
+        val one = Draft(title = " Files ", people = listOf("a"), due = "2026-12-31", things = listOf("One", " "))
+        assertTrue(one.whole)
+        assertFalse(one.copy(due = "").whole)
+        assertFalse(one.copy(people = emptyList()).whole)
+        assertEquals(one, one.asOf("2026-12-31", setOf("a", "b")))
+        assertEquals(one.copy(people = emptyList(), due = ""), one.asOf("2027-01-01", setOf("b")))
+        assertEquals("""{"people":["a"],"title":"Files","things":["One"],"due":"2026-12-31","at":"","photo":false,"weekly":false,"said":""}""", one.toJson().toString())
     }
 }
