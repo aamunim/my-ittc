@@ -21,8 +21,12 @@ sealed interface HeadPage {
     data class Everyone(val day: String? = null) : HeadPage
     /** [month]: its first day. */
     data class One(val id: String, val name: String, val month: String) : HeadPage
-    /** A day put right, or days of leave ([kind] "leave"). */
-    data class Correct(val id: String, val name: String, val day: String, val kind: String) : HeadPage
+    /** One day of someone, every time in and out. */
+    data class Day(val id: String, val name: String, val day: String) : HeadPage
+    /** A time that was missed, or ([at] given) what a record was. */
+    data class Time(val id: String, val name: String, val day: String, val at: String? = null, val button: String? = null, val added: Long? = null) : HeadPage
+    /** Days of leave or outside duty, from [day]. */
+    data class Correct(val id: String, val name: String, val day: String) : HeadPage
     /** [month] null: this one. */
     data class Month(val month: String? = null) : HeadPage
     data object Settings : HeadPage
@@ -127,6 +131,9 @@ class HeadDesk(
             }
         }
     }
+
+    /** Asked once, for a file; throws when it does not come. */
+    suspend fun <T : Any> fetch(ask: HeadAsk<T>): T = auth.call { api.head(it, ask.action, ask.body, ask.kind) }
 
     /** Sends [body], then [done]; what is wrong goes to [failed]. */
     fun send(action: String, body: JsonObject, failed: (String) -> Unit, done: () -> Unit) {

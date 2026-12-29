@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 const val SHEET = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 /** What to save: [what] names it in messages ("receipt", "statement", "card"). */
-class SaveJob(val key: String, val fileName: String, val mime: String, val what: String, val make: () -> ByteArray)
+class SaveJob(val key: String, val fileName: String, val mime: String, val what: String, val make: suspend () -> ByteArray)
 
 /** Saving files: [save] makes and saves one; [saving] is the key of the one being saved. */
 class FileSaver(val saving: String?, val save: (SaveJob) -> Unit)
