@@ -44,7 +44,7 @@ class SiteController extends Controller
             'faqs' => self::picked(Item::shown('faq'), $site->picks('faq_pick')) ?? Item::asked()->limit((int) $site->get('faq_count') ?: 6)->get(),
         ] : []) + match ($site->design) {
             'ga' => ['news' => self::news(), 'frames' => self::frames($site, $first)],
-            'gha' => ['doors' => self::doors(), 'demo' => Item::shown('demo')->newest()->limit(20)->get()->first(fn ($i) => $i->video())],
+            'gha' => ['frames' => self::frames($site, $first), 'doors' => self::doors(), 'demo' => Item::shown('demo')->newest()->limit(20)->get()->first(fn ($i) => $i->video())],
             default => [],
         });
     }
@@ -119,6 +119,11 @@ class SiteController extends Controller
             'image' => null, 'phone' => null, 'side' => 'left', 'dark' => 90, 'heading' => $site->get('hero_title'), 'note' => $site->get('hero_text'),
             'buttons' => array_values(array_filter([[$site->get('hero_button'), route('page', 'admission'), 'gold'], [$site->get('hero_button_2'), route('page', 'e-prospectus'), 'clear']], fn ($b) => filled($b[0]))),
         ];
+        if ($site->design === 'gha') {
+            // Its first is the picture of the settings, which has the same words as the others.
+            return Album::pictures($site->get('hero_image') ? 3 : 4)->map(fn ($p) => ['image' => $p->path])->when($site->get('hero_image'), fn ($all) => $all->prepend([]))->whenEmpty(fn ($all) => $all->push([]))
+                ->map(fn ($of) => $of + ['small' => null, 'foot' => null, 'name' => $site->get('hero_title'), 'url' => null] + $words)->values();
+        }
         $news = collect([$site->get('admission_title'), $site->get('admission_batch')])->filter()->join(', ');
 
         return collect([['small' => __('Admission'), 'foot' => $news, 'name' => $news, 'url' => route('page', 'admission')] + $words])

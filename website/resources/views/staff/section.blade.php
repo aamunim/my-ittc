@@ -14,7 +14,8 @@
     <h1>{{ $name }}</h1>
     @if ($section === 'helpline')<p class="lead">{{ __('The round button at the corner of every page. It opens these names, each with a button to call and one for WhatsApp.') }}</p>@endif
     @if ($more)<p>{{ __('To add or change what is shown here:') }} @foreach ($more as $kind => $label)<a href="{{ route('staff.records.index', $kind) }}">{{ $label }}</a>{{ $loop->last ? '' : ', ' }}@endforeach</p>@endif
-    @if ($section === 'hero')<p class="hint">{{ __('In the Gold design each slide has its own title, text, picture and buttons. The ones here are for the other designs, for a slide without a picture, and for when there are no slides. The admission news is also in the menu.') }}</p>@endif
+    @if ($section === 'hero')<p class="hint">{{ __('In the Gold and Black designs each slide has its own title, text, picture and buttons. The ones here are for the other designs, for a slide without a picture, and for when there are no slides. The admission news is also in the menu.') }}</p>@endif
+    @if ($section === 'slider')<p class="hint">{{ __('These are for the Gold and Black designs. The Black one always has its words in the middle, whatever slider design is chosen here.') }}</p>@endif
     @if ($section !== 'slider')@include('staff.languages')@endif
     @include('staff.draft')
     <form method="post" action="{{ route('staff.section', $section) }}" enctype="multipart/form-data" data-guard data-draft="{{ route('staff.drafts', $subject) }}">

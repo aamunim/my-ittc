@@ -7,17 +7,9 @@
     $sections = array_diff_key(array_filter($all, fn ($s) => $s['show'] && (! isset($s['block']) || $s['block']->isLive())), $empty);
     // The gallery's pictures stand on the cards, one after another.
     $pictures = $photos->pluck('path')->map(fn ($path) => Media::url($path));
-    $cover = $site->image('hero_image') ?? $pictures->first();
     $pick = fn (int $n) => $pictures->isEmpty() ? null : $pictures[$n % $pictures->count()];
 @endphp
-<div class="hero">
-    @if ($cover)<img src="{{ $cover }}" alt="" fetchpriority="high">@endif
-    <div>
-        <h1>{{ $site->get('hero_title') }}</h1>
-        <p>{{ $site->get('hero_text') }}</p>
-        <p class="ways"><x-to name="hero_button" class="to" :href="route('page', 'admission')" :arrow="false"/><x-to name="hero_button_2" class="to" :href="route('page', 'e-prospectus')" :arrow="false"/></p>
-    </div>
-</div>
+@include('parts.slider')
 @if ($all['stats']['show'] && $stats->isNotEmpty())
     <section class="sec" data-part="stats"><dl class="wrap c4" aria-label="{{ $all['stats']['title'] }}">
         @foreach ($stats as [$number, $text])<div><dt>{{ $text }}</dt><dd>{{ $number }}</dd></div>@endforeach
@@ -30,7 +22,7 @@
             @foreach ($doors as [$title, $text, $url])
                 <a href="{{ $url }}">
                     @if ($pic = $pick($loop->iteration))<img src="{{ $pic }}" alt="" loading="lazy">@endif
-                    <span><b>{{ $title }}</b><span class="to">{{ $text }}</span></span>
+                    <span><b>{{ $title }}</b><span class="to"><span>{{ $text }}</span></span></span>
                 </a>
             @endforeach
         </div>
@@ -65,14 +57,14 @@
                     @foreach ($site->resources() as $r)
                         <a href="{{ $r['url'] }}">
                             @if ($pic = $pick($loop->iteration + 3))<img src="{{ $pic }}" alt="" loading="lazy">@endif
-                            <span><b>{{ $r['text'] }}</b><span class="to">{{ $r['note'] ?: __('Open') }}</span></span>
+                            <span><b>{{ $r['text'] }}</b><span class="to"><span>{{ $r['note'] ?: __('Open') }}</span></span></span>
                         </a>
                     @endforeach
                 </div>
                 @if ($demo)
                     <div class="vd">
                         <x-video :id="$demo->video()" :href="$demo->link" :title="$demo->t('title')"/>
-                        <div><h3>{{ $demo->t('title') }}</h3><p>{{ $demo->t('author') }}</p><a class="to" href="{{ route('list', 'practice-demos') }}">{{ $site::label(config('site.lists.demo')) }}</a></div>
+                        <div><h3>{{ $demo->t('title') }}</h3><p>{{ $demo->t('author') }}</p><a class="to" href="{{ route('list', 'practice-demos') }}"><span>{{ $site::label(config('site.lists.demo')) }}</span></a></div>
                     </div>
                 @endif
             </div></section>
@@ -122,7 +114,7 @@
                 <div><h2>{{ $title }}</h2><x-under name="faq_text"/>
                     @if ($wa = $site->get('whatsapp'))<p class="ask">{{ $site->get('ask_text') }}</p><x-to name="ask_button" class="to" :href="'https://wa.me/'.$site::dial($wa)" :arrow="false"/>@endif
                 </div>
-                <div>@include('parts.answers')<a class="to" href="{{ route('list', 'faq') }}">{{ __('See all questions') }}</a></div>
+                <div>@include('parts.answers')<a class="to" href="{{ route('list', 'faq') }}"><span>{{ __('See all questions') }}</span></a></div>
             </div></section>
             @break
     @endswitch

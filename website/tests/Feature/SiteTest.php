@@ -229,7 +229,7 @@ class SiteTest extends TestCase
     {
         app(Site::class)->save('design', 'gha');
         $this->app->forgetScopedInstances();
-        $this->get('/')->assertOk()->assertSee('css/gha.css')->assertSeeInOrder(['class="new1"', 'B.Ed. admission 2027 is open', 'id="all"', 'College', 'Staff only', '<h1>', '2002'], false)
+        $this->get('/')->assertOk()->assertSee('css/gha.css')->assertSeeInOrder(['class="new1"', 'B.Ed. admission 2027 is open', 'id="find"', 'id="all"', 'aria-controls="of-college"', 'College', 'Quick links', 'Staff only', 'class="stage s-middle mv-fade one"', '<h1>The college for', '2002'], false)
             ->assertDontSee('class="vd"', false)->assertDontSee('sand', false)->assertDontSee('question papers')->assertDontSee('data-photo', false);
 
         $this->item(['type' => 'news', 'title' => '', 'title_en' => 'First news', 'link' => '/faq', 'position' => 1]);
@@ -239,7 +239,7 @@ class SiteTest extends TestCase
         $this->item(['type' => 'demo', 'title' => '', 'title_en' => 'A demo class', 'link' => 'https://youtu.be/AqpbHPyCmAA']);
         $this->item(['type' => 'block', 'layout' => 'words', 'title' => '', 'title_en' => 'Lab school', 'place' => 'phone']);
         $this->app->forgetScopedInstances();
-        $this->get('/')->assertSee('<a href="'.url('/faq').'" class="new1">First news', false)->assertSeeInOrder(['A demo class', 'All 1 question papers', 'Who can apply?', 'only-phone', 'Lab school'])->assertDontSee('No video of it');
+        $this->get('/')->assertSee('<a href="'.url('/faq').'" class="new1"><span>First news', false)->assertSeeInOrder(['A demo class', 'All 1 question papers', 'Who can apply?', 'only-phone', 'Lab school'])->assertDontSee('No video of it');
         $this->get('/bn')->assertOk()->assertSee('নিয়ম, ফি ও কিস্তি');
 
         $this->get('/search')->assertOk()->assertSee('noindex')->assertSee('class="groups"', false);
@@ -247,6 +247,30 @@ class SiteTest extends TestCase
         $this->get('/search?q=zzz')->assertSee('Nothing was found');
         $this->item(['type' => 'blog', 'title' => '', 'title_en' => 'Waiting post', 'published_on' => today()->addDay()]);
         $this->get('/bn/search?q=waiting')->assertSee('এই নামে কিছু পাওয়া যায়নি')->assertDontSee('Waiting post');
+    }
+
+    public function test_the_black_home_has_the_same_slides_with_its_words_in_the_middle(): void
+    {
+        $site = app(Site::class);
+        foreach (['design' => 'gha', 'slider_design' => 'list', 'slider_move' => 'curtain', 'slider_height' => 'screen', 'slider_seconds' => '9'] as $key => $value) {
+            $site->save($key, $value);
+        }
+        // Without slides, the newest photos stand behind the words of the settings.
+        $album = Album::create(['title' => 'পিকনিক', 'title_en' => 'Picnic', 'held_on' => today()]);
+        foreach (['a', 'b'] as $name) {
+            $album->photos()->create(['path' => "images/$name.webp"]);
+        }
+        $this->app->forgetScopedInstances();
+        $page = $this->get('/')->assertSee('class="stage s-middle mv-curtain"', false)->assertSee('--s:9s;--h:100svh', false)->assertSee('data-auto', false)->assertDontSee('class="thumbs"', false)->assertDontSee('class="foot"', false)->getContent();
+        $this->assertSame([2, 1], [substr_count($page, 'frame at-middle'), substr_count($page, '<h1')]);
+        $site->save('hero_image', 'images/own.webp');
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSeeInOrder(['class="stage', 'images/own.webp', 'images/a.webp', 'images/b.webp', 'class="sec"'], false);
+
+        $this->item(['type' => 'slide', 'title' => '', 'title_en' => 'Second', 'heading_en' => 'Other words', 'position' => 2]);
+        $this->item(['type' => 'slide', 'title' => '', 'title_en' => 'Slide name', 'position' => 1, 'heading_en' => 'Big words', 'side' => 'right', 'image' => 'images/s.webp', 'button_1_en' => 'Press me', 'button_1_url' => '/notices', 'button_2_en' => 'Red one', 'button_2_url' => '/faq', 'button_2_look' => 'red']);
+        $this->app->forgetScopedInstances();
+        $this->get('/')->assertSeeInOrder(['images/s.webp', '<h1>Big words</h1>', 'class="to" href="'.url('/notices').'"><span>Press me', 'btn look-red', 'Red one', 'Slide name', '<h2>Other words</h2>'], false);
     }
 
     public function test_ga_news_strip_keeps_staff_order_and_last_days(): void
