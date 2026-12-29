@@ -7,10 +7,12 @@ import bd.edu.ittc.my.util.say
 import bd.edu.ittc.my.util.span
 import bd.edu.ittc.my.util.weekday
 import java.time.LocalDateTime
+import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -337,6 +339,8 @@ data class HeadTask(
     val weekly: Boolean = false,
     val answer: String = "",
     @SerialName("has_comment") val hasComment: Boolean = false,
+    /** The hour it is due by: "12:00". */
+    val at: String? = null,
 )
 
 /** Tasks, everyone's or one's own; [people]: whom one can be given to, for the principal. */
@@ -353,6 +357,8 @@ data class HeadWork(
     val today: String,
     val title: String,
     val due: String,
+    val at: String? = null,
+    val said: String = "",
     val state: String = "open",
     val name: String = "",
     val photo: Boolean = false,
@@ -370,10 +376,67 @@ data class HeadWork(
 
 /** What the principal said. [heard]: each word as it was said, null when it is not written down yet; [own]: their own version. */
 @Serializable
-data class HeadVoice(val id: String, @SerialName("made_at") val madeAt: String = "", val seconds: Double? = null, val heard: List<Word>? = null, val own: String? = null, val problem: String? = null) {
+data class HeadVoice(val id: String, @SerialName("made_at") val madeAt: String = "", val seconds: Double? = null, val heard: List<Word>? = null, val own: String? = null, val problem: String? = null, val drafts: Drafts? = null, val given: Boolean = false) {
     /** [t] has the space after it; [s] and [e] are seconds; not [sure]: it was not heard clearly. */
     @Serializable
     data class Word(val t: String, val s: Double = 0.0, val e: Double = 0.0, val sure: Boolean = true)
+}
+
+/** A task before it is given. [people]: ids. Empty [people] or [due]: it was not said. [who]: whom was named, when nobody fits. [at]: "12:00" or empty. [said]: the principal's own words. */
+@Serializable
+data class Draft(
+    val title: String = "",
+    val people: List<String> = emptyList(),
+    val who: String = "",
+    val due: String = "",
+    val at: String = "",
+    val photo: Boolean = false,
+    val weekly: Boolean = false,
+    val things: List<String> = emptyList(),
+    val said: String = "",
+) {
+    val whole: Boolean get() = title.isNotBlank() && people.isNotEmpty() && due.isNotEmpty()
+
+    /** Without those who left since and a day that has passed: to be chosen again. */
+    fun asOf(today: String, here: Set<String>) = copy(people = people.filter { it in here }, due = if (due < today) "" else due)
+
+    fun toJson() = JsonObject(
+        mapOf(
+            "people" to JsonArray(people.map { JsonPrimitive(it) }), "title" to JsonPrimitive(title.trim()), "things" to JsonArray(things.map { it.trim() }.filter { it.isNotEmpty() }.map { JsonPrimitive(it) }),
+            "due" to JsonPrimitive(due), "at" to JsonPrimitive(at), "photo" to JsonPrimitive(photo), "weekly" to JsonPrimitive(weekly), "said" to JsonPrimitive(said),
+        ),
+    )
+}
+
+/** Tasks proposed out of what was said; [rest]: words that ask for work but fit no task. */
+@Serializable
+data class Drafts(val tasks: List<Draft> = emptyList(), val rest: List<String> = emptyList())
+
+/** What was said and not given yet. */
+@Serializable
+data class HeadVoices(val today: String, val voices: List<One> = emptyList()) {
+    @Serializable
+    data class One(val id: String, @SerialName("made_at") val madeAt: String = "", val seconds: Double? = null, val text: String = "")
+}
+
+/** The next two months: when the office is closed, and who is away. */
+@Serializable
+data class HeadAhead(val off: List<Off> = emptyList(), val away: List<Away> = emptyList()) {
+    @Serializable
+    data class Off(val day: String, val title: String = "")
+
+    /** [kind]: leave or duty. */
+    @Serializable
+    data class Away(val person: String, val day: String, val kind: String)
+
+    /** Those of [people] who are away on [day]. */
+    fun awayOn(people: List<String>, day: String): List<Away> = away.filter { it.day == day && it.person in people }
+
+    /** Why the office is closed on [day]. */
+    fun closed(day: String): String? = off.firstOrNull { it.day == day }?.title
+
+    /** The first day from [day] on that suits all of [people]. */
+    fun free(people: List<String>, day: String): String? = generateSequence(LocalDate.parse(day)) { it.plusDays(1) }.take(60).map { it.toString() }.firstOrNull { closed(it) == null && awayOn(people, it).isEmpty() }
 }
 
 /** Of the tasks due in a month: how many were given, finished on time, finished late, and not yet. */
@@ -511,6 +574,10 @@ fun askTask(id: Long) = HeadAsk("task:$id", "task", JsonObject(mapOf("id" to Jso
 fun askMyTask(id: Long) = HeadAsk("my-task:$id", "my-task", JsonObject(mapOf("id" to JsonPrimitive(id))), HeadWork.serializer())
 
 fun askVoice(id: String) = HeadAsk("voice:$id", "voice", body("id" to id), HeadVoice.serializer())
+
+val ASK_VOICES = HeadAsk("voices", "voices", JsonObject(emptyMap()), HeadVoices.serializer())
+
+val ASK_AHEAD = HeadAsk("ahead", "ahead", JsonObject(emptyMap()), HeadAhead.serializer())
 
 fun askTaskMonth(month: String) = HeadAsk("task-month:$month", "task-month", body("month" to month), HeadTaskMonth.serializer())
 

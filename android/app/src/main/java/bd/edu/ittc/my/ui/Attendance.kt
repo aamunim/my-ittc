@@ -191,6 +191,7 @@ fun HeadScreen(vm: AppViewModel) {
                     is HeadPage.NewTask -> NewTaskPage(desk, page)
                     HeadPage.Speak -> SpeakPage(desk)
                     is HeadPage.Said -> SaidPage(desk, page)
+                    is HeadPage.Proposed -> ProposedPage(desk, page)
                     HeadPage.MyTasks -> MyTasksPage(desk)
                     is HeadPage.MyTask -> MyTaskPage(desk, page)
                     HeadPage.Account -> AccountPage(desk, vm)
@@ -199,7 +200,7 @@ fun HeadScreen(vm: AppViewModel) {
             SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(12.dp))
         }
         // What is being written has the whole height.
-        if (page is HeadPage.Correct || page is HeadPage.Time || page is HeadPage.Edit || page is HeadPage.LeaveOf || page is HeadPage.AskLeave || page is HeadPage.Task || page is HeadPage.NewTask || page is HeadPage.MyTask || page == HeadPage.Speak || page is HeadPage.Said || page == HeadPage.Password) return@Column
+        if (page is HeadPage.Correct || page is HeadPage.Time || page is HeadPage.Edit || page is HeadPage.LeaveOf || page is HeadPage.AskLeave || page is HeadPage.Task || page is HeadPage.NewTask || page is HeadPage.MyTask || page == HeadPage.Speak || page is HeadPage.Said || page is HeadPage.Proposed || page == HeadPage.Password) return@Column
         if (desk.mine) {
             FootMenu(listOf(Foot("mine", AppIcons.Home, say("My day")), Foot("tasks", AppIcons.Tasks, say("Tasks")), Foot("leave", AppIcons.Sun, say("Leave"))), if (open.any { it is HeadPage.MyLeave }) "leave" else if (HeadPage.MyTasks in open) "tasks" else "mine") {
                 desk.turnTo(if (it == "leave") HeadPage.MyLeave() else if (it == "tasks") HeadPage.MyTasks else HeadPage.Mine)

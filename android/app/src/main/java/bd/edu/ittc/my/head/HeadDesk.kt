@@ -46,6 +46,8 @@ sealed interface HeadPage {
     data object Speak : HeadPage
     /** What was said, word for word. [problem]: the code of why it is not written down. */
     data class Said(val id: String, val problem: String? = null) : HeadPage
+    /** Tasks made out of what was said, to look over and give. */
+    data class Proposed(val id: String) : HeadPage
     /** [month] null: this one. */
     data class Month(val month: String? = null) : HeadPage
     /** What stands out in a month and the one before. */
@@ -222,6 +224,9 @@ class HeadDesk(
         put(askVoice(id).key) { _ -> Got(it) }
         done(it)
     }
+
+    /** Has tasks proposed out of a recording's words. */
+    fun propose(id: String, failed: (String) -> Unit, done: (Drafts) -> Unit) = act(failed, { token -> api.voiceTasks(token, id) }, done)
 
     /** A recording's sound; throws when it does not come. */
     suspend fun sound(id: String): ByteArray = auth.call { api.voiceSound(it, id) ?: throw ApiException("not_found") }

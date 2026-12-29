@@ -278,6 +278,8 @@ internal fun SaidPage(desk: HeadDesk, page: HeadPage.Said) {
                 problem = null
                 desk.speakAgain(voice.id, { problem = it }) { problem = it.problem?.let(::errorText) }
             }, busy = busy, icon = AppIcons.Pen)
+            if (voice.given) Text(say("These tasks were given already."), color = c.onSurfaceVariant, fontSize = 14.5.sp)
+            else if (plain.isNotEmpty() || voice.own != null) MainButton(say("See the tasks"), { desk.go(HeadPage.Proposed(voice.id)) }, enabled = !busy && !got.loading, icon = AppIcons.Tasks)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 QuietButton(say("Write it myself"), { typing = if (fixed.isEmpty()) voice.own ?: plain else plain }, Modifier.weight(1f), enabled = !busy)
                 QuietButton(say("Speak again"), { desk.swap(HeadPage.Speak) }, Modifier.weight(1f), enabled = !busy)
