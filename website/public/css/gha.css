@@ -72,10 +72,29 @@
 .gha .sec.signed{padding:0}.sign{position:relative;min-height:420px;display:flex;align-items:center;overflow:hidden}.sign picture{position:absolute;inset:0}.sign picture img{width:100%;height:100%;object-fit:cover}.sign picture::after{content:"";position:absolute;inset:0;background:var(--night);opacity:var(--dark)}.sign .wrap{position:relative;width:100%;padding-block:50px}.sign .says{max-width:680px}.sign.at-right .says{margin-left:auto;text-align:right}.sign.at-middle .says{margin-inline:auto;text-align:center}.sign.at-middle .acts{justify-content:center}.sign.at-right .acts{justify-content:flex-end}
 @media(min-width:861px){.only-phone{display:none}}@media(max-width:860px){.only-computer{display:none}}
 
-/* Foot */
-.gha footer{margin-top:0;border:0;background:var(--night);color:#98A5AF;padding:80px 0 56px;text-align:center}.gha:not(.home) main{padding-bottom:90px}.gha .cols{grid-template-columns:repeat(3,1fr);max-width:1000px}.gha footer h2{font:600 18px/1.4 Anek,sans-serif!important;color:#F3F4F4}.gha footer li a,.gha .codes,.gha footer .brand small{color:#98A5AF}
-.gha .cols>div:first-child{order:1;grid-column:1/-1;margin-top:34px}.gha footer .brand{flex-direction:column;font:500 25px/1.2 News,Anek,serif;color:#F3F4F4}.gha footer .brand img{order:1;width:60px;background:#fff;padding:6px}.gha footer .brand small{font:400 16px/1.5 Anek,sans-serif;margin-top:8px}
-.gha :is(.ways4,.helpline){--navy:#292C2F;--gold:#A3131D;--pale-gold:#fff}.gha .ways4{margin-top:0}.gha .ways4 a:hover{text-decoration:underline}.gha .helpline summary{color:#fff}
+/* Foot: four large names, then the college and its pages side by side */
+.gha:not(.home) main{padding-bottom:90px}.gha :is(.ways4,.helpline){--navy:#17191B;--gold:#A3131D;--pale-gold:#fff}.gha .helpline summary{color:#fff}
+.gha footer{margin-top:0;border:0;background:var(--night);color:#A9B4BD;padding:84px 0 72px}.gha .cols{display:grid;grid-template-columns:1.9fr 1fr 1fr 1fr;gap:44px 48px}
+.gha footer .brand{display:block;font:400 clamp(29px,2.7vw,38px)/1.18 News,Anek,serif;color:#F3F4F4;max-width:10.5em}.gha footer .brand img{display:block;width:66px;background:#fff;padding:6px;margin-bottom:24px}.gha footer .brand small{display:block;font:400 17px/1.55 Anek,sans-serif;color:#A9B4BD;margin-top:16px}.gha .codes{color:#A9B4BD;margin:14px 0 0}
+.gha footer h2{font-size:25px;color:#F3F4F4;border-bottom:1px solid #4A5258;padding-bottom:14px;margin-bottom:12px}.gha footer li a{display:inline;color:#C9D0D6;text-decoration:none;background:linear-gradient(currentColor,currentColor) 0 100%/0 1px no-repeat;padding-bottom:3px}.gha footer li{padding:7px 0;line-height:1.45}.gha footer li a:hover{color:#fff;background-size:100% 1px}
+@media(min-width:901px){
+  .gha .ways4{margin:0;border:0;background:var(--navy);grid-auto-columns:minmax(0,1fr)}
+  .gha .ways4 a{position:relative;isolation:isolate;display:grid;grid-template-columns:1fr auto;align-items:end;gap:44px 12px;padding:36px clamp(20px,2.8vw,40px) 34px;font:400 clamp(23px,2.2vw,32px)/1.15 News,Anek,serif;color:#F3F4F4;border-color:#3A3D40}.gha .ways4 a:hover{background:none}
+  .gha .ways4 a::before{content:"";position:absolute;inset:0;z-index:-1;background:#A3131D;transform:scaleY(0);transform-origin:50% 100%}.gha .ways4 a:is(:hover,:focus-visible)::before{transform:none}
+  .gha .ways4 .i{grid-column:1/3;width:32px;height:32px;color:#98A5AF}.gha .ways4 a:is(:hover,:focus-visible) .i{color:#fff}
+  .gha .ways4 a::after{content:"";width:42px;height:42px;border-radius:50%;background:#66707A url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E") 50%/20px no-repeat}.gha .ways4 a:is(:hover,:focus-visible)::after{background-color:#0E0E0E}
+}
+@media(max-width:900px){
+  .gha .ways4{inset:auto 12px calc(12px + env(safe-area-inset-bottom,0px));margin:0;padding:7px;gap:2px;border:1px solid #ffffff2b;border-radius:26px;background:#141618;box-shadow:0 10px 34px #0009;max-width:520px;margin-inline:auto}
+  .gha .ways4 a{gap:3px;padding:7px 2px 6px;border-radius:19px;color:#B7C0C7;font-size:13.5px;line-height:1.25}.gha .ways4 .i{width:25px;height:25px;padding:0;border-radius:0}
+  .gha .ways4 [aria-current]{background:#F3F4F4;color:#111}.gha .ways4 [aria-current] .i{background:none;color:#A3131D}.gha .ways4 a:active{background:#ffffff24}.gha .ways4 [aria-current]:active{background:#fff}
+  body.gha:has(.ways4){padding-bottom:0}.gha .ways4~footer{padding-bottom:calc(130px + env(safe-area-inset-bottom,0px))}.gha .helpline{bottom:calc(98px + env(safe-area-inset-bottom,0px))}
+  body.gha:has(.ways4) :is(.pdfbar,.steps.stay,.toast){bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+}
+@media(max-width:860px){
+  .gha footer{padding-top:56px}.gha .cols{grid-template-columns:1fr 1fr;gap:38px 28px}.gha .cols>div:is(:first-child,:last-child){grid-column:1/-1}.gha .cols>div:last-child ul{columns:2;column-gap:28px}.gha footer h2{font-size:23px}.gha footer .brand img{width:58px;margin-bottom:18px}
+}
+@media(prefers-reduced-motion:no-preference){.gha .ways4 a::before{transition:transform .35s cubic-bezier(.52,.16,.24,1)}.gha .ways4 a,.gha .ways4 a::after,.gha .ways4 .i{transition:color .15s,background-color .15s}.gha footer li a{transition:background-size .3s,color .15s}}
 
 @media(max-width:1000px){.new1{display:none}.lid{padding-left:20px;gap:14px;height:76px}.home .lid{margin-bottom:-76px}.lid .brand{font-size:18px}.lid>div:not(#find){background:none;color:inherit;margin-right:8px}.lid>div>a{position:relative;padding:0 11px;border:0}.lid .lang{font-size:16px}.lid .lang .i{display:none}.over{height:76px;padding:0 20px}.lid>div>a span{display:block;position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 @media(max-width:860px){
@@ -86,7 +105,6 @@
   #find{padding:18px 24px 24px}#find .shut{right:20px;top:18px}#find input[type=search]{font-size:22px}
   .groups{grid-template-columns:1fr 1fr;gap:30px 20px}.groups h2{font-size:25px}
 }
-@media(max-width:560px){.lid .brand img{width:38px}.lid .brand{font-size:16px;gap:9px}.gha .cols{grid-template-columns:1fr;gap:30px}.gha .cols>div:first-child{margin-top:10px}}
 @media(max-width:560px){:is(.lid,.over) .brand img{width:38px}:is(.lid,.over) .brand{font-size:16px;gap:9px}}
 /* Movement, for those who have not asked for less */
 @media(prefers-reduced-motion:no-preference){
