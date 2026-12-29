@@ -88,6 +88,7 @@ import bd.edu.ittc.my.head.askDay
 import bd.edu.ittc.my.head.askLeaves
 import bd.edu.ittc.my.head.askMonth
 import bd.edu.ittc.my.head.onLeave
+import bd.edu.ittc.my.head.askMyMonth
 import bd.edu.ittc.my.head.askPerson
 import bd.edu.ittc.my.head.body
 import bd.edu.ittc.my.head.monthFile
@@ -129,7 +130,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// Staff attendance, for the principal only: today, each person, the month's report and the settings.
+// Staff attendance, for the principal: today, each person, the month's report and the settings.
 
 private val LateFill = Color(0xFFD97706)
 private val AwayFill = Color(0xFF8FA6B8)
@@ -175,12 +176,22 @@ fun HeadScreen(vm: AppViewModel) {
                     HeadPage.People -> PeoplePage(desk)
                     is HeadPage.Edit -> EditPage(desk, page)
                     HeadPage.Password -> PasswordPage(desk)
+                    HeadPage.Mine -> MinePage(desk)
+                    is HeadPage.MyLeave -> MyLeavePage(desk, page)
+                    is HeadPage.AskLeave -> AskLeavePage(desk, page)
+                    HeadPage.Account -> AccountPage(desk, vm)
                 }
             }
             SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(12.dp))
         }
         // What is being written has the whole height.
-        if (page is HeadPage.Correct || page is HeadPage.Time || page is HeadPage.Edit || page is HeadPage.LeaveOf || page == HeadPage.Password) return@Column
+        if (page is HeadPage.Correct || page is HeadPage.Time || page is HeadPage.Edit || page is HeadPage.LeaveOf || page is HeadPage.AskLeave || page == HeadPage.Password) return@Column
+        if (desk.mine) {
+            FootMenu(listOf(Foot("mine", AppIcons.Home, say("My day")), Foot("leave", AppIcons.Sun, say("Leave"))), if (open.any { it is HeadPage.MyLeave }) "leave" else "mine") {
+                desk.turnTo(if (it == "leave") HeadPage.MyLeave() else HeadPage.Mine)
+            }
+            return@Column
+        }
         val on = open.asReversed().firstNotNullOfOrNull { if (it is HeadPage.Month) "month" else if (it is HeadPage.Leave) "leave" else if (it == HeadPage.Settings) "settings" else null } ?: "today"
         FootMenu(listOf(Foot("today", AppIcons.Home, say("Today")), Foot("leave", AppIcons.Sun, say("Leave")), Foot("month", AppIcons.Calendar, say("Month")), Foot("settings", AppIcons.Settings, say("Settings"))), on) {
             desk.turnTo(
@@ -274,6 +285,10 @@ private fun TodayPage(desk: HeadDesk) {
             }
             val open = { row: HeadDay.Row -> desk.go(HeadPage.Day(row.id, row.name, day.day)) }
             Part {
+                if (day.asks.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    Card(padding = 0) { SettingRow(if (day.asks.size == 1) say("{0} asks for leave", day.asks[0].name) else say("{0} people ask for leave", day.asks.size), icon = AppIcons.Next) { desk.turnTo(HeadPage.Leave()) } }
+                }
                 DeviceNote(day.device)
                 if (day.out.isNotEmpty()) {
                     Heading(say("Out now"))
@@ -544,14 +559,14 @@ private fun EveryonePage(desk: HeadDesk, page: HeadPage.Everyone) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OnePage(desk: HeadDesk, page: HeadPage.One) {
-    val ask = askPerson(page.id, page.month)
+    val ask = if (desk.mine) askMyMonth(page.month) else askPerson(page.id, page.month)
     val got = answer(desk, ask)
     val one = got.data as? HeadPerson
     val c = MaterialTheme.colorScheme
     val uri = LocalUriHandler.current
     Column(Modifier.fillMaxSize()) {
         TopBar(page.name, one?.person?.post?.takeIf { it.isNotEmpty() }, onBack = desk::back) {
-            one?.person?.phone?.let { phone -> SoftIcon(AppIcons.Phone, say("Call {0}", page.name)) { runCatching { uri.openUri("tel:$phone") } } }
+            one?.person?.phone?.takeIf { !desk.mine }?.let { phone -> SoftIcon(AppIcons.Phone, say("Call {0}", page.name)) { runCatching { uri.openUri("tel:$phone") } } }
         }
         HeadBody(got, { desk.load(ask) }) {
             if (one == null) return@HeadBody
@@ -575,13 +590,13 @@ private fun OnePage(desk: HeadDesk, page: HeadPage.One) {
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    Calendar(one, first) { desk.go(if (it.day > one.today && !it.marked) HeadPage.Correct(page.id, page.name, it.day) else HeadPage.Day(page.id, page.name, it.day)) }
+                    Calendar(one, first) { desk.go(if (it.day > one.today && !it.marked && !desk.mine) HeadPage.Correct(page.id, page.name, it.day) else HeadPage.Day(page.id, page.name, it.day)) }
                     val inside = one.days.sumOf { if (it.went == null) 0 else it.insideMin ?: 0 }
                     val outs = one.days.sumOf { it.outs }
                     if (inside > 0 || outs > 0) Text(listOf(say("{0} inside", span(inside)), if (outs == 1) say("went out once") else say("went out {0} times", outs)).joinToString(" · "), color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
                 }
-                SoftButton(say("Give leave or duty"), Modifier.padding(top = 14.dp).fillMaxWidth()) { desk.go(HeadPage.Correct(page.id, page.name, maxOf(one.today, page.month))) }
-                val trend = answer(desk, askTrend(page.id, page.month)).data as? HeadTrend
+                if (!desk.mine) SoftButton(say("Give leave or duty"), Modifier.padding(top = 14.dp).fillMaxWidth()) { desk.go(HeadPage.Correct(page.id, page.name, maxOf(one.today, page.month))) }
+                val trend = if (desk.mine) null else answer(desk, askTrend(page.id, page.month)).data as? HeadTrend
                 trend?.months?.filter { it.days > 0 }?.takeIf { it.size > 1 }?.let { Trend(it) }
                 val seen = one.days.filter { it.day <= one.today && (it.status != "off" || it.came != null) }.asReversed()
                 Heading(say("Came and left"))
@@ -675,7 +690,8 @@ private fun stateName(status: String?): String = when (status) {
 
 @Composable
 private fun OneDayPage(desk: HeadDesk, page: HeadPage.Day) {
-    val ask = askPerson(page.id, page.day.take(8) + "01")
+    val month = page.day.take(8) + "01"
+    val ask = if (desk.mine) askMyMonth(month) else askPerson(page.id, month)
     val got = answer(desk, ask)
     val one = got.data as? HeadPerson
     val busy by desk.busy.collectAsStateWithLifecycle()
@@ -684,7 +700,7 @@ private fun OneDayPage(desk: HeadDesk, page: HeadPage.Day) {
     val uri = LocalUriHandler.current
     Column(Modifier.fillMaxSize()) {
         TopBar(page.name, one?.person?.post?.takeIf { it.isNotEmpty() }, onBack = desk::back) {
-            one?.person?.phone?.let { phone -> SoftIcon(AppIcons.Phone, say("Call {0}", page.name)) { runCatching { uri.openUri("tel:$phone") } } }
+            one?.person?.phone?.takeIf { !desk.mine }?.let { phone -> SoftIcon(AppIcons.Phone, say("Call {0}", page.name)) { runCatching { uri.openUri("tel:$phone") } } }
         }
         HeadBody(got, { desk.load(ask) }) {
             if (one == null) return@HeadBody
@@ -709,19 +725,19 @@ private fun OneDayPage(desk: HeadDesk, page: HeadPage.Day) {
                     Card(padding = 0) {
                         day.times.forEachIndexed { i, look ->
                             if (i > 0) Rule()
-                            LookRow(look, day.times.getOrNull(i - 1)) { desk.go(HeadPage.Time(page.id, page.name, page.day, look.at, look.button ?: buttonOf(look.kind), look.added)) }
+                            LookRow(look, day.times.getOrNull(i - 1), !desk.mine) { desk.go(HeadPage.Time(page.id, page.name, page.day, look.at, look.button ?: buttonOf(look.kind), look.added)) }
                         }
                     }
                     if (day.times.any { it.made == "guess" && it.kind != "seen" }) {
-                        Text(say("Guessed: no button was pressed, so it is taken as the other of the one before. Press a time to put it right."), color = c.onSurfaceVariant, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 10.dp))
+                        Text(if (desk.mine) say("Guessed: no button was pressed, so it is taken as the other of the one before. If it is wrong, tell the principal.") else say("Guessed: no button was pressed, so it is taken as the other of the one before. Press a time to put it right."), color = c.onSurfaceVariant, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 10.dp))
                     }
                 }
                 ErrorText(problem)
-                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!desk.mine) Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (day.day <= one.today) SoftButton(say("Add a time"), Modifier.weight(1f), strong = true) { desk.go(HeadPage.Time(page.id, page.name, page.day)) }
                     if (day.status != "off") SoftButton(say("Leave or duty"), Modifier.weight(1f)) { desk.go(HeadPage.Correct(page.id, page.name, page.day)) }
                 }
-                if (day.marked && day.status != "off") QuietButton(say("Take the correction back"), {
+                if (day.marked && day.status != "off" && !desk.mine) QuietButton(say("Take the correction back"), {
                     problem = null
                     desk.send("mark", body("person" to page.id, "from" to page.day, "to" to page.day, "kind" to "device", "came" to null, "went" to null, "why" to ""), { problem = it }) { desk.load(ask) }
                 }, Modifier.padding(top = 10.dp), enabled = !busy)
@@ -770,10 +786,10 @@ private fun buttonOf(kind: String) = when (kind) {
 }
 
 @Composable
-private fun LookRow(look: Look, before: Look?, onOpen: () -> Unit) {
+private fun LookRow(look: Look, before: Look?, opens: Boolean, onOpen: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val out = look.kind == "out" || look.kind == "left"
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().then(if (opens) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier).heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (out) OutFill.copy(alpha = 0.2f) else c.primaryContainer), contentAlignment = Alignment.Center) {
             Icon(if (look.kind == "seen") AppIcons.Face else if (out) AppIcons.GoOut else AppIcons.GoIn, contentDescription = null, Modifier.size(21.dp), tint = if (out) outInk() else c.onPrimaryContainer)
         }
@@ -1219,7 +1235,7 @@ private fun DeviceCard(device: Device?, pressed: HeadSettings.Pressed?) {
 }
 
 @Composable
-private fun Certain(ask: String, press: String, onClose: () -> Unit, onYes: () -> Unit) = AlertDialog(
+internal fun Certain(ask: String, press: String, onClose: () -> Unit, onYes: () -> Unit) = AlertDialog(
     onDismissRequest = onClose,
     text = { Text(ask, fontSize = 16.sp) },
     confirmButton = {
@@ -1374,6 +1390,7 @@ private fun EditPage(desk: HeadDesk, page: HeadPage.Edit) {
                 problem = null
                 desk.send("save-person", body("id" to page.id, "name" to name.trim(), "post" to post.trim(), "phone" to latinDigits(phone).trim().ifEmpty { null }, "device_no" to latinDigits(number).trim().ifEmpty { null }), { problem = it }, desk::back)
             }, busy = busy, icon = AppIcons.Check)
+            if (page.id != null) OwnSignIn(desk, page.id, page.name, page.phone, latinDigits(phone).trim() != latinDigits(page.phone).trim())
             if (page.id != null) QuietButton(say("Take off the list"), { sure = true }, enabled = !busy)
         }
     }

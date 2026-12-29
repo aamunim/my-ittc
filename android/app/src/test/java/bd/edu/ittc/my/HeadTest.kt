@@ -26,6 +26,12 @@ import bd.edu.ittc.my.head.onLeave
 import bd.edu.ittc.my.head.body
 import bd.edu.ittc.my.head.excel
 import bd.edu.ittc.my.head.missingNews
+import bd.edu.ittc.my.head.ASK_MINE
+import bd.edu.ittc.my.head.HeadMine
+import bd.edu.ittc.my.head.HeadSignIn
+import bd.edu.ittc.my.head.LeaveAsk
+import bd.edu.ittc.my.head.askNews
+import bd.edu.ittc.my.head.mineNews
 import bd.edu.ittc.my.head.worthAsking
 import bd.edu.ittc.my.session.Auth
 import bd.edu.ittc.my.session.Entry
@@ -133,6 +139,57 @@ class HeadTest {
         assertEquals(HeadRules(Hours("09:00", 10, "17:00", listOf(5)), Tell("10:15", true)), rules.single())
         // The report of the app's use says nothing of it.
         assertNull(pageOf(Screen.Head, emptyList(), emptyList()))
+    }
+
+    @Test fun `one of the staff gets their own pages, also the next time`() = runBlocking {
+        says["attendance/login"] = signed("t").let { it.first to it.second.dropLast(1) + ""","kind":"staff"}""" }
+        says["attendance/my-day"] = 200 to """{"data":{"today":"2026-12-29","person":{"id":"a","name":"Sample One"},"day":{"status":"on_time","came":"08:56"},"answers":[{"id":4,"kind":"casual","from":"2027-01-07","to":"2027-01-07","answer":"refused","answer_why":"Exam"}]}}"""
+        val vm = vm()
+        vm.turnTo(Role.Principal)
+        vm.onHead { it.copy(email = "01700000001", password = "my-own-pass") }
+        vm.headLogin()
+        until { vm.screen.value == Screen.Head }
+        val desk = vm.head!!
+        assertEquals(listOf<HeadPage>(HeadPage.Mine), desk.open.value)
+        desk.turnTo(HeadPage.MyLeave())
+        assertEquals(listOf(HeadPage.Mine, HeadPage.MyLeave()), desk.open.value)
+        desk.load(ASK_MINE)
+        until { desk.got.value["mine"]?.data != null }
+        val news = mineNews(desk.got.value["mine"]!!.data as HeadMine).single()
+        assertEquals("Your leave is not allowed" to "Thu 7 Jan. Exam", news.title to news.text)
+        assertEquals(listOf<HeadPage>(HeadPage.Mine), vm().head!!.open.value)
+        // The principal after them on the same phone has the principal's.
+        vm.leaveHead()
+        until { session.load() == null }
+        says["attendance/login"] = signed("p")
+        vm.turnTo(Role.Principal)
+        vm.onHead { it.copy(email = "p@example.com", password = "my-own-pass") }
+        vm.headLogin()
+        until { vm.screen.value == Screen.Head }
+        assertEquals(listOf<HeadPage>(HeadPage.Today), desk.open.value)
+        Unit
+    }
+
+    @Test fun `a sign-in given to one of the staff comes back once`() = runBlocking {
+        session.save(kotlinx.serialization.json.Json.decodeFromString("""{"access_token":"t","refresh_token":"r","expires_at":9999999999}"""))
+        val desk = vm().head!!
+        says["attendance/give-sign-in"] = 409 to """{"error":{"code":"phone_needed","message":"x"}}"""
+        var wrong: String? = null
+        var given: HeadSignIn? = null
+        desk.sendFor("give-sign-in", body("person" to "a"), HeadSignIn.serializer(), { wrong = it }) { given = it }
+        until { wrong != null }
+        assertEquals("Write their mobile number first. They sign in with it.", wrong)
+        says["attendance/give-sign-in"] = 200 to """{"data":{"login":"01700000001","password":"ABCD-2345"}}"""
+        desk.sendFor("give-sign-in", body("person" to "a"), HeadSignIn.serializer(), { wrong = it }) { given = it }
+        until { given != null }
+        assertEquals(HeadSignIn("01700000001", "ABCD-2345"), given)
+        assertTrue(desk.got.value.values.none { it.data is HeadSignIn })
+    }
+
+    @Test fun `leave that waits is told of, on a holiday too`() {
+        val day = HeadDay("2026-12-25", "2026-12-25", offWhy = "Weekly holiday", asks = listOf(LeaveAsk(1, "medical", "2026-12-30", "2026-12-31", "Doctor", name = "Sample Two")))
+        val news = askNews(day).single()
+        assertEquals("Sample Two asks for leave" to "Medical, Wed 30 Dec to Thu 31 Dec, Doctor", news.title to news.text)
     }
 
     @Test fun `it opens locked, and locks again after a while away`() = runBlocking {

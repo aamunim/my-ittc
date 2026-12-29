@@ -17,8 +17,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Being woken when there is news, through Firebase. It is started only once the principal has signed
- * in: on a student's phone Firebase never runs. A message names nobody; the app then asks the server
+ * Being woken when there is news, through Firebase. It is started only once the principal or one of
+ * the staff has signed in: on a student's phone Firebase never runs. A message names nobody; the app then asks the server
  * itself. A build without google-services.json goes without, and asks every 15 minutes.
  */
 class HeadPush(private val context: Context) {
@@ -56,7 +56,7 @@ class HeadPush(private val context: Context) {
         app.background.launch {
             if (!app.headAuth.signedIn) return@launch
             try {
-                app.headAuth.call { app.api.headSend(it, "save-phone", body("token" to token)) }
+                app.headAuth.call { app.api.headSend(it, if (app.entry.entry.mine) "my-phone" else "save-phone", body("token" to token)) }
                 prefs.edit { putString(TOKEN, token) }
             } catch (_: SignedOut) {
                 // Nobody to tell.
@@ -92,7 +92,8 @@ class HeadPushService : FirebaseMessagingService() {
         val app = application as MyIttcApp
         if (!app.headAuth.signedIn) return
         when (message.data["about"]) {
-            "attendance" -> runBlocking { withTimeoutOrNull(15_000) { app.headWatch.ask(app) } }
+            // "mine" is for one of the staff; whoever is signed in asks for their own.
+            "attendance", "mine" -> runBlocking { withTimeoutOrNull(15_000) { app.headWatch.ask(app) } }
             "test" -> app.headWatch.show("test", say("News at once works"), say("Staff attendance"))
         }
     }

@@ -12,9 +12,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonObject
 
-/** The principal's pages. */
+/** The principal's pages, and those of the staff about themselves. */
 sealed interface HeadPage {
     data object Today : HeadPage
     /** [day] null: today. */
@@ -44,6 +45,13 @@ sealed interface HeadPage {
     /** Someone on the list, or a new one ([id] null). */
     data class Edit(val id: String? = null, val name: String = "", val post: String = "", val phone: String = "", val deviceNo: String = "") : HeadPage
     data object Password : HeadPage
+
+    // The staff's own; One and Day too, about themselves.
+    data object Mine : HeadPage
+    data class MyLeave(val year: Int? = null) : HeadPage
+    /** [today] is where the days begin to be chosen. */
+    data class AskLeave(val today: String) : HeadPage
+    data object Account : HeadPage
 }
 
 /** An answer of the server: the last [data] stays while a new one is fetched or did not come. */
@@ -52,7 +60,8 @@ data class Got(val data: Any? = null, val loading: Boolean = false, val error: S
 /**
  * The principal's staff attendance: its pages and what the server answered. Nothing of it is kept on
  * the phone. [canLock]: the phone has a screen lock, so it opens with that; [out] when the sign-in is
- * over; [learn] hears the rules the background watch goes by.
+ * over; [learn] hears the rules the background watch goes by. One of the staff ([mine]) has it too, with
+ * pages about themselves only.
  */
 class HeadDesk(
     private val scope: CoroutineScope,
@@ -83,8 +92,15 @@ class HeadDesk(
     /** Who signs out while an answer is on its way gets nothing of it. */
     private var turn = 0
 
+    /** It is one of the staff who is signed in, not the principal. */
+    var mine = false
+        private set
+
+    private val first: HeadPage get() = if (mine) HeadPage.Mine else HeadPage.Today
+
     /** [fresh]: the password was typed just now. */
-    fun begin(fresh: Boolean) {
+    fun begin(fresh: Boolean, mine: Boolean = false) {
+        this.mine = mine
         forget()
         _locked.value = !fresh && canLock()
     }
@@ -110,14 +126,14 @@ class HeadDesk(
         asking.values.toList().forEach { it.cancel() }
         asking.clear()
         leftAt = null
-        _open.value = listOf(HeadPage.Today)
+        _open.value = listOf(first)
         _got.value = emptyMap()
         _busy.value = false
     }
 
     /** A place of the menu. */
     fun turnTo(page: HeadPage) {
-        _open.value = if (page == HeadPage.Today) listOf(page) else listOf(HeadPage.Today, page)
+        _open.value = if (page == first) listOf(page) else listOf(first, page)
     }
 
     fun go(page: HeadPage) = _open.update { it + page }
@@ -147,15 +163,21 @@ class HeadDesk(
     suspend fun <T : Any> fetch(ask: HeadAsk<T>): T = auth.call { api.head(it, ask.action, ask.body, ask.kind) }
 
     /** Sends [body], then [done]; what is wrong goes to [failed]. */
-    fun send(action: String, body: JsonObject, failed: (String) -> Unit, done: () -> Unit) {
+    fun send(action: String, body: JsonObject, failed: (String) -> Unit, done: () -> Unit) = act(failed, { token -> api.headSend(token, action, body) }) { done() }
+
+    /** As [send], when the answer matters. */
+    fun <T : Any> sendFor(action: String, body: JsonObject, kind: KSerializer<T>, failed: (String) -> Unit, done: (T) -> Unit) =
+        act(failed, { token -> api.head(token, action, body, kind) }, done)
+
+    private fun <T : Any> act(failed: (String) -> Unit, block: suspend (String) -> T, done: (T) -> Unit) {
         if (_busy.value) return
         _busy.value = true
         val mine = turn
         scope.launch {
-            val ok = call(failed) { token -> api.headSend(token, action, body) }
+            val got = call(failed, block)
             if (mine != turn) return@launch
             _busy.value = false
-            if (ok != null) done()
+            if (got != null) done(got)
         }
     }
 
