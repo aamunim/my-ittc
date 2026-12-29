@@ -146,9 +146,9 @@ sealed interface Screen {
         val busy: Boolean = false,
         val error: String? = null,
     ) : Screen
-    /** The principal, signed in: staff attendance and nothing else. */
+    /** The principal, or one of the staff with their own days, signed in: staff attendance and nothing else. */
     data object Head : Screen
-    /** The principal's sign-in. [first]: the password is the office's, and they choose their own now. */
+    /** Their sign-in, with an email (the principal) or a mobile number (the staff). [first]: the password is the office's, and they choose their own now. */
     data class HeadEntry(
         val email: String = "",
         val password: String = "",
@@ -589,7 +589,7 @@ class AppViewModel(
 
     fun onHead(change: (Screen.HeadEntry) -> Screen.HeadEntry) = _screen.update { if (it is Screen.HeadEntry && !it.busy) change(it).copy(error = null) else it }
 
-    /** Signs the principal in, or takes the password of their own the first time. */
+    /** Signs the principal or one of the staff in, or takes the password of their own the first time. */
     fun headLogin() {
         val s = _screen.value as? Screen.HeadEntry ?: return
         val auth = headAuth ?: return
@@ -597,7 +597,7 @@ class AppViewModel(
         val email = s.email.trim()
         val wrong = when {
             s.first -> newPasswordProblem(s.new, s.again, null, s.password)
-            email.isEmpty() || s.password.isEmpty() -> say("Write your email and password.")
+            email.isEmpty() || s.password.isEmpty() -> say("Write your email or mobile number, and the password.")
             else -> null
         }
         if (wrong != null) return _screen.update { if (it == s) s.copy(error = wrong) else it }
@@ -614,6 +614,7 @@ class AppViewModel(
                     return@launch
                 }
                 headPending = null
+                entries.entry = entries.entry.copy(mine = signed.kind == "staff")
                 auth.start(signed.session)
                 entered(Role.Principal, Name.Principal, email)
                 showHead(fresh = true)
@@ -626,7 +627,7 @@ class AppViewModel(
     }
 
     private fun showHead(fresh: Boolean) {
-        head?.begin(fresh)
+        head?.begin(fresh, entries.entry.mine)
         _screen.value = Screen.Head
     }
 

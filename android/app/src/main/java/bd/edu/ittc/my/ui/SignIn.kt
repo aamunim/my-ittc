@@ -187,7 +187,7 @@ fun SignInScreen(s: Screen, vm: AppViewModel) {
             ) { slip.below(this) }
             if (vm.headToo) {
                 Text(
-                    say("Principal? Sign in here"),
+                    say("Staff attendance"),
                     color = Color.White,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,

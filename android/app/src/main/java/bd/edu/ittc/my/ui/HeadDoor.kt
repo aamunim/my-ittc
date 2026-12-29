@@ -53,7 +53,7 @@ import bd.edu.ittc.my.session.Role
 import bd.edu.ittc.my.util.passwordStrength
 import bd.edu.ittc.my.util.say
 
-// The principal's way in: the sign-in, and the phone's own lock the next times.
+// The way into staff attendance: the sign-in, and the phone's own lock the next times.
 
 @Composable
 fun HeadSignIn(s: Screen.HeadEntry, vm: AppViewModel) {
@@ -67,8 +67,8 @@ fun HeadSignIn(s: Screen.HeadEntry, vm: AppViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Logo(68)
-            Text(if (s.first) say("Create your password") else say("Principal sign-in"), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 35.sp, modifier = Modifier.semantics { heading() })
-            Text(if (s.first) say("You signed in with the office's password. Choose your own to keep your account safe.") else say("Staff attendance opens only with this account."), color = Color.White, fontSize = 16.sp, lineHeight = 21.sp)
+            Text(if (s.first) say("Create your password") else say("Staff attendance"), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 35.sp, modifier = Modifier.semantics { heading() })
+            Text(if (s.first) say("You signed in with the office's password. Choose your own to keep your account safe.") else say("For the principal, and for staff who were given a sign-in by the principal."), color = Color.White, fontSize = 16.sp, lineHeight = 21.sp)
         }
         Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = Edge, vertical = 26.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (s.first) {
@@ -79,8 +79,8 @@ fun HeadSignIn(s: Screen.HeadEntry, vm: AppViewModel) {
                 Field(
                     value = s.email,
                     onChange = { email -> vm.onHead { it.copy(email = email.take(200)) } },
-                    label = say("Email"),
-                    icon = AppIcons.Mail,
+                    label = say("Email or mobile number"),
+                    icon = AppIcons.Person,
                     modifier = NameHere,
                     enabled = !s.busy,
                     isError = s.error != null,
@@ -91,7 +91,7 @@ fun HeadSignIn(s: Screen.HeadEntry, vm: AppViewModel) {
             ErrorText(s.error)
             MainButton(if (s.busy) say("Signing in…") else if (s.first) say("Save and continue") else say("Sign in"), vm::headLogin, busy = s.busy)
             Text(say("On this phone, a fingerprint opens it next time."), color = c.onSurfaceVariant, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            if (!s.first) LinkButton(say("Student, teacher or staff? Sign in here"), others, Modifier.align(Alignment.CenterHorizontally), enabled = !s.busy)
+            if (!s.first) LinkButton(say("Back to the other sign-ins"), others, Modifier.align(Alignment.CenterHorizontally), enabled = !s.busy)
         }
         Box(Modifier.navigationBarsPadding())
     }

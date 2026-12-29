@@ -19,7 +19,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** The answer to a sign-in: [mustChange], the password is the office's. */
 @Serializable
-data class HeadSignedIn(val session: Session, val name: String = "", @SerialName("must_change_password") val mustChange: Boolean = false)
+data class HeadSignedIn(val session: Session, val name: String = "", @SerialName("must_change_password") val mustChange: Boolean = false, val kind: String = "principal")
 
 /** How one day of one person went. [status]: on_time, late, duty, leave, absent, off, waiting (today, not seen yet), ahead. */
 interface DayRow {
@@ -53,6 +53,8 @@ data class HeadDay(
     val now: String? = null,
     /** With today: who had no time of leaving on the last day before. */
     @SerialName("no_out") val noOut: Forgot? = null,
+    /** Leave that waits for an answer. */
+    val asks: List<LeaveAsk> = emptyList(),
 ) {
     /** [state], today only: in, out (since [outSince]) or left. */
     @Serializable
@@ -259,6 +261,70 @@ data class Person(
     val phone: String? = null,
     @SerialName("device_no") val deviceNo: String? = null,
     @SerialName("to_day") val toDay: String? = null,
+    /** Their own sign-in to the app, when they have one. */
+    @SerialName("sign_in") val signIn: SignIn? = null,
+) {
+    @Serializable
+    data class SignIn(@SerialName("must_change") val mustChange: Boolean = false, @SerialName("last_login_at") val lastLoginAt: String? = null)
+}
+
+/** A sign-in given just now; the password is told only this once. */
+@Serializable
+data class HeadSignIn(val login: String, val password: String)
+
+/** Leave one of the staff asked for. [answer]: allowed, refused, or null while it waits. [days]: the working ones; [name] and [days] only the principal gets. */
+@Serializable
+data class LeaveAsk(
+    val id: Long,
+    val kind: String,
+    val from: String,
+    val to: String,
+    val why: String = "",
+    val answer: String? = null,
+    @SerialName("answer_why") val answerWhy: String = "",
+    val person: String = "",
+    val name: String = "",
+    val post: String = "",
+    val days: Int = 0,
+)
+
+/** One's own day, for the staff. [day] null: not on the list on this day. [answers]: leave the principal answered in the last week. */
+@Serializable
+data class HeadMine(
+    val today: String,
+    val person: Person,
+    val hours: Hours = Hours(),
+    val day: Day? = null,
+    val leave: Both = Both(),
+    val answers: List<LeaveAsk> = emptyList(),
+) {
+    @Serializable
+    data class Both(val casual: Quota = Quota(), val medical: Quota = Quota())
+
+    @Serializable
+    data class Day(
+        val status: String = "",
+        val came: String? = null,
+        val went: String? = null,
+        val until: String? = null,
+        val outs: Int = 0,
+        @SerialName("late_min") val lateMin: Int? = null,
+        @SerialName("off_why") val offWhy: String? = null,
+        @SerialName("inside_min") val insideMin: Int? = null,
+        @SerialName("out_since") val outSince: String? = null,
+        @SerialName("leave_kind") val leaveKind: String? = null,
+    )
+}
+
+/** One's own leave in a year. [open]: they may ask for it here. */
+@Serializable
+data class MyLeave(
+    val today: String,
+    val casual: Quota = Quota(),
+    val medical: Quota = Quota(),
+    val leaves: List<HeadLeave.Given> = emptyList(),
+    val open: Boolean = false,
+    val asks: List<LeaveAsk> = emptyList(),
 )
 
 @Serializable
@@ -294,7 +360,7 @@ data class Quota(val due: Int? = null, val own: Int? = null, val before: Int = 0
 
 /** Everyone's leave in a year; [casual] and [medical]: the days a year for all. */
 @Serializable
-data class HeadLeaves(val year: Int, val today: String, val casual: Int? = null, val medical: Int? = null, val people: List<Row> = emptyList()) {
+data class HeadLeaves(val year: Int, val today: String, val casual: Int? = null, val medical: Int? = null, val people: List<Row> = emptyList(), val asks: List<LeaveAsk> = emptyList(), @SerialName("staff_ask") val staffAsk: Boolean = true) {
     @Serializable
     data class Row(val id: String, val name: String, val post: String = "", @SerialName("to_day") val toDay: String? = null, val casual: Quota = Quota(), val medical: Quota = Quota())
 }
@@ -360,6 +426,15 @@ fun askLeave(id: String, year: Int) = HeadAsk("leave-person:$id:$year", "leave-p
 fun askCount(id: String, from: String, to: String, kind: String) =
     HeadAsk("leave-count:$id:$from:$to:$kind", "leave-count", body("person" to id, "from" to from, "to" to to, "leave_kind" to kind), HeadCount.serializer())
 
+val ASK_MINE = HeadAsk("mine", "my-day", JsonObject(emptyMap()), HeadMine.serializer())
+
+fun askMyMonth(month: String) = HeadAsk("my-month:$month", "my-month", body("month" to month), HeadPerson.serializer())
+
+fun askMyLeave(year: Int) = HeadAsk("my-leave:$year", "my-leave", yearBody(year), MyLeave.serializer())
+
+fun askMyCount(from: String, to: String, kind: String) =
+    HeadAsk("my-count:$from:$to:$kind", "my-count", body("from" to from, "to" to to, "leave_kind" to kind), HeadCount.serializer())
+
 val ASK_SETTINGS = HeadAsk("settings", "settings", JsonObject(emptyMap()), HeadSettings.serializer())
 
 /** What the phone knows of the office's day without asking, to ask only when there may be something to tell. */
@@ -389,6 +464,16 @@ fun missingNews(day: HeadDay, at: String): List<String>? {
 
 /** A notification: told once for each [key], in the place [tag]. */
 data class News(val key: String, val tag: String, val title: String, val text: String)
+
+private fun daysOf(ask: LeaveAsk) = if (ask.from == ask.to) briefDay(ask.from) else say("{0} to {1}", briefDay(ask.from), briefDay(ask.to))
+
+/** Leave that waits for the principal's answer: once a day each. */
+fun askNews(day: HeadDay): List<News> = day.asks.map { News("ask ${it.id}", "ask ${it.id}", say("{0} asks for leave", it.name), listOf(leaveName(it.kind), daysOf(it), it.why).joinToString(", ")) }
+
+/** What is new for one of the staff: once each. */
+fun mineNews(mine: HeadMine): List<News> = mine.answers.map {
+    News("leave ${it.id}", "leave ${it.id}", if (it.answer == "allowed") say("Your leave is allowed") else say("Your leave is not allowed"), listOf(daysOf(it), it.answerWhy).filter { t -> t.isNotEmpty() }.joinToString(". "))
+}
 
 /** Minutes from [from] to [to], both "09:24". */
 fun minutesBetween(from: String, to: String): Int = (LocalTime.parse(to).toSecondOfDay() - LocalTime.parse(from).toSecondOfDay()) / 60

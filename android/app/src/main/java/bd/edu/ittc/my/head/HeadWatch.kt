@@ -32,7 +32,7 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.Json
 
-/** Tells the principal of what they chose to hear. The phone asks the server itself, every 15 minutes and when it is woken ([HeadPush]). */
+/** Tells the principal of what they chose to hear, and one of the staff of what is new for them. The phone asks the server itself, every 15 minutes and when it is woken ([HeadPush]). */
 class HeadWatch(private val context: Context) {
     private val prefs = context.getSharedPreferences("head-watch", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
@@ -69,6 +69,7 @@ class HeadWatch(private val context: Context) {
     suspend fun ask(app: MyIttcApp) {
         val ask = askDay(null)
         try {
+            if (app.entry.entry.mine) return tellMine(app.headAuth.call { app.api.head(it, ASK_MINE.action, ASK_MINE.body, ASK_MINE.kind) })
             val day = app.headAuth.call { app.api.head(it, ask.action, ask.body, ask.kind) }
             tell(day, day.now ?: LocalTime.now(ZoneId.of("Asia/Dhaka")).toString().take(5))
         } catch (_: SignedOut) {
@@ -77,6 +78,14 @@ class HeadWatch(private val context: Context) {
         } catch (_: ApiException) {
             // The next time asks again.
         }
+    }
+
+    /** Once each: what the server still gives is remembered. */
+    @Synchronized
+    private fun tellMine(mine: HeadMine) {
+        val before = prefs.getStringSet(MINE, null).orEmpty()
+        val told = mineNews(mine).filter { it.key in before || show(it.tag, it.title, it.text) }.map { it.key }.toSet()
+        if (told != before) prefs.edit { putStringSet(MINE, told) }
     }
 
     /** One at a time: woken while it asks by itself, it would tell twice. */
@@ -95,7 +104,7 @@ class HeadWatch(private val context: Context) {
         }
         // Once each; what was told of earlier days is forgotten.
         val before = prefs.getStringSet(NEWS, null).orEmpty().filter { it.startsWith(day.today) }.toSet()
-        val now = (inOutNews(day, at) + listOfNotNull(summaryNews(day, at))).filter { "${day.today} ${it.key}" !in before && show(it.tag, it.title, it.text) }
+        val now = (askNews(day) + inOutNews(day, at) + listOfNotNull(summaryNews(day, at))).filter { "${day.today} ${it.key}" !in before && show(it.tag, it.title, it.text) }
         if (now.isNotEmpty()) prefs.edit { putStringSet(NEWS, before + now.map { "${day.today} ${it.key}" }) }
         val device = day.device ?: return
         if (device.state != "cut_off") {
@@ -129,6 +138,7 @@ class HeadWatch(private val context: Context) {
         const val RULES = "rules"
         const val TOLD = "told"
         const val NEWS = "news"
+        const val MINE = "mine"
         const val ABSENT = "absent"
         const val CUT = "cut"
     }
@@ -143,7 +153,7 @@ class HeadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             return Result.success()
         }
         val now = LocalDateTime.now(ZoneId.of("Asia/Dhaka"))
-        if (!worthAsking(app.headWatch.rules, now, app.headWatch.told, app.headWatch.summed(now.toLocalDate().toString()))) return Result.success()
+        if (if (app.entry.entry.mine) now.hour !in 7..21 else !worthAsking(app.headWatch.rules, now, app.headWatch.told, app.headWatch.summed(now.toLocalDate().toString()))) return Result.success()
         app.headWatch.ask(app)
         return Result.success()
     }

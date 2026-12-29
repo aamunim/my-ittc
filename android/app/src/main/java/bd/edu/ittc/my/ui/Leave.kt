@@ -55,6 +55,7 @@ import bd.edu.ittc.my.head.Quota
 import bd.edu.ittc.my.head.askCount
 import bd.edu.ittc.my.head.askLeave
 import bd.edu.ittc.my.head.askLeaves
+import bd.edu.ittc.my.head.askMyCount
 import bd.edu.ittc.my.head.body
 import bd.edu.ittc.my.head.leaveName
 import bd.edu.ittc.my.util.briefDay
@@ -76,7 +77,7 @@ private fun today(): LocalDate = LocalDate.now(ZoneId.of("Asia/Dhaka"))
 
 /** "‹ 2026 ›": from when staff could first be there to the year after this one. */
 @Composable
-private fun YearTurner(year: Int, now: Int, onTurn: (Int) -> Unit) = Turner(
+internal fun YearTurner(year: Int, now: Int, onTurn: (Int) -> Unit) = Turner(
     digits("$year"), say("The year before"), say("The next year"), if (year > 2020) ({ onTurn(year - 1) }) else null, if (year <= now) ({ onTurn(year + 1) }) else null,
 )
 
@@ -95,6 +96,10 @@ internal fun LeavePage(desk: HeadDesk, page: HeadPage.Leave) {
         HeadBody(got, { desk.load(ask) }) {
             if (all == null) return@HeadBody
             Part {
+                if (all.asks.isNotEmpty()) {
+                    AskedFor(desk, all.asks) { desk.load(ask) }
+                    Spacer(Modifier.height(22.dp))
+                }
                 YearTurner(year, all.today.take(4).toInt()) { desk.swap(HeadPage.Leave(it)) }
                 Spacer(Modifier.height(14.dp))
                 if (all.people.isEmpty()) return@Part Nothing(say("Nobody is on the list in this year."), AppIcons.Person)
@@ -188,17 +193,7 @@ internal fun OneLeavePage(desk: HeadDesk, page: HeadPage.OneLeave) {
                     }
                 }
                 Heading(say("Leave taken"))
-                val before = listOf("casual" to one.casual.before, "medical" to one.medical.before).filter { it.second > 0 }
-                if (one.leaves.isEmpty() && before.isEmpty()) Nothing(say("None in this year."), AppIcons.Sun) else Card(padding = 0) {
-                    one.leaves.forEachIndexed { i, leave ->
-                        if (i > 0) Rule()
-                        LeaveRow(if (leave.from == leave.to) briefDay(leave.from) else say("{0} to {1}", briefDay(leave.from), briefDay(leave.to)), leave.why, leave.days, leave.kind)
-                    }
-                    before.forEachIndexed { i, (kind, days) ->
-                        if (i > 0 || one.leaves.isNotEmpty()) Rule()
-                        LeaveRow(say("Before the app was in use"), "", days, kind)
-                    }
-                }
+                LeavesTaken(one.leaves, one.casual.before, one.medical.before)
                 if (one.person.toDay == null || one.person.toDay >= one.today) SoftButton(say("Give leave"), Modifier.padding(top = 14.dp).fillMaxWidth(), strong = true) {
                     desk.go(HeadPage.Correct(page.id, page.name, firstDay(page.year, one.today), leaveOnly = true))
                 }
@@ -217,6 +212,23 @@ internal fun OneLeavePage(desk: HeadDesk, page: HeadPage.OneLeave) {
     }
 }
 
+/** [casual], [medical]: days taken before the app was in use. */
+@Composable
+internal fun LeavesTaken(leaves: List<HeadLeave.Given>, casual: Int, medical: Int) {
+    val before = listOf("casual" to casual, "medical" to medical).filter { it.second > 0 }
+    if (leaves.isEmpty() && before.isEmpty()) return Nothing(say("None in this year."), AppIcons.Sun)
+    Card(padding = 0) {
+        leaves.forEachIndexed { i, leave ->
+            if (i > 0) Rule()
+            LeaveRow(daysOf(leave.from, leave.to), leave.why, leave.days, leave.kind)
+        }
+        before.forEachIndexed { i, (kind, days) ->
+            if (i > 0 || leaves.isNotEmpty()) Rule()
+            LeaveRow(say("Before the app was in use"), "", days, kind)
+        }
+    }
+}
+
 @Composable
 private fun LeaveRow(days: String, why: String, many: Int, kind: String) = Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     Column(Modifier.weight(1f)) {
@@ -230,7 +242,7 @@ private fun LeaveRow(days: String, why: String, many: Int, kind: String) = Row(M
 /** What is left of one kind, as a bar with a piece for each day. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Meter(quota: Quota, kind: String) {
+internal fun Meter(quota: Quota, kind: String) {
     val c = MaterialTheme.colorScheme
     val ink = leaveInk(kind)
     val left = quota.left
@@ -263,18 +275,26 @@ private fun Meter(quota: Quota, kind: String) {
 // Leave, or outside duty.
 
 @Composable
-internal fun CorrectPage(desk: HeadDesk, page: HeadPage.Correct) {
+internal fun CorrectPage(desk: HeadDesk, page: HeadPage.Correct) = DaysPage(desk, if (page.leaveOnly) say("Give leave") else say("Leave or duty"), page.name, page.id, page.day, !page.leaveOnly)
+
+/** One of the staff asks for leave. */
+@Composable
+internal fun AskLeavePage(desk: HeadDesk, page: HeadPage.AskLeave) = DaysPage(desk, say("Ask for leave"), null, null, page.today, false)
+
+/** Days, their kind and why. [id] null: one's own, to be asked for. */
+@Composable
+private fun DaysPage(desk: HeadDesk, title: String, name: String?, id: String?, day: String, dutyToo: Boolean) {
     val busy by desk.busy.collectAsStateWithLifecycle()
     var kind by rememberSaveable { mutableStateOf("casual") }
-    var from by rememberSaveable { mutableStateOf(page.day) }
-    var to by rememberSaveable { mutableStateOf(page.day) }
+    var from by rememberSaveable { mutableStateOf(day) }
+    var to by rememberSaveable { mutableStateOf(day) }
     var why by rememberSaveable { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     val duty = kind == "duty"
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(if (page.leaveOnly) say("Give leave") else say("Leave or duty"), page.name, onBack = { if (!busy) desk.back() })
+        TopBar(title, name, onBack = { if (!busy) desk.back() })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Edge, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Choice(say("Kind"), listOfNotNull(listOf("casual", leaveName("casual")), listOf("medical", leaveName("medical")), listOf("duty", say("Duty")).takeIf { !page.leaveOnly }), kind) {
+            Choice(say("Kind"), listOfNotNull(listOf("casual", leaveName("casual")), listOf("medical", leaveName("medical")), listOf("duty", say("Duty")).takeIf { dutyToo }), kind) {
                 kind = it
                 problem = null
             }
@@ -294,14 +314,17 @@ internal fun CorrectPage(desk: HeadDesk, page: HeadPage.Correct) {
                     })
                 }
             }
-            if (!duty) Counted(desk, page.id, from, to, kind)
+            if (!duty) Counted(desk, id, from, to, kind)
             Words(say("Why"), why, { why = it }, most = 200, single = true)
             ErrorText(problem)
-            MainButton(say("Save"), {
+            if (id == null) MainButton(say("Send to the principal"), {
+                problem = if (why.isBlank()) say("Write why.") else null
+                if (problem == null) desk.send("my-ask", body("from" to from, "to" to to, "leave_kind" to kind, "why" to why.trim()), { problem = it }, desk::back)
+            }, busy = busy, icon = AppIcons.Check) else MainButton(say("Save"), {
                 problem = null
                 desk.send(
                     "mark",
-                    body("person" to page.id, "from" to from, "to" to to, "kind" to if (duty) "duty" else "leave", "came" to null, "went" to null, "why" to why.trim(), "leave_kind" to kind.takeIf { !duty }),
+                    body("person" to id, "from" to from, "to" to to, "kind" to if (duty) "duty" else "leave", "came" to null, "went" to null, "why" to why.trim(), "leave_kind" to kind.takeIf { !duty }),
                     { problem = it }, desk::back,
                 )
             }, busy = busy, icon = AppIcons.Check)
@@ -311,8 +334,8 @@ internal fun CorrectPage(desk: HeadDesk, page: HeadPage.Correct) {
 
 /** What the chosen days would use up, before they are saved. */
 @Composable
-private fun Counted(desk: HeadDesk, id: String, from: String, to: String, kind: String) {
-    val got = answer(desk, askCount(id, from, to, kind))
+private fun Counted(desk: HeadDesk, id: String?, from: String, to: String, kind: String) {
+    val got = answer(desk, if (id == null) askMyCount(from, to, kind) else askCount(id, from, to, kind))
     var last by remember { mutableStateOf<HeadCount?>(null) }
     (got.data as? HeadCount)?.let { last = it }
     if (got.error != null) return ErrorText(got.error)
@@ -345,7 +368,7 @@ private fun Counted(desk: HeadDesk, id: String, from: String, to: String, kind: 
                 )
             }
             if (one.due != null && one.days + one.taken > one.due) Text(
-                (one.days + one.taken - one.due).let { if (it == 1) say("That is 1 day more than there is. It can still be saved.") else say("That is {0} days more than there are. It can still be saved.", it) },
+                (one.days + one.taken - one.due).let { if (it == 1) if (id == null) say("That is 1 day more than there is.") else say("That is 1 day more than there is. It can still be saved.") else if (id == null) say("That is {0} days more than there are.", it) else say("That is {0} days more than there are. It can still be saved.", it) },
                 color = c.error, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp),
             )
         }
@@ -410,6 +433,17 @@ internal fun LeaveRulesPage(desk: HeadDesk, page: HeadPage.LeaveRules) {
                     }
                     SettingRow(say("Add a person"), icon = AppIcons.Plus) { choosing = true }
                 }
+                Heading(say("Asking in the app"))
+                var refused by remember { mutableStateOf<String?>(null) }
+                Card(padding = 0) {
+                    Box(Modifier.padding(horizontal = 14.dp)) {
+                        Turn(say("Staff can ask for leave in the app"), say("Those who have a sign-in of their own"), all.staffAsk) {
+                            refused = null
+                            desk.send("save-leave-ask", JsonObject(mapOf("on" to JsonPrimitive(it))), { why -> refused = why }) { desk.load(ask) }
+                        }
+                    }
+                }
+                ErrorText(refused)
                 Heading(say("How it counts"))
                 Card {
                     listOf(say("A day of leave is a day absent too; the two are shown apart."), say("Holidays use up no leave.")).forEach { Text(it, color = c.onSurfaceVariant, fontSize = 14.sp, lineHeight = 21.sp) }

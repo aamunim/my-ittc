@@ -14,10 +14,11 @@ enum class Name { Roll, Phone, Teacher, Staff, Principal }
 
 /**
  * What the sign-in screen starts with, before the server is asked: [role] is who signed in on this phone
- * last, [names] what they wrote as their name (never a password), [login] the ways in as the server last told them.
+ * last, [names] what they wrote as their name (never a password), [login] the ways in as the server last told them, [mine]
+ * that the last one in staff attendance was one of the staff, not the principal.
  */
 @Serializable
-data class Entry(val role: Role = Role.Student, val names: Map<Name, String> = emptyMap(), val login: Login? = null)
+data class Entry(val role: Role = Role.Student, val names: Map<Name, String> = emptyMap(), val login: Login? = null, val mine: Boolean = false)
 
 interface EntryStore {
     var entry: Entry
