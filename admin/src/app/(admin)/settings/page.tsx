@@ -23,6 +23,8 @@ import { type GatewayStatus, GatewayForm } from "./gateway-form";
 import { GeneralForm } from "./general-form";
 import { AppLoginForm, AppVersionForm } from "./app-form";
 import { HelplineSettings } from "./helpline-form";
+import { AttendanceSettings } from "./attendance-form";
+import type { AttendanceStatus } from "@/lib/attendance";
 import { SeriesForm } from "./series-form";
 import { type SeriesRow, type SeriesYear, groupSeries, nextReceiptNo, seriesLabel } from "@/lib/receipt-series";
 import { InstitutionForm } from "./institution-form";
@@ -43,6 +45,7 @@ const ICONS: Record<SettingSection, string> = {
   email: "M3 6h18v12H3zM3 7l9 6 9-6",
   security: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
   app: "M7 2h10v20H7zM11 18h2",
+  attendance: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 10v1M15 10v1M9 15c2 1.5 4 1.5 6 0",
 };
 
 function StatusBadge({ ready }: { ready: boolean }) {
@@ -92,6 +95,7 @@ export default async function SettingsPage({
     appLogin,
     appOverview,
     helplines,
+    attendanceStatus,
   ] = await Promise.all([
     getInstitution(),
     supabase.rpc("gateway_settings_status"),
@@ -142,6 +146,7 @@ export default async function SettingsPage({
     supabase.from("app_settings").select("app_password_login, app_otp_with_password, app_min_version").single(),
     supabase.rpc("app_login_overview"),
     supabase.from("app_helplines").select("id, title, name, phone, sort_order, active").order("sort_order").order("title"),
+    supabase.rpc("staff_attendance_status"),
   ]);
   for (const r of [
     gateway,
@@ -184,6 +189,8 @@ export default async function SettingsPage({
   const active = staff.rows.filter((s) => s.active);
   const app = appLogin.data!;
   const appCounts = (appOverview.data ?? {}) as { with_password?: number; changed?: number };
+  // Null until the database has the attendance tables; the rest of the page does not wait for it.
+  const attendance = attendanceStatus.error ? null : (attendanceStatus.data as AttendanceStatus);
   const input = {
     institution,
     gateway: status,
@@ -198,6 +205,7 @@ export default async function SettingsPage({
       ? { active: active.length, withMfa: active.filter((s) => s.mfa).length }
       : null,
     app: { passwordOn: app.app_password_login, withPassword: appCounts.with_password ?? 0 },
+    attendance: Boolean(attendance?.viewer && attendance.device_set && attendance.device.state !== "none"),
   };
   const ready = sectionReady(input);
   const list = setupChecklist(input);
@@ -419,6 +427,18 @@ export default async function SettingsPage({
               </Card>
               <HelplineSettings rows={helplines.data ?? []} />
             </>
+          ) : null}
+
+          {section === "attendance" ? (
+            attendance ? (
+              <AttendanceSettings
+                status={attendance}
+                lastLogin={attendance.viewer?.last_login_at ? bnDateTime(attendance.viewer.last_login_at) : null}
+                seen={attendance.device.seen ? bnDateTime(`${attendance.device.seen}:00+06:00`) : null}
+              />
+            ) : (
+              <Card className="p-5 text-sm">{say("The database is not ready for this yet. Run Deploy database once.", "ডাটাবেস এখনো এর জন্য প্রস্তুত নয়। একবার Deploy database চালান।")}</Card>
+            )
           ) : null}
 
           {section === "sms" ? (

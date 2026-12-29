@@ -21,6 +21,10 @@
 //   GET  /v1/students/<id>/photo    (signed in)      -> the photo itself (image/jpeg), or not_found
 //   GET  /v1/students/<id>/id-card  (signed in)      -> { card }      status none | revoked | inactive | valid
 //   GET  /v1/students/<id>/statement (signed in)     -> { totals, lines }  as the panel's account statement
+// The principal's staff attendance (nobody else can use these; see _shared/attendance.ts):
+//   POST /v1/attendance/login       { email, password } -> { session, must_change_password, name }
+//   POST /v1/attendance/password    (signed in) { current_password, new_password } -> { session, name }
+//   POST /v1/attendance/<action>    (signed in) the action's fields -> { data }
 // A student the signed-in person may not see is not_found.
 // Ways in: the SMS code, and the roll number with a password (when the office turns it on).
 // /v1/config says which are open ("login": { password, otp }). A student signed in with the
@@ -36,6 +40,7 @@
 // and the routes that need one check it through the database.
 import {
   API_VERSION,
+  ERRORS,
   bearer,
   dbError,
   e164,
@@ -56,6 +61,7 @@ import {
   type Session,
   toSession,
 } from "../_shared/app_api.ts";
+import { ACTIONS, actionArgs } from "../_shared/attendance.ts";
 import { epsCheckDue } from "../_shared/eps.ts";
 import { chosenGateway, type Opened, openOrFail, START_ERRORS } from "../_shared/checkout.ts";
 import { type Base, readBase, rpc } from "../_shared/sslcommerz.ts";
@@ -251,6 +257,112 @@ async function passwordChange(e: Env, req: Request, token: string, body: Record<
     return fail("not_registered");
   }
   return ok({ session: checked.session, students });
+}
+
+type Principal = { session: Session; name: string; mustChange: boolean };
+
+// The principal's email and password: the same limits as for students, counted in the database.
+async function checkPrincipal(e: Env, req: Request, email: string, password: string): Promise<Principal | { error: string; retry_after?: number }> {
+  const begin = await rpc<{ email: string | null; try_id: number; locked_for?: number }>(e, "attendance_login_begin", {
+    p_email: email,
+    p_ip_hash: await ipHash(req.headers.get("x-forwarded-for")),
+  });
+  if (begin.error === "too_many_requests" || begin.error === "account_locked") {
+    return { error: begin.error, retry_after: retryAfter(begin.detail, 900) };
+  }
+  if (begin.error || !begin.data) {
+    console.error("attendance_login_begin", begin.error);
+    return { error: "unavailable" };
+  }
+  if (begin.data.locked_for) return { error: "account_locked", retry_after: begin.data.locked_for };
+  if (!begin.data.email) return { error: "invalid_principal_login" };
+  const signed = await auth(e, "token?grant_type=password", { email: begin.data.email, password });
+  if (signed.status === 429) return { error: "too_many_requests", retry_after: 60 };
+  if (signed.status >= 500) {
+    console.error("auth principal", signed.status);
+    return { error: "unavailable" };
+  }
+  const session = signed.status < 300 ? toSession(signed.json, now()) : null;
+  const result = await rpc<{ must_change: boolean; name: string; locked_for: number | null }>(e, "attendance_login_result", {
+    p_try_id: begin.data.try_id,
+    p_ok: session !== null,
+  });
+  if (!session) {
+    const locked = result.data?.locked_for;
+    return locked ? { error: "account_locked", retry_after: locked } : { error: "invalid_principal_login" };
+  }
+  if (result.error || !result.data) {
+    console.error("attendance_login_result", result.error);
+    await auth(e, "logout?scope=local", {}, session.access_token).catch(() => null);
+    return { error: "unavailable" };
+  }
+  return { session, name: result.data.name, mustChange: result.data.must_change === true };
+}
+
+async function principalLogin(e: Env, req: Request, body: Record<string, unknown>): Promise<Response> {
+  const email = typeof body.email === "string" && body.email.length <= 200 ? body.email.trim() : "";
+  const password = readPassword(body.password);
+  if (!email || !password) return fail("invalid_principal_login");
+  const p = await checkPrincipal(e, req, email, password);
+  return "error" in p ? failWith(p) : ok({ session: p.session, name: p.name, must_change_password: p.mustChange });
+}
+
+// As passwordChange, for the principal.
+async function principalPassword(e: Env, req: Request, token: string, body: Record<string, unknown>): Promise<Response> {
+  const who = await asUser(e, token, "attendance_me", {});
+  if (who.status === 401 || who.status === 403) return fail("unauthorized");
+  if (who.status >= 300) return fail("unavailable");
+  const email = (who.data as { email?: string } | null)?.email;
+  if (!email) return fail("not_principal");
+  const current = readPassword(body.current_password);
+  const problem = newPasswordProblem(body.new_password, email, current);
+  if (problem) return fail(problem);
+  if (!current) return fail("wrong_password");
+  const p = await checkPrincipal(e, req, email, current);
+  if ("error" in p) return p.error === "invalid_principal_login" ? fail("wrong_password") : failWith(p);
+  const fresh = p.session.access_token;
+  const put = await auth(e, "user", { password: body.new_password }, fresh, "PUT");
+  const user = (put.json as { id?: string; error_code?: string; code?: string } | null);
+  if (put.status >= 300) {
+    await auth(e, "logout?scope=local", {}, fresh).catch(() => null);
+    const code = user?.error_code;
+    if (code === "same_password" || code === "weak_password") return fail(code);
+    console.error("auth principal password", put.status, code ?? "error");
+    return fail("unavailable");
+  }
+  let changed = await rpc(e, "attendance_password_changed", { p_user_id: user?.id });
+  if (changed.error) changed = await rpc(e, "attendance_password_changed", { p_user_id: user?.id });
+  if (changed.error) {
+    console.error("attendance_password_changed", changed.error);
+    await auth(e, "user", { password: current }, fresh, "PUT").catch(() => null);
+    await auth(e, "logout?scope=local", {}, fresh).catch(() => null);
+    return fail("unavailable");
+  }
+  await auth(e, "logout?scope=local", {}, token).catch(() => null);
+  return ok({ session: p.session, name: p.name });
+}
+
+async function attendance(e: Env, req: Request, action: string): Promise<Response> {
+  const known = action === "login" || action === "password" || Object.hasOwn(ACTIONS, action);
+  if (!known) return fail("not_found");
+  if (req.method !== "POST") return fail("method_not_allowed");
+  const text = await req.text();
+  const body = text.length <= 8192 ? readJson(text) : null;
+  if (!body) return fail("invalid_request");
+  if (action === "login") return await principalLogin(e, req, body);
+  const token = bearer(req.headers.get("Authorization"));
+  if (!token) return fail("unauthorized");
+  if (action === "password") return await principalPassword(e, req, token, body);
+  const args = actionArgs(action, body);
+  if (!args) return fail("invalid_request");
+  const res = await asUser(e, token, `attendance_${action.replaceAll("-", "_")}`, args);
+  if (res.status < 300) return ok({ data: res.data ?? null });
+  const code = dbError(res.data);
+  if (code && ERRORS[code]) return fail(code);
+  if (res.status === 401) return fail("unauthorized");
+  if (res.status === 400) return fail("invalid_request");
+  console.error("attendance", action, res.status, code ?? "error");
+  return fail("unavailable");
 }
 
 async function refresh(e: Env, body: Record<string, unknown>): Promise<Response> {
@@ -469,6 +581,7 @@ Deno.serve(async (req) => {
       if ("fail" in r) return r.fail;
       return Array.isArray(r.data) ? ok({ helplines: r.data }) : fail("unavailable");
     }
+    if (route.startsWith("/v1/attendance/")) return await attendance(e, req, route.slice("/v1/attendance/".length));
     if (route === "/v1/auth/logout") {
       if (method !== "POST") return fail("method_not_allowed");
       const token = bearer(req.headers.get("Authorization"));

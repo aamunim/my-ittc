@@ -27,6 +27,15 @@ export const ERRORS: Record<string, { status: number; message: string }> = {
   weak_password: { status: 400, message: "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে, আর রোল নম্বর পাসওয়ার্ড হতে পারবে না।" },
   same_password: { status: 400, message: "নতুন পাসওয়ার্ড আগেরটা থেকে আলাদা হতে হবে।" },
   password_change_required: { status: 403, message: "আগে নিজের একটা নতুন পাসওয়ার্ড বানান।" },
+  // The principal's staff attendance.
+  invalid_principal_login: { status: 400, message: "ইমেইল বা পাসওয়ার্ড ঠিক নেই।" },
+  not_principal: { status: 403, message: "হাজিরা শুধু প্রিন্সিপাল দেখতে পারেন।" },
+  invalid_day: { status: 400, message: "তারিখটা ঠিক নেই।" },
+  invalid_time: { status: 400, message: "সময়টা ঠিক নেই। শেষের সময় শুরুর পরে হতে হবে।" },
+  invalid_name: { status: 400, message: "নাম লিখুন।" },
+  reason_needed: { status: 400, message: "কারণ লিখুন।" },
+  no_working_day: { status: 409, message: "এই দিনগুলোতে অফিস বন্ধ।" },
+  device_no_taken: { status: 409, message: "ডিভাইসের এই নম্বর আরেকজনের।" },
   // Paying.
   online_disabled: { status: 409, message: "অনলাইনে টাকা দেওয়া এখন বন্ধ আছে। অফিসে টাকা দিন।" },
   invalid_amount: { status: 400, message: "টাকার অঙ্কটা ঠিক নেই।" },
