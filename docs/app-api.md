@@ -261,6 +261,12 @@ Not for students or teachers, nor for the panel's staff sign-in: every route but
 | `save-leave-ask` | `on` | whether the staff may ask in the app |
 | `give-sign-in` | `person` | `login` (their mobile number) and a first `password`, told once; the one before stops at once. `phone_needed`, `phone_taken` |
 | `take-sign-in` | `person` | |
+| `tasks` | | `today`, `people` (`signs_in`: has a sign-in), `tasks`: those not finished, and those finished in the last 30 days: `id`, `person`, `name`, `title`, `due`, `state` (`open`, `sent`, `back`: sent back, `done`), `things`, `ticked`, `photos`, `photo` (needed), `weekly`, `late` (days), `backs`, `sent_at`, `has_comment` |
+| `task` | `id` | the same with `list` (`id`, `text`, `done`), `pictures`, `comment`, `answer` |
+| `give-task` | `people`, `title`, `things` (up to 20), `due`, `photo`, `weekly` | each of them gets one; their phones are woken |
+| `answer-task` | `id`, `ok`, `why` | approves it, or sends it back |
+| `end-weekly`, `remove-task` | `id` | it does not come again; or it goes with its photos |
+| `task-month` | `month` | of the tasks due in it, for each person: `given`, `on_time`, `late` (finished), `not_yet` |
 | `settings` | | `hours`, `holidays`, `people`, `tell`, `device`, and `unknown`: numbers the device sent that are nobody's |
 | `save-hours` | `starts`, `late_after`, `ends`, `weekly_off` (0 Sunday to 6 Saturday) | counts from today; the days before keep theirs |
 | `save-tell` | `absent_at`, `cut_off`, `out_min` (0: off), `early`, `no_out`, `summary` | the last four stay as they are when left out |
@@ -275,15 +281,22 @@ The staff's own (`day`, `month`… without the `my-` are the principal's):
 
 | Route | Body | Data |
 |---|---|---|
-| `my-day` | | `today`, `now`, `person`, `hours`, `off_why`, `day` (as a day of `person`, or null), `leave` (`casual`, `medical`), `answers`: leave answered in the last week |
+| `my-day` | | `today`, `now`, `person`, `hours`, `off_why`, `day` (as a day of `person`, or null), `leave` (`casual`, `medical`), `tasks` (not finished, or approved in the last three days), `answers`: leave answered in the last week |
 | `my-month` | `month` | as `person` |
 | `my-leave` | `year` | as `leave-person`, with `open` (may they ask) and `asks`: the last twenty, `answer`: null, `allowed` or `refused` |
 | `my-count` | `from`, `to`, `leave_kind` | as `leave-count` |
 | `my-ask` | `from`, `to`, `leave_kind`, `why` | the principal's phone is woken. `already_asked`, `asks_closed`, `no_working_day` |
 | `my-ask-back` | `id` | takes back what is not answered yet |
 | `my-phone` | `token` | as `save-phone` |
+| `my-tasks`, `my-task` | , `id` | as `tasks` and `task` |
+| `my-tick` | `id` (of a thing), `on` | |
+| `my-send-task` | `id`, `comment` | `not_ticked`, `photo_needed`; the principal's phone is woken |
+| `my-remove-photo` | `photo` | |
 
-- `asks` in `day` and `leave`: what waits for the principal's answer: `id`, `person`, `name`, `post`, `kind`, `from`, `to`, `days` (the working ones), `why`. `sign_in` in `settings`' `people`: `must_change`, `last_login_at`, or null.
+- `POST /v1/attendance/my-photo?task=<id>` takes a JPEG of up to 1 MB as the body, five for a task; `GET /v1/attendance/photo/<id>` gives it, to the principal and the one whose task it is.
+- A weekly task's next one is made when somebody looks after the last was due. `late` goes by the day it was first sent, so waiting for the principal makes nobody late.
+
+- `tasks` in `day`: those that wait to be checked. `asks` in `day` and `leave`: what waits for the principal's answer: `id`, `person`, `name`, `post`, `kind`, `from`, `to`, `days` (the working ones), `why`. `sign_in` in `settings`' `people`: `must_change`, `last_login_at`, or null.
 - `status`: `on_time`, `late`, `duty` (outside work), `leave`, `absent`, `off` (a holiday), `waiting` (today, not seen yet), `ahead` (still to come).
 - `kind` of a time: `came`, `out`, `back`, `left`, or `seen` (no button, with guessing off). `made`: `button`, `guess` (no button was pressed: taken as the other of the one before) or `principal`. The device's own record is never changed.
 - `inside_min` and `outside_min` are null when a day has no time of coming or leaving; today they count until now. `state`, today only: `in`, `out` or `left`.

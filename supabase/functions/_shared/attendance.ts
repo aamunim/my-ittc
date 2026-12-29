@@ -112,6 +112,8 @@ const text = (v: unknown) => typeof v === "string" && v.length <= 300;
 const whole = (v: unknown) => typeof v === "number" && Number.isInteger(v);
 const flag = (v: unknown) => typeof v === "boolean";
 const days = (v: unknown) => Array.isArray(v) && v.length <= 7 && v.every(whole);
+const texts = (most: number) => (v: unknown) => Array.isArray(v) && v.length <= most && v.every(text);
+const long = (v: unknown) => typeof v === "string" && v.length <= 1000;
 export const ACTIONS: Record<string, Record<string, (v: unknown) => boolean>> = {
   "me": {},
   "day": { day: text },
@@ -140,6 +142,18 @@ export const ACTIONS: Record<string, Record<string, (v: unknown) => boolean>> = 
   "save-person": { id: text, name: text, post: text, phone: text, device_no: text },
   "remove-person": { id: text },
   "take-sign-in": { person: text },
+  "tasks": {},
+  "task": { id: whole },
+  "give-task": { people: texts(200), title: text, things: texts(20), due: text, photo: flag, weekly: flag },
+  "answer-task": { id: whole, ok: flag, why: text },
+  "end-weekly": { id: whole },
+  "remove-task": { id: whole },
+  "task-month": { month: text },
+  "my-tasks": {},
+  "my-task": { id: whole },
+  "my-tick": { id: whole, on: flag },
+  "my-send-task": { id: whole, comment: long },
+  "my-remove-photo": { photo: text },
   "my-day": {},
   "my-month": { month: text },
   "my-leave": { year: whole },
@@ -154,7 +168,19 @@ export const ACTIONS: Record<string, Record<string, (v: unknown) => boolean>> = 
 export const WAKES: Record<string, "principal" | "staff"> = {
   "my-ask": "principal",
   "answer-leave": "staff",
+  "give-task": "staff",
+  "answer-task": "staff",
+  "my-send-task": "principal",
 };
+
+// The database answers these with the photos whose files are to be deleted.
+export const DROPS_PHOTOS = ["remove-task", "my-remove-photo"];
+
+// A photo's place in the bucket, as the database gives it.
+export const isPhotoPath = (v: unknown): v is string => typeof v === "string" && /^[0-9]{1,18}\/[0-9a-f-]{36}\.jpg$/.test(v);
+
+export const PHOTO_MOST = 1024 * 1024;
+export const isJpeg = (b: Uint8Array) => b.length > 100 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
 
 // No 0/O, 1/I: it is read out or written down. 32 letters, so each random byte maps evenly.
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

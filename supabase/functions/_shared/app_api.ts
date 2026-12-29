@@ -42,6 +42,12 @@ export const ERRORS: Record<string, { status: number; message: string }> = {
   phone_taken: { status: 409, message: "এই মোবাইল নম্বরে আরেকজনের লগইন আছে।" },
   already_asked: { status: 409, message: "এই দিনগুলোর ছুটি আগেই চাওয়া হয়েছে।" },
   already_answered: { status: 409, message: "এর উত্তর আগেই দেওয়া হয়েছে।" },
+  title_needed: { status: 400, message: "কাজটা কী, লিখুন।" },
+  task_sent: { status: 409, message: "কাজটা আগেই পাঠানো হয়েছে।" },
+  not_ticked: { status: 409, message: "আগে সবগুলোতে টিক দিন।" },
+  photo_needed: { status: 409, message: "একটা ছবি যোগ করুন।" },
+  photos_full: { status: 409, message: "একটা কাজে ৫টার বেশি ছবি দেওয়া যাবে না।" },
+  too_large: { status: 413, message: "ছবিটা অনেক বড়।" },
   asks_closed: { status: 409, message: "অ্যাপে ছুটি চাওয়া এখন বন্ধ।" },
   // Paying.
   online_disabled: { status: 409, message: "অনলাইনে টাকা দেওয়া এখন বন্ধ আছে। অফিসে টাকা দিন।" },

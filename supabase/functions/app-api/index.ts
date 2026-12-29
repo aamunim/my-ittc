@@ -25,6 +25,8 @@
 //   POST /v1/attendance/login       { email, password } -> { session, must_change_password, name, kind }   email: the staff's mobile number
 //   POST /v1/attendance/password    (signed in) { current_password, new_password } -> { session, name, kind }
 //   POST /v1/attendance/give-sign-in (the principal) { person } -> { data: { login, password } }
+//   POST /v1/attendance/my-photo?task=<id> (the staff)  a JPEG, up to 1 MB
+//   GET  /v1/attendance/photo/<id>  -> the picture (image/jpeg)
 //   POST /v1/attendance/<action>    (signed in) the action's fields -> { data }
 // A student the signed-in person may not see is not_found.
 // Ways in: the SMS code, and the roll number with a password (when the office turns it on).
@@ -63,7 +65,7 @@ import {
   type Session,
   toSession,
 } from "../_shared/app_api.ts";
-import { ACTIONS, actionArgs, firstPassword, WAKES } from "../_shared/attendance.ts";
+import { ACTIONS, actionArgs, DROPS_PHOTOS, firstPassword, isJpeg, isPhotoPath, PHOTO_MOST, WAKES } from "../_shared/attendance.ts";
 import { epsCheckDue } from "../_shared/eps.ts";
 import { chosenGateway, type Opened, openOrFail, START_ERRORS } from "../_shared/checkout.ts";
 import { type Base, readBase, rpc } from "../_shared/sslcommerz.ts";
@@ -393,6 +395,58 @@ async function giveSignIn(e: Env, token: string, body: Record<string, unknown>):
   return ok({ data: { login: ready.data, password } });
 }
 
+// Photos of tasks, in a private bucket nobody else reaches. The path always comes from the database.
+async function photoFile(e: Env, method: "GET" | "POST" | "DELETE", path: string, bytes?: Uint8Array<ArrayBuffer>): Promise<Response> {
+  const headers: Record<string, string> = { apikey: e.serviceKey };
+  if (e.serviceKey.startsWith("eyJ")) headers.Authorization = `Bearer ${e.serviceKey}`;
+  if (bytes) headers["Content-Type"] = "image/jpeg";
+  return await fetch(`${e.supabaseUrl}/storage/v1/object/${method === "GET" ? "authenticated/" : ""}task-photos/${path}`, { method, headers, body: bytes, signal: AbortSignal.timeout(20000) });
+}
+
+// A file that stays behind is seen by nobody: its row is gone.
+async function dropPhotos(e: Env, paths: unknown): Promise<void> {
+  for (const path of Array.isArray(paths) ? paths.filter(isPhotoPath) : []) {
+    const res = await photoFile(e, "DELETE", path).catch(() => null);
+    await res?.body?.cancel();
+    if (!res?.ok) console.error("task photo delete", res?.status ?? "error");
+  }
+}
+
+async function addPhoto(e: Env, req: Request, token: string): Promise<Response> {
+  const task = new URL(req.url).searchParams.get("task") ?? "";
+  if (!/^[0-9]{1,15}$/.test(task)) return fail("invalid_request");
+  if (Number(req.headers.get("Content-Length") ?? 0) > PHOTO_MOST) return fail("too_large");
+  const bytes = new Uint8Array(await req.arrayBuffer());
+  if (bytes.byteLength > PHOTO_MOST) return fail("too_large");
+  if (!isJpeg(bytes)) return fail("invalid_request");
+  const place = await asUser(e, token, "attendance_my_photo", { p_id: Number(task) });
+  if (place.status >= 300) return failedAs("my-photo", place);
+  if (!isPhotoPath(place.data)) return fail("unavailable");
+  const res = await photoFile(e, "POST", place.data, bytes).catch(() => null);
+  await res?.body?.cancel();
+  if (!res?.ok) {
+    console.error("task photo", res?.status ?? "error");
+    await asUser(e, token, "attendance_my_remove_photo", { p_photo: place.data.split("/")[1].slice(0, 36) }).catch(() => null);
+    return fail("unavailable");
+  }
+  return ok({ data: null });
+}
+
+async function showPhoto(e: Env, token: string, id: string): Promise<Response> {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return fail("not_found");
+  const place = await asUser(e, token, "attendance_photo", { p_photo: id });
+  if (place.status >= 300) return failedAs("photo", place);
+  if (!isPhotoPath(place.data)) return fail("not_found");
+  const res = await photoFile(e, "GET", place.data);
+  if (!res.ok) {
+    await res.body?.cancel();
+    if (res.status === 400 || res.status === 404) return fail("not_found");
+    console.error("task photo", res.status);
+    return fail("unavailable");
+  }
+  return new Response(await res.arrayBuffer(), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store" } });
+}
+
 // Wakes the phones that should hear of it. Never throws.
 async function wake(e: Env, whom: "principal" | "staff", people: unknown): Promise<void> {
   const firebase = readAccount(Deno.env.get("FIREBASE_SERVICE_ACCOUNT"));
@@ -408,11 +462,17 @@ async function wake(e: Env, whom: "principal" | "staff", people: unknown): Promi
 }
 
 async function attendance(e: Env, req: Request, action: string): Promise<Response> {
+  if (action === "my-photo" || action.startsWith("photo/")) {
+    if (req.method !== (action === "my-photo" ? "POST" : "GET")) return fail("method_not_allowed");
+    const token = bearer(req.headers.get("Authorization"));
+    if (!token) return fail("unauthorized");
+    return action === "my-photo" ? await addPhoto(e, req, token) : await showPhoto(e, token, action.slice(6));
+  }
   const known = action === "login" || action === "password" || action === "give-sign-in" || Object.hasOwn(ACTIONS, action);
   if (!known) return fail("not_found");
   if (req.method !== "POST") return fail("method_not_allowed");
   const text = await req.text();
-  const body = text.length <= 8192 ? readJson(text) : null;
+  const body = text.length <= 20000 ? readJson(text) : null;
   if (!body) return fail("invalid_request");
   if (action === "login") return await principalLogin(e, req, body);
   const token = bearer(req.headers.get("Authorization"));
@@ -432,6 +492,10 @@ async function attendance(e: Env, req: Request, action: string): Promise<Respons
   if (res.status >= 300) return failedAs(action, res);
   if (action === "take-sign-in") {
     if (typeof res.data === "string") await account(e, "DELETE", res.data).catch(() => null);
+    return ok({ data: null });
+  }
+  if (DROPS_PHOTOS.includes(action)) {
+    await dropPhotos(e, res.data);
     return ok({ data: null });
   }
   if (Object.hasOwn(WAKES, action)) {
