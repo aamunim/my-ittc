@@ -24,6 +24,7 @@ private fun icon(name: String, path: String): ImageVector =
 object AppIcons {
     val Home = icon("home", "M3 11 L12 3 L21 11 M5 10 V20 H19 V10")
     val Sun = icon("sun", "M8 12 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 M12 2.5 V5 M12 19 V21.5 M2.5 12 H5 M19 12 H21.5 M5.3 5.3 L7 7 M17 17 L18.7 18.7 M5.3 18.7 L7 17 M17 7 L18.7 5.3")
+    val Tasks = icon("tasks", "M8 5 H5 V21 H19 V5 H16 M8 3 H16 V7 H8 Z M9 14 L11.2 16.2 L15.5 11.5")
     val Card = icon("card", "M3 7 Q3 5 5 5 H19 Q21 5 21 7 V17 Q21 19 19 19 H5 Q3 19 3 17 Z M3 10 H21")
     val IdCard = icon("id", "M3 6 Q3 4 5 4 H19 Q21 4 21 6 V18 Q21 20 19 20 H5 Q3 20 3 18 Z M7 10 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0 M6 16 C7 13.5 11 13.5 12 16 M14 9 H18 M14 13 H18")
     val Person = icon("person", "M8 8 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 M4 21 C5.5 15 18.5 15 20 21")

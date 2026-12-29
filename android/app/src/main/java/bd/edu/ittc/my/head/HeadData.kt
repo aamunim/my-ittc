@@ -55,6 +55,8 @@ data class HeadDay(
     @SerialName("no_out") val noOut: Forgot? = null,
     /** Leave that waits for an answer. */
     val asks: List<LeaveAsk> = emptyList(),
+    /** Tasks that wait to be checked. */
+    val tasks: List<HeadTask> = emptyList(),
 ) {
     /** [state], today only: in, out (since [outSince]) or left. */
     @Serializable
@@ -297,6 +299,8 @@ data class HeadMine(
     val day: Day? = null,
     val leave: Both = Both(),
     val answers: List<LeaveAsk> = emptyList(),
+    /** What is still to be done, and what was approved lately. */
+    val tasks: List<HeadTask> = emptyList(),
 ) {
     @Serializable
     data class Both(val casual: Quota = Quota(), val medical: Quota = Quota())
@@ -314,6 +318,61 @@ data class HeadMine(
         @SerialName("out_since") val outSince: String? = null,
         @SerialName("leave_kind") val leaveKind: String? = null,
     )
+}
+
+/** A task in a list. [state]: open, sent, back (to be done again) or done. [late]: days after [due], until it was first sent or until today. [person], [name]: only the principal gets them. */
+@Serializable
+data class HeadTask(
+    val id: Long,
+    val title: String,
+    val due: String = "",
+    val state: String = "open",
+    val person: String = "",
+    val name: String = "",
+    val things: Int = 0,
+    val ticked: Int = 0,
+    val photos: Int = 0,
+    val late: Int = 0,
+    val backs: Int = 0,
+    val weekly: Boolean = false,
+    val answer: String = "",
+    @SerialName("has_comment") val hasComment: Boolean = false,
+)
+
+/** Tasks, everyone's or one's own; [people]: whom one can be given to, for the principal. */
+@Serializable
+data class HeadTasks(val today: String, val people: List<Whom> = emptyList(), val tasks: List<HeadTask> = emptyList()) {
+    @Serializable
+    data class Whom(val id: String, val name: String, val post: String = "", @SerialName("signs_in") val signsIn: Boolean = false)
+}
+
+/** All of one task. [photo]: it can't be sent without one. */
+@Serializable
+data class HeadWork(
+    val id: Long,
+    val today: String,
+    val title: String,
+    val due: String,
+    val state: String = "open",
+    val name: String = "",
+    val photo: Boolean = false,
+    val weekly: Boolean = false,
+    val late: Int = 0,
+    val comment: String = "",
+    val answer: String = "",
+    @SerialName("sent_at") val sentAt: String? = null,
+    val list: List<Thing> = emptyList(),
+    val pictures: List<String> = emptyList(),
+) {
+    @Serializable
+    data class Thing(val id: Long, val text: String, val done: Boolean = false)
+}
+
+/** Of the tasks due in a month: how many were given, finished on time, finished late, and not yet. */
+@Serializable
+data class HeadTaskMonth(val month: String, val today: String, val people: List<Row> = emptyList()) {
+    @Serializable
+    data class Row(val id: String, val name: String, val post: String = "", val given: Int = 0, @SerialName("on_time") val onTime: Int = 0, val late: Int = 0, @SerialName("not_yet") val notYet: Int = 0)
 }
 
 /** One's own leave in a year. [open]: they may ask for it here. */
@@ -435,6 +494,16 @@ fun askMyLeave(year: Int) = HeadAsk("my-leave:$year", "my-leave", yearBody(year)
 fun askMyCount(from: String, to: String, kind: String) =
     HeadAsk("my-count:$from:$to:$kind", "my-count", body("from" to from, "to" to to, "leave_kind" to kind), HeadCount.serializer())
 
+val ASK_TASKS = HeadAsk("tasks", "tasks", JsonObject(emptyMap()), HeadTasks.serializer())
+
+val ASK_MY_TASKS = HeadAsk("my-tasks", "my-tasks", JsonObject(emptyMap()), HeadTasks.serializer())
+
+fun askTask(id: Long) = HeadAsk("task:$id", "task", JsonObject(mapOf("id" to JsonPrimitive(id))), HeadWork.serializer())
+
+fun askMyTask(id: Long) = HeadAsk("my-task:$id", "my-task", JsonObject(mapOf("id" to JsonPrimitive(id))), HeadWork.serializer())
+
+fun askTaskMonth(month: String) = HeadAsk("task-month:$month", "task-month", body("month" to month), HeadTaskMonth.serializer())
+
 val ASK_SETTINGS = HeadAsk("settings", "settings", JsonObject(emptyMap()), HeadSettings.serializer())
 
 /** What the phone knows of the office's day without asking, to ask only when there may be something to tell. */
@@ -470,8 +539,19 @@ private fun daysOf(ask: LeaveAsk) = if (ask.from == ask.to) briefDay(ask.from) e
 /** Leave that waits for the principal's answer: once a day each. */
 fun askNews(day: HeadDay): List<News> = day.asks.map { News("ask ${it.id}", "ask ${it.id}", say("{0} asks for leave", it.name), listOf(leaveName(it.kind), daysOf(it), it.why).joinToString(", ")) }
 
+/** Tasks sent to the principal: each time one is sent. */
+fun taskNews(day: HeadDay): List<News> = day.tasks.map { News("task ${it.id} ${it.backs}", "task ${it.id}", say("{0} finished a task", it.name), it.title) }
+
 /** What is new for one of the staff: once each. */
-fun mineNews(mine: HeadMine): List<News> = mine.answers.map {
+fun mineNews(mine: HeadMine): List<News> = mine.tasks.mapNotNull {
+    val (title, text) = when (it.state) {
+        "open" -> say("A new task for you") to say("{0}, due {1}", it.title, briefDay(it.due))
+        "back" -> say("A task came back to you") to listOf(it.title, it.answer).filter { t -> t.isNotEmpty() }.joinToString(". ")
+        "done" -> say("Your task is approved") to listOf(it.title, it.answer).filter { t -> t.isNotEmpty() }.joinToString(". ")
+        else -> return@mapNotNull null
+    }
+    News("task ${it.id} ${it.state} ${it.backs}", "task ${it.id}", title, text)
+} + mine.answers.map {
     News("leave ${it.id}", "leave ${it.id}", if (it.answer == "allowed") say("Your leave is allowed") else say("Your leave is not allowed"), listOf(daysOf(it), it.answerWhy).filter { t -> t.isNotEmpty() }.joinToString(". "))
 }
 

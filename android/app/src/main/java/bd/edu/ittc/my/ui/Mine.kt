@@ -122,6 +122,8 @@ internal fun MinePage(desk: HeadDesk) {
                     if (second != null) Text(second, color = Color(0xFFC9DDED), fontSize = 15.sp, lineHeight = 21.sp)
                 }
                 SoftButton(say("My month"), Modifier.padding(top = 12.dp).fillMaxWidth(), onClick = month)
+                TaskCard(say("Came back to me"), mine.tasks.filter { it.state == "back" }, mine.today, true) { desk.turnTo(HeadPage.MyTasks); desk.go(HeadPage.MyTask(it.id, it.title)) }
+                TaskCard(say("My tasks"), mine.tasks.filter { it.state == "open" }, mine.today, true) { desk.turnTo(HeadPage.MyTasks); desk.go(HeadPage.MyTask(it.id, it.title)) }
                 if (mine.answers.isNotEmpty()) {
                     Heading(say("The principal's answer"))
                     Card(padding = 0) {
@@ -317,7 +319,7 @@ internal fun OwnSignIn(desk: HeadDesk, id: String, name: String, phone: String, 
         Heading(say("Their own sign-in"))
         Text(
             when {
-                has == null -> say("With it, {0} sees only their own days and leave in this app, and can ask for leave.", name)
+                has == null -> say("With it, {0} sees only their own days, leave and tasks in this app, and can ask for leave.", name)
                 has.lastLoginAt == null -> say("Given, not used yet.")
                 has.mustChange -> say("They have not chosen their own password yet.")
                 else -> say("Last signed in: {0}", dateTime(has.lastLoginAt) ?: "–")

@@ -83,8 +83,17 @@ class ApiClient(
     suspend fun statement(token: String, studentId: String): Statement = get("/v1/students/$studentId/statement", token)
 
     /** The student's photo (JPEG), or null when there is none. */
-    suspend fun photo(token: String, studentId: String): ByteArray? {
-        val builder = Request.Builder().url("$baseUrl/v1/students/$studentId/photo").get().header("Authorization", "Bearer $token")
+    suspend fun photo(token: String, studentId: String): ByteArray? = picture(token, "/v1/students/$studentId/photo")
+
+    /** A photo of a task (JPEG), or null when it is gone. */
+    suspend fun taskPhoto(token: String, id: String): ByteArray? = picture(token, "/v1/attendance/photo/$id")
+
+    /** Adds a JPEG to one's own task. */
+    suspend fun addTaskPhoto(token: String, task: Long, jpeg: ByteArray): JsonObject =
+        call(Request.Builder().url("$baseUrl/v1/attendance/my-photo?task=$task").post(jpeg.toRequestBody("image/jpeg".toMediaType())), token)
+
+    private suspend fun picture(token: String, path: String): ByteArray? {
+        val builder = Request.Builder().url(baseUrl + path).get().header("Authorization", "Bearer $token")
         val (status, bytes) = withContext(Dispatchers.IO) {
             try {
                 http.newCall(builder.build()).execute().use { it.code to it.body.bytes() }

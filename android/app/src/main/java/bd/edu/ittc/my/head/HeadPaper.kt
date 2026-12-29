@@ -30,7 +30,9 @@ private fun headers() = listOf(say("Name"), say("Post"), say("Working days"), sa
 
 private fun numbers(p: HeadMonth.Row) = listOf(p.days, p.onTime, p.late, p.absent, p.leave, p.duty, p.lateMin)
 
-fun monthPdf(all: HeadMonth, college: String, logo: ByteArray?): ByteArray {
+private fun taskHeaders() = listOf(say("Name"), say("Tasks given"), say("On time"), say("Late"), say("Not yet"))
+
+fun monthPdf(all: HeadMonth, college: String, logo: ByteArray?, tasks: HeadTaskMonth? = null): ByteArray {
     val book = Pages(say("Staff attendance") + ", " + monthName(all.month))
     book.head(college, say("Staff attendance"), listOf(Portfolio.Fact(say("Month"), monthName(all.month)), Portfolio.Fact(say("Counted up to"), shortDate(all.to))), logo)
     val room = PAGE_WIDE - 2 * PAGE_SIDE
@@ -52,18 +54,23 @@ fun monthPdf(all: HeadMonth, college: String, logo: ByteArray?): ByteArray {
     table(listOf(118f, 66f) + List(7) { (room - 184f) / 7 }, headers(), all.people.map { p -> listOf(p.name, p.post) + numbers(p).map { digits("$it") } }, 1)
     book.gap(10f)
     table(listOf(150f) + List(5) { (room - 150f) / 5 }, hourHeaders(), all.people.map { listOf(it.name, span(it.insideMin), span(it.outsideMin), digits("${it.outs}"), digits("${it.early}"), digits("${it.noOut}")) }, -1)
+    if (tasks != null && tasks.people.isNotEmpty()) {
+        book.gap(10f)
+        table(listOf(150f) + List(4) { (room - 150f) / 4 }, taskHeaders(), tasks.people.map { listOf(it.name) + listOf(it.given, it.onTime, it.late, it.notYet).map { n -> digits("$n") } }, -1)
+    }
     return book.done()
 }
 
-/** Three sheets: the month's totals, every time in and out, and the leave of its year. */
-fun monthSheet(all: HeadMonth, times: HeadTimes, leaves: HeadLeaves): ByteArray = excel(
-    listOf(
+/** The month's totals, every time in and out, the leave of its year, and the tasks when there are any. */
+fun monthSheet(all: HeadMonth, times: HeadTimes, leaves: HeadLeaves, tasks: HeadTaskMonth? = null): ByteArray = excel(
+    listOfNotNull(
         "Month" to listOf(headers() + listOf(say("Absent, with leave"), say("Hours inside"), say("Hours outside"), say("Times out"), say("Left early"), say("No leaving"))) +
             all.people.map { listOf(it.name, it.post) + numbers(it) + listOf(it.absent + it.leave, hours(it.insideMin), hours(it.outsideMin), it.outs, it.early, it.noOut) },
         "In and out" to listOf(listOf(say("Day"), say("Name"), say("Time"), say("What"), say("How it is known"), say("Why"))) +
             times.times.map { listOf(it.day, it.name, it.at, kindName(it.kind), madeName(it.made, it.button), it.why.orEmpty()) },
         "Leave ${leaves.year}" to listOf(listOf(say("Name"), say("Post")) + listOf(say("Casual"), say("Medical")).flatMap { listOf(say("{0}, a year", it), say("{0}, taken", it), say("{0}, left", it)) }) +
             leaves.people.map { listOf(it.name, it.post) + listOf(it.casual, it.medical).flatMap { q -> listOf(q.due ?: "", q.taken, q.left ?: "") } },
+        tasks?.people?.takeIf { it.isNotEmpty() }?.let { people -> "Tasks" to listOf(taskHeaders()) + people.map { listOf(it.name, it.given, it.onTime, it.late, it.notYet) } },
     ),
 )
 
