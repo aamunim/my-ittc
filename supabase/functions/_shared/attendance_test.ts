@@ -8,7 +8,7 @@ const event = (over: Record<string, unknown> = {}, at = "2026-12-29T08:56:12+08:
     currentVerifyMode: "faceOrFpOrCardOrPw", ...over,
   },
 });
-const seen = { no: "7", name: 'Sample "T" Teacher', at: "2026-12-29T08:56:12" };
+const seen = { no: "7", name: 'Sample "T" Teacher', at: "2026-12-29T08:56:12", button: null };
 
 Deno.test("a face, as plain JSON: the time on the device's screen", () => {
   assertEquals(readEvents(JSON.stringify(event())), { punches: [seen], beat: false });
@@ -25,8 +25,15 @@ Deno.test("a face in a multipart body with a picture", () => {
 Deno.test("a face as XML", () => {
   const xml = `<EventNotificationAlert version="2.0"><dateTime>2026-12-29T17:01:00+06:00</dateTime><AccessControllerEvent>
     <majorEventType>5</majorEventType><subEventType>75</subEventType><name>A &amp; B</name><employeeNoString>12</employeeNoString>
+    <attendanceStatus>checkOut</attendanceStatus>
     </AccessControllerEvent></EventNotificationAlert>`;
-  assertEquals(readEvents(xml), { punches: [{ no: "12", name: "A & B", at: "2026-12-29T17:01:00" }], beat: false });
+  assertEquals(readEvents(xml), { punches: [{ no: "12", name: "A & B", at: "2026-12-29T17:01:00", button: "out" }], beat: false });
+});
+
+Deno.test("the button pressed on the device", () => {
+  const pressed = (attendanceStatus: unknown) => readEvents(JSON.stringify(event({ attendanceStatus }))).punches[0].button;
+  assertEquals(["checkIn", "checkOut", "breakOut", "breakIn", "overtimeIn", "overtimeOut"].map(pressed), ["in", "out", "break_out", "break_in", "in", "out"]);
+  assertEquals(["undefined", "", null, "toString", 3].map(pressed), [null, null, null, null, null]);
 });
 
 Deno.test("strangers and other events are nobody's attendance", () => {
@@ -59,5 +66,8 @@ Deno.test("what the app may ask", () => {
     { p_starts: "09:00", p_late_after: 10, p_ends: "17:00", p_weekly_off: [5] });
   assertEquals(actionArgs("save-hours", { late_after: "10" }), null);
   assertEquals(actionArgs("save-tell", { cut_off: "yes" }), null);
+  assertEquals(actionArgs("save-tell", { absent_at: "10:15", cut_off: true }),
+    { p_absent_at: "10:15", p_cut_off: true, p_out_min: null, p_early: null, p_no_out: null });
+  assertEquals(actionArgs("remove-time", { id: 5 }), { p_id: 5 });
   assertEquals(Object.hasOwn(ACTIONS, "receive"), false);
 });
