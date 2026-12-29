@@ -106,6 +106,12 @@ import bd.edu.ittc.my.util.say
 import bd.edu.ittc.my.util.shortDate
 import bd.edu.ittc.my.util.weekday
 import bd.edu.ittc.my.util.weekdayInShort
+import bd.edu.ittc.my.head.HeadInsight
+import bd.edu.ittc.my.head.HeadTrend
+import bd.edu.ittc.my.head.Sum
+import bd.edu.ittc.my.head.askInsight
+import bd.edu.ittc.my.head.askTrend
+import bd.edu.ittc.my.head.minuteClock
 import bd.edu.ittc.my.head.Look
 import bd.edu.ittc.my.head.Looks
 import bd.edu.ittc.my.head.askTimes
@@ -155,6 +161,7 @@ fun HeadScreen(vm: AppViewModel) {
                     is HeadPage.One -> OnePage(desk, page)
                     is HeadPage.Day -> OneDayPage(desk, page)
                     is HeadPage.Time -> TimePage(desk, page)
+                    is HeadPage.Insight -> InsightPage(desk, page)
                     is HeadPage.Correct -> CorrectPage(desk, page)
                     is HeadPage.Month -> MonthPage(desk, page, snack)
                     HeadPage.Settings -> SettingsPage(desk, vm)
@@ -561,6 +568,8 @@ private fun OnePage(desk: HeadDesk, page: HeadPage.One) {
                     if (inside > 0 || outs > 0) Text(listOf(say("{0} inside", span(inside)), if (outs == 1) say("went out once") else say("went out {0} times", outs)).joinToString(" · "), color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
                 }
                 SoftButton(say("Give leave or duty"), Modifier.padding(top = 14.dp).fillMaxWidth()) { desk.go(HeadPage.Correct(page.id, page.name, maxOf(one.today, page.month))) }
+                val trend = answer(desk, askTrend(page.id, page.month)).data as? HeadTrend
+                trend?.months?.filter { it.days > 0 }?.takeIf { it.size > 1 }?.let { Trend(it) }
                 val seen = one.days.filter { it.day <= one.today && (it.status != "off" || it.came != null) }.asReversed()
                 Heading(say("Came and left"))
                 if (seen.isEmpty()) {
@@ -929,6 +938,7 @@ private fun MonthPage(desk: HeadDesk, page: HeadPage.Month, snack: SnackbarHostS
                     }
                 }
                 Text(if (hours) say("Days without a time of leaving, and today until they leave, are not in the hours.") else say("The Excel file has every time in and out too."), color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
+                Box(Modifier.padding(top = 14.dp)) { Card(padding = 0) { SettingRow(say("What stands out")) { desk.go(HeadPage.Insight(now)) } } }
                 Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SoftButton(if (files.saving == "pdf") say("Saving…") else say("Save as PDF"), Modifier.weight(1f), strong = true, enabled = files.saving == null) {
                         files.save(SaveJob("pdf", monthFile(all, "pdf"), "application/pdf", "report") { monthPdf(all, brand.name ?: "MY ITTC", brand.logoBytes) })
@@ -937,6 +947,139 @@ private fun MonthPage(desk: HeadDesk, page: HeadPage.Month, snack: SnackbarHostS
                         files.save(SaveJob("xlsx", monthFile(all, "xlsx"), SHEET, "report") { monthSheet(all, desk.fetch(askTimes(now))) })
                     }
                 }
+            }
+        }
+    }
+}
+
+// What stands out.
+
+@Composable
+private fun InsightPage(desk: HeadDesk, page: HeadPage.Insight) {
+    val ask = askInsight(page.month)
+    val got = answer(desk, ask)
+    val all = got.data as? HeadInsight
+    val c = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize()) {
+        TopBar(say("What stands out"), say("From this month and the one before"), onBack = desk::back)
+        HeadBody(got, { desk.load(ask) }) {
+            if (all == null) return@HeadBody
+            Part {
+                val first = LocalDate.parse(page.month)
+                fun turn(to: LocalDate) = desk.swap(HeadPage.Insight(to.toString()))
+                Turner(monthName(page.month), say("The month before"), say("The next month"), { turn(first.minusMonths(1)) }, if (first.plusMonths(1).toString() <= all.today) ({ turn(first.plusMonths(1)) }) else null)
+                Spacer(Modifier.height(14.dp))
+                if (all.now.days == 0) return@Part Nothing(say("Nothing in this month."), AppIcons.Calendar)
+                Against(all.now, all.before)
+                if (all.weekdays.sumOf { it.days } >= 10) {
+                    Heading(say("By weekday"))
+                    Weekdays(all.weekdays)
+                }
+                @Composable
+                fun Finds(records: Boolean, none: String) {
+                    val people = all.people.map { p -> p to p.finds.filter { it.record == records }.mapNotNull { it.words } }.filter { it.second.isNotEmpty() }
+                    if (people.isEmpty()) return Card { Text(none, color = c.onSurfaceVariant, fontSize = 14.sp) }
+                    Card(padding = 0) {
+                        people.forEachIndexed { i, (one, words) ->
+                            if (i > 0) Rule()
+                            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { desk.go(HeadPage.One(one.id, one.name, page.month)) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(one.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp)
+                                    words.forEach { Text(it, color = c.onSurfaceVariant, fontSize = 14.sp, lineHeight = 19.sp) }
+                                }
+                                Icon(AppIcons.Next, contentDescription = null, Modifier.size(18.dp), tint = c.primary)
+                            }
+                        }
+                    }
+                }
+                Heading(say("Patterns"))
+                Finds(false, say("No pattern stands out."))
+                Heading(say("Records to look at"))
+                Finds(true, say("No record stands out."))
+                Text(say("These are signs, not proof. There may be a good reason: ask first."), color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
+            }
+        }
+    }
+}
+
+private fun percent(part: Int, of: Int) = if (of == 0) 0 else (part * 100 + of / 2) / of
+
+/** The month's numbers beside those of the one before. */
+@Composable
+private fun Against(now: Sum, before: Sum) {
+    val c = MaterialTheme.colorScheme
+    val old = before.takeIf { it.days > 0 }
+    Card(padding = 0) {
+        listOf(
+            Triple(say("On time"), digits("${percent(now.onTime, now.days)}%"), old?.let { digits("${percent(it.onTime, it.days)}%") }),
+            Triple(say("Late"), digits("${percent(now.late, now.days)}%"), old?.let { digits("${percent(it.late, it.days)}%") }),
+            Triple(say("Absent"), digits("${percent(now.absent, now.days)}%"), old?.let { digits("${percent(it.absent, it.days)}%") }),
+            Triple(say("Average arrival"), now.came?.let { minuteClock(it) } ?: "–", old?.came?.let { minuteClock(it) }),
+            Triple(say("Outside, a day"), now.outside?.let { span(it) } ?: "–", old?.outside?.let { span(it) }),
+        ).forEachIndexed { i, (what, value, was) ->
+            if (i > 0) Rule()
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(what, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(value, color = c.primary, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, lineHeight = 21.sp)
+                    if (was != null) Text(say("before: {0}", was), color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp)
+                }
+            }
+        }
+    }
+}
+
+/** How often someone is late or absent, by weekday; both on one scale. */
+@Composable
+private fun Weekdays(days: List<HeadInsight.Weekday>) {
+    val c = MaterialTheme.colorScheme
+    val most = days.maxOf { maxOf(percent(it.late, it.here), percent(it.absent, it.days)) }.coerceAtLeast(10)
+    @Composable
+    fun Bar(value: Int, colour: Color, ink: Color, name: String) = Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "$name ${digits("$value%")}" }, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { if (value > 0) Box(Modifier.fillMaxWidth(value / most.toFloat()).height(10.dp).clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)).background(colour)) }
+        Text(digits("$value%"), color = if (value == 0) c.onSurfaceVariant else ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.End, modifier = Modifier.clearAndSetSemantics {}.padding(start = 6.dp).widthIn(min = 36.dp))
+    }
+    Card {
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            listOf(say("Late") to LateFill, say("Absent") to Red).forEach { (name, colour) ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(11.dp).clip(RoundedCornerShape(3.dp)).background(colour))
+                    Text(name, color = c.onSurfaceVariant, fontSize = 13.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            days.filter { it.days > 0 }.forEach { d ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(weekday(d.dow), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp, modifier = Modifier.weight(0.42f))
+                    Column(Modifier.weight(0.58f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Bar(percent(d.late, d.here), LateFill, lateInk(), say("Late"))
+                        Bar(percent(d.absent, d.days), Red, c.error, say("Absent"))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One person's months, the newest first. */
+@Composable
+private fun Trend(months: List<Sum>) {
+    val c = MaterialTheme.colorScheme
+    Heading(say("Month by month"))
+    Card(padding = 0) {
+        months.asReversed().forEachIndexed { i, m ->
+            if (i > 0) Rule()
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(monthName(m.month), fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(end = 10.dp))
+                    if (m.came != null) Text(say("comes at {0}", minuteClock(m.came)), color = c.primary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                }
+                Text(
+                    listOfNotNull(say("late {0} of {1} days", m.late, m.days), say("absent {0}", m.absent), m.outside?.let { say("outside {0} a day", span(it)) }).joinToString(" · "),
+                    color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp,
+                )
             }
         }
     }
@@ -972,7 +1115,7 @@ private fun SettingsPage(desk: HeadDesk, vm: AppViewModel) {
     fun tell(to: Tell) {
         asking = ""
         problem = null
-        desk.send("save-tell", JsonObject(mapOf("absent_at" to (to.absentAt?.let { JsonPrimitive(it) } ?: JsonNull), "cut_off" to JsonPrimitive(to.cutOff), "out_min" to JsonPrimitive(to.outMin ?: 0), "early" to JsonPrimitive(to.early), "no_out" to JsonPrimitive(to.noOut))), { problem = it }, again)
+        desk.send("save-tell", JsonObject(mapOf("absent_at" to (to.absentAt?.let { JsonPrimitive(it) } ?: JsonNull), "cut_off" to JsonPrimitive(to.cutOff), "out_min" to JsonPrimitive(to.outMin ?: 0), "early" to JsonPrimitive(to.early), "no_out" to JsonPrimitive(to.noOut), "summary" to JsonPrimitive(to.summary))), { problem = it }, again)
     }
     fun looks(to: Looks) {
         asking = ""
@@ -1019,6 +1162,7 @@ private fun SettingsPage(desk: HeadDesk, vm: AppViewModel) {
                 }
                 Heading(say("Tell me"))
                 val t = all.tell ?: Tell()
+                val phone = desk.phone()
                 Card(padding = 0) {
                     SettingRow(say("Who is not here"), t.absentAt?.let { clock(it) } ?: say("Off")) { asking = "absent" }
                     Rule()
@@ -1028,9 +1172,22 @@ private fun SettingsPage(desk: HeadDesk, vm: AppViewModel) {
                     Rule()
                     Box(Modifier.padding(horizontal = 14.dp)) { Turn(say("Who has no time of leaving"), say("The next morning"), t.noOut) { tell(t.copy(noOut = it)) } }
                     Rule()
+                    Box(Modifier.padding(horizontal = 14.dp)) { Turn(say("The day in short"), say("After the office has ended"), t.summary) { tell(t.copy(summary = it)) } }
+                    Rule()
                     Box(Modifier.padding(horizontal = 14.dp)) { Turn(say("The device is cut off"), say("In office time"), t.cutOff) { tell(t.copy(cutOff = it)) } }
+                    if (phone != null) {
+                        Rule()
+                        SettingRow(say("Try news at once"), if (t.push) say("Works") else null) {
+                            asking = ""
+                            problem = null
+                            desk.send("test-push", body("token" to phone), { problem = it }, again)
+                        }
+                    }
                 }
-                Text(say("This phone tells you by a notification, up to 15 minutes later. A very strict battery saver can hold it back longer."), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
+                Text(
+                    if (phone != null && t.push) say("This phone is told at once while the device is online, else up to 15 minutes later.") else say("This phone tells you by a notification, up to 15 minutes later. A very strict battery saver can hold it back longer."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp),
+                )
                 Heading(say("This account"))
                 Card(padding = 0) {
                     SettingRow(say("Change password")) { desk.go(HeadPage.Password) }

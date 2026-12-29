@@ -8,6 +8,7 @@ import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.brand.Brand
 import bd.edu.ittc.my.brand.BrandStore
 import bd.edu.ittc.my.session.Auth
+import bd.edu.ittc.my.head.HeadPush
 import bd.edu.ittc.my.head.HeadWatch
 import bd.edu.ittc.my.learn.LearnClient
 import bd.edu.ittc.my.learn.LearnFiles
@@ -35,6 +36,7 @@ class MyIttcApp : Application() {
         Tongue.begin(look.getBoolean("bangla", false))
         Tongue.keep = { look.edit { putBoolean("bangla", it) } }
         crash.watch()
+        headPush.wake()
         background.launch { crash.tell(learn::crashed) }
     }
 
@@ -45,6 +47,7 @@ class MyIttcApp : Application() {
     /** The principal's sign-in, apart from a student's. */
     val headAuth by lazy { Auth(api, KeystoreSessionStore(this, "head")) }
     val headWatch by lazy { HeadWatch(this) }
+    val headPush by lazy { HeadPush(this) }
     val entry by lazy { KeystoreEntryStore(this) }
     val offline by lazy { KeystoreSnapshotStore(this) }
     val learn by lazy { LearnClient(BuildConfig.SITE_URL, "MyIttcApp/${BuildConfig.VERSION_NAME}") }

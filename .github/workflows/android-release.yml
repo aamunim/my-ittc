@@ -11,8 +11,8 @@ name: Android release
 # Secrets in the "production" environment (see docs/ci-cd.md):
 #   ANDROID_UPLOAD_KEYSTORE_BASE64, ANDROID_UPLOAD_STORE_PASSWORD,
 #   ANDROID_UPLOAD_KEY_ALIAS, ANDROID_UPLOAD_KEY_PASSWORD,
-#   PLAY_SERVICE_ACCOUNT_JSON (to upload), APP_API_URL; GOOGLE_SERVICES_JSON only once the app
-#   uses Firebase (push notifications)
+#   PLAY_SERVICE_ACCOUNT_JSON (to upload), APP_API_URL; GOOGLE_SERVICES_JSON (optional: news of
+#   staff attendance at once, through Firebase)
 
 on:
   workflow_dispatch:
@@ -103,7 +103,7 @@ jobs:
         run: |
           umask 077
           printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          # Only once the app uses Firebase (push notifications); until then there is none.
+          # Wakes the principal's phone (staff attendance); without it the app is built without that.
           if [[ -n "$GOOGLE_SERVICES_JSON" ]]; then printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json; fi
           echo "MY_ITTC_UPLOAD_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
 

@@ -22,6 +22,20 @@ val siteUrl: String = (System.getenv("MY_ITTC_SITE_URL") ?: localProps.getProper
     ?: "https://ittc.edu.bd").trimEnd('/')
 require(siteUrl.startsWith("https://")) { "MY_ITTC_SITE_URL must be an https:// address" }
 
+// Firebase (waking the principal's phone) from app/google-services.json, which CI writes and git
+// ignores; without the file the app goes without it. Read here: started by hand (HeadPush.kt).
+val firebase: Map<String, String> = file("google-services.json").takeIf { it.exists() }?.let { f ->
+    val all = groovy.json.JsonSlurper().parse(f) as Map<*, *>
+    val project = all["project_info"] as Map<*, *>
+    val ours = (all["client"] as List<*>).map { it as Map<*, *> }.firstOrNull { c ->
+        ((c["client_info"] as Map<*, *>)["android_client_info"] as Map<*, *>)["package_name"] == "bd.edu.ittc.my"
+    } ?: error("google-services.json is not for bd.edu.ittc.my")
+    mapOf(
+        "PROJECT" to "${project["project_id"]}", "SENDER" to "${project["project_number"]}",
+        "APP" to "${(ours["client_info"] as Map<*, *>)["mobilesdk_app_id"]}", "KEY" to "${((ours["api_key"] as List<*>)[0] as Map<*, *>)["current_key"]}",
+    )
+}.orEmpty()
+
 // Release signing from the environment only (CI writes the keystore; see docs/ci-cd.md).
 val uploadStore: String? = System.getenv("MY_ITTC_UPLOAD_STORE_FILE")
 
@@ -37,6 +51,7 @@ android {
         versionName = (findProperty("versionName") as String?) ?: "0.1.0"
         buildConfigField("String", "API_URL", "\"$apiUrl\"")
         buildConfigField("String", "SITE_URL", "\"$siteUrl\"")
+        for (name in listOf("PROJECT", "SENDER", "APP", "KEY")) buildConfigField("String", "FIREBASE_$name", "\"${firebase[name].orEmpty()}\"")
     }
 
     // The app is in Bangla (and English for the system's own text): drop the other languages the
@@ -110,6 +125,7 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
     implementation(libs.play.services.sms)
+    implementation(libs.firebase.messaging)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)

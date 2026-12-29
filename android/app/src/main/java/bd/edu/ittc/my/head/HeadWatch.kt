@@ -27,11 +27,12 @@ import bd.edu.ittc.my.session.SignedOut
 import bd.edu.ittc.my.util.clock
 import bd.edu.ittc.my.util.say
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.Json
 
-/** Tells the principal who is not there at the time they chose, and that the device is cut off. The phone asks the server itself. */
+/** Tells the principal of what they chose to hear. The phone asks the server itself, every 15 minutes and when it is woken ([HeadPush]). */
 class HeadWatch(private val context: Context) {
     private val prefs = context.getSharedPreferences("head-watch", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
@@ -61,6 +62,25 @@ class HeadWatch(private val context: Context) {
         prefs.edit { clear() }
     }
 
+    /** The summary of the day was told already. */
+    fun summed(today: String): Boolean = "$today summary" in prefs.getStringSet(NEWS, null).orEmpty()
+
+    /** Asks, and tells what is new. */
+    suspend fun ask(app: MyIttcApp) {
+        val ask = askDay(null)
+        try {
+            val day = app.headAuth.call { app.api.head(it, ask.action, ask.body, ask.kind) }
+            tell(day, day.now ?: LocalTime.now(ZoneId.of("Asia/Dhaka")).toString().take(5))
+        } catch (_: SignedOut) {
+            stop()
+            app.headPush.stop()
+        } catch (_: ApiException) {
+            // The next time asks again.
+        }
+    }
+
+    /** One at a time: woken while it asks by itself, it would tell twice. */
+    @Synchronized
     fun tell(day: HeadDay, at: String) {
         day.tell?.let { learn(HeadRules(day.hours, it)) }
         val from = day.tell?.absentAt
@@ -75,7 +95,7 @@ class HeadWatch(private val context: Context) {
         }
         // Once each; what was told of earlier days is forgotten.
         val before = prefs.getStringSet(NEWS, null).orEmpty().filter { it.startsWith(day.today) }.toSet()
-        val now = inOutNews(day, at).filter { "${day.today} ${it.key}" !in before && show(it.tag, it.title, it.text) }
+        val now = (inOutNews(day, at) + listOfNotNull(summaryNews(day, at))).filter { "${day.today} ${it.key}" !in before && show(it.tag, it.title, it.text) }
         if (now.isNotEmpty()) prefs.edit { putStringSet(NEWS, before + now.map { "${day.today} ${it.key}" }) }
         val device = day.device ?: return
         if (device.state != "cut_off") {
@@ -86,7 +106,7 @@ class HeadWatch(private val context: Context) {
         }
     }
 
-    private fun show(tag: String, title: String, text: String): Boolean {
+    fun show(tag: String, title: String, text: String): Boolean {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "Staff attendance", NotificationManager.IMPORTANCE_DEFAULT))
         val open = Intent(context, MainActivity::class.java).setAction("head.$tag").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -119,18 +139,12 @@ class HeadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val app = applicationContext as MyIttcApp
         if (!app.headAuth.signedIn) {
             app.headWatch.stop()
+            app.headPush.stop()
             return Result.success()
         }
         val now = LocalDateTime.now(ZoneId.of("Asia/Dhaka"))
-        if (!worthAsking(app.headWatch.rules, now, app.headWatch.told)) return Result.success()
-        val ask = askDay(null)
-        try {
-            app.headWatch.tell(app.headAuth.call { app.api.head(it, ask.action, ask.body, ask.kind) }, now.toLocalTime().toString().take(5))
-        } catch (_: SignedOut) {
-            app.headWatch.stop()
-        } catch (_: ApiException) {
-            // The next time asks again.
-        }
+        if (!worthAsking(app.headWatch.rules, now, app.headWatch.told, app.headWatch.summed(now.toLocalDate().toString()))) return Result.success()
+        app.headWatch.ask(app)
         return Result.success()
     }
 }
