@@ -126,6 +126,77 @@ select tests.throws($$select public.attendance_day()$$, 'permission denied%', 'a
 select tests.logout();
 select tests.eq((select count(*) from public.audit_log where table_name like 'attendance%' and table_name <> 'attendance_viewers'), 0::bigint, 'no attendance in the panel''s log');
 
+-- In and out, with the buttons and without. Yesterday, office 09:00 to 17:00.
+delete from public.attendance_hours where from_day > '2000-01-01';
+select tests.eq(public.attendance_receive(repeat('a', 64), (select jsonb_agg(jsonb_build_object('no', x.no, 'at', (n.today - 1) + x.at::time, 'button', x.b))
+  from (values ('21', '08:55:10', 'in'), ('21', '08:56:20', null), ('21', '11:10:00', 'break_out'), ('21', '11:42:00', 'break_in'),
+    ('21', '13:15:00', 'break_out'), ('21', '14:00:00', null), ('21', '17:04:30', 'out'),
+    ('22', '09:00:00', null), ('22', '12:00:00', null), ('22', '12:30:00', null), ('22', '16:20:00', null),
+    ('23', '08:58:00', 'in'), ('23', '12:50:00', 'break_out'), ('23', '13:35:00', 'nonsense'),
+    ('25', '09:00:00', null), ('25', '13:00:00', null), ('25', '17:10:00', null),
+    ('24', '09:00:00', null), ('24', '09:01:00', 'out')) x(no, at, b)), false), 19, 'with buttons') from n;
+select tests.login('00000000-0000-0000-0000-000000000531', 'aal1');
+select public.attendance_save_person(null, 'P' || i, '', null, i::text) from generate_series(21, 25) i;
+create temp table q as select (x ->> 'id')::uuid as id, x ->> 'name' as name from jsonb_array_elements(public.attendance_settings() -> 'people') x;
+create function pg_temp.kinds(p_name text, p_day date) returns text language sql as $$
+  select string_agg((t ->> 'kind') || case t ->> 'made' when 'guess' then '?' when 'principal' then '!' else '' end, ' ' order by o)
+  from q, jsonb_array_elements(public.attendance_person(q.id, p_day) -> 'days') d, jsonb_array_elements(d -> 'times') with ordinality x(t, o)
+  where q.name = p_name and (d ->> 'day')::date = p_day $$;
+select tests.eq(pg_temp.kinds('P21', today - 1), 'came out back out back? left', 'the buttons, and a guess where there is none') from n;
+select tests.eq(pg_temp.row_of('P21', today - 1) ->> 'inside_min', '412', 'inside') from n;
+select tests.eq(pg_temp.row_of('P21', today - 1) ->> 'outside_min', '77', 'outside') from n;
+select tests.eq(pg_temp.row_of('P21', today - 1) ->> 'outs', '2', 'the leaving is not one of them') from n;
+select tests.eq(pg_temp.row_of('P21', today - 1) -> 'early_min', 'null'::jsonb, 'not early') from n;
+select tests.eq(pg_temp.kinds('P22', today - 1), 'came? out? back? left?', 'no buttons at all') from n;
+select tests.eq(pg_temp.row_of('P22', today - 1) ->> 'early_min', '40', 'left early') from n;
+select tests.eq(pg_temp.kinds('P25', today - 1), 'came? out? left?', 'after the office has ended, leaving') from n;
+select tests.eq(pg_temp.kinds('P23', today - 1), 'came out back?', 'forgot when leaving') from n;
+select tests.eq(pg_temp.row_of('P23', today - 1) ->> 'no_out', 'true', 'no time of leaving') from n;
+select tests.eq(pg_temp.row_of('P23', today - 1) -> 'inside_min', 'null'::jsonb, 'so no hours') from n;
+select tests.eq(public.attendance_day() -> 'no_out' -> 'names', '["P23", "Sample Teacher"]'::jsonb, 'told the next day');
+select tests.eq(pg_temp.kinds('P24', today - 1), 'left', 'a button pressed at the second look is what was meant') from n;
+select tests.eq(pg_temp.row_of('P24', today - 1) ->> 'status', 'on_time', 'was here, though nobody saw them come') from n;
+
+-- The principal adds a time, or says what a record was.
+select tests.throws(format('select public.attendance_add_time(%L, %L, ''17:00'', ''out'', '' '')', id, today - 1), 'reason_needed', 'a reason') from q, n where name = 'P23';
+select tests.throws(format('select public.attendance_add_time(%L, %L, ''17:00'', ''home'', ''x'')', id, today - 1), 'invalid_request', 'one of four') from q, n where name = 'P23';
+select tests.throws(format('select public.attendance_add_time(%L, %L, ''17:00'', ''out'', ''x'')', id, today + 1), 'invalid_day', 'not tomorrow') from q, n where name = 'P23';
+select tests.throws(format('select public.attendance_add_time(%L, %L, ''17:00'', ''out'', ''x'')', id, today - 9), 'invalid_day', 'not before they came to the list') from q, n where name = 'P23';
+select public.attendance_add_time(id, today - 1, '17:00', 'out', 'Forgot') from q, n where name = 'P23';
+select tests.eq(pg_temp.kinds('P23', today - 1), 'came out back? left!', 'added') from n;
+select tests.eq(pg_temp.row_of('P23', today - 1) ->> 'inside_min', '437', 'and the hours are whole') from n;
+select tests.eq((pg_temp.row_of('P23', today - 1) ->> 'corrected') || (pg_temp.row_of('P23', today - 1) ->> 'marked'), 'truefalse', 'shown as corrected') from n;
+select public.attendance_add_time(id, today - 1, '12:00', 'out', 'Went home') from q, n where name = 'P22';
+select tests.eq(pg_temp.kinds('P22', today - 1), 'came? out! back? left?', 'in place of the record of that minute') from n;
+select tests.eq(jsonb_array_length(public.attendance_times(today - 1) -> 'times') > 13, true, 'every time of the month') from n;
+select public.attendance_remove_time((select (t ->> 'added')::bigint from jsonb_array_elements(public.attendance_times(today - 1) -> 'times') t where t ->> 'why' = 'Forgot')) from n;
+select tests.eq(pg_temp.kinds('P23', today - 1), 'came out back?', 'taken back') from n;
+select tests.throws($$select public.attendance_remove_time(0)$$, 'not_found', 'no such time');
+select public.attendance_mark(id, today - 1, null, 'present', '08:50', '16:00', 'All wrong') from q, n where name = 'P22';
+select tests.eq(pg_temp.kinds('P22', today - 1), 'came! out! back? left!', 'a corrected day keeps what lies between') from n;
+select tests.eq((x ->> 'outs') || ' ' || (x ->> 'early') || ' ' || (x ->> 'no_out') || ' ' || (x ->> 'inside_min'), '2 0 0 412', 'the month adds up')
+  from n, jsonb_array_elements(public.attendance_month(today - 1) -> 'people') x where x ->> 'name' = 'P21';
+
+-- Today, still going on (nothing to see just after midnight).
+select tests.logout();
+insert into public.attendance_hours select today, '00:01', 0, '23:59', '{}' from n;
+insert into public.attendance_punches (device_no, at, button) select '21', now - interval '3 hours', 'in' from n where now::time > '04:00';
+insert into public.attendance_punches (device_no, at, button) select '21', now - interval '1 hour', 'break_out' from n where now::time > '04:00';
+select tests.login('00000000-0000-0000-0000-000000000531', 'aal1');
+select tests.eq((x ->> 'state') || ' ' || (x ->> 'outs') || ' ' || (x ->> 'inside_min') || ' ' || ((x ->> 'outside_min')::int between 59 and 62) || ' ' || (x ->> 'no_out') || (x ->> 'out_since'),
+  'out 1 120 true false' || to_char(now - interval '1 hour', 'HH24:MI'), 'out for an hour now') from n, lateral pg_temp.row_of('P21', today) x where now::time > '04:00' and now::time < '23:59';
+
+-- The settings of it.
+select public.attendance_save_looks(0, false);
+select tests.eq(pg_temp.kinds('P21', today - 1), 'came seen? out back out seen? left', 'without guessing') from n;
+select tests.throws($$select public.attendance_save_looks(31, true)$$, 'invalid_request', 'half an hour at most');
+select public.attendance_save_looks(2, true);
+select public.attendance_save_tell('10:15', true, 0, false, false);
+select public.attendance_save_tell('10:20', true);
+select tests.eq(public.attendance_settings() -> 'tell', '{"absent_at": "10:20", "cut_off": true, "out_min": null, "early": false, "no_out": false}'::jsonb, 'an older app changes only what it knows');
+select tests.logout();
+update public.attendance_device set tell_out_min = 45, tell_early = true, tell_no_out = true;
+
 delete from public.attendance_people;
 delete from public.attendance_punches;
 delete from public.attendance_viewers;

@@ -1,14 +1,21 @@
 // Staff attendance: what the face terminal's messages say (attendance-in), and what the
 // principal's app may ask (app-api). Pure functions, tested in attendance_test.ts.
 
-export type Punch = { no: string; name: string; at: string };
+// button: the key pressed on the device before showing the face, if any.
+export type Button = "in" | "out" | "break_out" | "break_in";
+export type Punch = { no: string; name: string; at: string; button: Button | null };
 
 // Hikvision's access control events: major 5 is "event", and these minors say that someone was let
 // in by card, fingerprint, face, PIN or a mix of them. The rest (a stranger's face, an expired
 // card, a door left open) are nobody's attendance.
 const PASSED = new Set([1, 2, 38, 40, 43, 46, 54, 57, 60, 63, 66, 69, 72, 75, 77, 101]);
 
-type Fields = { major: unknown; minor: unknown; no: unknown; name: unknown; at: unknown };
+// "Attendance Status" on the device. "undefined" is its word for none.
+const BUTTONS: Record<string, Button> = {
+  checkin: "in", checkout: "out", breakout: "break_out", breakin: "break_in", overtimein: "in", overtimeout: "out",
+};
+
+type Fields = { major: unknown; minor: unknown; no: unknown; name: unknown; at: unknown; status: unknown };
 
 function punch(f: Fields): Punch | null {
   if (Number(f.major) !== 5 || !PASSED.has(Number(f.minor))) return null;
@@ -17,7 +24,7 @@ function punch(f: Fields): Punch | null {
   // The time on the device's own screen: its time zone setting is often left wrong.
   const at = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)/.exec(String(f.at ?? ""));
   const real = at !== null && !Number.isNaN(Date.parse(`${at[1]}T${at[2]}Z`));
-  return { no, name: String(f.name ?? "").trim().slice(0, 100), at: real ? `${at[1]}T${at[2]}` : "1970-01-01T00:00:00" };
+  return { no, name: String(f.name ?? "").trim().slice(0, 100), at: real ? `${at[1]}T${at[2]}` : "1970-01-01T00:00:00", button: BUTTONS[String(f.status ?? "").trim().toLowerCase()] ?? null };
 }
 
 // Every whole JSON object in a text that also holds other things (the parts of a multipart body,
@@ -77,6 +84,7 @@ export function readEvents(text: string): { punches: Punch[]; beat: boolean } {
       no: tag(m[0], "employeeNoString") ?? tag(m[0], "employeeNo"),
       name: tag(m[0], "name"),
       at: tag(m[0], "dateTime"),
+      status: tag(m[0], "attendanceStatus"),
     });
   }
   if (all.length === 0 && text.includes('"AccessControllerEvent"')) {
@@ -84,7 +92,7 @@ export function readEvents(text: string): { punches: Punch[]; beat: boolean } {
       const a = o.AccessControllerEvent as Record<string, unknown> | undefined;
       if (!a || typeof a !== "object") continue;
       events++;
-      all.push({ major: a.majorEventType, minor: a.subEventType, no: a.employeeNoString ?? a.employeeNo, name: a.name, at: o.dateTime });
+      all.push({ major: a.majorEventType, minor: a.subEventType, no: a.employeeNoString ?? a.employeeNo, name: a.name, at: o.dateTime, status: a.attendanceStatus });
     }
   }
   return { punches: all.map(punch).filter((p) => p !== null), beat: events === 0 };
@@ -109,10 +117,14 @@ export const ACTIONS: Record<string, Record<string, (v: unknown) => boolean>> = 
   "day": { day: text },
   "month": { month: text },
   "person": { person: text, month: text },
+  "times": { month: text },
+  "add-time": { person: text, day: text, at: text, button: text, why: text },
+  "remove-time": { id: whole },
   "mark": { person: text, from: text, to: text, kind: text, came: text, went: text, why: text },
   "settings": {},
   "save-hours": { starts: text, late_after: whole, ends: text, weekly_off: days },
-  "save-tell": { absent_at: text, cut_off: flag },
+  "save-looks": { once_min: whole, guess: flag },
+  "save-tell": { absent_at: text, cut_off: flag, out_min: whole, early: flag, no_out: flag },
   "save-holiday": { from: text, to: text, title: text },
   "save-person": { id: text, name: text, post: text, phone: text, device_no: text },
   "remove-person": { id: text },

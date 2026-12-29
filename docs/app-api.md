@@ -243,18 +243,26 @@ Not for students, staff or teachers: every route but `login` answers `not_princi
 
 | Route | Body | Data |
 |---|---|---|
-| `day` | `day` (today when left out) | `day`, `today`, `off_why`, `hours`, `device`, `tell`, `people` with `status`, `came`, `went`, `late_min`, `corrected`, `why`, `until` |
-| `month` | `month` (any day in it) | each person's `days`, `on_time`, `late`, `absent`, `leave`, `duty`, `late_min`, up to today |
-| `person` | `person`, `month` | the person, and `days` as in `day` |
+| `day` | `day` (today when left out) | `day`, `today`, `off_why`, `hours`, `device`, `tell`, `now`, `no_out` (who had no time of leaving on the last day before today), `people` with `status`, `came`, `went`, `late_min`, `corrected`, `why`, `until`, `marked`, `inside_min`, `outside_min`, `outs`, `early_min`, `state`, `out_since`, `no_out` |
+| `month` | `month` (any day in it) | each person's `days`, `on_time`, `late`, `absent`, `leave`, `duty`, `late_min`, `inside_min`, `outside_min`, `outs`, `early`, `no_out`, up to today |
+| `times` | `month` | every time in and out of everyone, with `name` and `day` |
+| `person` | `person`, `month` | the person, and `days` as in `day`, each with its `times`: `at`, `kind`, `button`, `made`, `why`, `added` |
+| `add-time` | `person`, `day`, `at`, `button` (`in`, `out`, `break_out`, `break_in`), `why` | a missed time, or what the record of that minute was |
+| `remove-time` | `id` (a time's `added`) | |
 | `mark` | `person`, `from`, `to`, `kind`, `came`, `went`, `why` | `kind`: `present`, `leave`, `duty`, or `device` to take a correction back |
 | `settings` | | `hours`, `holidays`, `people`, `tell`, `device`, and `unknown`: numbers the device sent that are nobody's |
 | `save-hours` | `starts`, `late_after`, `ends`, `weekly_off` (0 Sunday to 6 Saturday) | counts from today; the days before keep theirs |
-| `save-tell` | `absent_at`, `cut_off` | |
+| `save-tell` | `absent_at`, `cut_off`, `out_min` (0: off), `early`, `no_out` | the last three stay as they are when left out |
+| `save-looks` | `once_min`, `guess` | |
 | `save-holiday` | `from`, `to`, `title` (left out: the holiday is taken away) | |
 | `save-person` | `id` (left out: a new one), `name`, `post`, `phone`, `device_no` | |
 | `remove-person` | `id` | the days until now stay in the reports |
 
 - `status`: `on_time`, `late`, `duty` (outside work), `leave`, `absent`, `off` (a holiday), `waiting` (today, not seen yet), `ahead` (still to come).
+- `kind` of a time: `came`, `out`, `back`, `left`, or `seen` (no button, with guessing off). `made`: `button`, `guess` (no button was pressed: taken as the other of the one before) or `principal`. The device's own record is never changed.
+- `inside_min` and `outside_min` are null when a day has no time of coming or leaving; today they count until now. `state`, today only: `in`, `out` or `left`.
+- The last time out is the leaving when Check Out was pressed, or the office has ended, or (without a button) the day is over.
+- `early_min`: left before the end by more than the minutes allowed for being late.
 - `device.state`: `ok`, `cut_off`, `quiet` (it sends only when someone comes, so silence says nothing) or `none`.
 
 ## The LMS's pages as data
