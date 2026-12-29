@@ -72,23 +72,35 @@ private class Reader(private val context: Context) {
     var problem by mutableStateOf<String?>(null)
         private set
     private var voice: TextToSpeech? = null
+    private var ready = false
 
+    /** Reads [text], or stops when it is being read. */
     fun press(text: String) {
         problem = null
-        if (reading != null) return stop()
+        if (reading == text) return stop()
         reading = text
-        voice?.let { return read(it, text) }
-        var made: TextToSpeech? = null
-        made = TextToSpeech(context.applicationContext) { status ->
-            val ready = made
-            if (status == TextToSpeech.SUCCESS && ready != null) read(ready, text) else fail()
-        }
-        voice = made
+        val made = voice
+        if (made == null) {
+            voice = TextToSpeech(context.applicationContext) { status ->
+                // What was asked for last is read then.
+                ready = status == TextToSpeech.SUCCESS
+                val now = reading
+                val with = voice
+                if (!ready || with == null) failed() else if (now != null) read(with, now)
+            }
+            // A phone without any voice says so before the line above is done.
+            if (reading == null) close()
+        } else if (ready) read(made, text)
+    }
+
+    private fun failed() {
+        voice?.shutdown()
+        voice = null
+        ready = false
+        fail()
     }
 
     private fun read(with: TextToSpeech, text: String) {
-        // Stopped before the voice was ready.
-        if (reading != text) return
         val bangla = text.any { it in 'ঀ'..'৿' }
         val known = with.setLanguage(if (bangla) Locale.forLanguageTag("bn-BD") else Locale.ENGLISH)
         if (known < TextToSpeech.LANG_AVAILABLE && (!bangla || with.setLanguage(Locale.forLanguageTag("bn-IN")) < TextToSpeech.LANG_AVAILABLE)) return fail()
@@ -119,6 +131,7 @@ private class Reader(private val context: Context) {
     fun close() {
         voice?.shutdown()
         voice = null
+        ready = false
     }
 }
 
