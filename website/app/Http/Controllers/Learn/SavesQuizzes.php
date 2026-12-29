@@ -35,6 +35,10 @@ trait SavesQuizzes
             throw ValidationException::withMessages(['questions' => __('Please choose its questions.')]);
         }
         $wasSeen = $quiz->exists && $quiz->is_published;
+        if ($begun) {
+            // Whose time had run out before this change stays finished.
+            Attempt::settle(Attempt::where('quiz_id', $quiz->id));
+        }
         DB::transaction(function () use ($quiz, $data, $request, $begun, $subject, $ids) {
             $quiz->fill(['title' => $data['title'] ?? '', 'title_en' => $data['title_en'] ?? null, 'opens_at' => $data['opens_at'], 'closes_at' => $data['closes_at'],
                 'tells_now' => $request->boolean('tells_now'), 'counts' => $request->boolean('counts'), 'is_published' => $request->boolean('is_published')]);
@@ -42,7 +46,11 @@ trait SavesQuizzes
             if (! $begun) {
                 $quiz->fill(['subject_id' => $subject->id, 'batch_id' => $data['batch_id'] ?? null, 'minutes' => $data['minutes'] ?? null, 'draws' => $data['draws'] ?? null]);
             }
+            $moved = $quiz->isDirty('closes_at');
             $quiz->save();
+            if ($begun && $moved) {
+                $quiz->endAgain();
+            }
             if (! $begun) {
                 $quiz->questions()->sync($ids);
             }

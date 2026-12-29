@@ -14,7 +14,7 @@ class PageLanguage
     public const STAFF = 'staff_language';
 
     // Addresses that are the same for both.
-    private const SHARED = '~^/(?:bn|staff|storage|css|js|img|fonts|vendor|sitemap\.xml|robots\.txt)(?:/|$)~';
+    private const SHARED = '~^/(?:bn|staff|storage|css|js|img|fonts|vendor|count|sitemap\.xml|robots\.txt)(?:/|$)~';
 
     public function handle(Request $request, Closure $next): Response
     {

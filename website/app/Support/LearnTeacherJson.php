@@ -236,7 +236,7 @@ class LearnTeacherJson extends LearnJson
             self::field('check', 'is_published', __('Trainees see it'), $z->is_published),
             ...($d['begun'] ? [] : [self::field('pick', 'questions', __('Its questions'), help: $d['groups']->isEmpty() ? __('This subject has no questions in the bank yet.') : null) + [
                 'groups' => $d['groups']->map(fn ($all, $name) => ['title' => $name, 'rows' => self::list($all, fn ($q) => ['id' => $q->id, 'name' => $q->body])])->values(), 'picked' => $d['picked']]]),
-        ], $z->exists ? ["learn/quizzes/$z->id", __('Delete the quiz')] : null, $d['begun'] ? __('Someone has taken it already, so its questions, time and batch stay as they are.') : null, $of->t('name'));
+        ], $z->exists ? ["learn/quizzes/$z->id", __('Delete the quiz')] : null, $d['begun'] ? __('Someone has taken it already, so its questions, minutes and batch stay as they are. When you change when it closes, those who are taking it now get that too.') : null, $of->t('name'));
     }
 
     protected static function pageBank(array $d): array
@@ -379,7 +379,7 @@ class LearnTeacherJson extends LearnJson
     protected static function task(Task $t): array
     {
         return self::row(['task', $t->id], $t->t('title'), collect([$t->subject->t('name'), $t->batch?->label(), $t->left(), $t->draft_count ? __(':n to publish', ['n' => Local::digits($t->draft_count)]) : null, $t->is_published ? null : __('Hidden')])->filter()->join(', '),
-            $t->new_count ? [__(':n to mark', ['n' => Local::digits($t->new_count)]), 'y'] : [__(':n papers', ['n' => Local::digits($t->papers_count)]), ''], $t->subject);
+            $t->new_count ? [__(':n to mark', ['n' => Local::digits($t->new_count)]), 'y'] : [trans_choice(':n paper|:n papers', $t->papers_count, ['n' => Local::digits($t->papers_count)]), ''], $t->subject);
     }
 
     protected static function quiz(Quiz $z): array

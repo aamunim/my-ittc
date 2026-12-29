@@ -756,7 +756,7 @@
     "Smaller": "ছোট",
     "Some parts are closed until it is paid.": "টাকা না দেওয়া পর্যন্ত কিছু অংশ বন্ধ।",
     "Some questions have no answer yet. Finish anyway?": "কিছু প্রশ্নের উত্তর দেননি। তবু শেষ করবেন?",
-    "Someone has taken it already, so its questions, time and batch stay as they are.": "কেউ কুইজটা দিয়ে ফেলেছেন, তাই প্রশ্ন, সময় আর ব্যাচ বদলানো যাবে না।",
+    "Someone has taken it already, so its questions, minutes and batch stay as they are. When you change when it closes, those who are taking it now get that too.": "কেউ কুইজটা দিয়ে ফেলেছেন, তাই প্রশ্ন, মিনিট আর ব্যাচ বদলানো যাবে না। বন্ধ হওয়ার সময় বদলালে যাঁরা এখন দিচ্ছেন, তাঁরাও সেই সময় পাবেন।",
     "Someone has taken it, so it cannot be deleted. You can hide it.": "কেউ কুইজটা দিয়েছেন, তাই মোছা যাবে না। চাইলে লুকিয়ে রাখুন।",
     "Someone with the same name in the same session is not added again.": "একই সেশনে একই নাম আগে থেকে থাকলে সেটা আবার যোগ হবে না।",
     "Something went wrong": "কিছু একটা সমস্যা হয়েছে",

@@ -454,7 +454,7 @@ class Sheet(val text: String) {
 
 /** What a form is answered with: words to show, and the page it leads to. */
 @Serializable
-data class Done(val ok: String? = null, val notice: String? = null, val to: String? = null)
+data class Done(val ok: String? = null, val notice: String? = null, val to: String? = null, val left: Int? = null)
 
 /** What the website found wrong in a form (422). */
 @Serializable

@@ -2,6 +2,8 @@ package bd.edu.ittc.my
 
 import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.Login
+import bd.edu.ittc.my.api.Session
+import bd.edu.ittc.my.learn.Later
 import bd.edu.ittc.my.learn.LearnClient
 import bd.edu.ittc.my.learn.MemoryLearnStore
 import bd.edu.ittc.my.learn.MemoryOfficeStore
@@ -19,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -203,5 +206,19 @@ class EntryTest {
         vm.notMe()
         assertEquals(Screen.OfficeEntry(), vm.screen.value)
         assertEquals(mapOf(Name.Roll to "ITTC-1"), entries.entry.names)
+    }
+
+    @Test fun `points a teacher gave without internet outlive a student's visit`() = runBlocking {
+        serve { _, _ -> null }
+        val waiting = listOf(Later(1, "learn/teaching/observe/3/9", JsonObject(emptyMap())))
+        val lms = MemoryLearnStore().apply { owner = "01700000000"; later = waiting }
+        val api = ApiClient(server.url("/api").toString())
+        val vm = AppViewModel(api, Auth(api, MemorySessionStore(Session("a", "r", Long.MAX_VALUE / 2))), 1, learnStore = lms, now = { time })
+        vm.signOut()
+        until { lms.cleared > 0 }
+        assertEquals("01700000000" to waiting, lms.owner to lms.later)
+        // The teacher's own signing out ends them, as it says.
+        lms.clear()
+        assertEquals("" to emptyList<Later>(), lms.owner to lms.later)
     }
 }

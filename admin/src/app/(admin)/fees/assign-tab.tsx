@@ -1,4 +1,5 @@
 import { Card, btn, inputClass } from "@/components/ui";
+import { chunks } from "@/lib/course-overview";
 import { bnNumber, taka } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { plural, say } from "@/lib/say";
@@ -74,17 +75,22 @@ export async function AssignTab({ editable, course, batch }: { editable: boolean
   for (const r of [batches, list, plans, gaps, ruleRows]) if (r.error) throw new Error(r.error.message);
   const rules = ruleRows.data ?? [];
   const planIds = (plans.data ?? []).map((p) => p.id);
+  const rows = list.data ?? [];
+  // Only of those shown, some at a time: the database gives at most 1,000 rows at once.
   const has = planIds.length
-    ? await supabase.from("student_fee_plans").select("student_id, fee_plan_id").in("fee_plan_id", planIds).limit(5000)
-    : { data: [], error: null };
-  if (has.error) throw new Error(has.error.message);
+    ? await Promise.all(
+        chunks(rows.slice(0, LIMIT).map((s) => s.id)).map((ids) =>
+          supabase.from("student_fee_plans").select("student_id, fee_plan_id").in("fee_plan_id", planIds).in("student_id", ids),
+        ),
+      )
+    : [];
+  for (const r of has) if (r.error) throw new Error(r.error.message);
 
   const planName = new Map((plans.data ?? []).map((p) => [p.id, p.name]));
   const batchName = new Map((batches.data ?? []).map((b) => [b.id, b.name]));
   const plansOf = new Map<string, string[]>();
-  for (const r of has.data ?? []) plansOf.set(r.student_id, [...(plansOf.get(r.student_id) ?? []), planName.get(r.fee_plan_id) ?? "?"]);
+  for (const r of has.flatMap((x) => x.data ?? [])) plansOf.set(r.student_id, [...(plansOf.get(r.student_id) ?? []), planName.get(r.fee_plan_id) ?? "?"]);
   const otherCourse = new Set((gaps.data ?? []).map((g) => g.student_id));
-  const rows = list.data ?? [];
 
   const shown: AssignStudent[] = rows.slice(0, LIMIT).map((s) => ({
     id: s.id,

@@ -76,6 +76,7 @@ select tests.eq((public.reissue_receipt(tests.id('rs_p1'), 'wrong student', test
   tests.id('rs_new'), 'a resent form gives the same receipt');
 select tests.throws($$select public.reissue_receipt(tests.id('rs_p1'), 'again', tests.id('rs_b'), 500, 'cash')$$, 'already_reissued', 'only one correction');
 select tests.throws($$select public.reissue_receipt(tests.id('rs_new'), 'x', tests.id('rs_b'), 500, 'cash')$$, 'cannot_approve_own_receipt', 'not one''s own receipt');
+select tests.throws($$select public.cancel_receipt_now(tests.id('rs_new'), 'x')$$, 'cannot_approve_own_receipt', 'nor cancel at once what one corrected oneself');
 select tests.logout();
 
 select tests.ok((select cancelled_at is not null and cancel_reason = 'wrong student' from public.receipts where id = tests.id('rs_p1')), 'the wrong receipt stays, cancelled');
@@ -90,6 +91,11 @@ select tests.eq((select balance from public.student_balances where student_id = 
 -- Already cancelled by approval: whoever takes payments issues the right one.
 select tests.login('00000000-0000-0000-0000-0000000000a2');
 select tests.keep('rs_req', public.request_receipt_cancel(tests.id('rs_p2'), 'amount typed wrong'));
+select tests.keep('rs_req2', public.request_receipt_cancel(tests.id('rs_new'), 'not sure'));
+select tests.logout();
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+select tests.throws($$select public.decide_approval(tests.id('rs_req2'), true)$$, 'cannot_approve_own_receipt', 'nor approve cancelling what one corrected oneself');
+select public.decide_approval(tests.id('rs_req2'), false, 'it is right');
 select tests.logout();
 select tests.login('00000000-0000-0000-0000-0000000000a3');
 select public.decide_approval(tests.id('rs_req'), true);

@@ -26,7 +26,7 @@ export type FlagInput = {
   balance: number;
   recentDirect: number; // discounts and charges taken back without approval, last 30 days
   otherPending: number; // this student's other requests still waiting
-  receipt: { receivedAt: string; receivedBy: string | null } | null;
+  receipt: { receivedAt: string; receivedBy: string | null; reissuedBy?: string | null } | null;
   now: Date;
 };
 
@@ -192,12 +192,12 @@ export function kindFilter(raw: unknown): ApprovalKind | "flagged" | null {
 // Most requests approved together in one go.
 export const BULK_APPROVE_MAX = 50;
 
-// A refund or cancel of a receipt this person took themselves: someone else must approve it.
+// A refund or cancel of a receipt this person took or corrected themselves: someone else must approve it.
 export function isOwnReceipt(
-  item: { kind: string; receipt: { receivedBy: string | null } | null },
+  item: { kind: string; receipt: { receivedBy: string | null; reissuedBy?: string | null } | null },
   userId: string,
 ): boolean {
-  return (item.kind === "refund" || item.kind === "cancel_receipt") && !!item.receipt?.receivedBy && item.receipt.receivedBy === userId;
+  return (item.kind === "refund" || item.kind === "cancel_receipt") && !!item.receipt && (item.receipt.receivedBy === userId || item.receipt.reissuedBy === userId);
 }
 
 export const ownReceiptNote = () =>

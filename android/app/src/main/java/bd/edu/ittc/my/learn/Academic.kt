@@ -444,10 +444,22 @@ class Academic(
 
     private val quizzes = mutableMapOf<Long, Answering>()
 
+    /** When those ended. */
+    private val over = mutableMapOf<Long, Long>()
+
     /** The quiz on [path] being answered. It goes on while other pages are open. [leaf] is that page. */
-    fun answering(path: String, sheet: Exam, leaf: Leaf): Answering = quizzes.getOrPut(sheet.attempt) {
+    fun answering(path: String, sheet: Exam, leaf: Leaf): Answering {
+        // Taken once more it has the same number: a page that came after the end begins it anew.
+        if (over[sheet.attempt]?.let { leaf.at > it } == true) {
+            over -= sheet.attempt
+            quizzes -= sheet.attempt
+        }
+        return quizzes.getOrPut(sheet.attempt) { newAnswering(path, sheet, leaf) }
+    }
+
+    private fun newAnswering(path: String, sheet: Exam, leaf: Leaf): Answering {
         val bangla = leaf.bangla
-        Answering(
+        return Answering(
             scope,
             sheet.questions.withIndex().mapNotNull { (i, q) -> q.mine?.let { i to it } }.toMap(),
             // It was so long when the page came.
@@ -455,13 +467,15 @@ class Academic(
             now,
             send = {
                 try {
-                    post("learn/quizzes/answers/${sheet.attempt}", bangla, it)
+                    post("learn/quizzes/answers/${sheet.attempt}", bangla, it).left
                 } catch (_: SignedOut) {
                     signedOut()
+                    null
                 }
             },
             ended = {
                 // Its page is the result now. The quiz stays here until that has come.
+                over[sheet.attempt] = now()
                 load(path)
             },
         )
@@ -538,6 +552,7 @@ class Academic(
         written.clear()
         quizzes.values.forEach { it.stop() }
         quizzes.clear()
+        over.clear()
         client.leave()
         visit = 0
         csrf = null

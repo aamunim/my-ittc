@@ -97,6 +97,27 @@ class Quiz extends Model
         }
     }
 
+    /** When an attempt begun at that moment ends: after the minutes they have, but never past the quiz's own end. */
+    public function endFor(Student $who, CarbonImmutable $begun): CarbonImmutable
+    {
+        $closes = $this->closesFor($who);
+
+        return $this->minutes ? $begun->addMinutes($this->minutes + (int) $this->moreFor($who)->max('minutes'))->min($closes) : $closes;
+    }
+
+    /** It closes at another time now: those who are taking it end by that. */
+    public function endAgain(): void
+    {
+        $again = PastAttempt::where('quiz_id', $this->id)->orderBy('id')->get()->keyBy('student_id');
+        foreach ($this->attempts()->whereNull('done_at')->with('student')->get() as $a) {
+            $past = $again->get($a->student_id);
+            $ends = $this->endFor($a->student, CarbonImmutable::instance(($past ?? $a)->created_at));
+            // Who takes it once more was given a time of their own: that is never made shorter.
+            $ends = $past ? $ends->max($a->ends_at) : $ends->max(now());
+            Attempt::whereKey($a->id)->whereNull('done_at')->update(['ends_at' => $ends]);
+        }
+    }
+
     /** How often it may be taken, for the trainee who is about to. */
     public function once(): string
     {

@@ -995,6 +995,10 @@ class StaffTest extends TestCase
         $this->travelTo(now()->setTime(12, 0));
         $get = fn ($path, $agent = 'Mozilla/5.0 Firefox') => $this->get($path, ['User-Agent' => $agent]);
         $this->assertSame([], $get('/')->assertOk()->assertSee('js/count.js', false)->assertDontSee('data-ga', false)->headers->getCookies());
+        // Both languages tell the same address.
+        $this->get('/bn')->assertSee('data-to="'.config('app.url').'/count"', false);
+        DB::table('visits')->delete();
+        $get('/');
         $get('/bn/notices?category=x');
         $get('/notices', 'Googlebot/2.1');
         $get('/nothing-here')->assertNotFound()->assertDontSee('js/count.js', false);

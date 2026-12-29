@@ -4,6 +4,8 @@ const digits = (t) => (document.documentElement.lang === 'bn' ? t.replace(/\d/g,
 const unsaved = form.querySelector('[data-unsaved]');
 let ending = false;
 let saving = Promise.resolve();
+// When it ends, by this phone's clock.
+let stops = form.dataset.left ? Date.now() + Number(form.dataset.left) * 1000 : 0;
 
 const end = () => {
   if (ending) return;
@@ -21,6 +23,11 @@ const save = () => {
       if (answer.status === 410) return end();
       if (!answer.ok) throw new Error(answer.status);
       unsaved.hidden = true;
+      if (stops && answer.status === 200) {
+        // The teacher may have changed when it closes. A second or two is only the way here.
+        const told = Date.now() + (await answer.json()).left * 1000;
+        if (Math.abs(told - stops) > 2000) stops = told;
+      }
     } catch {
       unsaved.textContent = form.dataset.bad;
       unsaved.hidden = false;
@@ -73,13 +80,22 @@ form.addEventListener('submit', (e) => {
 
 if (form.dataset.left) {
   const clock = form.querySelector('[data-clock]');
+  let asking = false;
+  // The last answers go once more: what comes back says whether there is more time now.
+  const up = async () => {
+    if (asking || ending) return;
+    asking = true;
+    save();
+    await Promise.race([saving, new Promise((go) => setTimeout(go, 5000))]);
+    asking = false;
+    if (stops <= Date.now()) end();
+  };
   // The phone may sleep: the clock goes by the time, not by its own ticks.
-  const stops = Date.now() + Number(form.dataset.left) * 1000;
   const tick = () => {
     const left = Math.max(0, Math.ceil((stops - Date.now()) / 1000));
     clock.textContent = digits(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
     clock.classList.toggle('r', left <= 30);
-    if (!left) end();
+    if (!left) up();
   };
   setInterval(tick, 500);
   document.addEventListener('visibilitychange', tick);

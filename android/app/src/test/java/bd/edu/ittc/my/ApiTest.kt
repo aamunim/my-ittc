@@ -7,9 +7,15 @@ import bd.edu.ittc.my.api.Session
 import bd.edu.ittc.my.session.Auth
 import bd.edu.ittc.my.session.MemorySessionStore
 import bd.edu.ittc.my.session.SignedOut
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -220,5 +226,23 @@ class ApiTest {
         } catch (e: ApiException) {
             assertEquals("unauthorized", e.code)
         }
+    }
+
+    @Test fun `signing out stands although a new token comes after it`() = runBlocking {
+        val asked = CompletableDeferred<Unit>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (!request.url.encodedPath.endsWith("/refresh")) return MockResponse(body = "{}")
+                asked.complete(Unit)
+                Thread.sleep(300)
+                return MockResponse(body = "{\"session\":{\"access_token\":\"a2\",\"refresh_token\":\"r2\",\"expires_in\":3600,\"expires_at\":99999999999}}")
+            }
+        }
+        val auth = Auth(api, MemorySessionStore(Session("a1", "r1", 5)))
+        val call = async(Dispatchers.IO) { runCatching { auth.call { it } } }
+        asked.await()
+        auth.signOut()
+        assertTrue(call.await().exceptionOrNull() is SignedOut)
+        assertEquals(false, auth.signedIn)
     }
 }
