@@ -1,5 +1,8 @@
 package bd.edu.ittc.my
 
+import kotlinx.coroutines.job
+import kotlinx.coroutines.cancelAndJoin
+import androidx.lifecycle.viewModelScope
 import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.Login
 import bd.edu.ittc.my.head.Device
@@ -86,6 +89,8 @@ class HeadTest {
     /** What the server says to each path. */
     private val says = mutableMapOf<String, Pair<Int, String>>()
 
+    private val started = mutableListOf<AppViewModel>()
+
     @Before fun begin() {
         Dispatchers.setMain(Dispatchers.Unconfined)
         server.dispatcher = object : Dispatcher() {
@@ -100,12 +105,14 @@ class HeadTest {
     }
 
     @After fun end() {
+        // Nothing may still be on Main when it is put back.
+        runBlocking { started.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         server.close()
         Dispatchers.resetMain()
     }
 
     private fun vm() = ApiClient(server.url("/api").toString()).let {
-        AppViewModel(it, Auth(it, MemorySessionStore(null)), 1, now = { time }, entries = entries, headAuth = Auth(it, session), canLock = { secure }, onHeadRules = { r -> rules += r })
+        AppViewModel(it, Auth(it, MemorySessionStore(null)), 1, now = { time }, entries = entries, headAuth = Auth(it, session), canLock = { secure }, onHeadRules = { r -> rules += r }).also { started += it }
     }
 
     private suspend fun until(done: () -> Boolean) = withTimeout(5000) { while (!done()) delay(10) }
