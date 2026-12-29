@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { ACTIONS, actionArgs, DROPS_PHOTOS, firstPassword, isJpeg, isPhotoPath, keyHash, readEvents, WAKES } from "./attendance.ts";
+import { ACTIONS, actionArgs, DROPS_FILES, firstPassword, isJpeg, isPhotoPath, keyHash, readEvents, WAKES } from "./attendance.ts";
 
 const event = (over: Record<string, unknown> = {}, at = "2026-12-29T08:56:12+08:00") => ({
   ipAddress: "192.0.2.5", portNo: 443, protocol: "HTTPS", dateTime: at, eventType: "AccessControllerEvent", eventState: "active",
@@ -77,7 +77,7 @@ Deno.test("a first password is easy to read and is not said the same way twice",
 });
 
 Deno.test("only known actions wake a phone", () => {
-  for (const action of [...Object.keys(WAKES), ...DROPS_PHOTOS]) assertEquals(Object.hasOwn(ACTIONS, action), true);
+  for (const action of [...Object.keys(WAKES), ...DROPS_FILES]) assertEquals(Object.hasOwn(ACTIONS, action), true);
 });
 
 Deno.test("tasks: lists of words, and photos", () => {

@@ -368,6 +368,14 @@ data class HeadWork(
     data class Thing(val id: Long, val text: String, val done: Boolean = false)
 }
 
+/** What the principal said. [heard]: each word as it was said, null when it is not written down yet; [own]: their own version. */
+@Serializable
+data class HeadVoice(val id: String, @SerialName("made_at") val madeAt: String = "", val seconds: Double? = null, val heard: List<Word>? = null, val own: String? = null, val problem: String? = null) {
+    /** [t] has the space after it; [s] and [e] are seconds; not [sure]: it was not heard clearly. */
+    @Serializable
+    data class Word(val t: String, val s: Double = 0.0, val e: Double = 0.0, val sure: Boolean = true)
+}
+
 /** Of the tasks due in a month: how many were given, finished on time, finished late, and not yet. */
 @Serializable
 data class HeadTaskMonth(val month: String, val today: String, val people: List<Row> = emptyList()) {
@@ -501,6 +509,8 @@ val ASK_MY_TASKS = HeadAsk("my-tasks", "my-tasks", JsonObject(emptyMap()), HeadT
 fun askTask(id: Long) = HeadAsk("task:$id", "task", JsonObject(mapOf("id" to JsonPrimitive(id))), HeadWork.serializer())
 
 fun askMyTask(id: Long) = HeadAsk("my-task:$id", "my-task", JsonObject(mapOf("id" to JsonPrimitive(id))), HeadWork.serializer())
+
+fun askVoice(id: String) = HeadAsk("voice:$id", "voice", body("id" to id), HeadVoice.serializer())
 
 fun askTaskMonth(month: String) = HeadAsk("task-month:$month", "task-month", body("month" to month), HeadTaskMonth.serializer())
 

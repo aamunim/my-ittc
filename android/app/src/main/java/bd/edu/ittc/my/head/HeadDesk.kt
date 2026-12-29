@@ -42,6 +42,10 @@ sealed interface HeadPage {
     data class Task(val id: Long, val title: String) : HeadPage
     /** [whom]: chosen already. */
     data class NewTask(val today: String, val whom: String? = null) : HeadPage
+    /** Says tasks instead of writing them. */
+    data object Speak : HeadPage
+    /** What was said, word for word. [problem]: the code of why it is not written down. */
+    data class Said(val id: String, val problem: String? = null) : HeadPage
     /** [month] null: this one. */
     data class Month(val month: String? = null) : HeadPage
     /** What stands out in a month and the one before. */
@@ -206,6 +210,21 @@ class HeadDesk(
     }
 
     fun addPhoto(task: Long, jpeg: ByteArray, failed: (String) -> Unit, done: () -> Unit) = act(failed, { token -> api.addTaskPhoto(token, task, jpeg) }) { done() }
+
+    /** Sends a recording to be written down. */
+    fun speak(sound: ByteArray, failed: (String) -> Unit, done: (HeadVoice) -> Unit) = act(failed, { token -> api.newVoice(token, sound) }) {
+        put(askVoice(it.id).key) { _ -> Got(it) }
+        done(it)
+    }
+
+    /** Has a recording written down that could not be before. */
+    fun speakAgain(id: String, failed: (String) -> Unit, done: (HeadVoice) -> Unit) = act(failed, { token -> api.voiceAgain(token, id) }) {
+        put(askVoice(id).key) { _ -> Got(it) }
+        done(it)
+    }
+
+    /** A recording's sound; throws when it does not come. */
+    suspend fun sound(id: String): ByteArray = auth.call { api.voiceSound(it, id) ?: throw ApiException("not_found") }
 
     /** A photo of a task; null when it did not come. */
     suspend fun picture(id: String): ByteArray? = pictures[id] ?: call({}) { token -> api.taskPhoto(token, id) ?: ByteArray(0) }?.takeIf { it.isNotEmpty() }?.also {

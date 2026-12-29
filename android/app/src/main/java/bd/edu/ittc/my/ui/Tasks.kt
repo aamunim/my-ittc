@@ -321,7 +321,7 @@ internal fun NewTaskPage(desk: HeadDesk, page: HeadPage.NewTask) {
 }
 
 @Composable
-private fun Named(text: String) = Text(text, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, modifier = Modifier.padding(bottom = 6.dp))
+internal fun Named(text: String) = Text(text, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, modifier = Modifier.padding(bottom = 6.dp))
 
 @Composable
 private fun Switched(name: String, more: String, on: Boolean, onTurn: (Boolean) -> Unit) = Row(

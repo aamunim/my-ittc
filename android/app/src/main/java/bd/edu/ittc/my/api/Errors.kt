@@ -49,6 +49,8 @@ fun errorText(code: String, retryAfter: Int? = null): String = when (code) {
     "not_ticked" -> say("Tick everything first.")
     "photo_needed" -> say("Add a photo to send it.")
     "photos_full" -> say("No more photos can be added to this task.")
+    "voice_off" -> say("Writing down speech is not set up yet.")
+    "voice_busy" -> say("Too much is being written down now. Try again in a minute.")
     "asks_closed" -> say("The principal has closed asking for leave in the app.")
     "device_no_taken" -> say("Someone else on the list has this device number.")
     "online_disabled" -> say("Online payment is off right now. Please pay at the office.")

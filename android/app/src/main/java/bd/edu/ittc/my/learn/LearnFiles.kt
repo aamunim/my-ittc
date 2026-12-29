@@ -222,6 +222,12 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
     /** Where a file is kept to be read inside the app. The phone may take the room back. */
     fun toRead(file: Attached) = File(reading, Integer.toHexString((file.url + file.size + file.name).hashCode()) + "." + file.name.substringAfterLast('.', "").take(5))
 
+    /** Where the principal's recording is while its page is open. */
+    fun toHear(id: String): File {
+        reading.mkdirs()
+        return File(reading, "said-$id.m4a")
+    }
+
     /** Where a downloaded file is kept until the student removes it: many files are called "Notes.pdf", so its [title] names it. */
     fun toKeep(file: Attached, title: String): File {
         val end = file.name.substringAfterLast('.', "")

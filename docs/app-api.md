@@ -294,6 +294,10 @@ The staff's own (`day`, `month`… without the `my-` are the principal's):
 | `my-remove-photo` | `photo` | |
 
 - `POST /v1/attendance/my-photo?task=<id>` takes a JPEG of up to 1 MB as the body, five for a task; `GET /v1/attendance/photo/<id>` gives it, to the principal and the one whose task it is.
+- `POST /v1/attendance/new-voice` (the principal) takes a recording, MP4 (AAC) of up to 4 MB, as the body. It is kept, written down word for word, and answered as `voice`: `id`, `made_at`, `seconds`, `heard`, `own`, with `problem`: null, or why it could not be written down (`voice_off`: the key is not set or not accepted, `voice_busy`, `unavailable`); the recording is kept all the same. It can take two minutes.
+  - `heard`: `[{ "t", "s", "e", "sure" }]`, a word with the space after it, when it begins and ends in seconds, and false when it was not heard clearly. Null: not written down yet. It is never changed; `own` is the principal's own version beside it.
+  - `voice-again` `{ id }` tries again; `voice` `{ id }` reads one; `save-voice` `{ id, own }` keeps their own version (empty: back to what was heard); `remove-voice` `{ id }`. `GET /v1/attendance/voice/<id>` gives the sound.
+  - Recordings go after 30 days. One sign-in may have 200 written down a day (`too_many_requests`).
 - A weekly task's next one is made when somebody looks after the last was due. `late` goes by the day it was first sent, so waiting for the principal makes nobody late.
 
 - `tasks` in `day`: those that wait to be checked. `asks` in `day` and `leave`: what waits for the principal's answer: `id`, `person`, `name`, `post`, `kind`, `from`, `to`, `days` (the working ones), `why`. `sign_in` in `settings`' `people`: `must_change`, `last_login_at`, or null.

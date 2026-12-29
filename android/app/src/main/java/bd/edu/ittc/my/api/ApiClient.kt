@@ -1,5 +1,6 @@
 package bd.edu.ittc.my.api
 
+import bd.edu.ittc.my.head.HeadVoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
@@ -92,6 +93,19 @@ class ApiClient(
     suspend fun addTaskPhoto(token: String, task: Long, jpeg: ByteArray): JsonObject =
         call(Request.Builder().url("$baseUrl/v1/attendance/my-photo?task=$task").post(jpeg.toRequestBody("image/jpeg".toMediaType())), token)
 
+    /** Writing down a few minutes of speech takes longer than anything else here. */
+    private val patient by lazy { http.newBuilder().readTimeout(150, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).build() }
+
+    /** Sends the principal's recording (MP4) and gets it word for word. */
+    suspend fun newVoice(token: String, sound: ByteArray): HeadVoice =
+        dataOf(call(Request.Builder().url("$baseUrl/v1/attendance/new-voice").post(sound.toRequestBody("audio/mp4".toMediaType())), token, patient), HeadVoice.serializer())
+
+    suspend fun voiceAgain(token: String, id: String): HeadVoice =
+        dataOf(call(Request.Builder().url("$baseUrl/v1/attendance/voice-again").post(obj("id" to id).toString().toRequestBody(jsonType)), token, patient), HeadVoice.serializer())
+
+    /** A recording's sound, or null when it is gone. */
+    suspend fun voiceSound(token: String, id: String): ByteArray? = picture(token, "/v1/attendance/voice/$id")
+
     private suspend fun picture(token: String, path: String): ByteArray? {
         val builder = Request.Builder().url(baseUrl + path).get().header("Authorization", "Bearer $token")
         val (status, bytes) = withContext(Dispatchers.IO) {
@@ -128,8 +142,10 @@ class ApiClient(
     suspend fun headPassword(token: String, current: String, new: String): HeadSignedIn =
         post("/v1/attendance/password", token, obj("current_password" to current, "new_password" to new))
 
-    suspend fun <T : Any> head(token: String, action: String, body: JsonObject, kind: KSerializer<T>): T {
-        val data = headSend(token, action, body)["data"]
+    suspend fun <T : Any> head(token: String, action: String, body: JsonObject, kind: KSerializer<T>): T = dataOf(headSend(token, action, body), kind)
+
+    private fun <T : Any> dataOf(answer: JsonObject, kind: KSerializer<T>): T {
+        val data = answer["data"]
         return try {
             json.decodeFromJsonElement(kind, data ?: throw ApiException("unreadable"))
         } catch (_: IllegalArgumentException) {
@@ -147,12 +163,12 @@ class ApiClient(
     private suspend inline fun <reified T> post(path: String, token: String?, body: JsonObject): T =
         call(Request.Builder().url(baseUrl + path).post(json.encodeToString(JsonObject.serializer(), body).toRequestBody(jsonType)), token)
 
-    private suspend inline fun <reified T> call(builder: Request.Builder, token: String?): T {
+    private suspend inline fun <reified T> call(builder: Request.Builder, token: String?, by: OkHttpClient = http): T {
         if (token != null) builder.header("Authorization", "Bearer $token")
         builder.header("Accept", "application/json")
         val (status, text) = withContext(Dispatchers.IO) {
             try {
-                http.newCall(builder.build()).execute().use { it.code to it.body.string() }
+                by.newCall(builder.build()).execute().use { it.code to it.body.string() }
             } catch (_: IOException) {
                 throw ApiException(NO_NETWORK)
             }
