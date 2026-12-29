@@ -1,6 +1,7 @@
 {{-- The large picture of the Gold and the Black design. The Black one always has its words in the middle. $frames: see Item::frame(). --}}
 @php
     use App\Support\Media;
+    use Illuminate\Support\Arr;
     $of = fn ($key) => isset(config("site.home.slider.$key.of")[$site->get($key)]) ? $site->get($key) : config("site.home.slider.$key.2");
     $black = $site->design === 'gha';
     $design = $black ? 'middle' : $of('slider_design');
@@ -23,6 +24,9 @@
         @foreach ($frames as $i => $f)
             @php
                 $image = $f['image'] ?? $own;
+                // The Black design's letters are very large: a long heading has smaller ones, and Bangla more room between its lines, on an English page too.
+                $long = $black ? preg_match_all('/\X/u', (string) $f['heading']) : 0;
+                $size = Arr::toCssClasses(['long' => $long > 34 && $long <= 60, 'longer' => $long > 60, 'bangla' => $black && preg_match('/\p{Bengali}/u', (string) $f['heading'])]);
                 $said = filled($f['heading']) || filled($f['note']) || $f['buttons'];
             @endphp
             <div @class(['frame', 'at-'.($design === 'middle' ? 'middle' : $f['side']), 'on' => $loop->first, 'bare' => ! $said, 'footed' => filled($f['foot']), 'upright' => $f['phone'], 'whole' => $f['whole'] ?? false]) style="--dark:{{ $f['dark'] / 100 }}" @if (! $loop->first) inert @endif>
@@ -45,7 +49,7 @@
                 <div class="veil"></div>
                 @if ($said)
                     <div class="wrap words"><div>
-                        @if (filled($f['heading']))<{{ $i === $main ? 'h1' : 'h2' }}>{{ $f['heading'] }}</{{ $i === $main ? 'h1' : 'h2' }}>@endif
+                        @if (filled($f['heading']))<{{ $i === $main ? 'h1' : 'h2' }}{!! $size ? " class=\"$size\"" : '' !!}>{{ $f['heading'] }}</{{ $i === $main ? 'h1' : 'h2' }}>@endif
                         @if (filled($f['note']))<p>{!! nl2br(e($f['note'])) !!}</p>@endif
                         @if ($f['buttons'])<p class="acts">@foreach ($f['buttons'] as [$text, $url, $look])@if ($black && in_array($look, ['gold', 'clear']))<a class="to" href="{{ $url }}"><span>{{ $text }}</span></a> @else <a class="btn {{ in_array($look, ['gold', 'clear']) ? $look : "look-$look" }}" href="{{ $url }}">{{ $text }}@if ($loop->first) <x-arrow/>@endif</a> @endif @endforeach</p>@endif
                     </div></div>
