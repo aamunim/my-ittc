@@ -2557,5 +2557,6 @@
     "Mended": "ঠিক হয়েছে",
     "You are no longer a trainee here, so the LMS is closed to you.": "আপনি এখন আর এখানকার প্রশিক্ষণার্থী নন, তাই LMS আপনার জন্য বন্ধ।",
     "Your new pages were not taken: the teacher has marked your work in the meantime.": "নতুন পাতাগুলো নেওয়া হয়নি: এর মধ্যে শিক্ষক আপনার খাতা দেখে ফেলেছেন।",
-    "Completed the course. The LMS stays open, but no class or work waits for them.": "কোর্স শেষ করেছেন। LMS খোলা থাকবে, তবে তাঁর কোনো ক্লাস বা কাজ বাকি ধরা হবে না।"
+    "Completed the course. The LMS stays open, but no class or work waits for them.": "কোর্স শেষ করেছেন। LMS খোলা থাকবে, তবে তাঁর কোনো ক্লাস বা কাজ বাকি ধরা হবে না।",
+    "Trainees have taken quizzes or have marks or attendance in this subject, so it cannot be deleted. You can hide it.": "এই বিষয়ে প্রশিক্ষণার্থীদের দেওয়া কুইজ, নম্বর বা হাজিরা আছে, তাই মোছা যাবে না। লুকিয়ে রাখতে পারেন।"
 }

@@ -9,9 +9,12 @@ use App\Models\Learn\Batch;
 use App\Models\Learn\Chapter;
 use App\Models\Learn\ClassTime;
 use App\Models\Learn\File;
+use App\Models\Learn\Grade;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Material;
+use App\Models\Learn\Quiz;
 use App\Models\Learn\Recording;
+use App\Models\Learn\RollCall;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Task;
 use App\Models\Learn\Teacher;
@@ -87,6 +90,10 @@ class ContentController extends Controller
 
     public function deleteSubject(Subject $subject): RedirectResponse
     {
+        // What trainees did is theirs: with quizzes they took, marks or attendance a subject is hidden, not deleted.
+        if (Quiz::where('subject_id', $subject->id)->has('attempts')->exists() || Grade::where('subject_id', $subject->id)->exists() || RollCall::where('subject_id', $subject->id)->exists()) {
+            return back()->with('notice', __('Trainees have taken quizzes or have marks or attendance in this subject, so it cannot be deleted. You can hide it.'));
+        }
         if ($subject->chapters()->exists() || $subject->materials()->exists() || Task::where('subject_id', $subject->id)->exists() || ClassTime::where('subject_id', $subject->id)->exists() || Recording::newest()->where('subject_id', $subject->id)->exists() || Lecture::where('subject_id', $subject->id)->exists()) {
             return back()->with('notice', __('This subject has lessons, materials, assignments, class recordings, classes in the routine or classes in the teachers\' repository. Delete those first, or only hide the subject.'));
         }

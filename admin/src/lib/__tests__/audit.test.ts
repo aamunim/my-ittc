@@ -1,5 +1,6 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { describe as group, expect, it } from "vitest";
-import { type AuditRow, changes, describe, nextDay, readAuditFilters } from "@/lib/audit";
+import { type AuditRow, auditGroupOf, changes, describe, nextDay, readAuditFilters } from "@/lib/audit";
 
 const names = {
   staff: new Map([["s1", "Staff One"]]),
@@ -77,5 +78,31 @@ group("app sign-in", () => {
     expect(l.title).toBe("ছাত্র T-1 (Test) · অফিস থেকে পাসওয়ার্ড দেওয়া হয়েছে");
     expect(l.link).toBe("/students/r1");
     expect(l.changes).toEqual([]);
+  });
+});
+
+group("names", () => {
+  const dir = "../supabase/migrations/";
+  const sql = readdirSync(dir).map((f) => readFileSync(dir + f, "utf8")).join("\n");
+  const tables = [...new Set([...sql.matchAll(/ on public\.(\w+)\s+for each row execute function public\.audit_trigger/g)].map((m) => m[1]))];
+  const types = readFileSync("src/lib/database.types.ts", "utf8");
+
+  it("has a name and a filter for every table in the log, and a name for each of its fields", () => {
+    expect(tables.length).toBeGreaterThan(20);
+    const raw: string[] = [];
+    for (const t of tables) {
+      if (!auditGroupOf(t)) raw.push(t);
+      if (describe(row({ table_name: t }), names).title.includes(t)) raw.push(t);
+      const fields = types.match(new RegExp(`\\n      ${t}: \\{\\s+Row: \\{([^}]*)\\}`))?.[1] ?? "";
+      const all = Object.fromEntries([...fields.matchAll(/(\w+):/g)].map((m) => [m[1], "x"]));
+      expect(Object.keys(all), t).not.toEqual([]);
+      raw.push(...changes(null, all, names).filter((c) => c.label === c.field).map((c) => `${t}.${c.field}`));
+    }
+    expect(raw).toEqual([]);
+  });
+  it("never shows an ID card's secret", () => {
+    const l = describe(row({ table_name: "student_cards", action: "INSERT", new_data: { serial: "C-1", token: "secret", student_id: "s" } }), names);
+    expect(JSON.stringify(l)).not.toContain("secret");
+    expect(l).toMatchObject({ title: "আইডি কার্ড C-1", link: "/students/s" });
   });
 });

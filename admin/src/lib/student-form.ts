@@ -49,7 +49,7 @@ export function parseStudentForm(
 
   const phoneRaw = text(formData, "phone");
   const phone = phoneRaw ? normalizeBdPhone(phoneRaw) : null;
-  if (phoneRaw && !phone) errors.phone = say("Enter an 11-digit mobile number that starts with 01 (in English digits).", "০১ দিয়ে শুরু ১১ অঙ্কের মোবাইল নম্বর লিখুন (ইংরেজি অঙ্কে)।");
+  if (phoneRaw && !phone) errors.phone = say("Enter an 11-digit mobile number that starts with 01.", "০১ দিয়ে শুরু ১১ অঙ্কের মোবাইল নম্বর লিখুন।");
 
   const guardian_name = text(formData, "guardian_name").replace(/\s+/g, " ") || null;
   if (guardian_name && guardian_name.length > 120) errors.guardian_name = say("Keep the name within 120 characters.", "নাম ১২০ অক্ষরের মধ্যে রাখুন।");
@@ -57,7 +57,7 @@ export function parseStudentForm(
   const guardianRaw = text(formData, "guardian_phone");
   const guardian_phone = guardianRaw ? normalizeBdPhone(guardianRaw) : null;
   if (guardianRaw && !guardian_phone)
-    errors.guardian_phone = say("Enter an 11-digit mobile number that starts with 01 (in English digits).", "০১ দিয়ে শুরু ১১ অঙ্কের মোবাইল নম্বর লিখুন (ইংরেজি অঙ্কে)।");
+    errors.guardian_phone = say("Enter an 11-digit mobile number that starts with 01.", "০১ দিয়ে শুরু ১১ অঙ্কের মোবাইল নম্বর লিখুন।");
 
   const course_id = text(formData, "course_id") || null;
   if (course_id && !UUID.test(course_id)) errors.course_id = say("Choose a course.", "কোর্স বাছুন।");

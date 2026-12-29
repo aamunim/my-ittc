@@ -9,6 +9,7 @@ use App\Models\Learn\Batch;
 use App\Models\Learn\Binned;
 use App\Models\Learn\Faq;
 use App\Models\Learn\File;
+use App\Models\Learn\Grade;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Material;
 use App\Models\Learn\Notice;
@@ -16,6 +17,7 @@ use App\Models\Learn\Post;
 use App\Models\Learn\Progress;
 use App\Models\Learn\Question;
 use App\Models\Learn\Quiz;
+use App\Models\Learn\RollCall;
 use App\Models\Learn\School;
 use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
@@ -155,6 +157,22 @@ class LearnKeepTest extends LearnTestCase
         $own = Question::create(['subject_id' => $this->subject->id, 'student_id' => $this->me->id, 'body' => 'Mine']);
         $this->as($this->me)->delete("/learn/questions/$own->id/mine");
         $this->assertSame(0, Binned::count());
+    }
+
+    public function test_a_subject_with_trainees_records_is_not_deleted(): void
+    {
+        $address = "/staff/lms/subjects/{$this->subject->id}";
+        $quiz = Quiz::create(['subject_id' => $this->subject->id, 'title' => 'কুইজ', 'opens_at' => now()->subDays(2), 'closes_at' => now()->subDay()]);
+        $attempt = $quiz->attempts()->create(['student_id' => $this->me->id, 'subject_id' => $this->subject->id, 'sheet' => [], 'out_of' => 1]);
+        $this->staff()->delete($address)->assertSessionHas('notice');
+        $attempt->delete();
+        $grade = Grade::create(['subject_id' => $this->subject->id, 'student_id' => $this->me->id]);
+        $this->staff()->delete($address)->assertSessionHas('notice');
+        $grade->delete();
+        $roll = RollCall::create(['subject_id' => $this->subject->id, 'day' => today(), 'starts_at' => '10:00', 'who' => 'All']);
+        $this->staff()->delete($address)->assertSessionHas('notice');
+        $roll->delete();
+        $this->staff()->delete($address)->assertSessionHas('ok');
     }
 
     public function test_many_portfolios_on_one_page(): void

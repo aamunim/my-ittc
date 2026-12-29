@@ -211,7 +211,7 @@ export function Tabs({
   counts: Partial<Record<TabKey, { n: number; alert?: boolean }>>;
 }) {
   return (
-    <nav aria-label={say("Student's details", "স্টুডেন্টের তথ্য")} className="flex gap-1 overflow-x-auto rounded-2xl bg-[#e8eef2] p-1">
+    <nav aria-label={say("Student's details", "স্টুডেন্টের তথ্য")} className="flex gap-1 overflow-x-auto rounded-2xl bg-[#e8eef2] p-1 dark:bg-line">
       {TABS.map((t) => {
         const on = t.key === current;
         const c = counts[t.key];
@@ -225,7 +225,7 @@ export function Tabs({
           >
             {t.label}
             {c && c.n > 0 ? (
-              <span className={`ml-1.5 rounded-full px-1.5 text-[11.5px] ${c.alert ? "bg-bad text-white" : "bg-black/5"}`}>
+              <span className={`ml-1.5 rounded-full px-1.5 text-[11.5px] ${c.alert ? "bg-bad text-white" : "bg-black/5 dark:bg-white/10"}`}>
                 {bnNumber(c.n)}
               </span>
             ) : null}

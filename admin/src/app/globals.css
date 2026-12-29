@@ -223,6 +223,10 @@ body {
     --color-bad-soft: #3a191c;
     --tape: var(--color-card);
   }
+  /* These colours are light here: dark letters on them. */
+  [data-theme="dark"] :is(.bg-ok, .bg-bad, .bg-warn).text-white {
+    color: var(--color-page);
+  }
 }
 
 /* ------------------------------------------------------------------------------------------

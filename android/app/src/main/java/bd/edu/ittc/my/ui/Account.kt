@@ -104,11 +104,12 @@ private fun AccountPage(
     snack: SnackbarHostState? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BackHandler { vm.showPage(Page.Dashboard) }
+    // The statement is opened from the fees and is not in the menu below: it needs its own way back.
+    val back = { vm.showPage(if (s.page == Page.Statement) Page.Fees else Page.Dashboard) }
+    BackHandler(onBack = back)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            // The statement is not in the menu below: it needs its own way back.
-            TopBar(title, onBack = if (s.page == Page.Statement) ({ vm.showPage(Page.Dashboard) }) else null) { HelpButton() }
+            TopBar(title, onBack = if (s.page == Page.Statement) back else null) { HelpButton() }
             Pulled(s.pageLoading, vm::loadPage, Modifier.fillMaxSize()) {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge).navigationBarsPadding(),

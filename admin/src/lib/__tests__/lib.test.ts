@@ -30,7 +30,7 @@ describe("normalizeBdPhone", () => {
     ["01212345678", null],
     ["1712345678", null],
     ["", null],
-    ["০১৭১২৩৪৫৬৭৮", null],
+    ["০১৭১২৩৪৫৬৭৮", "01712345678"],
   ])("%s", (input, want) => {
     expect(normalizeBdPhone(input)).toBe(want);
   });

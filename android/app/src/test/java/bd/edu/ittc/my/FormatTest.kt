@@ -30,6 +30,7 @@ class FormatTest {
 
     @Test fun dates() {
         assertEquals("10 Jan 2027", shortDate("2027-01-10"))
+        assertEquals("10 May 2027", shortDate("2027-05-10", false))
         assertEquals("", shortDate(null))
         assertEquals("not a date", shortDate("not a date"))
         assertEquals("5 Feb 2027, 10:24 AM", dateTime("2027-02-05T10:24:00+06:00"))
