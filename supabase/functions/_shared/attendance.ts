@@ -106,8 +106,8 @@ export async function keyHash(pathname: string): Promise<string | null> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// What the principal's app may ask, with the fields each takes. The database function
-// attendance_<action> checks the values and that it is the principal who asks.
+// What the principal's app may ask (my-…: what one of the staff may), with the fields each takes. The database function
+// attendance_<action> checks the values and who asks.
 const text = (v: unknown) => typeof v === "string" && v.length <= 300;
 const whole = (v: unknown) => typeof v === "number" && Number.isInteger(v);
 const flag = (v: unknown) => typeof v === "boolean";
@@ -128,6 +128,8 @@ export const ACTIONS: Record<string, Record<string, (v: unknown) => boolean>> = 
   "leave": { year: whole },
   "leave-person": { person: text, year: whole },
   "leave-count": { person: text, from: text, to: text, leave_kind: text },
+  "answer-leave": { id: whole, allow: flag, why: text },
+  "save-leave-ask": { on: flag },
   "save-leave": { year: whole, casual: whole, medical: whole },
   "save-leave-person": { person: text, year: whole, casual: whole, medical: whole, before_casual: whole, before_medical: whole },
   "settings": {},
@@ -137,7 +139,29 @@ export const ACTIONS: Record<string, Record<string, (v: unknown) => boolean>> = 
   "save-holiday": { from: text, to: text, title: text },
   "save-person": { id: text, name: text, post: text, phone: text, device_no: text },
   "remove-person": { id: text },
+  "take-sign-in": { person: text },
+  "my-day": {},
+  "my-month": { month: text },
+  "my-leave": { year: whole },
+  "my-count": { from: text, to: text, leave_kind: text },
+  "my-ask": { from: text, to: text, leave_kind: text, why: text },
+  "my-ask-back": { id: whole },
+  "my-phone": { token: text },
 };
+
+// Whose phones hear at once of what was done: the principal's, or those of the staff the database
+// function answered with.
+export const WAKES: Record<string, "principal" | "staff"> = {
+  "my-ask": "principal",
+  "answer-leave": "staff",
+};
+
+// No 0/O, 1/I: it is read out or written down. 32 letters, so each random byte maps evenly.
+const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export function firstPassword(bytes: Uint8Array): string {
+  const all = Array.from(bytes.slice(0, 8), (b) => LETTERS[b % 32]).join("");
+  return `${all.slice(0, 4)}-${all.slice(4)}`;
+}
 
 // The database function's arguments; what is left out is null. Null when a value is of the wrong kind.
 export function actionArgs(action: string, body: Record<string, unknown>): Record<string, unknown> | null {

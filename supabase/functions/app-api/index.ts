@@ -21,9 +21,10 @@
 //   GET  /v1/students/<id>/photo    (signed in)      -> the photo itself (image/jpeg), or not_found
 //   GET  /v1/students/<id>/id-card  (signed in)      -> { card }      status none | revoked | inactive | valid
 //   GET  /v1/students/<id>/statement (signed in)     -> { totals, lines }  as the panel's account statement
-// The principal's staff attendance (nobody else can use these; see _shared/attendance.ts):
-//   POST /v1/attendance/login       { email, password } -> { session, must_change_password, name }
-//   POST /v1/attendance/password    (signed in) { current_password, new_password } -> { session, name }
+// Staff attendance, for the principal, and the staff's own (my-…; see _shared/attendance.ts):
+//   POST /v1/attendance/login       { email, password } -> { session, must_change_password, name, kind }   email: the staff's mobile number
+//   POST /v1/attendance/password    (signed in) { current_password, new_password } -> { session, name, kind }
+//   POST /v1/attendance/give-sign-in (the principal) { person } -> { data: { login, password } }
 //   POST /v1/attendance/<action>    (signed in) the action's fields -> { data }
 // A student the signed-in person may not see is not_found.
 // Ways in: the SMS code, and the roll number with a password (when the office turns it on).
@@ -62,10 +63,13 @@ import {
   type Session,
   toSession,
 } from "../_shared/app_api.ts";
-import { ACTIONS, actionArgs } from "../_shared/attendance.ts";
+import { ACTIONS, actionArgs, firstPassword, WAKES } from "../_shared/attendance.ts";
 import { epsCheckDue } from "../_shared/eps.ts";
 import { chosenGateway, type Opened, openOrFail, START_ERRORS } from "../_shared/checkout.ts";
 import { type Base, readBase, rpc } from "../_shared/sslcommerz.ts";
+
+// The answer does not wait for the phones to be woken.
+declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void } | undefined;
 
 type Env = Base & { anonKey: string };
 
@@ -260,12 +264,16 @@ async function passwordChange(e: Env, req: Request, token: string, body: Record<
   return ok({ session: checked.session, students });
 }
 
-type Principal = { session: Session; name: string; mustChange: boolean };
+type Kind = "principal" | "staff";
+type Principal = { session: Session; name: string; mustChange: boolean; kind: Kind };
 
-// The principal's email and password: the same limits as for students, counted in the database.
+// The principal's email or a staff member's mobile number, and the password: the same limits as
+// for students, counted in the database.
 async function checkPrincipal(e: Env, req: Request, email: string, password: string): Promise<Principal | { error: string; retry_after?: number }> {
-  const begin = await rpc<{ email: string | null; try_id: number; locked_for?: number }>(e, "attendance_login_begin", {
-    p_email: email,
+  const phone = normalizePhone(email);
+  const kind: Kind = phone ? "staff" : "principal";
+  const begin = await rpc<{ email: string | null; try_id: number; locked_for?: number; person?: string }>(e, phone ? "attendance_staff_login_begin" : "attendance_login_begin", {
+    ...(phone ? { p_login: phone } : { p_email: email }),
     p_ip_hash: await ipHash(req.headers.get("x-forwarded-for")),
   });
   if (begin.error === "too_many_requests" || begin.error === "account_locked") {
@@ -284,9 +292,10 @@ async function checkPrincipal(e: Env, req: Request, email: string, password: str
     return { error: "unavailable" };
   }
   const session = signed.status < 300 ? toSession(signed.json, now()) : null;
-  const result = await rpc<{ must_change: boolean; name: string; locked_for: number | null }>(e, "attendance_login_result", {
+  const result = await rpc<{ must_change: boolean; name: string; locked_for: number | null }>(e, phone ? "attendance_staff_login_result" : "attendance_login_result", {
     p_try_id: begin.data.try_id,
     p_ok: session !== null,
+    ...(phone ? { p_person: begin.data.person } : {}),
   });
   if (!session) {
     const locked = result.data?.locked_for;
@@ -297,7 +306,7 @@ async function checkPrincipal(e: Env, req: Request, email: string, password: str
     await auth(e, "logout?scope=local", {}, session.access_token).catch(() => null);
     return { error: "unavailable" };
   }
-  return { session, name: result.data.name, mustChange: result.data.must_change === true };
+  return { session, name: result.data.name, mustChange: result.data.must_change === true, kind };
 }
 
 async function principalLogin(e: Env, req: Request, body: Record<string, unknown>): Promise<Response> {
@@ -305,10 +314,10 @@ async function principalLogin(e: Env, req: Request, body: Record<string, unknown
   const password = readPassword(body.password);
   if (!email || !password) return fail("invalid_principal_login");
   const p = await checkPrincipal(e, req, email, password);
-  return "error" in p ? failWith(p) : ok({ session: p.session, name: p.name, must_change_password: p.mustChange });
+  return "error" in p ? failWith(p) : ok({ session: p.session, name: p.name, must_change_password: p.mustChange, kind: p.kind });
 }
 
-// As passwordChange, for the principal.
+// As passwordChange, for the principal and the staff.
 async function principalPassword(e: Env, req: Request, token: string, body: Record<string, unknown>): Promise<Response> {
   const who = await asUser(e, token, "attendance_me", {});
   if (who.status === 401 || who.status === 403) return fail("unauthorized");
@@ -340,11 +349,66 @@ async function principalPassword(e: Env, req: Request, token: string, body: Reco
     return fail("unavailable");
   }
   await auth(e, "logout?scope=local", {}, token).catch(() => null);
-  return ok({ session: p.session, name: p.name });
+  return ok({ session: p.session, name: p.name, kind: p.kind });
+}
+
+// Auth accounts of the staff's sign-ins, with the service key.
+async function account(e: Env, method: "POST" | "DELETE", id: string, body?: unknown): Promise<{ status: number; id?: string }> {
+  const headers: Record<string, string> = { apikey: e.serviceKey, "Content-Type": "application/json" };
+  if (e.serviceKey.startsWith("eyJ")) headers.Authorization = `Bearer ${e.serviceKey}`;
+  const res = await fetch(`${e.supabaseUrl}/auth/v1/admin/users${id && `/${id}`}`, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
+  const json = await res.json().catch(() => null) as { id?: string } | null;
+  return { status: res.status, id: json?.id };
+}
+
+function failedAs(action: string, res: { status: number; data: unknown }): Response {
+  const code = dbError(res.data);
+  if (code && ERRORS[code]) return fail(code);
+  if (res.status === 401) return fail("unauthorized");
+  if (res.status === 400) return fail("invalid_request");
+  console.error("attendance", action, res.status, code ?? "error");
+  return fail("unavailable");
+}
+
+// A sign-in for one of the staff, or a new password: always a new account, so that whoever had
+// the one before (or its password) is out at once. The password comes back once and is kept nowhere.
+async function giveSignIn(e: Env, token: string, body: Record<string, unknown>): Promise<Response> {
+  if (typeof body.person !== "string" || body.person.length > 40) return fail("invalid_request");
+  const ready = await asUser(e, token, "attendance_sign_in_ready", { p_person: body.person });
+  if (ready.status >= 300) return failedAs("give-sign-in", ready);
+  const password = firstPassword(crypto.getRandomValues(new Uint8Array(8)));
+  const name = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const made = await account(e, "POST", "", { email: `e-${name}@staff-app.invalid`, password, email_confirm: true, app_metadata: { kind: "attendance_staff" } });
+  if (made.status >= 300 || !made.id) {
+    console.error("staff account", made.status);
+    return fail("unavailable");
+  }
+  const saved = await asUser(e, token, "attendance_sign_in_saved", { p_person: body.person, p_user_id: made.id });
+  if (saved.status >= 300) {
+    await account(e, "DELETE", made.id).catch(() => null);
+    return failedAs("give-sign-in", saved);
+  }
+  // It sees nothing any more; a leftover account harms nobody.
+  if (typeof saved.data === "string") await account(e, "DELETE", saved.data).catch(() => null);
+  return ok({ data: { login: ready.data, password } });
+}
+
+// Wakes the phones that should hear of it. Never throws.
+async function wake(e: Env, whom: "principal" | "staff", people: unknown): Promise<void> {
+  const firebase = readAccount(Deno.env.get("FIREBASE_SERVICE_ACCOUNT"));
+  if (!firebase || (whom === "staff" && !Array.isArray(people))) return;
+  try {
+    const { data } = await rpc<string[]>(e, "attendance_phones_of", { p_people: whom === "staff" ? people : null });
+    if (!Array.isArray(data) || data.length === 0) return;
+    const done = await push(firebase, data, whom === "staff" ? "mine" : "attendance");
+    await rpc(e, "attendance_push_done", { p_ok: done.ok, p_gone: done.gone });
+  } catch (err) {
+    console.error("push", err instanceof Error ? err.message : "error");
+  }
 }
 
 async function attendance(e: Env, req: Request, action: string): Promise<Response> {
-  const known = action === "login" || action === "password" || Object.hasOwn(ACTIONS, action);
+  const known = action === "login" || action === "password" || action === "give-sign-in" || Object.hasOwn(ACTIONS, action);
   if (!known) return fail("not_found");
   if (req.method !== "POST") return fail("method_not_allowed");
   const text = await req.text();
@@ -354,6 +418,7 @@ async function attendance(e: Env, req: Request, action: string): Promise<Respons
   const token = bearer(req.headers.get("Authorization"));
   if (!token) return fail("unauthorized");
   if (action === "password") return await principalPassword(e, req, token, body);
+  if (action === "give-sign-in") return await giveSignIn(e, token, body);
   const args = actionArgs(action, body);
   if (!args) return fail("invalid_request");
   const res = await asUser(e, token, `attendance_${action.replaceAll("-", "_")}`, args);
@@ -364,13 +429,18 @@ async function attendance(e: Env, req: Request, action: string): Promise<Respons
     await rpc(e, "attendance_push_done", { p_ok: done.sent > 0, p_gone: done.gone });
     return done.sent > 0 ? ok({ data: null }) : fail("push_off");
   }
-  if (res.status < 300) return ok({ data: res.data ?? null });
-  const code = dbError(res.data);
-  if (code && ERRORS[code]) return fail(code);
-  if (res.status === 401) return fail("unauthorized");
-  if (res.status === 400) return fail("invalid_request");
-  console.error("attendance", action, res.status, code ?? "error");
-  return fail("unavailable");
+  if (res.status >= 300) return failedAs(action, res);
+  if (action === "take-sign-in") {
+    if (typeof res.data === "string") await account(e, "DELETE", res.data).catch(() => null);
+    return ok({ data: null });
+  }
+  if (Object.hasOwn(WAKES, action)) {
+    const told = wake(e, WAKES[action], res.data);
+    if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(told);
+    else await told;
+    return ok({ data: null });
+  }
+  return ok({ data: res.data ?? null });
 }
 
 async function refresh(e: Env, body: Record<string, unknown>): Promise<Response> {
