@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { ACTIONS, actionArgs, keyHash, readEvents } from "./attendance.ts";
+import { ACTIONS, actionArgs, firstPassword, keyHash, readEvents, WAKES } from "./attendance.ts";
 
 const event = (over: Record<string, unknown> = {}, at = "2026-12-29T08:56:12+08:00") => ({
   ipAddress: "192.0.2.5", portNo: 443, protocol: "HTTPS", dateTime: at, eventType: "AccessControllerEvent", eventState: "active",
@@ -70,4 +70,12 @@ Deno.test("what the app may ask", () => {
     { p_absent_at: "10:15", p_cut_off: true, p_out_min: null, p_early: null, p_no_out: null, p_summary: null });
   assertEquals(actionArgs("remove-time", { id: 5 }), { p_id: 5 });
   assertEquals(Object.hasOwn(ACTIONS, "receive"), false);
+});
+
+Deno.test("a first password is easy to read and is not said the same way twice", () => {
+  assertEquals(firstPassword(new Uint8Array([0, 1, 31, 32, 8, 9, 255, 24])), "AB9A-JK92");
+});
+
+Deno.test("only known actions wake a phone", () => {
+  for (const action of Object.keys(WAKES)) assertEquals(Object.hasOwn(ACTIONS, action), true);
 });

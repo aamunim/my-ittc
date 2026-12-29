@@ -28,7 +28,7 @@ export const ERRORS: Record<string, { status: number; message: string }> = {
   same_password: { status: 400, message: "নতুন পাসওয়ার্ড আগেরটা থেকে আলাদা হতে হবে।" },
   password_change_required: { status: 403, message: "আগে নিজের একটা নতুন পাসওয়ার্ড বানান।" },
   // The principal's staff attendance.
-  invalid_principal_login: { status: 400, message: "ইমেইল বা পাসওয়ার্ড ঠিক নেই।" },
+  invalid_principal_login: { status: 400, message: "মোবাইল নম্বর, ইমেইল বা পাসওয়ার্ড ঠিক নেই।" },
   not_principal: { status: 403, message: "হাজিরা শুধু প্রিন্সিপাল দেখতে পারেন।" },
   invalid_day: { status: 400, message: "তারিখটা ঠিক নেই।" },
   invalid_time: { status: 400, message: "সময়টা ঠিক নেই। শেষের সময় শুরুর পরে হতে হবে।" },
@@ -38,6 +38,11 @@ export const ERRORS: Record<string, { status: number; message: string }> = {
   time_ahead: { status: 400, message: "এই সময়টা এখনো আসেনি।" },
   no_working_day: { status: 409, message: "এই দিনগুলোতে অফিস বন্ধ।" },
   device_no_taken: { status: 409, message: "ডিভাইসের এই নম্বর আরেকজনের।" },
+  phone_needed: { status: 409, message: "আগে তাঁর মোবাইল নম্বর লিখুন।" },
+  phone_taken: { status: 409, message: "এই মোবাইল নম্বরে আরেকজনের লগইন আছে।" },
+  already_asked: { status: 409, message: "এই দিনগুলোর ছুটি আগেই চাওয়া হয়েছে।" },
+  already_answered: { status: 409, message: "এর উত্তর আগেই দেওয়া হয়েছে।" },
+  asks_closed: { status: 409, message: "অ্যাপে ছুটি চাওয়া এখন বন্ধ।" },
   // Paying.
   online_disabled: { status: 409, message: "অনলাইনে টাকা দেওয়া এখন বন্ধ আছে। অফিসে টাকা দিন।" },
   invalid_amount: { status: 400, message: "টাকার অঙ্কটা ঠিক নেই।" },
