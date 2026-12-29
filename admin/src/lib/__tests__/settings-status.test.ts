@@ -12,6 +12,7 @@ const base: SetupInput = {
   idCardDesigned: true,
   hasKey: true,
   staff2fa: { active: 3, withMfa: 3 },
+  attendance: true,
 };
 
 describe("settings status", () => {

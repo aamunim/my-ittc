@@ -234,6 +234,29 @@ The photo itself (`image/jpeg`, about 300 x 360), or `not_found` when there is n
 - `paid`: show the receipt number.
 - `failed` or `cancelled`: no money was taken.
 
+### Staff attendance (the principal only)
+
+Not for students, staff or teachers: every route but `login` answers `not_principal` to anyone else. It has nothing to do with the website or the LMS. All are `POST` with a JSON body; times are `HH:MM` and days `YYYY-MM-DD`, by the clock in Dhaka.
+
+- `/v1/attendance/login` `{ "email", "password" }` gives `{ "session", "name", "must_change_password" }`. With `must_change_password`, nothing else works until `/v1/attendance/password` `{ "current_password", "new_password" }`, which gives a new session. Five wrong passwords lock it for 15 minutes. `/v1/auth/refresh` and `/v1/auth/logout` are the same as a student's.
+- The rest answer `{ "data" }`:
+
+| Route | Body | Data |
+|---|---|---|
+| `day` | `day` (today when left out) | `day`, `today`, `off_why`, `hours`, `device`, `tell`, `people` with `status`, `came`, `went`, `late_min`, `corrected`, `why`, `until` |
+| `month` | `month` (any day in it) | each person's `days`, `on_time`, `late`, `absent`, `leave`, `duty`, `late_min`, up to today |
+| `person` | `person`, `month` | the person, and `days` as in `day` |
+| `mark` | `person`, `from`, `to`, `kind`, `came`, `went`, `why` | `kind`: `present`, `leave`, `duty`, or `device` to take a correction back |
+| `settings` | | `hours`, `holidays`, `people`, `tell`, `device`, and `unknown`: numbers the device sent that are nobody's |
+| `save-hours` | `starts`, `late_after`, `ends`, `weekly_off` (0 Sunday to 6 Saturday) | counts from today; the days before keep theirs |
+| `save-tell` | `absent_at`, `cut_off` | |
+| `save-holiday` | `from`, `to`, `title` (left out: the holiday is taken away) | |
+| `save-person` | `id` (left out: a new one), `name`, `post`, `phone`, `device_no` | |
+| `remove-person` | `id` | the days until now stay in the reports |
+
+- `status`: `on_time`, `late`, `duty` (outside work), `leave`, `absent`, `off` (a holiday), `waiting` (today, not seen yet), `ahead` (still to come).
+- `device.state`: `ok`, `cut_off`, `quiet` (it sends only when someone comes, so silence says nothing) or `none`.
+
 ## The LMS's pages as data
 
 The LMS is on the college's website (`<site>/learn`, Bangla under `<site>/bn/learn`). The app draws the pages itself, from the same addresses. A trainee's:

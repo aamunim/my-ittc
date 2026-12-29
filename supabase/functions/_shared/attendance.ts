@@ -1,0 +1,130 @@
+// Staff attendance: what the face terminal's messages say (attendance-in), and what the
+// principal's app may ask (app-api). Pure functions, tested in attendance_test.ts.
+
+export type Punch = { no: string; name: string; at: string };
+
+// Hikvision's access control events: major 5 is "event", and these minors say that someone was let
+// in by card, fingerprint, face, PIN or a mix of them. The rest (a stranger's face, an expired
+// card, a door left open) are nobody's attendance.
+const PASSED = new Set([1, 2, 38, 40, 43, 46, 54, 57, 60, 63, 66, 69, 72, 75, 77, 101]);
+
+type Fields = { major: unknown; minor: unknown; no: unknown; name: unknown; at: unknown };
+
+function punch(f: Fields): Punch | null {
+  if (Number(f.major) !== 5 || !PASSED.has(Number(f.minor))) return null;
+  const no = String(f.no ?? "").trim();
+  if (!no || no.length > 40) return null;
+  // The time on the device's own screen: its time zone setting is often left wrong.
+  const at = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)/.exec(String(f.at ?? ""));
+  const real = at !== null && !Number.isNaN(Date.parse(`${at[1]}T${at[2]}Z`));
+  return { no, name: String(f.name ?? "").trim().slice(0, 100), at: real ? `${at[1]}T${at[2]}` : "1970-01-01T00:00:00" };
+}
+
+// Every whole JSON object in a text that also holds other things (the parts of a multipart body,
+// pictures among them).
+function objects(text: string): Record<string, unknown>[] {
+  const found: Record<string, unknown>[] = [];
+  let from = text.indexOf("{");
+  // An event is a few thousand letters and comes first: a body made to be slow is given up.
+  let left = 300_000;
+  while (from >= 0 && found.length < 50 && left > 0) {
+    let depth = 0, quoted = false, end = -1;
+    for (let i = from; i < text.length && i - from < 65536; i++, left--) {
+      const c = text[i];
+      if (quoted) {
+        if (c === "\\") i++;
+        else if (c === '"') quoted = false;
+      } else if (c === '"') quoted = true;
+      else if (c === "{") depth++;
+      else if (c === "}" && --depth === 0) {
+        end = i;
+        break;
+      }
+    }
+    let next = from + 1;
+    if (end > 0) {
+      try {
+        found.push(JSON.parse(text.slice(from, end + 1)));
+        next = end + 1;
+      } catch {
+        // Not JSON: a brace inside a picture.
+      }
+    }
+    // An event starts with a quoted name, so other braces are not worth a look.
+    do {
+      from = text.indexOf("{", next);
+      next = from + 1;
+    } while (from >= 0 && !/^\{\s*"/.test(text.slice(from, from + 40)));
+  }
+  return found;
+}
+
+const tag = (xml: string, name: string) =>
+  new RegExp(`<${name}[^>]*>([^<]*)</${name}>`).exec(xml)?.[1]
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+
+// The people in one message from the device: JSON or XML, alone or in a multipart body. Empty for
+// a heartbeat and for everything that is not attendance; beat says which.
+export function readEvents(text: string): { punches: Punch[]; beat: boolean } {
+  const all: Fields[] = [];
+  let events = 0;
+  for (const m of text.matchAll(/<EventNotificationAlert[\s\S]*?<\/EventNotificationAlert>/g)) {
+    if (!m[0].includes("<AccessControllerEvent")) continue;
+    events++;
+    all.push({
+      major: tag(m[0], "majorEventType"),
+      minor: tag(m[0], "subEventType"),
+      no: tag(m[0], "employeeNoString") ?? tag(m[0], "employeeNo"),
+      name: tag(m[0], "name"),
+      at: tag(m[0], "dateTime"),
+    });
+  }
+  if (all.length === 0 && text.includes('"AccessControllerEvent"')) {
+    for (const o of objects(text)) {
+      const a = o.AccessControllerEvent as Record<string, unknown> | undefined;
+      if (!a || typeof a !== "object") continue;
+      events++;
+      all.push({ major: a.majorEventType, minor: a.subEventType, no: a.employeeNoString ?? a.employeeNo, name: a.name, at: o.dateTime });
+    }
+  }
+  return { punches: all.map(punch).filter((p) => p !== null), beat: events === 0 };
+}
+
+// The secret at the end of the device's address, as the database keeps it.
+export async function keyHash(pathname: string): Promise<string | null> {
+  const key = /\/attendance-in\/([a-z0-9]{32})\/?$/.exec(pathname)?.[1];
+  if (!key) return null;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// What the principal's app may ask, with the fields each takes. The database function
+// attendance_<action> checks the values and that it is the principal who asks.
+const text = (v: unknown) => typeof v === "string" && v.length <= 300;
+const whole = (v: unknown) => typeof v === "number" && Number.isInteger(v);
+const flag = (v: unknown) => typeof v === "boolean";
+const days = (v: unknown) => Array.isArray(v) && v.length <= 7 && v.every(whole);
+export const ACTIONS: Record<string, Record<string, (v: unknown) => boolean>> = {
+  "me": {},
+  "day": { day: text },
+  "month": { month: text },
+  "person": { person: text, month: text },
+  "mark": { person: text, from: text, to: text, kind: text, came: text, went: text, why: text },
+  "settings": {},
+  "save-hours": { starts: text, late_after: whole, ends: text, weekly_off: days },
+  "save-tell": { absent_at: text, cut_off: flag },
+  "save-holiday": { from: text, to: text, title: text },
+  "save-person": { id: text, name: text, post: text, phone: text, device_no: text },
+  "remove-person": { id: text },
+};
+
+// The database function's arguments; what is left out is null. Null when a value is of the wrong kind.
+export function actionArgs(action: string, body: Record<string, unknown>): Record<string, unknown> | null {
+  const args: Record<string, unknown> = {};
+  for (const [field, fits] of Object.entries(ACTIONS[action])) {
+    const v = body[field] ?? null;
+    if (v !== null && !fits(v)) return null;
+    args[`p_${field}`] = v;
+  }
+  return args;
+}

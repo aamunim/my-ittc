@@ -24,6 +24,10 @@ verify_jwt = false
 [functions.app-api]
 verify_jwt = false
 
+# The face terminal posts staff attendance here; the secret in the address is checked.
+[functions.attendance-in]
+verify_jwt = false
+
 # Supabase Auth's Send SMS hook: Auth signs each call (Standard Webhooks), the function checks it.
 [functions.auth-sms-hook]
 verify_jwt = false

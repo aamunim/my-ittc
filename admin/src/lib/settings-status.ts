@@ -23,6 +23,9 @@ export const SETTING_SECTIONS = {
   get app() {
     return say("The students' app", "ছাত্রদের অ্যাপ");
   },
+  get attendance() {
+    return say("Staff attendance", "স্টাফ হাজিরা");
+  },
 } as const;
 export type SettingSection = keyof typeof SETTING_SECTIONS;
 export const isSettingSection = (v: unknown): v is SettingSection => typeof v === "string" && Object.hasOwn(SETTING_SECTIONS, v);
@@ -43,6 +46,8 @@ export type SetupInput = {
   // The student app's password sign-in: whether it is on, and how many students have a password.
   // Optional: the app needs no setting up (the SMS code works by itself).
   app?: { passwordOn: boolean; withPassword: number };
+  // Staff attendance: the principal has a sign-in and the device an address.
+  attendance: boolean;
 };
 
 export type SetupItem = { key: string; label: string; done: boolean; href: string };
@@ -78,6 +83,7 @@ export function sectionReady(input: SetupInput): Record<SettingSection, boolean>
     security: input.hasKey && mfa !== null && mfa.withMfa >= mfa.active,
     // On with nobody given a password yet: nobody can sign in that way.
     app: !input.app || !input.app.passwordOn || input.app.withPassword > 0,
+    attendance: input.attendance,
   };
 }
 

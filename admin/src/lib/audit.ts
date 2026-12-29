@@ -36,7 +36,7 @@ export const AUDIT_GROUPS = {
   }, tables: ["staff"] },
   settings: { get label() {
     return say("Settings", "সেটিং");
-  }, tables: ["app_settings", "campuses", "receipt_templates", "receipt_series", "id_card_design", "ip_allowlist", "app_helplines"] },
+  }, tables: ["app_settings", "campuses", "receipt_templates", "receipt_series", "id_card_design", "ip_allowlist", "app_helplines", "attendance_viewers"] },
   import: { get label() {
     return say("Import", "ইমপোর্ট");
   }, tables: ["import_batches"] },
@@ -181,9 +181,21 @@ const TABLE_NAMES: Record<string, string> = {
   get app_helplines() {
     return say("App helpline", "অ্যাপের হেল্পলাইন");
   },
+  get attendance_viewers() {
+    return say("The principal's sign-in for staff attendance", "স্টাফ হাজিরার জন্য প্রিন্সিপালের লগইন");
+  },
 };
 
 const FIELD_NAMES: Record<string, string> = {
+  get email() {
+    return say("Email", "ইমেইল");
+  },
+  get must_change() {
+    return say("Must choose a new password", "নতুন পাসওয়ার্ড বানাতে হবে");
+  },
+  get password_set_at() {
+    return say("Password given on", "পাসওয়ার্ড দেওয়ার সময়");
+  },
   get student_code() {
     return say("Student ID", "আইডি");
   },
@@ -650,7 +662,7 @@ const FIELD_NAMES: Record<string, string> = {
 };
 
 // Bookkeeping fields nobody needs to read.
-const HIDDEN = new Set([
+const HIDDEN = new Set(["failed_count", "locked_until", "last_login_at", 
   "id", "created_at", "created_by", "updated_at", "updated_by", "campus_id", "verify_token", "pdf_path",
   "template_version_id", "import_batch_id", "gateway_updated_at", "gateway_updated_by", "requested_by",
   "requested_at", "student_id", "receipt_id", "entry_id", "payload", "counts", "undone_by", "user_id",

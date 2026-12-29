@@ -45,6 +45,12 @@ export type Database = {
         Update: { active?: boolean; created_at?: string; id?: string; name?: string | null; phone?: string; sort_order?: number; title?: string };
         Relationships: [];
       };
+      attendance_viewers: {
+        Row: { user_id: string; full_name: string; email: string; must_change: boolean; failed_count: number; locked_until: string | null; password_set_at: string; last_login_at: string | null };
+        Insert: { user_id?: string; full_name?: string; email?: string; must_change?: boolean; failed_count?: number; locked_until?: string | null; password_set_at?: string; last_login_at?: string | null };
+        Update: { user_id?: string; full_name?: string; email?: string; must_change?: boolean; failed_count?: number; locked_until?: string | null; password_set_at?: string; last_login_at?: string | null };
+        Relationships: [];
+      };
       app_settings: {
         Row: {
           discount_approval_threshold: number;
@@ -2464,6 +2470,9 @@ export type Database = {
         }[];
       };
       app_helplines: { Args: Record<PropertyKey, never>; Returns: Json };
+      staff_attendance_status: { Args: Record<PropertyKey, never>; Returns: Json };
+      staff_attendance_viewer_saved: { Args: { p_user_id: string; p_name: string; p_email: string }; Returns: string | null };
+      staff_attendance_device_key: { Args: { p_key_hash: string }; Returns: undefined };
       app_login_overview: { Args: Record<PropertyKey, never>; Returns: Json };
       staff_app_login: { Args: { p_student_id: string }; Returns: Json };
       staff_app_login_enable: { Args: { p_student_id: string; p_enabled: boolean }; Returns: undefined };
