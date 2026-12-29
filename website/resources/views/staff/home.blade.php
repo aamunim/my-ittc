@@ -9,7 +9,7 @@
             <b class="grow">{{ __('The large part at the top') }}<small>{{ __('Title, large picture, admission news. Always first.') }}</small></b>
             <a class="edit" href="{{ route('staff.section', 'hero') }}">{{ __('Edit') }}</a>
         </div><div>
-            <b class="grow">{{ __('How the slides look and move') }}<small>{{ __('Design, movement, seconds, arrows and height (Gold design)') }}</small></b>
+            <b class="grow">{{ __('How the slides look and move') }}<small>{{ __('Design, movement, seconds, arrows and height') }}</small></b>
             <a class="edit" href="{{ route('staff.section', 'slider') }}">{{ __('Edit') }}</a>
         </div></div>
         <div class="bar"><h2>{{ __('Sections') }}</h2><a class="btn line" href="{{ route('staff.records.create', 'block') }}"><x-icon name="plus"/>{{ __('New section') }}</a></div>

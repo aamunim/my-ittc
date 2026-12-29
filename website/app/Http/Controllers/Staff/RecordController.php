@@ -174,8 +174,8 @@ class RecordController extends Controller
         if (in_array($kind, ['slide', 'block'])) {
             $record->type = $kind;
             $site = app(Site::class);
-            // The designs that show them: the Gold one, and for a section of their own the Black one too.
-            $site->design = $kind === 'block' && $site->design === 'gha' ? 'gha' : 'ga';
+            // Only the Gold and the Black design show them.
+            $site->design = $site->design === 'gha' ? 'gha' : 'ga';
             if ($kind === 'block') {
                 // Seen now, whatever its switch and dates say.
                 $site->blocks()->put('block-'.($record->id ?? 'new'), $record->forceFill(['is_published' => true, 'published_on' => today(), 'ends_on' => null]));

@@ -98,16 +98,70 @@
     }));
   }
 
-  // The Black design: Search and Menu open the page of all pages over this one.
+  // The Black design: Search opens beside itself, Menu comes down over the page.
   const all = document.getElementById('all');
-  if (all) document.querySelectorAll('[data-all]').forEach((link) => link.addEventListener('click', (e) => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault();
-    all.showModal();
-    if (link.dataset.all) all.querySelector('input').focus();
-  }));
-
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const lid = document.querySelector('header.lid');
+  if (lid) {
+    const find = document.getElementById('find');
+    const opener = lid.querySelector('[data-all=find]');
+    const search = (open) => {
+      if (open === !find.hidden) return;
+      const inside = find.contains(document.activeElement);
+      find.hidden = !open;
+      if (open) find.querySelector('input').focus();
+      else if (inside) opener.focus();
+    };
+    document.addEventListener('click', (e) => {
+      const link = e.target.closest('[data-all]');
+      if (link && lid.contains(link) && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        search(link === opener);
+        if (link !== opener) all.showModal();
+      } else if (!find.hidden && (!find.contains(e.target) || e.target.closest('.shut'))) search(false);
+    });
+    find.addEventListener('keydown', (e) => e.key === 'Escape' && search(false));
+    // One name at a time shows its pages.
+    const names = [...all.querySelectorAll('[aria-expanded]')];
+    names.forEach((name) => name.addEventListener('click', () => names.forEach((one) => {
+      const open = one === name && one.getAttribute('aria-expanded') === 'false';
+      one.setAttribute('aria-expanded', open);
+      one.nextElementSibling.hidden = !open;
+    })));
+    // Read on, and the top is out of the way; turn back, and it is there.
+    const main = document.getElementById('main');
+    const edge = Math.max(lid.offsetHeight, main.offsetTop + (document.body.classList.contains('home') ? lid.offsetHeight : 0));
+    let last = scrollY;
+    const follow = () => {
+      const by = scrollY - last;
+      const past = scrollY > edge;
+      if (past === lid.classList.contains('stuck') && Math.abs(by) < 6) return;
+      last = scrollY;
+      lid.classList.toggle('stuck', past);
+      lid.classList.toggle('away', past && by >= 0 && find.hidden && !lid.querySelector(':focus-visible'));
+    };
+    lid.classList.add('live');
+    lid.addEventListener('focusin', () => lid.classList.remove('away'));
+    addEventListener('scroll', follow, { passive: true });
+    follow();
+
+    // The parts of the home page still below the screen come up as they are reached.
+    if (!calm && document.body.classList.contains('home')) {
+      const parts = [...document.querySelectorAll('.sec :is(.hd, .c3 > *, .c2 > *, .c4 > *, .nw > *, .more4 > *, .qt > *, .vd > *, .rows > li, .slider, .deck > *, .halves > *, .beside-it, .sand .wrap > *), .sec.sand .wrap > *')]
+        .filter((part) => part.getBoundingClientRect().top > innerHeight);
+      const seen = new IntersectionObserver((list) => list.forEach(({ isIntersecting, target }) => {
+        if (!isIntersecting) return;
+        seen.unobserve(target);
+        target.classList.add('here');
+        setTimeout(() => target.classList.remove('rises', 'here'), 2400);
+      }));
+      parts.forEach((part) => {
+        part.style.setProperty('--n', Math.min([...part.parentElement.children].indexOf(part), 6));
+        part.classList.add('rises');
+        seen.observe(part);
+      });
+    }
+  }
   const digits = (n) => document.documentElement.lang === 'en' ? n : String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
   const YOUTUBE = 'https://www.youtube-nocookie.com';
 

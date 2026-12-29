@@ -204,6 +204,13 @@ class StaffTest extends TestCase
         $slide = Item::sole();
         $this->assertSame(['middle', 55, true, false, false], [$slide->side, $slide->dark, $slide->show_heading, $slide->show_title, $slide->show_note]);
 
+        // The Black design shows it too, when that is the one in use.
+        app(Site::class)->save('design', 'gha');
+        $this->app->forgetScopedInstances();
+        $this->post('/staff/content/slide/preview', $data)->assertOk()->assertSee('css/gha.css')->assertSee('<h1>A school of our own</h1>', false);
+        app(Site::class)->save('design', 'ga');
+        $this->app->forgetScopedInstances();
+
         // One already saved is seen once, first, as the form has it.
         $page = $this->put("/staff/content/slide/preview?id=$slide->id", ['heading_en' => 'New words'] + $data)->assertOk()->assertSee('New words')->assertDontSee('A school of our own')->getContent();
         $this->assertSame(1, preg_match_all('/class="frame /', $page));

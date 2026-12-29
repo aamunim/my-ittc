@@ -1,8 +1,10 @@
-{{-- The Gold design's large picture. $frames: see Item::frame(). --}}
+{{-- The large picture of the Gold and the Black design. The Black one always has its words in the middle. $frames: see Item::frame(). --}}
 @php
     use App\Support\Media;
     $of = fn ($key) => isset(config("site.home.slider.$key.of")[$site->get($key)]) ? $site->get($key) : config("site.home.slider.$key.2");
-    $design = $of('slider_design');
+    $black = $site->design === 'gha';
+    $design = $black ? 'middle' : $of('slider_design');
+    $high = $black ? ['low' => '560px', 'middle' => '700px', 'high' => '820px', 'screen' => '100svh'] : ['low' => '440px', 'middle' => '560px', 'high' => '680px', 'screen' => 'calc(100svh - 216px)'];
     $move = $of('slider_move');
     $many = $frames->count() > 1;
     $auto = $many && $site->get('slider_auto');
@@ -15,7 +17,7 @@
     $seconds = min(30, max(3, (int) $site->get('slider_seconds')));
 @endphp
 <section @class(['stage', "s-$design", "mv-$move", 'feet' => $frames->contains(fn ($f) => filled($f['foot'])), 'one' => ! $many, 'posters' => $whole, 'fits' => $allWhole]) data-slides data-seconds="{{ $seconds }}" @if ($auto) data-auto @endif
-    aria-label="{{ __('News of the college') }}" style="--s:{{ $seconds }}s;--h:{{ ['low' => '440px', 'middle' => '560px', 'high' => '680px', 'screen' => 'calc(100svh - 216px)'][$of('slider_height')] }}">
+    aria-label="{{ __('News of the college') }}" style="--s:{{ $seconds }}s;--h:{{ $high[$of('slider_height')] }}">
     @if ($main === false)<h1 class="sr">{{ $site->get('name') }}</h1>@endif
     <div class="frames">
         @foreach ($frames as $i => $f)
@@ -45,7 +47,7 @@
                     <div class="wrap words"><div>
                         @if (filled($f['heading']))<{{ $i === $main ? 'h1' : 'h2' }}>{{ $f['heading'] }}</{{ $i === $main ? 'h1' : 'h2' }}>@endif
                         @if (filled($f['note']))<p>{!! nl2br(e($f['note'])) !!}</p>@endif
-                        @if ($f['buttons'])<p class="acts">@foreach ($f['buttons'] as [$text, $url, $look])<a class="btn {{ in_array($look, ['gold', 'clear']) ? $look : "look-$look" }}" href="{{ $url }}">{{ $text }}@if ($loop->first) <x-arrow/>@endif</a>@endforeach</p>@endif
+                        @if ($f['buttons'])<p class="acts">@foreach ($f['buttons'] as [$text, $url, $look])@if ($black && in_array($look, ['gold', 'clear']))<a class="to" href="{{ $url }}"><span>{{ $text }}</span></a> @else <a class="btn {{ in_array($look, ['gold', 'clear']) ? $look : "look-$look" }}" href="{{ $url }}">{{ $text }}@if ($loop->first) <x-arrow/>@endif</a> @endif @endforeach</p>@endif
                     </div></div>
                 @endif
                 @if (filled($f['foot']))
