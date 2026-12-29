@@ -51,7 +51,7 @@ export function ReportTabs({
   counts?: Partial<Record<ReportTab, number>>;
 }) {
   return (
-    <nav aria-label={say("Parts of the report", "রিপোর্টের ভাগ")} className="flex gap-1 overflow-x-auto rounded-2xl bg-[#e8eef2] p-1 print:hidden">
+    <nav aria-label={say("Parts of the report", "রিপোর্টের ভাগ")} className="flex gap-1 overflow-x-auto rounded-2xl bg-[#e8eef2] p-1 dark:bg-line print:hidden">
       {REPORT_TABS.map((t) => {
         const on = t.key === current;
         const n = counts?.[t.key];

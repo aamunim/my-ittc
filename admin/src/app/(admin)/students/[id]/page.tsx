@@ -513,7 +513,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
       ) : null}
 
       {tab === "receipts" ? (
-        <div className="grid gap-4">
+        <div className="grid grid-cols-1 gap-4">
           <Panel
             title={say("Receipts", "রিসিট")}
             aside={

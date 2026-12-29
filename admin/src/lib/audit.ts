@@ -12,7 +12,7 @@ export const AUDIT_PAGE_SIZE = 50;
 export const AUDIT_GROUPS = {
   students: { get label() {
     return say("Student", "ছাত্র");
-  }, tables: ["students"] },
+  }, tables: ["students", "student_cards"] },
   installments: { get label() {
     return say("Instalment", "কিস্তি");
   }, tables: ["student_installments"] },
@@ -36,13 +36,13 @@ export const AUDIT_GROUPS = {
   }, tables: ["staff"] },
   settings: { get label() {
     return say("Settings", "সেটিং");
-  }, tables: ["app_settings", "campuses", "receipt_templates", "receipt_series", "id_card_design"] },
+  }, tables: ["app_settings", "campuses", "receipt_templates", "receipt_series", "id_card_design", "ip_allowlist", "app_helplines"] },
   import: { get label() {
     return say("Import", "ইমপোর্ট");
   }, tables: ["import_batches"] },
   cash: { get label() {
-    return say("Cash closing", "ক্যাশ মেলানো");
-  }, tables: ["cash_closings"] },
+    return say("Cash closing and bank deposits", "ক্যাশ মেলানো ও ব্যাংকে জমা");
+  }, tables: ["cash_closings", "receipt_paper_checks", "bank_deposits", "bank_accounts"] },
 } as const;
 export type AuditGroup = keyof typeof AUDIT_GROUPS;
 export const isAuditGroup = (v: unknown): v is AuditGroup => typeof v === "string" && Object.hasOwn(AUDIT_GROUPS, v);
@@ -162,6 +162,24 @@ const TABLE_NAMES: Record<string, string> = {
   },
   get cash_closings() {
     return say("Cash closing", "ক্যাশ মেলানো");
+  },
+  get student_cards() {
+    return say("ID card", "আইডি কার্ড");
+  },
+  get receipt_paper_checks() {
+    return say("Paper receipt checked", "কাগজের রসিদ মেলানো");
+  },
+  get bank_accounts() {
+    return say("Bank account", "ব্যাংক অ্যাকাউন্ট");
+  },
+  get bank_deposits() {
+    return say("Bank deposit", "ব্যাংকে জমা");
+  },
+  get ip_allowlist() {
+    return say("Allowed internet address", "অনুমোদিত ইন্টারনেট ঠিকানা");
+  },
+  get app_helplines() {
+    return say("App helpline", "অ্যাপের হেল্পলাইন");
   },
 };
 
@@ -416,6 +434,219 @@ const FIELD_NAMES: Record<string, string> = {
   get closed_at() {
     return say("Closed at", "মেলানোর সময়");
   },
+  get serial() {
+    return say("Card number", "কার্ডের নম্বর");
+  },
+  get issued_at() {
+    return say("Given at", "দেওয়ার সময়");
+  },
+  get issued_by() {
+    return say("Given by", "দিয়েছেন");
+  },
+  get revoked_at() {
+    return say("Stopped at", "বন্ধের সময়");
+  },
+  get revoked_by() {
+    return say("Stopped by", "বন্ধ করেছেন");
+  },
+  get revoke_reason() {
+    return say("Reason for stopping", "বন্ধের কারণ");
+  },
+  get revoke_note() {
+    return say("Note on stopping", "বন্ধের নোট");
+  },
+  get checked_by() {
+    return say("Checked by", "মিলিয়েছেন");
+  },
+  get checked_at() {
+    return say("Checked at", "মেলানোর সময়");
+  },
+  get how() {
+    return say("How", "কীভাবে");
+  },
+  get account_id() {
+    return say("Account", "অ্যাকাউন্ট");
+  },
+  get account_hint() {
+    return say("Last part of the account number", "অ্যাকাউন্ট নম্বরের শেষ অংশ");
+  },
+  get deposit_date() {
+    return say("Date of deposit", "জমার তারিখ");
+  },
+  get slip_no() {
+    return say("Deposit slip number", "জমা স্লিপের নম্বর");
+  },
+  get cidr() {
+    return say("Internet address", "ইন্টারনেট ঠিকানা");
+  },
+  get title() {
+    return say("Title", "শিরোনাম");
+  },
+  get address() {
+    return say("Address", "ঠিকানা");
+  },
+  get is_current() {
+    return say("Current session", "চলতি সেশন");
+  },
+  get signed_out_at() {
+    return say("Signed out of all devices at", "সব ডিভাইস থেকে বের করার সময়");
+  },
+  get prefix() {
+    return say("Start of the number", "নম্বরের শুরু");
+  },
+  get yearly_reset() {
+    return say("Starts again every year", "প্রতি বছর নতুন করে শুরু");
+  },
+  get start_no() {
+    return say("First number", "প্রথম নম্বর");
+  },
+  get start_year() {
+    return say("First year", "প্রথম বছর");
+  },
+  get started_at() {
+    return say("Started at", "শুরুর সময়");
+  },
+  get started_by() {
+    return say("Started by", "শুরু করেছেন");
+  },
+  get closed_by() {
+    return say("Closed by", "বন্ধ করেছেন");
+  },
+  get papers_total() {
+    return say("Paper receipts", "কাগজের রসিদ");
+  },
+  get papers_checked() {
+    return say("Paper receipts checked", "মেলানো কাগজের রসিদ");
+  },
+  get receipt_no() {
+    return say("Receipt number", "রসিদ নম্বর");
+  },
+  get method() {
+    return say("Method", "মাধ্যম");
+  },
+  get reference() {
+    return say("Reference", "রেফারেন্স");
+  },
+  get received_at() {
+    return say("Received at", "নেওয়ার সময়");
+  },
+  get received_by() {
+    return say("Received by", "নিয়েছেন");
+  },
+  get refund_of() {
+    return say("Refund of a receipt", "যে রসিদের ফেরত");
+  },
+  get gateway_tran_id() {
+    return say("Gateway's payment number", "গেটওয়ের পেমেন্ট নম্বর");
+  },
+  get external_receipt_no() {
+    return say("Old receipt number", "পুরোনো রসিদ নম্বর");
+  },
+  get replaces_id() {
+    return say("Replaces a receipt", "যে রসিদের বদলে");
+  },
+  get reissued_by() {
+    return say("Written again by", "আবার লিখেছেন");
+  },
+  get discount_rule_id() {
+    return say("Discount rule", "ছাড়ের নিয়ম");
+  },
+  get author() {
+    return say("Written by", "লিখেছেন");
+  },
+  get signature() {
+    return say("Signature", "সই");
+  },
+  get late_fee_since() {
+    return say("Late fee counts from", "বিলম্ব ফি যেদিন থেকে");
+  },
+  get gateway_charge_percent() {
+    return say("Gateway charge (%)", "গেটওয়ে চার্জ (%)");
+  },
+  get cash_book_from() {
+    return say("Cash account from", "নগদের হিসাব যেদিন থেকে");
+  },
+  get cash_book_opening() {
+    return say("Cash in hand at the start", "শুরুতে হাতে নগদ");
+  },
+  get sms_enabled() {
+    return say("SMS", "SMS");
+  },
+  get sms_url_template() {
+    return say("SMS gateway address", "SMS গেটওয়ের ঠিকানা");
+  },
+  get sms_method() {
+    return say("How SMS are sent", "SMS পাঠানোর পদ্ধতি");
+  },
+  get sms_sender_id() {
+    return say("SMS sender ID", "SMS সেন্ডার আইডি");
+  },
+  get sms_success_match() {
+    return say("Sign of a sent SMS", "SMS পৌঁছানোর চিহ্ন");
+  },
+  get sms_country_code() {
+    return say("Country code in SMS", "SMS-এ দেশের কোড");
+  },
+  get sms_template() {
+    return say("SMS text", "SMS-এর লেখা");
+  },
+  get smtp_confirmed_at() {
+    return say("Own email server confirmed at", "নিজস্ব ইমেইল সার্ভার নিশ্চিত");
+  },
+  get smtp_confirmed_by() {
+    return say("Email server confirmed by", "ইমেইল সার্ভার নিশ্চিত করেছেন");
+  },
+  get idle_lock_cashier_min() {
+    return say("Screen lock for cashiers (minutes)", "ক্যাশিয়ারের স্ক্রিন লক (মিনিট)");
+  },
+  get idle_lock_other_min() {
+    return say("Screen lock for others (minutes)", "অন্যদের স্ক্রিন লক (মিনিট)");
+  },
+  get max_session_hours() {
+    return say("Longest sign-in (hours)", "একবার লগইনের মেয়াদ (ঘণ্টা)");
+  },
+  get step_up_enabled() {
+    return say("2FA again before important work", "জরুরি কাজের আগে আবার 2FA");
+  },
+  get ip_lock_enabled() {
+    return say("Panel only from allowed addresses", "প্যানেল শুধু অনুমোদিত ঠিকানা থেকে");
+  },
+  get ip_lock_website() {
+    return say("Website office only from allowed addresses", "ওয়েবসাইটের অফিস শুধু অনুমোদিত ঠিকানা থেকে");
+  },
+  get daily_refund_approve_limit() {
+    return say("Refunds one person may approve in a day", "একজন দিনে যত ফেরত অনুমোদন দিতে পারেন");
+  },
+  get daily_cancel_approve_limit() {
+    return say("Cancellations one person may approve in a day", "একজন দিনে যত বাতিল অনুমোদন দিতে পারেন");
+  },
+  get large_discount_alert() {
+    return say("A discount counts as large from", "যে অঙ্ক থেকে ছাড় বড় ধরা হয়");
+  },
+  get office_start() {
+    return say("Office opens", "অফিস শুরু");
+  },
+  get office_end() {
+    return say("Office closes", "অফিস শেষ");
+  },
+  get online_gateway() {
+    return say("Payment gateway", "পেমেন্ট গেটওয়ে");
+  },
+  get moneybag_live() {
+    return say("Moneybag live", "Moneybag live");
+  },
+  get eps_live() {
+    return say("EPS live", "EPS live");
+  },
+  get app_min_version() {
+    return say("Oldest app version allowed", "অ্যাপের সবচেয়ে পুরোনো চালু সংস্করণ");
+  },
+  get app_password_login() {
+    return say("App sign-in with a password", "অ্যাপে পাসওয়ার্ডে লগইন");
+  },
+  get app_otp_with_password() {
+    return say("App code besides the password", "অ্যাপে পাসওয়ার্ডের সঙ্গে কোড");
+  },
 };
 
 // Bookkeeping fields nobody needs to read.
@@ -423,12 +654,19 @@ const HIDDEN = new Set([
   "id", "created_at", "created_by", "updated_at", "updated_by", "campus_id", "verify_token", "pdf_path",
   "template_version_id", "import_batch_id", "gateway_updated_at", "gateway_updated_by", "requested_by",
   "requested_at", "student_id", "receipt_id", "entry_id", "payload", "counts", "undone_by", "user_id",
-  "plan_installment_id", "source", "notes",
+  "plan_installment_id", "source", "notes", "token", "client_request_id", "series_id", "serial_year", "serial_no",
+  "approval_id", "sms_updated_at", "sms_updated_by", "security_updated_at", "security_updated_by",
 ]);
 // Shown only as "changed".
 const BULKY = new Set(["institution_logo", "photo_path", "config"]);
-const STAFF_FIELDS = new Set(["cancelled_by", "decided_by", "staff_id"]);
-const MONEY = new Set(["amount", "default_amount", "discount_approval_threshold", "late_fee_amount", "opening", "cash_in", "cash_out", "expected", "counted", "difference"]);
+const STAFF_FIELDS = new Set([
+  "cancelled_by", "decided_by", "staff_id", "issued_by", "revoked_by", "checked_by", "started_by", "closed_by", "received_by", "reissued_by",
+  "author", "smtp_confirmed_by",
+]);
+const MONEY = new Set([
+  "amount", "default_amount", "discount_approval_threshold", "late_fee_amount", "opening", "cash_in", "cash_out", "expected", "counted", "difference", "amount_change", "late_fee_tier2_amount",
+  "cash_book_opening", "daily_refund_approve_limit", "large_discount_alert",
+]);
 
 export type Names = { staff: Map<string, string>; courses: Map<string, string>; batches: Map<string, string> };
 export type AuditRow = {
@@ -528,6 +766,17 @@ export function describe(row: AuditRow, names: Names): AuditLine {
         return { title: `${what}: ${str("full_name")} · ${SECURITY_EVENTS[str("event")] ?? str("event")}`, link: null, changes: [] };
       }
       title = `${what}: ${str("full_name")}`;
+      break;
+    case "student_cards":
+      title = `${what} ${str("serial")}`;
+      link = str("student_id") ? `/students/${str("student_id")}` : null;
+      break;
+    case "receipt_paper_checks":
+      link = str("receipt_id") ? `/receipts/${str("receipt_id")}` : null;
+      break;
+    case "bank_deposits":
+      title = `${what}: ${formatValue("amount", d.amount, names) ?? ""}`;
+      link = "/bank";
       break;
     case "app_settings":
     case "id_card_design":

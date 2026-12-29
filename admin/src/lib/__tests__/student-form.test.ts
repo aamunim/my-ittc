@@ -56,13 +56,18 @@ describe("parseStudentForm", () => {
     expect(parseStudentForm(form({ student_code: "A1", full_name: "X" })).ok).toBe(true);
   });
 
+  it("reads mobile numbers in Bangla digits", () => {
+    const r = parseStudentForm(form({ student_code: "A1", full_name: "X", phone: "০১৭১১১১১১১১", guardian_phone: "+৮৮০১৭১১-১১১১১১" }));
+    expect(r).toMatchObject({ ok: true, value: { phone: "01711111111", guardian_phone: "01711111111" } });
+  });
+
   it("rejects bad phones, codes, dates and a batch without a course", () => {
     const r = parseStudentForm(
       form({
         student_code: "-bad",
         full_name: "X",
         phone: "1711111111",
-        guardian_phone: "০১৭১১১১১১১১",
+        guardian_phone: "০১৭১১",
         batch_id: BATCH,
         admitted_on: "2026-13-45",
         status: "gone",

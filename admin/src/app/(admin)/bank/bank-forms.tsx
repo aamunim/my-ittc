@@ -6,6 +6,7 @@ import { SuccessNotice } from "@/components/toast";
 import { Field, Notice, btn, inputClass } from "@/components/ui";
 import { taka } from "@/lib/format";
 import { parseAmount } from "@/lib/money";
+import { useTypedEarly } from "@/lib/use-typed-early";
 import { useResponseKey } from "@/lib/use-response-key";
 import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
 import { say } from "@/lib/say";
@@ -41,7 +42,9 @@ function DepositFields({
   // After a saved deposit there are no values: the form starts empty with a fresh id.
   const [rid, setRid] = useState(() => v.request_id ?? newRequestId());
   const [amount, setAmount] = useState(v.amount ?? "");
+  const amountBox = useTypedEarly<HTMLInputElement>(amount, setAmount);
   const typed = parseAmount(amount);
+  const over = typed !== null && typed > inHand;
   return (
     <form action={action} onChange={() => setRid(newRequestId())} className="flex flex-col gap-3">
       <input type="hidden" name="request_id" value={rid} />
@@ -62,14 +65,16 @@ function DepositFields({
         <Field label={say("Date of deposit", "জমার তারিখ")} error={e.date}>
           <input type="date" name="date" defaultValue={v.date ?? today} min={minDate} max={today} className={inputClass} required />
         </Field>
-        <Field
-          label={say("Amount", "টাকা")}
-          error={e.amount}
-          hint={typed !== null && typed > inHand && inHand >= 0 ? say(`This is more than the cash in hand (${taka(inHand)}). Please check it.`, `হাতের নগদের (${taka(inHand)}) চেয়ে বেশি। ঠিক আছে কি না দেখে নিন।`) : undefined}
-        >
-          <input name="amount" inputMode="decimal" value={amount} onChange={(x) => setAmount(x.target.value)} placeholder={say("For example 25000", "যেমন ২৫০০০")} className={inputClass} required />
+        <Field label={say("Amount", "টাকা")} error={e.amount}>
+          <input ref={amountBox} name="amount" inputMode="decimal" value={amount} onChange={(x) => setAmount(x.target.value)} placeholder={say("For example 25000", "যেমন ২৫০০০")} className={inputClass} required />
         </Field>
       </div>
+      {over ? (
+        <label key={amount} className="flex items-start gap-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+          <input type="checkbox" required className="mt-0.5 size-4 shrink-0" />
+          {say(`Yes, ${taka(typed)} is right, though only ${taka(inHand)} should be in hand`, `হ্যাঁ, ${taka(typed)} ঠিক আছে, যদিও হাতে থাকার কথা ${taka(inHand)}`)}
+        </label>
+      ) : null}
       <Field label={say("Number of the deposit slip (if any)", "জমা স্লিপের নম্বর (যদি থাকে)")} error={e.slip_no}>
         <input name="slip_no" defaultValue={v.slip_no ?? ""} maxLength={60} className={inputClass} />
       </Field>

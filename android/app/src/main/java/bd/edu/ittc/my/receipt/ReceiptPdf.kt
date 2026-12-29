@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Picture
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -22,6 +23,7 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import java.io.ByteArrayOutputStream
+import kotlin.math.ceil
 
 // A receipt as a PDF (A5), drawn on the phone from the API's data: the institute's logo and name,
 // the receipt, the student, what was paid, and a QR code to the receipt's public check page.
@@ -36,7 +38,11 @@ internal val LINE = Color.rgb(226, 232, 240)
 
 fun receiptPdf(r: Receipt, student: Student, brand: Brand, savedOn: String): ByteArray {
     val doc = PdfDocument()
-    val page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, 1).create())
+    // Drawn once to nowhere, to know its height: a receipt with many lines gets a longer page.
+    val sketch = Picture()
+    val height = drawReceipt(sketch.beginRecording(W, H), r, student, brand, savedOn) + M
+    sketch.endRecording()
+    val page = doc.startPage(PdfDocument.PageInfo.Builder(W, maxOf(H, ceil(height).toInt()), 1).create())
     drawReceipt(page.canvas, r, student, brand, savedOn)
     doc.finishPage(page)
     val out = ByteArrayOutputStream()
@@ -69,8 +75,8 @@ private fun Canvas.rule(y: Float, color: Int = LINE, width: Float = 0.8f) {
     drawLine(M, y, W - M, y, Paint().apply { this.color = color; strokeWidth = width })
 }
 
-/** Draws the receipt on an A5 page (420 x 595 points). */
-fun drawReceipt(c: Canvas, r: Receipt, student: Student, brand: Brand, savedOn: String) {
+/** Draws the receipt on an A5 page (420 x 595 points, longer when it has many lines); returns where it ends. */
+fun drawReceipt(c: Canvas, r: Receipt, student: Student, brand: Brand, savedOn: String): Float {
     val inner = W - 2 * M
     var y = M
 
@@ -139,7 +145,6 @@ fun drawReceipt(c: Canvas, r: Receipt, student: Student, brand: Brand, savedOn: 
         y += h + 5
         c.rule(y)
         y += 6
-        if (y > H - 150) break
     }
     c.rule(y - 6, INK, 1.2f)
     c.text("Total", M, y, inner / 2, paint(11f, bold = true))
@@ -153,7 +158,7 @@ fun drawReceipt(c: Canvas, r: Receipt, student: Student, brand: Brand, savedOn: 
         y += c.text("Check this receipt: scan the QR code or open ${r.verifyUrl}", M, y, inner, paint(8f, MUTED)) + 3
     }
     brand.profile.receiptFooter?.takeIf { it.isNotBlank() }?.let { y += c.text(it, M, y, inner, paint(8f, MUTED)) + 3 }
-    c.text("Saved from the MY ITTC app on $savedOn.", M, y, inner, paint(8f, MUTED))
+    y += c.text("Saved from the MY ITTC app on $savedOn.", M, y, inner, paint(8f, MUTED))
 
     if (r.cancelled) {
         c.save()
@@ -162,6 +167,7 @@ fun drawReceipt(c: Canvas, r: Receipt, student: Student, brand: Brand, savedOn: 
         c.drawText("CANCELLED", W / 2f, H / 2f + 20, p)
         c.restore()
     }
+    return y
 }
 
 /** The QR code as a small black-and-white bitmap (one pixel per module), or null. */

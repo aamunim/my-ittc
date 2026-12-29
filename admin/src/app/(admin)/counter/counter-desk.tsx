@@ -11,6 +11,7 @@ import { METHOD_KEYS, changeDue, clickInstallment, coverage, nextRound, payOrder
 import { bnNumber, taka } from "@/lib/format";
 import { METHOD_NAMES } from "@/lib/labels";
 import { parseAmount } from "@/lib/money";
+import { useTypedEarly } from "@/lib/use-typed-early";
 import { useResponseKey } from "@/lib/use-response-key";
 import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
 import { plural, say } from "@/lib/say";
@@ -108,6 +109,7 @@ function Desk({
     setRid(newRequestId());
   };
 
+  const amountBox = useTypedEarly<HTMLInputElement>(amount, setAmount);
   const n = parseAmount(amount);
   const givenAmount = parseAmount(given);
   const tooMuch = n !== null && n > due;
@@ -127,6 +129,7 @@ function Desk({
     setFirstRaw(id);
     setRid(newRequestId());
   };
+  const firstBox = useTypedEarly<HTMLSelectElement>(first, setFirst);
 
   useEffect(() => {
     function onKey(ev: KeyboardEvent) {
@@ -171,6 +174,7 @@ function Desk({
             <label className="flex items-center gap-2 text-[13px] text-muted">
               {say("Where it goes", "কোথায় বসবে")}
               <select
+                ref={firstBox}
                 name="installment_id"
                 form="counter-pay"
                 value={first}
@@ -254,6 +258,7 @@ function Desk({
             <div className="mt-1 flex items-center gap-1 rounded-xl border-2 border-white/40 bg-white/10 px-3 text-[34px] leading-tight font-bold focus-within:border-white focus-within:bg-white/15">
               <span aria-hidden>৳</span>
               <input
+                ref={amountBox}
                 id="counter-amount"
                 name="amount"
                 value={amount}

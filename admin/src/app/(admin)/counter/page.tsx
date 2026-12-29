@@ -53,16 +53,23 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
   }
 
   // What this cashier took today, for the till card and the "again" list.
-  const { data: mine, error: mineError } = await supabase
-    .from("receipts")
-    .select("id, amount, method, received_at, students(id, full_name)")
-    .eq("kind", "payment")
-    .eq("received_by", staff.id)
-    .is("cancelled_at", null)
-    .gte("received_at", `${todayDhaka()}T00:00:00+06:00`)
-    .order("received_at", { ascending: false })
-    .limit(500);
+  const [{ data: mine, error: mineError }, drawer] = await Promise.all([
+    supabase
+      .from("receipts")
+      .select("id, amount, method, received_at, students(id, full_name)")
+      .eq("kind", "payment")
+      .eq("received_by", staff.id)
+      .is("cancelled_at", null)
+      .gte("received_at", `${todayDhaka()}T00:00:00+06:00`)
+      .order("received_at", { ascending: false })
+      .limit(500),
+    supabase.rpc("my_cash_today"),
+  ]);
   if (mineError) throw new Error(mineError.message);
+  if (drawer.error) throw new Error(drawer.error.message);
+  // Cash given back leaves the drawer too, as when the day is closed.
+  const cash = drawer.data as unknown as { cash_in: number; cash_out: number };
+  const cashBack = Number(cash.cash_out);
   const tally = tallyByMethod((mine ?? []).map((r) => ({ amount: Number(r.amount), method: r.method })));
   // Each student once, with their latest payment (the rows are newest first).
   const seen = new Set<string>();
@@ -110,10 +117,22 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
               <ul className="mt-1.5 text-[12.5px] text-nav-ink">
                 {tally.byMethod.map((m) => (
                   <li key={m.method} className="flex justify-between border-t border-dashed border-white/15 py-1">
-                    <span>{m.method === "cash" ? say("Cash (should be in the drawer)", "নগদ (ড্রয়ারে থাকার কথা)") : METHOD_NAMES[m.method as keyof typeof METHOD_NAMES]}</span>
+                    <span>{m.method === "cash" && !cashBack ? say("Cash (should be in the drawer)", "নগদ (ড্রয়ারে থাকার কথা)") : METHOD_NAMES[m.method as keyof typeof METHOD_NAMES]}</span>
                     <span>{taka(m.amount)}</span>
                   </li>
                 ))}
+                {cashBack ? (
+                  <>
+                    <li className="flex justify-between border-t border-dashed border-white/15 py-1">
+                      <span>{say("Cash refunded", "নগদ ফেরত")}</span>
+                      <span>−{taka(cashBack)}</span>
+                    </li>
+                    <li className="flex justify-between border-t border-dashed border-white/15 py-1 font-semibold">
+                      <span>{say("Should be in the drawer", "ড্রয়ারে থাকার কথা")}</span>
+                      <span>{taka(Number(cash.cash_in) - cashBack)}</span>
+                    </li>
+                  </>
+                ) : null}
                 <li className="flex justify-between border-t border-dashed border-white/15 py-1">
                   <span>{say("Receipts", "রসিদ")}</span>
                   <span>{say(`${bnNumber(tally.count)}`, `${bnNumber(tally.count)}টি`)}</span>

@@ -217,7 +217,7 @@ export default async function IdCardsPage({ searchParams }: PageProps<"/id-cards
       </div>
 
       {cards.length > 0 ? (
-        <div className="mt-4 flex flex-col gap-4 print:mt-0 print:block">
+        <div className="mt-4 flex flex-col gap-4 overflow-x-auto print:mt-0 print:block print:overflow-visible">
           {fronts.map((page, i) => (
             <div key={i} className="contents">
               <Sheet first={i === 0} cards={page} design={design} back={false} institution={institution} signature={signature} />
