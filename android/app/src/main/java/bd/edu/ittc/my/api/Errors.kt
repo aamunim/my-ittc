@@ -35,6 +35,7 @@ fun errorText(code: String, retryAfter: Int? = null): String = when (code) {
     "not_principal" -> say("This sign-in no longer opens staff attendance. Ask the office.")
     "invalid_day" -> say("These days cannot be used. Choose others.")
     "invalid_time" -> say("The time of leaving must be after the time of coming.")
+    "push_off" -> say("News at once is not set up yet. This phone still asks every 15 minutes.")
     "time_ahead" -> say("This time has not come yet.")
     "invalid_name" -> say("Write a name, not too long.")
     "reason_needed" -> say("Write why.")

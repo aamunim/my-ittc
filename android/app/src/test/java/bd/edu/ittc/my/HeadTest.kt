@@ -5,6 +5,9 @@ import bd.edu.ittc.my.api.Login
 import bd.edu.ittc.my.head.Device
 import bd.edu.ittc.my.head.HeadDay
 import bd.edu.ittc.my.head.HeadPage
+import bd.edu.ittc.my.head.summaryNews
+import bd.edu.ittc.my.head.minuteClock
+import bd.edu.ittc.my.head.HeadInsight
 import bd.edu.ittc.my.head.News
 import bd.edu.ittc.my.head.inOutNews
 import bd.edu.ittc.my.head.HeadPerson
@@ -233,6 +236,36 @@ class HeadTest {
         assertTrue(worthAsking(rules, LocalDateTime.parse("2026-12-29T17:15"), null))
         assertFalse(worthAsking(rules, LocalDateTime.parse("2026-12-29T17:21"), null))
         assertFalse(worthAsking(rules, LocalDateTime.parse("2026-12-29T08:59"), null))
+    }
+
+    @Test fun `the day in short, once and only after the office`() {
+        val all = HeadDay(
+            "2026-12-29", "2026-12-29", tell = Tell(summary = true),
+            people = listOf(
+                HeadDay.Row("a", "Sample One", status = "late", came = "09:30", went = "16:20", state = "left", earlyMin = 40),
+                HeadDay.Row("b", "Sample Two", status = "on_time", came = "09:00", state = "in"),
+                HeadDay.Row("c", "Sample Three", status = "absent"), HeadDay.Row("d", "Sample Four", status = "leave"),
+            ),
+        )
+        assertNull(summaryNews(all, "17:09"))
+        val news = summaryNews(all, "17:10")!!
+        assertEquals("2 of 4 came today", news.title)
+        assertEquals("Late: Sample One\nNot here: Sample Three\nLeft early: Sample One\nOn leave: Sample Four\nNot left yet: Sample Two", news.text)
+        assertNull(summaryNews(all.copy(offWhy = "Weekly holiday"), "17:10"))
+        assertNull(summaryNews(all.copy(tell = Tell()), "17:10"))
+        assertEquals("Everyone came and left on time.", summaryNews(all.copy(people = listOf(HeadDay.Row("b", "Sample Two", status = "on_time", came = "09:00", went = "17:01", state = "left"))), "17:10")!!.text)
+        val rules = HeadRules(Hours("09:00", 10, "17:00", listOf(5)), all.tell!!)
+        fun at(time: String, summed: Boolean = false) = worthAsking(rules, LocalDateTime.parse("2026-12-29T$time"), null, summed)
+        assertEquals(listOf(false, true, true, false, false), listOf(at("17:09"), at("17:10"), at("19:30"), at("20:01"), at("17:30", summed = true)))
+    }
+
+    @Test fun `what stands out is in words, and a kind to come is left out`() {
+        val json = Json { ignoreUnknownKeys = true }
+        val all = json.decodeFromString(HeadInsight.serializer(), """{"month":"2026-12-01","to":"2026-12-29","today":"2026-12-29","now":{"days":20,"on_time":18,"late":2,"absent":0,"came":535,"whole":0,"inside":null,"outside":null},"before":{"days":0,"came":null},"weekdays":[{"dow":0,"here":8,"late":5,"days":9,"absent":1}],"people":[{"id":"a","name":"Sample One","finds":[{"kind":"weekday_late","dow":0,"n":5,"of":8},{"kind":"later","from":510,"to":535},{"kind":"odd_hour","n":2,"day":"2026-12-28","at":"22:15"},{"kind":"something_new","n":1}]}]}""")
+        val finds = all.people.single().finds
+        assertEquals(listOf("Sunday: late 5 times of 8", "Comes at 8:55 AM on average, 8:30 AM the month before", "Seen far outside the office's time: Mon 28 Dec at 10:15 PM (2 days in all)", null), finds.map { it.words })
+        assertEquals(listOf(false, false, true, false), finds.map { it.record })
+        assertEquals("comes at 8:55 AM", "comes at " + minuteClock(all.now.came!!))
     }
 
     @Test fun `the server's answers are read`() {

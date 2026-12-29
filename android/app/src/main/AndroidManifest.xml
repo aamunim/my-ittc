@@ -45,6 +45,26 @@
             </intent-filter>
         </activity>
 
+        <!-- News of staff attendance at once, for the principal. Firebase starts by hand, only once they
+             sign in (HeadPush.kt), so not on a student's phone. -->
+        <service
+            android:name=".head.HeadPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            tools:node="remove" />
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+        <meta-data
+            android:name="delivery_metrics_exported_to_big_query_default"
+            android:value="false" />
+
         <!-- Lends a file from the LMS to the app that opens it, and takes the camera's picture. -->
         <provider
             android:name="androidx.core.content.FileProvider"

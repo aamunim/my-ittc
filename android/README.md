@@ -49,7 +49,9 @@ Release signing and versions: see [docs/ci-cd.md](../docs/ci-cd.md).
   on its day, and once a week while something is overdue.
 - Staff attendance: `head/HeadWatch.kt` asks the API every 15 minutes, only on working days and in office hours, and tells the
   principal once a day who is not there and who had no time of leaving the day before, and once each: someone out too
-  long, someone who left early, the device cut off. What was told today is kept by id until sign-out.
+  long, someone who left early, the device cut off. What was told today is kept by id until sign-out. After the office
+  has ended it tells the day in short. With `app/google-services.json` in the build, Firebase wakes the phone when there is
+  news (`head/HeadPush.kt`): only after the principal has signed in, and the message names nobody.
 - Crashes: `Crash.kt` writes down where the app crashed (kinds of errors and lines, never their messages, no name) and
   tells `POST /count/crash` of the website at the next start. The office sees them in Staff only → Site health. The
   release keeps the names of the code (`-dontobfuscate`), so the lines can be read.

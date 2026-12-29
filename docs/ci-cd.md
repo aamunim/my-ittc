@@ -154,7 +154,7 @@ Once all is well the old website can be deleted from `public_html`. **Keep `ittc
 | `ANDROID_UPLOAD_STORE_PASSWORD` | Keystore password |
 | `ANDROID_UPLOAD_KEY_ALIAS` | Key alias |
 | `ANDROID_UPLOAD_KEY_PASSWORD` | Key password |
-| `GOOGLE_SERVICES_JSON` | Not needed yet. Only once the app uses Firebase (push notifications): the whole `google-services.json`, pasted as is |
+| `GOOGLE_SERVICES_JSON` | To wake the principal's phone at once when staff attendance has news: the whole `google-services.json` of Firebase's Android app `bd.edu.ittc.my`, pasted as is. Without it the release is built all the same, and that phone asks every 15 minutes. The server's half is the edge function secret `FIREBASE_SERVICE_ACCOUNT` ([supabase/README.md](../supabase/README.md)) |
 | `PLAY_SERVICE_ACCOUNT_JSON` | The Play Console service account's JSON key, pasted as is (only needed to upload) |
 | `APP_API_URL` | The student app's API: `https://<project-ref>.supabase.co/functions/v1/app-api` (or a domain of your own in front of it). The app gets no database address or key. |
 
@@ -209,7 +209,7 @@ be installed over it: remove one before installing the other.
 
 - `./gradlew` in `android/`, an `app` module, Java 17.
 - Tasks `lint`, `testDebugUnitTest`, `assembleDebug`, `bundleRelease`.
-- `app/google-services.json` read from the module folder once Firebase is added (CI writes it; it is git-ignored). Today the app uses no Firebase.
+- `app/google-services.json` read from the module folder when it is there (CI writes it; it is git-ignored), by `build.gradle.kts` itself, without Google's plugin.
 - The release signing config reads environment variables `MY_ITTC_UPLOAD_STORE_FILE`,
   `MY_ITTC_UPLOAD_STORE_PASSWORD`, `MY_ITTC_UPLOAD_KEY_ALIAS`, `MY_ITTC_UPLOAD_KEY_PASSWORD`.
 - Gradle properties `-PversionCode` and `-PversionName` set the version.

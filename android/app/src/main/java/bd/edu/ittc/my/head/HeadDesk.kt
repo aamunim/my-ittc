@@ -29,6 +29,8 @@ sealed interface HeadPage {
     data class Correct(val id: String, val name: String, val day: String) : HeadPage
     /** [month] null: this one. */
     data class Month(val month: String? = null) : HeadPage
+    /** What stands out in a month and the one before. */
+    data class Insight(val month: String) : HeadPage
     data object Settings : HeadPage
     data object Holidays : HeadPage
     data object People : HeadPage
@@ -53,6 +55,8 @@ class HeadDesk(
     private val now: () -> Long,
     private val learn: (HeadRules) -> Unit,
     private val out: (String) -> Unit,
+    /** The address this phone is woken by, when it has one. */
+    val phone: () -> String? = { null },
 ) {
     private val _open = MutableStateFlow<List<HeadPage>>(listOf(HeadPage.Today))
     val open: StateFlow<List<HeadPage>> = _open.asStateFlow()

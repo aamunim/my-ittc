@@ -273,6 +273,8 @@ class AppViewModel(
     /** The phone has a screen lock, which opens staff attendance too. */
     canLock: () -> Boolean = { false },
     onHeadRules: (HeadRules) -> Unit = {},
+    /** The address this phone is woken by, when it has one. */
+    headPhone: () -> String? = { null },
 ) : ViewModel() {
     private val _screen = MutableStateFlow<Screen>(Screen.Starting)
     val screen: StateFlow<Screen> = _screen.asStateFlow()
@@ -321,7 +323,7 @@ class AppViewModel(
     }
 
     /** The principal's pages. */
-    val head: HeadDesk? = headAuth?.let { HeadDesk(viewModelScope, api, it, canLock, now, onHeadRules, ::headOut) }
+    val head: HeadDesk? = headAuth?.let { HeadDesk(viewModelScope, api, it, canLock, now, onHeadRules, ::headOut, headPhone) }
 
     /** A session whose password is still the office's: good for choosing one's own, and nothing else. */
     private var headPending: Session? = null

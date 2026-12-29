@@ -5,6 +5,7 @@ import bd.edu.ittc.my.util.briefDay
 import bd.edu.ittc.my.util.clock
 import bd.edu.ittc.my.util.say
 import bd.edu.ittc.my.util.span
+import bd.edu.ittc.my.util.weekday
 import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlinx.serialization.KSerializer
@@ -109,6 +110,10 @@ data class Tell(
     @SerialName("out_min") val outMin: Int? = null,
     val early: Boolean = false,
     @SerialName("no_out") val noOut: Boolean = false,
+    /** The day in short, a little after the office has ended. */
+    val summary: Boolean = false,
+    /** The server's last message through Firebase went out. */
+    val push: Boolean = false,
 )
 
 /** The same face within [onceMin] minutes counts once; [guess]: in or out is guessed when no button was pressed. */
@@ -177,6 +182,71 @@ data class HeadTimes(val month: String, val times: List<Row> = emptyList()) {
     data class Row(val name: String, val day: String, val at: String, val kind: String, val button: String? = null, val made: String = "", val why: String? = null)
 }
 
+/** Days added up. [came]: minutes after midnight on average; [inside], [outside]: minutes a day, of the [whole] days. */
+@Serializable
+data class Sum(
+    val month: String = "",
+    val days: Int = 0,
+    @SerialName("on_time") val onTime: Int = 0,
+    val late: Int = 0,
+    val absent: Int = 0,
+    val came: Int? = null,
+    val whole: Int = 0,
+    val inside: Int? = null,
+    val outside: Int? = null,
+)
+
+/** One person's last months. */
+@Serializable
+data class HeadTrend(val months: List<Sum> = emptyList())
+
+/** A month against the one [before], and what stands out in the two. */
+@Serializable
+data class HeadInsight(
+    val month: String,
+    val today: String,
+    val now: Sum = Sum(),
+    val before: Sum = Sum(),
+    val weekdays: List<Weekday> = emptyList(),
+    val people: List<Row> = emptyList(),
+) {
+    /** [here]: days someone came; [days]: days someone was due. */
+    @Serializable
+    data class Weekday(val dow: Int, val here: Int = 0, val late: Int = 0, val days: Int = 0, val absent: Int = 0)
+
+    @Serializable
+    data class Row(val id: String, val name: String, val finds: List<Find> = emptyList())
+}
+
+/** What stands out, by the server's rules (the migration attendance_insight says when). */
+@Serializable
+data class Find(val kind: String, val n: Int = 0, val of: Int = 0, val dow: Int = 0, val from: Int = 0, val to: Int = 0, val day: String? = null, val at: String? = null) {
+    /** About the records and not the person's days. */
+    val record: Boolean get() = kind in RECORDS
+
+    /** In words; null for a kind this app does not know yet. */
+    val words: String? get() = when (kind) {
+        "often_late" -> say("Late on {0} of {1} days", n, of)
+        "weekday_late" -> say("{0}: late {1} times of {2}", weekday(dow), n, of)
+        "weekday_absent" -> say("{0}: absent {1} times of {2}", weekday(dow), n, of)
+        "later" -> say("Comes at {0} on average, {1} the month before", minuteClock(to), minuteClock(from))
+        "outside_up" -> say("Outside for {0} a day, {1} the month before", span(to), span(from))
+        "no_leaving" -> say("No time of leaving on {0} of {1} days", n, of)
+        "no_button" -> say("Never presses a button: {0} records", n)
+        "wrong_button" -> say("The same button twice in a row on {0} days", n)
+        "short_day" -> say("Inside for less than an hour on {0} days", n)
+        "odd_hour" -> say("Seen far outside the office's time: {0} at {1}", briefDay(day.orEmpty()), clock(at)) + if (n > 1) " " + say("({0} days in all)", n) else ""
+        else -> null
+    }
+
+    private companion object {
+        val RECORDS = setOf("no_leaving", "no_button", "wrong_button", "short_day", "odd_hour")
+    }
+}
+
+/** 535 minutes after midnight: "8:55 AM". */
+fun minuteClock(minutes: Int): String = clock("%02d:%02d".format(java.util.Locale.ROOT, minutes / 60 % 24, minutes % 60))
+
 @Serializable
 data class Person(
     val id: String,
@@ -226,17 +296,22 @@ fun askPerson(id: String, month: String) = HeadAsk("person:$id:$month", "person"
 
 fun askTimes(month: String) = HeadAsk("times:$month", "times", body("month" to month), HeadTimes.serializer())
 
+fun askInsight(month: String) = HeadAsk("insight:$month", "insight", body("month" to month), HeadInsight.serializer())
+
+fun askTrend(id: String, month: String) = HeadAsk("trend:$id:$month", "trend", body("person" to id, "month" to month), HeadTrend.serializer())
+
 val ASK_SETTINGS = HeadAsk("settings", "settings", JsonObject(emptyMap()), HeadSettings.serializer())
 
 /** What the phone knows of the office's day without asking, to ask only when there may be something to tell. */
 @Serializable
 data class HeadRules(val hours: Hours, val tell: Tell)
 
-/** Is it worth asking the server at [now]? [told]: the day whose absent ones were told of. */
-fun worthAsking(rules: HeadRules?, now: LocalDateTime, told: String?): Boolean {
+/** Is it worth asking the server at [now]? [told]: the day whose absent ones were told of; [summed]: today was told of in short. */
+fun worthAsking(rules: HeadRules?, now: LocalDateTime, told: String?, summed: Boolean = false): Boolean {
     if (rules == null) return now.hour in 7..20
     if (now.dayOfWeek.value % 7 in rules.hours.weeklyOff) return false
     val at = now.toLocalTime().toString().take(5)
+    if (rules.tell.summary && !summed && minutesBetween(rules.hours.ends, at) in SUMMARY_AFTER..180) return true
     // A little after the end too, to hear of who left just before it.
     if (at > LocalTime.parse(rules.hours.ends).let { if (it > LocalTime.of(23, 39)) it else it.plusMinutes(20) }.toString()) return false
     if (at >= rules.hours.starts && (rules.tell.outMin != null || rules.tell.early || rules.tell.noOut)) return true
@@ -278,4 +353,20 @@ fun inOutNews(day: HeadDay, at: String): List<News> {
         news += News("no_out ${before.day}", "no_out", say("No time of leaving: {0}", before.names.size), briefDay(before.day) + ": " + before.names.take(12).joinToString(", "))
     }
     return news
+}
+
+private const val SUMMARY_AFTER = 10
+
+/** The day in short, once the office has been closed for a little: null when it is not the time or nobody was due. */
+fun summaryNews(day: HeadDay, at: String): News? {
+    if (day.tell?.summary != true || day.offWhy != null || day.due.isEmpty() || minutesBetween(day.hours.ends, at) < SUMMARY_AFTER) return null
+    fun some(people: List<HeadDay.Row>) = people.take(5).joinToString(", ") { it.name } + if (people.size > 5) " +${people.size - 5}" else ""
+    val parts = listOf(
+        say("Late: {0}") to day.here.filter { it.status == "late" },
+        say("Not here: {0}") to day.missing,
+        say("Left early: {0}") to day.gone.filter { it.earlyMin != null },
+        say("On leave: {0}") to day.away.filter { it.status == "leave" },
+        say("Not left yet: {0}") to (day.inside + day.out),
+    ).filter { it.second.isNotEmpty() }
+    return News("summary", "summary", say("{0} of {1} came today", day.here.size, day.due.size), parts.joinToString("\n") { (name, people) -> name.replace("{0}", some(people)) }.ifEmpty { say("Everyone came and left on time.") })
 }
