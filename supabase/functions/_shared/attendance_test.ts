@@ -67,7 +67,7 @@ Deno.test("what the app may ask", () => {
   assertEquals(actionArgs("save-hours", { late_after: "10" }), null);
   assertEquals(actionArgs("save-tell", { cut_off: "yes" }), null);
   assertEquals(actionArgs("save-tell", { absent_at: "10:15", cut_off: true }),
-    { p_absent_at: "10:15", p_cut_off: true, p_out_min: null, p_early: null, p_no_out: null });
+    { p_absent_at: "10:15", p_cut_off: true, p_out_min: null, p_early: null, p_no_out: null, p_summary: null });
   assertEquals(actionArgs("remove-time", { id: 5 }), { p_id: 5 });
   assertEquals(Object.hasOwn(ACTIONS, "receive"), false);
 });

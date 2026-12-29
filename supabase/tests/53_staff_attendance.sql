@@ -193,7 +193,7 @@ select tests.throws($$select public.attendance_save_looks(31, true)$$, 'invalid_
 select public.attendance_save_looks(2, true);
 select public.attendance_save_tell('10:15', true, 0, false, false);
 select public.attendance_save_tell('10:20', true);
-select tests.eq(public.attendance_settings() -> 'tell', '{"absent_at": "10:20", "cut_off": true, "out_min": null, "early": false, "no_out": false}'::jsonb, 'an older app changes only what it knows');
+select tests.eq(public.attendance_settings() -> 'tell', '{"absent_at": "10:20", "cut_off": true, "out_min": null, "early": false, "no_out": false, "summary": true, "push": false}'::jsonb, 'an older app changes only what it knows');
 select tests.logout();
 update public.attendance_device set tell_out_min = 45, tell_early = true, tell_no_out = true;
 

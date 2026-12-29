@@ -5,7 +5,11 @@
 // (Settings -> Staff attendance) and the database keeps only its hash. Pictures the device may
 // send along are not kept. An answer other than 200 means "not received".
 import { keyHash, readEvents } from "../_shared/attendance.ts";
+import { tellPhones } from "../_shared/push.ts";
 import { readBase, rpc } from "../_shared/sslcommerz.ts";
+
+// The device is answered before the phones are woken.
+declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void } | undefined;
 
 const MOST = 6 * 1024 * 1024;
 
@@ -26,6 +30,9 @@ Deno.serve(async (req) => {
       console.error("attendance_receive", saved.error);
       return new Response("unavailable", { status: 503 });
     }
+    const told = tellPhones(base, Number(saved.data) > 0);
+    if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(told);
+    else await told;
     return new Response("OK");
   } catch (err) {
     console.error("attendance-in", err instanceof Error ? err.message : "error");
