@@ -26,7 +26,14 @@ sealed interface HeadPage {
     /** A time that was missed, or ([at] given) what a record was. */
     data class Time(val id: String, val name: String, val day: String, val at: String? = null, val button: String? = null, val added: Long? = null) : HeadPage
     /** Days of leave or outside duty, from [day]. */
-    data class Correct(val id: String, val name: String, val day: String) : HeadPage
+    data class Correct(val id: String, val name: String, val day: String, val leaveOnly: Boolean = false) : HeadPage
+    /** What is left of everyone's leave; [year] null: this one. */
+    data class Leave(val year: Int? = null) : HeadPage
+    data class OneLeave(val id: String, val name: String, val year: Int) : HeadPage
+    /** How many days of leave a year. */
+    data class LeaveRules(val year: Int? = null) : HeadPage
+    /** The same for one person, and what they had before the app was in use. */
+    data class LeaveOf(val id: String, val name: String, val year: Int) : HeadPage
     /** [month] null: this one. */
     data class Month(val month: String? = null) : HeadPage
     /** What stands out in a month and the one before. */

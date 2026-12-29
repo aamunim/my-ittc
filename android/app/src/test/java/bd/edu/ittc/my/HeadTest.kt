@@ -15,7 +15,14 @@ import bd.edu.ittc.my.head.HeadRules
 import bd.edu.ittc.my.head.HeadSettings
 import bd.edu.ittc.my.head.Hours
 import bd.edu.ittc.my.head.Tell
+import bd.edu.ittc.my.head.HeadLeaves
+import bd.edu.ittc.my.head.HeadMonth
+import bd.edu.ittc.my.head.HeadTimes
+import bd.edu.ittc.my.head.askCount
 import bd.edu.ittc.my.head.askDay
+import bd.edu.ittc.my.head.askLeave
+import bd.edu.ittc.my.head.monthSheet
+import bd.edu.ittc.my.head.onLeave
 import bd.edu.ittc.my.head.body
 import bd.edu.ittc.my.head.excel
 import bd.edu.ittc.my.head.missingNews
@@ -162,7 +169,7 @@ class HeadTest {
         until { vm.screen.value is Screen.HeadEntry }
         assertEquals("p@example.com", (vm.screen.value as Screen.HeadEntry).email)
         assertTrue((vm.screen.value as Screen.HeadEntry).error != null)
-        assertNull(session.load())
+        until { session.load() == null }
         assertTrue(desk.got.value.isEmpty())
         session.save(kotlinx.serialization.json.Json.decodeFromString("""{"access_token":"t","refresh_token":"r","expires_at":9999999999}"""))
         val next = vm()
@@ -278,6 +285,31 @@ class HeadTest {
         val d = json.decodeFromString(HeadPerson.Day.serializer(), """{"day":"2026-12-28","status":"on_time","came":"08:55","went":null,"inside_min":null,"outside_min":null,"outs":1,"early_min":null,"no_out":true,"marked":false,"state":null,"times":[{"at":"08:55","kind":"came","button":"in","made":"button","why":null,"added":null},{"at":"13:00","kind":"out","button":null,"made":"guess","why":null,"added":3}]}""")
         assertTrue(d.noOut)
         assertEquals(listOf(null, 3L), d.times.map { it.added })
+    }
+
+    @Test fun `leave is counted by kind, and an older server says none`() {
+        val json = Json { ignoreUnknownKeys = true }
+        val all = json.decodeFromString<HeadLeaves>(
+            """{"year":2027,"today":"2026-12-29","casual":10,"medical":null,"people":[{"id":"a","name":"A","post":"","to_day":null,"casual":{"due":10,"own":null,"before":2,"taken":12},"medical":{"due":null,"own":null,"before":0,"taken":1}}]}""",
+        )
+        assertEquals(-2, all.people[0].casual.left)
+        assertNull(all.people[0].medical.left)
+        assertEquals("Medical leave", onLeave("medical"))
+        assertEquals("On leave", onLeave(null))
+        val ask = askCount("a", "2027-01-07", "2027-01-10", "casual")
+        assertEquals("""{"person":"a","from":"2027-01-07","to":"2027-01-10","leave_kind":"casual"}""", ask.body.toString())
+        assertEquals("""{"person":"a","year":2027}""", askLeave("a", 2027).body.toString())
+        val month = HeadMonth("2027-01-01", "2027-01-31", "2027-02-01", listOf(HeadMonth.Row("a", "A", absent = 2, leave = 3)))
+        val names = mutableListOf<String>()
+        var sheet = ""
+        ZipInputStream(monthSheet(month, HeadTimes("2027-01-01"), all).inputStream()).use { zip ->
+            generateSequence { zip.nextEntry }.forEach {
+                names += it.name
+                if (it.name.endsWith("sheet3.xml")) sheet = zip.readBytes().decodeToString()
+            }
+        }
+        assertTrue("xl/worksheets/sheet3.xml" in names)
+        assertTrue("<v>10</v></c><c><v>12</v></c><c><v>-2</v></c>" in sheet)
     }
 
     @Test fun `days and times are in words`() {

@@ -55,13 +55,15 @@ fun monthPdf(all: HeadMonth, college: String, logo: ByteArray?): ByteArray {
     return book.done()
 }
 
-/** Two sheets: the month's totals, and every time in and out. */
-fun monthSheet(all: HeadMonth, times: HeadTimes): ByteArray = excel(
+/** Three sheets: the month's totals, every time in and out, and the leave of its year. */
+fun monthSheet(all: HeadMonth, times: HeadTimes, leaves: HeadLeaves): ByteArray = excel(
     listOf(
-        "Month" to listOf(headers() + listOf(say("Hours inside"), say("Hours outside"), say("Times out"), say("Left early"), say("No leaving"))) +
-            all.people.map { listOf(it.name, it.post) + numbers(it) + listOf(hours(it.insideMin), hours(it.outsideMin), it.outs, it.early, it.noOut) },
+        "Month" to listOf(headers() + listOf(say("Absent, with leave"), say("Hours inside"), say("Hours outside"), say("Times out"), say("Left early"), say("No leaving"))) +
+            all.people.map { listOf(it.name, it.post) + numbers(it) + listOf(it.absent + it.leave, hours(it.insideMin), hours(it.outsideMin), it.outs, it.early, it.noOut) },
         "In and out" to listOf(listOf(say("Day"), say("Name"), say("Time"), say("What"), say("How it is known"), say("Why"))) +
             times.times.map { listOf(it.day, it.name, it.at, kindName(it.kind), madeName(it.made, it.button), it.why.orEmpty()) },
+        "Leave ${leaves.year}" to listOf(listOf(say("Name"), say("Post")) + listOf(say("Casual"), say("Medical")).flatMap { listOf(say("{0}, a year", it), say("{0}, taken", it), say("{0}, left", it)) }) +
+            leaves.people.map { listOf(it.name, it.post) + listOf(it.casual, it.medical).flatMap { q -> listOf(q.due ?: "", q.taken, q.left ?: "") } },
     ),
 )
 
