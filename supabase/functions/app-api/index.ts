@@ -31,6 +31,8 @@
 //   POST /v1/attendance/voice-again (the principal) { id } -> { data }   when that failed
 //   POST /v1/attendance/voice-tasks (the principal) { id } -> { data }   tasks proposed out of the words
 //   POST /v1/attendance/my-voice?task=<id> (the staff)  the same, as the answer to a task -> { data: { id, problem } }
+//   POST /v1/attendance/ask (the principal) { q } -> { data: { answer, people } }   answered from the records
+//   POST /v1/attendance/dictate (the principal, the staff)  a recording -> { data: { text } }   not kept
 //   GET  /v1/attendance/voice/<id>  -> the recording (audio/mp4)
 //   POST /v1/attendance/<action>    (signed in) the action's fields -> { data }
 // A student the signed-in person may not see is not_found.
@@ -72,8 +74,9 @@ import {
 } from "../_shared/app_api.ts";
 import { ACTIONS, actionArgs, DROPS_FILES, firstPassword, isJpeg, isPhotoPath, PHOTO_MOST, WAKES } from "../_shared/attendance.ts";
 import { askAi } from "../_shared/ai.ts";
+import { ASK_SCHEMA, ASK_SYSTEM, askText, type Facts, readAnswer } from "../_shared/asking.ts";
 import { readDrafts, type Said, tasksAsk, TASKS_SCHEMA, TASKS_SYSTEM } from "../_shared/drafts.ts";
-import { hear, isM4a, isVoicePath, VOICE_MOST } from "../_shared/voice.ts";
+import { hear, isM4a, isVoicePath, textOf, VOICE_MOST } from "../_shared/voice.ts";
 import { epsCheckDue } from "../_shared/eps.ts";
 import { chosenGateway, type Opened, openOrFail, START_ERRORS } from "../_shared/checkout.ts";
 import { type Base, readBase, rpc } from "../_shared/sslcommerz.ts";
@@ -531,6 +534,30 @@ async function voiceTasks(e: Env, token: string, body: Record<string, unknown>):
   return ok({ data: drafts });
 }
 
+async function ask(e: Env, token: string, body: Record<string, unknown>): Promise<Response> {
+  const q = typeof body.q === "string" ? body.q.trim() : "";
+  if (!q || q.length > 500) return fail("invalid_request");
+  const res = await asUser(e, token, "attendance_facts", {});
+  if (res.status >= 300) return failedAs("ask", res);
+  const facts = res.data as Facts;
+  const got = await askAi(ASK_SYSTEM, askText(facts, q), ASK_SCHEMA);
+  const answer = "error" in got ? null : readAnswer(got.data, facts);
+  if (answer) return ok({ data: answer });
+  return fail("error" in got && got.error === "ai_busy" ? "ai_busy" : "error" in got && got.error === "ai_off" ? "ask_off" : "ask_failed");
+}
+
+// Speaking instead of typing: only the words come back, the sound is not kept here.
+async function dictate(e: Env, req: Request, token: string): Promise<Response> {
+  if (Number(req.headers.get("Content-Length") ?? 0) > VOICE_MOST) return fail("too_large");
+  const bytes = new Uint8Array(await req.arrayBuffer());
+  if (bytes.byteLength > VOICE_MOST) return fail("too_large");
+  if (!isM4a(bytes)) return fail("invalid_request");
+  const may = await asUser(e, token, "attendance_dictate", {});
+  if (may.status >= 300) return failedAs("dictate", may);
+  const got = await hear(bytes, (may.data as { names: unknown }).names);
+  return "error" in got ? fail(got.error) : ok({ data: { text: textOf(got.heard) } });
+}
+
 // Wakes the phones that should hear of it. Never throws.
 async function wake(e: Env, whom: "principal" | "staff", people: unknown): Promise<void> {
   const firebase = readAccount(Deno.env.get("FIREBASE_SERVICE_ACCOUNT"));
@@ -547,14 +574,15 @@ async function wake(e: Env, whom: "principal" | "staff", people: unknown): Promi
 
 async function attendance(e: Env, req: Request, action: string): Promise<Response> {
   const file = /^(photo|voice)\/(.*)$/.exec(action);
-  if (action === "my-photo" || action === "my-voice" || action === "new-voice" || file) {
+  if (action === "my-photo" || action === "my-voice" || action === "new-voice" || action === "dictate" || file) {
     if (req.method !== (file ? "GET" : "POST")) return fail("method_not_allowed");
     const token = bearer(req.headers.get("Authorization"));
     if (!token) return fail("unauthorized");
     if (file) return await showFile(e, token, file[1] as "photo" | "voice", file[2]);
+    if (action === "dictate") return await dictate(e, req, token);
     return action === "my-photo" ? await addPhoto(e, req, token) : await newVoice(e, req, token, action === "my-voice" ? new URL(req.url).searchParams.get("task") ?? "" : null);
   }
-  const known = action === "login" || action === "password" || action === "give-sign-in" || action === "voice-again" || action === "voice-tasks" || Object.hasOwn(ACTIONS, action);
+  const known = action === "login" || action === "password" || action === "give-sign-in" || action === "voice-again" || action === "voice-tasks" || action === "ask" || Object.hasOwn(ACTIONS, action);
   if (!known) return fail("not_found");
   if (req.method !== "POST") return fail("method_not_allowed");
   const text = await req.text();
@@ -567,6 +595,7 @@ async function attendance(e: Env, req: Request, action: string): Promise<Respons
   if (action === "give-sign-in") return await giveSignIn(e, token, body);
   if (action === "voice-again") return await voiceAgain(e, token, body);
   if (action === "voice-tasks") return await voiceTasks(e, token, body);
+  if (action === "ask") return await ask(e, token, body);
   const args = actionArgs(action, body);
   if (!args) return fail("invalid_request");
   const res = await asUser(e, token, `attendance_${action.replaceAll("-", "_")}`, args);

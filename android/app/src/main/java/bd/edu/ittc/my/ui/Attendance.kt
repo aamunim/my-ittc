@@ -187,6 +187,7 @@ fun HeadScreen(vm: AppViewModel) {
                     is HeadPage.MyLeave -> MyLeavePage(desk, page)
                     is HeadPage.AskLeave -> AskLeavePage(desk, page)
                     HeadPage.Tasks -> TasksPage(desk)
+                    HeadPage.Short -> ShortPage(desk)
                     is HeadPage.Task -> TaskPage(desk, page)
                     is HeadPage.NewTask -> NewTaskPage(desk, page)
                     HeadPage.Speak -> SpeakPage(desk)
@@ -307,6 +308,8 @@ private fun TodayPage(desk: HeadDesk) {
             }
             val open = { row: HeadDay.Row -> desk.go(HeadPage.Day(row.id, row.name, day.day)) }
             Part {
+                Spacer(Modifier.height(16.dp))
+                Card(padding = 0) { SettingRow(say("The day in short, and ask")) { desk.go(HeadPage.Short) } }
                 WaitsForYou(desk, day) { desk.load(ask) }
                 DeviceNote(day.device)
                 if (day.out.isNotEmpty()) {

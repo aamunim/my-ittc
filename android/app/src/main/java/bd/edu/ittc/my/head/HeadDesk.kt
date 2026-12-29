@@ -38,6 +38,8 @@ sealed interface HeadPage {
     data class LeaveRules(val year: Int? = null) : HeadPage
     /** The same for one person, and what they had before the app was in use. */
     data class LeaveOf(val id: String, val name: String, val year: Int) : HeadPage
+    /** The day in short, and asking about the office. */
+    data object Short : HeadPage
     data object Tasks : HeadPage
     data class Task(val id: Long, val title: String) : HeadPage
     /** [whom]: chosen already. */
@@ -225,6 +227,11 @@ class HeadDesk(
         put(askVoice(it.id).key) { _ -> Got(it) }
         done(it)
     }
+
+    fun ask(question: String, failed: (String) -> Unit, done: (HeadAnswer) -> Unit) = act(failed, { token -> api.headAsk(token, question) }, done)
+
+    /** The words of a recording that is not kept. */
+    fun dictate(sound: ByteArray, failed: (String) -> Unit, done: (String) -> Unit) = act(failed, { token -> api.dictate(token, sound) }) { done(it) }
 
     /** Sends one's spoken answer to a task; [done] gets the recording's id. */
     fun answerTask(task: Long, sound: ByteArray, failed: (String) -> Unit, done: (String) -> Unit) = act(failed, { token -> api.taskAnswer(token, task, sound) }) { done(it.id) }

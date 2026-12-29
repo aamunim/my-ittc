@@ -351,6 +351,8 @@ data class HeadTask(
     /** The hour it is due by: "12:00". */
     val at: String? = null,
     val more: MoreTime? = null,
+    /** "2026-12-29T13:40". */
+    @SerialName("sent_at") val sentAt: String? = null,
 )
 
 /** More time asked for a task. [state]: asked, given or refused. [due]: the day asked for. [at]: when. */
@@ -458,6 +460,16 @@ data class HeadAhead(val off: List<Off> = emptyList(), val away: List<Away> = em
 
     /** The first day from [day] on that suits all of [people]. */
     fun free(people: List<String>, day: String): String? = generateSequence(LocalDate.parse(day)) { it.plusDays(1) }.take(60).map { it.toString() }.firstOrNull { closed(it) == null && awayOn(people, it).isEmpty() }
+}
+
+/** What the principal asked, answered from the records. [people]: of whom it speaks, with their month until today. */
+@Serializable
+data class HeadAnswer(val answer: String, val people: List<One> = emptyList()) {
+    @Serializable
+    data class One(val id: String, val name: String, val month: Sum? = null)
+
+    @Serializable
+    data class Sum(val days: Int = 0, @SerialName("on_time") val onTime: Int = 0, val late: Int = 0, val absent: Int = 0, val leave: Int = 0, val duty: Int = 0)
 }
 
 /** Of the tasks due in a month: how many were given, finished on time, finished late, and not yet. */
