@@ -271,6 +271,13 @@ class SiteTest extends TestCase
         $this->item(['type' => 'slide', 'title' => '', 'title_en' => 'Slide name', 'position' => 1, 'heading_en' => 'Big words', 'side' => 'right', 'image' => 'images/s.webp', 'button_1_en' => 'Press me', 'button_1_url' => '/notices', 'button_2_en' => 'Red one', 'button_2_url' => '/faq', 'button_2_look' => 'red']);
         $this->app->forgetScopedInstances();
         $this->get('/')->assertSeeInOrder(['images/s.webp', '<h1>Big words</h1>', 'class="to" href="'.url('/notices').'"><span>Press me', 'btn look-red', 'Red one', 'Slide name', '<h2>Other words</h2>'], false);
+
+        // A long heading has smaller letters, and what counts is letters as they are seen: ট্রে is one.
+        foreach (['Is this college affiliated with the National University?' => 'long', 'আইডিয়াল টিচার্স ট্রেনিং কলেজ কি জাতীয় বিশ্ববিদ্যালয় অধিভুক্ত?' => 'long bangla', 'ভর্তি চলছে' => 'bangla', str_repeat('Many words ', 8) => 'longer'] as $heading => $size) {
+            Item::where('title_en', 'Slide name')->update(['heading_en' => trim($heading)]);
+            $this->app->forgetScopedInstances();
+            $this->get('/')->assertSee("<h1 class=\"$size\">".trim($heading), false);
+        }
     }
 
     public function test_ga_news_strip_keeps_staff_order_and_last_days(): void
