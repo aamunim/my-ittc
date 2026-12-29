@@ -1,5 +1,5 @@
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
-import { askClaude } from "./ai.ts";
+import { askAi } from "./ai.ts";
 import { dayAfter, readDrafts, type Said, tasksAsk, TASKS_SCHEMA } from "./drafts.ts";
 
 const said: Said = {
@@ -30,9 +30,9 @@ Deno.test("what cannot be is left for the principal, not guessed", () => {
   assertEquals(readDrafts(null, said), null);
 });
 
-Deno.test("Claude is asked by the official client, and its errors are told apart", async () => {
+Deno.test("The model is asked by the official client, and its errors are told apart", async () => {
   Deno.env.delete("ANTHROPIC_API_KEY");
-  assertEquals(await askClaude("s", "c", TASKS_SCHEMA), { error: "ai_off" });
+  assertEquals(await askAi("s", "c", TASKS_SCHEMA), { error: "ai_off" });
   let status = 200, stop = "end_turn", body: Record<string, unknown> = {};
   const server = Deno.serve({ port: 0, onListen: () => {} }, async (req) => {
     body = await req.json();
@@ -40,18 +40,21 @@ Deno.test("Claude is asked by the official client, and its errors are told apart
     return Response.json({ id: "m", type: "message", role: "assistant", model: "m", stop_reason: stop, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "thinking", thinking: "", signature: "x" }, { type: "text", text: '{"tasks":[]}' }] });
   });
   Deno.env.set("ANTHROPIC_API_KEY", "k");
+  assertEquals(await askAi("s", "c", TASKS_SCHEMA), { error: "ai_off" });
+  Deno.env.set("ANTHROPIC_MODEL", "some-model");
   Deno.env.set("ANTHROPIC_BASE_URL", `http://127.0.0.1:${server.addr.port}`);
   try {
-    assertEquals(await askClaude("s", "c", TASKS_SCHEMA), { data: { tasks: [] } });
+    assertEquals(await askAi("s", "c", TASKS_SCHEMA), { data: { tasks: [] } });
     assertEquals((body.output_config as { format: { type: string } }).format.type, "json_schema");
     stop = "refusal";
-    assertEquals(await askClaude("s", "c", TASKS_SCHEMA), { error: "ai_failed" });
-    for (const [s, error] of [[401, "ai_off"], [429, "ai_busy"], [529, "ai_busy"], [400, "ai_failed"]] as const) {
+    assertEquals(await askAi("s", "c", TASKS_SCHEMA), { error: "ai_failed" });
+    for (const [s, error] of [[401, "ai_off"], [404, "ai_off"], [429, "ai_busy"], [529, "ai_busy"], [400, "ai_failed"]] as const) {
       status = s;
-      assertEquals(await askClaude("s", "c", TASKS_SCHEMA), { error });
+      assertEquals(await askAi("s", "c", TASKS_SCHEMA), { error });
     }
   } finally {
     Deno.env.delete("ANTHROPIC_API_KEY");
+    Deno.env.delete("ANTHROPIC_MODEL");
     Deno.env.delete("ANTHROPIC_BASE_URL");
     await server.shutdown();
   }

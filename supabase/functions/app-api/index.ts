@@ -70,7 +70,7 @@ import {
   toSession,
 } from "../_shared/app_api.ts";
 import { ACTIONS, actionArgs, DROPS_FILES, firstPassword, isJpeg, isPhotoPath, PHOTO_MOST, WAKES } from "../_shared/attendance.ts";
-import { askClaude } from "../_shared/ai.ts";
+import { askAi } from "../_shared/ai.ts";
 import { readDrafts, type Said, tasksAsk, TASKS_SCHEMA, TASKS_SYSTEM } from "../_shared/drafts.ts";
 import { hear, isM4a, isVoicePath, VOICE_MOST } from "../_shared/voice.ts";
 import { epsCheckDue } from "../_shared/eps.ts";
@@ -515,7 +515,7 @@ async function voiceTasks(e: Env, token: string, body: Record<string, unknown>):
   const res = await asUser(e, token, "attendance_voice_tasks", { p_id: body.id });
   if (res.status >= 300) return failedAs("voice-tasks", res);
   const said = res.data as Said;
-  const got = await askClaude(TASKS_SYSTEM, tasksAsk(said), TASKS_SCHEMA);
+  const got = await askAi(TASKS_SYSTEM, tasksAsk(said), TASKS_SCHEMA);
   if ("error" in got) return fail(got.error);
   const drafts = readDrafts(got.data, said);
   if (!drafts) return fail("ai_failed");
