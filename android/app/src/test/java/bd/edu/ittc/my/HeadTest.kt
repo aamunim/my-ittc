@@ -1,0 +1,243 @@
+package bd.edu.ittc.my
+
+import bd.edu.ittc.my.api.ApiClient
+import bd.edu.ittc.my.api.Login
+import bd.edu.ittc.my.head.Device
+import bd.edu.ittc.my.head.HeadDay
+import bd.edu.ittc.my.head.HeadPage
+import bd.edu.ittc.my.head.HeadPerson
+import bd.edu.ittc.my.head.HeadRules
+import bd.edu.ittc.my.head.HeadSettings
+import bd.edu.ittc.my.head.Hours
+import bd.edu.ittc.my.head.Tell
+import bd.edu.ittc.my.head.askDay
+import bd.edu.ittc.my.head.body
+import bd.edu.ittc.my.head.excel
+import bd.edu.ittc.my.head.missingNews
+import bd.edu.ittc.my.head.worthAsking
+import bd.edu.ittc.my.session.Auth
+import bd.edu.ittc.my.session.Entry
+import bd.edu.ittc.my.session.MemoryEntryStore
+import bd.edu.ittc.my.session.MemorySessionStore
+import bd.edu.ittc.my.session.Name
+import bd.edu.ittc.my.session.Role
+import bd.edu.ittc.my.util.briefDay
+import bd.edu.ittc.my.util.clock
+import bd.edu.ittc.my.util.longDay
+import bd.edu.ittc.my.util.monthName
+import java.time.LocalDateTime
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.zip.ZipInputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** Staff attendance: the principal's sign-in, its lock, and what the phone tells of. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class HeadTest {
+    private val server = MockWebServer()
+    private val asked = CopyOnWriteArrayList<String>()
+    private var time = 1_000_000L
+    private var secure = true
+    private val session = MemorySessionStore(null)
+    private val entries = MemoryEntryStore(Entry(login = Login(password = true, otp = false)))
+    private val rules = mutableListOf<HeadRules>()
+    /** What the server says to each path. */
+    private val says = mutableMapOf<String, Pair<Int, String>>()
+
+    @Before fun begin() {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.url.encodedPath.removePrefix("/api/v1/")
+                asked += path + " " + request.body?.utf8().orEmpty()
+                val (code, text) = says[path] ?: (503 to "{}")
+                return MockResponse(code = code, body = text)
+            }
+        }
+        server.start()
+    }
+
+    @After fun end() {
+        server.close()
+        Dispatchers.resetMain()
+    }
+
+    private fun vm() = ApiClient(server.url("/api").toString()).let {
+        AppViewModel(it, Auth(it, MemorySessionStore(null)), 1, now = { time }, entries = entries, headAuth = Auth(it, session), canLock = { secure }, onHeadRules = { r -> rules += r })
+    }
+
+    private suspend fun until(done: () -> Boolean) = withTimeout(5000) { while (!done()) delay(10) }
+
+    private fun signed(token: String, change: Boolean = false) = 200 to """{"session":{"access_token":"$token","refresh_token":"r-$token","expires_at":9999999999},"name":"Sample Principal","must_change_password":$change}"""
+
+    private val day = """{"data":{"day":"2026-12-29","today":"2026-12-29","off_why":null,"device":{"state":"ok","seen":"2026-12-29T10:05"},"hours":{"starts":"09:00","late_after":10,"ends":"17:00","weekly_off":[5]},"tell":{"absent_at":"10:15","cut_off":true},"people":[
+        {"id":"a","name":"Sample One","post":"Office","day":"2026-12-29","status":"on_time","came":"08:56","went":null,"late_min":null,"corrected":false,"why":null,"until":null,"off_why":null},
+        {"id":"b","name":"Sample Two","post":"","status":"late","came":"09:24","late_min":24},{"id":"c","name":"Sample Three","status":"waiting"},{"id":"d","name":"Sample Four","status":"leave","until":"2026-12-30"}]}}"""
+
+    @Test fun `the first sign-in asks for a password of one's own, then opens today`() = runBlocking {
+        says["attendance/login"] = signed("office", change = true)
+        says["attendance/password"] = signed("own")
+        says["attendance/day"] = 200 to day
+        val vm = vm()
+        vm.turnTo(Role.Principal)
+        assertEquals(Screen.HeadEntry(), vm.screen.value)
+        vm.onHead { it.copy(email = " p@example.com ", password = "office-pass") }
+        vm.headLogin()
+        until { (vm.screen.value as? Screen.HeadEntry)?.first == true }
+        // Not signed in yet: closed now, the phone knows nobody.
+        assertNull(session.load())
+        vm.onHead { it.copy(new = "office-pass", again = "office-pass") }
+        vm.headLogin()
+        assertTrue((vm.screen.value as Screen.HeadEntry).error != null)
+        vm.onHead { it.copy(new = "my-own-pass", again = "my-own-pass") }
+        vm.headLogin()
+        until { vm.screen.value == Screen.Head }
+        assertEquals("own", session.load()?.accessToken)
+        assertEquals("p@example.com", entries.entry.names[Name.Principal])
+        // The password was typed just now: no lock.
+        val desk = vm.head!!
+        assertFalse(desk.locked.value)
+        desk.load(askDay(null))
+        until { desk.got.value["day:"]?.data != null }
+        val today = desk.got.value["day:"]!!.data as HeadDay
+        assertEquals(listOf(2, 1, 1, 4), listOf(today.here.size, today.missing.size, today.away.size, today.due.size))
+        assertEquals(HeadRules(Hours("09:00", 10, "17:00", listOf(5)), Tell("10:15", true)), rules.single())
+        // The report of the app's use says nothing of it.
+        assertNull(pageOf(Screen.Head, emptyList(), emptyList()))
+    }
+
+    @Test fun `it opens locked, and locks again after a while away`() = runBlocking {
+        session.save(kotlinx.serialization.json.Json.decodeFromString("""{"access_token":"t","refresh_token":"r","expires_at":9999999999}"""))
+        val vm = vm()
+        assertEquals(Screen.Head, vm.screen.value)
+        val desk = vm.head!!
+        assertTrue(desk.locked.value)
+        desk.unlock()
+        vm.onPaused()
+        time += 60_000
+        vm.onResumed()
+        assertFalse(desk.locked.value)
+        vm.onPaused()
+        time += 4 * 60_000
+        vm.onResumed()
+        assertTrue(desk.locked.value)
+        // A phone without a lock of its own opens it.
+        secure = false
+        assertFalse(vm().head!!.locked.value)
+    }
+
+    @Test fun `signing out, and a sign-in the panel took back, leave nothing`() = runBlocking {
+        session.save(kotlinx.serialization.json.Json.decodeFromString("""{"access_token":"t","refresh_token":"r","expires_at":9999999999}"""))
+        entries.entry = entries.entry.copy(role = Role.Principal, names = mapOf(Name.Principal to "p@example.com"))
+        says["attendance/day"] = 200 to day
+        val vm = vm()
+        val desk = vm.head!!
+        desk.unlock()
+        desk.load(askDay(null))
+        until { desk.got.value["day:"]?.data != null }
+        says["attendance/day"] = 403 to """{"error":{"code":"not_principal","message":"x"}}"""
+        desk.load(askDay(null))
+        until { vm.screen.value is Screen.HeadEntry }
+        assertEquals("p@example.com", (vm.screen.value as Screen.HeadEntry).email)
+        assertTrue((vm.screen.value as Screen.HeadEntry).error != null)
+        assertNull(session.load())
+        assertTrue(desk.got.value.isEmpty())
+        session.save(kotlinx.serialization.json.Json.decodeFromString("""{"access_token":"t","refresh_token":"r","expires_at":9999999999}"""))
+        val next = vm()
+        next.leaveHead()
+        until { next.screen.value is Screen.HeadEntry }
+        assertNull(session.load())
+        until { asked.any { it.startsWith("auth/logout") } }
+    }
+
+    @Test fun `what is wrong with a correction stays on its page`() = runBlocking {
+        session.save(kotlinx.serialization.json.Json.decodeFromString("""{"access_token":"t","refresh_token":"r","expires_at":9999999999}"""))
+        val desk = vm().head!!
+        says["attendance/mark"] = 400 to """{"error":{"code":"no_working_day","message":"x"}}"""
+        var wrong: String? = null
+        var done = 0
+        desk.go(HeadPage.Correct("a", "Sample One", "2026-12-25", "leave"))
+        desk.send("mark", body("person" to "a", "went" to null), { wrong = it }, { done++ })
+        until { wrong != null }
+        assertEquals("There is no working day among these.", wrong)
+        assertEquals(0, done)
+        assertTrue(asked.last { it.startsWith("attendance/mark") }.endsWith("""{"person":"a","went":null}"""))
+        says["attendance/mark"] = 200 to """{"data":null}"""
+        desk.send("mark", body("person" to "a"), { wrong = it }, { done++ })
+        until { done == 1 }
+        assertFalse(desk.busy.value)
+    }
+
+    @Test fun `the phone asks only when there may be something to tell`() {
+        val rules = HeadRules(Hours("09:00", 10, "17:00", listOf(5)), Tell("10:15", false))
+        fun at(text: String, told: String? = null, by: HeadRules? = rules) = worthAsking(by, LocalDateTime.parse(text), told)
+        assertFalse(at("2026-12-29T10:14"))
+        assertTrue(at("2026-12-29T10:15"))
+        assertFalse(at("2026-12-29T10:30", told = "2026-12-29"))
+        assertTrue(at("2026-12-29T10:30", told = "2026-12-28"))
+        assertFalse(at("2026-12-29T17:01"))
+        // A Friday.
+        assertFalse(at("2027-01-01T11:00"))
+        val device = rules.copy(tell = Tell(null, true))
+        assertTrue(at("2026-12-29T09:00", told = "2026-12-29", by = device))
+        assertFalse(at("2026-12-29T08:59", by = device))
+        assertFalse(at("2026-12-29T11:00", by = rules.copy(tell = Tell(null, false))))
+        assertFalse(at("2026-12-29T03:00", by = null))
+        assertTrue(at("2026-12-29T09:00", by = null))
+    }
+
+    @Test fun `who is missing is told by name, but not early nor on a holiday`() {
+        val all = HeadDay("2026-12-29", "2026-12-29", tell = Tell("10:15"), people = listOf(HeadDay.Row("a", "Sample One", status = "waiting"), HeadDay.Row("b", "Sample Two", status = "on_time")))
+        assertEquals(listOf("Sample One"), missingNews(all, "10:20"))
+        assertNull(missingNews(all, "10:00"))
+        assertNull(missingNews(all.copy(offWhy = "Weekly holiday"), "10:20"))
+        assertNull(missingNews(all.copy(tell = Tell(null)), "10:20"))
+        assertNull(missingNews(all.copy(people = all.people.drop(1)), "10:20"))
+    }
+
+    @Test fun `the server's answers are read`() {
+        val json = Json { ignoreUnknownKeys = true }
+        val s = json.decodeFromString(HeadSettings.serializer(), """{"today":"2026-12-29","device":{"state":"none","seen":null},"hours":{"starts":"09:00","late_after":10,"ends":"17:00","weekly_off":[5]},"tell":{"absent_at":null,"cut_off":false},"holidays":[{"day":"2026-12-16","title":"Victory Day"}],"people":[{"id":"a","name":"Sample One","post":"","phone":null,"device_no":null}],"unknown":[{"device_no":"9","name":null}]}""")
+        assertEquals(Device("none", null), s.device)
+        assertEquals("9", s.unknown.single().deviceNo)
+        val p = json.decodeFromString(HeadPerson.serializer(), """{"month":"2026-12-01","today":"2026-12-29","person":{"id":"a","name":"Sample One","post":"","phone":null,"device_no":"7","from_day":"2026-12-28","to_day":null},"days":[{"day":"2026-12-28","status":"on_time","came":"08:56","went":"17:04","late_min":null,"corrected":true,"why":"Forgot","until":"2026-12-28","off_why":null}]}""")
+        assertEquals("Forgot", p.days.single().why)
+    }
+
+    @Test fun `days and times are in words`() {
+        assertEquals("Tuesday, 29 December", longDay("2026-12-29", false))
+        assertEquals("মঙ্গলবার, ২৯ ডিসেম্বর", longDay("2026-12-29", true))
+        assertEquals("Tue 29 Dec", briefDay("2026-12-29", false))
+        assertEquals("December 2026", monthName("2026-12-01", false))
+        assertEquals(listOf("9:24 AM", "12:05 PM", "12:00 AM", ""), listOf("09:24", "12:05", "00:00", null).map { clock(it) })
+    }
+
+    @Test fun `the Excel file holds the names as they are`() {
+        val files = mutableMapOf<String, String>()
+        ZipInputStream(excel(listOf(listOf("Name", "Late"), listOf("A & <B>\u0001 \"C\"", 3))).inputStream()).use { zip ->
+            while (true) files[zip.nextEntry?.name ?: break] = zip.readBytes().decodeToString()
+        }
+        assertEquals(6, files.size)
+        val sheet = files.getValue("xl/worksheets/sheet1.xml")
+        assertTrue(sheet, """<t xml:space="preserve">A &amp; &lt;B&gt; "C"</t></is></c><c><v>3</v></c></row>""" in sheet)
+        val parser = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+        files.values.forEach { parser.parse(it.byteInputStream()) }
+    }
+}

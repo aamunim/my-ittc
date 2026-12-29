@@ -87,9 +87,9 @@ import bd.edu.ittc.my.util.say
 import kotlinx.coroutines.flow.first
 
 /** For the phone's password manager, which fills these in and offers to keep them. */
-private val NameHere = Modifier.semantics { contentType = ContentType.Username }
-private val PasswordHere = Modifier.semantics { contentType = ContentType.Password }
-private val NewPasswordHere = Modifier.semantics { contentType = ContentType.NewPassword }
+internal val NameHere = Modifier.semantics { contentType = ContentType.Username }
+internal val PasswordHere = Modifier.semantics { contentType = ContentType.Password }
+internal val NewPasswordHere = Modifier.semantics { contentType = ContentType.NewPassword }
 
 /** What a tab shows on the ticket: [form] above the tear line, [below] under it. */
 private class Slip(val title: String, val subtitle: String?, val below: @Composable ColumnScope.() -> Unit, val form: @Composable ColumnScope.() -> Unit)
@@ -185,7 +185,16 @@ fun SignInScreen(s: Screen, vm: AppViewModel) {
                     .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) { slip.below(this) }
-            Spacer(Modifier.height(28.dp))
+            if (vm.headToo) {
+                Text(
+                    say("Principal? Sign in here"),
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 12.dp).clip(CircleShape).clickable(enabled = !busy, role = Role.Button) { vm.turnTo(Who.Principal) }.padding(horizontal = 18.dp, vertical = 13.dp),
+                )
+            }
+            Spacer(Modifier.height(if (vm.headToo) 12.dp else 28.dp))
         }
     }
 }
@@ -212,7 +221,7 @@ private fun RoleTabs(roles: List<Who>, chosen: Who, enabled: Boolean, onTurn: (W
                     when (one) {
                         Who.Student -> AppIcons.School
                         Who.Teacher -> AppIcons.Board
-                        Who.Staff -> AppIcons.Briefcase
+                        Who.Staff, Who.Principal -> AppIcons.Briefcase
                     },
                     contentDescription = null,
                     Modifier.size(17.dp),
@@ -224,7 +233,7 @@ private fun RoleTabs(roles: List<Who>, chosen: Who, enabled: Boolean, onTurn: (W
                     when (one) {
                         Who.Student -> say("Student")
                         Who.Teacher -> say("Teacher")
-                        Who.Staff -> say("Staff")
+                        Who.Staff, Who.Principal -> say("Staff")
                     },
                     style = LocalTextStyle.current.copy(color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                     maxLines = 1,
@@ -554,7 +563,7 @@ fun NewPasswordScreen(s: Screen.NewPassword, vm: AppViewModel) {
 
 /** Four segments, amber to green, for how strong the new password is. */
 @Composable
-private fun StrengthBar(level: Int) {
+internal fun StrengthBar(level: Int) {
     val colors = listOf(Bad, Warn, Color(0xFF65A30D), Good)
     val label = listOf("", say("Weak"), say("Fair"), say("Good"), say("Strong"))[level]
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

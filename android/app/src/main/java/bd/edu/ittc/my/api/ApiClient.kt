@@ -2,6 +2,7 @@ package bd.edu.ittc.my.api
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -9,6 +10,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import bd.edu.ittc.my.head.HeadSignedIn
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -107,6 +109,26 @@ class ApiClient(
 
     suspend fun payment(token: String, tranId: String): Payment =
         get<PaymentAnswer>("/v1/payments/${java.net.URLEncoder.encode(tranId, "UTF-8")}", token).payment
+
+    // The principal's staff attendance (head/HeadData.kt).
+
+    suspend fun headLogin(email: String, password: String): HeadSignedIn =
+        post("/v1/attendance/login", null, obj("email" to email, "password" to password))
+
+    /** A new session comes back: keep it, the old one is ended. */
+    suspend fun headPassword(token: String, current: String, new: String): HeadSignedIn =
+        post("/v1/attendance/password", token, obj("current_password" to current, "new_password" to new))
+
+    suspend fun <T : Any> head(token: String, action: String, body: JsonObject, kind: KSerializer<T>): T {
+        val data = headSend(token, action, body)["data"]
+        return try {
+            json.decodeFromJsonElement(kind, data ?: throw ApiException("unreadable"))
+        } catch (_: IllegalArgumentException) {
+            throw ApiException("unreadable")
+        }
+    }
+
+    suspend fun headSend(token: String, action: String, body: JsonObject): JsonObject = post("/v1/attendance/$action", token, body)
 
     private fun obj(vararg pairs: Pair<String, String>) = JsonObject(pairs.associate { it.first to JsonPrimitive(it.second) })
 

@@ -6,11 +6,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 
-/** Who signs in: each has a tab on the sign-in screen. */
-enum class Role { Student, Teacher, Staff }
+/** Who signs in: each has a tab on the sign-in screen, but the principal a screen of their own. */
+enum class Role { Student, Teacher, Staff, Principal }
 
 /** What a name is remembered of. */
-enum class Name { Roll, Phone, Teacher, Staff }
+enum class Name { Roll, Phone, Teacher, Staff, Principal }
 
 /**
  * What the sign-in screen starts with, before the server is asked: [role] is who signed in on this phone

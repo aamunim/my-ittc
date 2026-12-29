@@ -1,5 +1,6 @@
 package bd.edu.ittc.my
 
+import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
@@ -32,7 +33,8 @@ class MainActivity : ComponentActivity() {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 val app = application as MyIttcApp
-                return AppViewModel(app.api, app.auth, BuildConfig.VERSION_CODE, app.brand, app.offline, learn = app.learn, learnStore = app.learnFiles, staffLearn = app.staffLearn, officeLearn = app.officeLearn, officeStore = app.officeCookies, entries = app.entry) as T
+                return AppViewModel(app.api, app.auth, BuildConfig.VERSION_CODE, app.brand, app.offline, learn = app.learn, learnStore = app.learnFiles, staffLearn = app.staffLearn, officeLearn = app.officeLearn, officeStore = app.officeCookies, entries = app.entry,
+                    headAuth = app.headAuth, canLock = { getSystemService(KeyguardManager::class.java).isDeviceSecure }, onHeadRules = app.headWatch::learn) as T
             }
         }
     }
@@ -56,6 +58,9 @@ class MainActivity : ComponentActivity() {
         val app = application as MyIttcApp
         lifecycleScope.launch {
             vm.screen.map { it is Screen.Home }.distinctUntilChanged().collect { home -> if (home) app.due.start() else if (!app.auth.signedIn) app.due.stop() }
+        }
+        lifecycleScope.launch {
+            vm.screen.map { it == Screen.Head }.distinctUntilChanged().collect { head -> if (head) app.headWatch.start() else if (!app.headAuth.signedIn) app.headWatch.stop() }
         }
         val usage = app.usage
         vm.countWith(usage)
@@ -81,6 +86,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        vm.onPaused()
         val app = application as MyIttcApp
         app.usage.see(null)
         // Beyond this screen: it may be closing.

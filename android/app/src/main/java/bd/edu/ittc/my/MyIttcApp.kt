@@ -8,6 +8,7 @@ import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.brand.Brand
 import bd.edu.ittc.my.brand.BrandStore
 import bd.edu.ittc.my.session.Auth
+import bd.edu.ittc.my.head.HeadWatch
 import bd.edu.ittc.my.learn.LearnClient
 import bd.edu.ittc.my.learn.LearnFiles
 import bd.edu.ittc.my.learn.NewsWatch
@@ -41,6 +42,9 @@ class MyIttcApp : Application() {
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val api by lazy { ApiClient(BuildConfig.API_URL) }
     val auth by lazy { Auth(api, KeystoreSessionStore(this)) }
+    /** The principal's sign-in, apart from a student's. */
+    val headAuth by lazy { Auth(api, KeystoreSessionStore(this, "head")) }
+    val headWatch by lazy { HeadWatch(this) }
     val entry by lazy { KeystoreEntryStore(this) }
     val offline by lazy { KeystoreSnapshotStore(this) }
     val learn by lazy { LearnClient(BuildConfig.SITE_URL, "MyIttcApp/${BuildConfig.VERSION_NAME}") }
