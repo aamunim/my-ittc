@@ -251,7 +251,7 @@ class StaffTest extends TestCase
         $this->get('/')->assertSeeInOrder(['Lab school', 'Course Fees']);
         $this->put('/staff/home', $order(0));
         $this->assertFalse($block->fresh()->is_published);
-        foreach (['ko', 'kho'] as $design) {
+        foreach (['ko', 'kho', 'gha'] as $design) {
             $this->app->forgetScopedInstances();
             $this->get("/staff/preview/$design")->assertOk();
         }

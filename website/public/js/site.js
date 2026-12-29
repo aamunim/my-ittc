@@ -98,6 +98,15 @@
     }));
   }
 
+  // The Black design: Search and Menu open the page of all pages over this one.
+  const all = document.getElementById('all');
+  if (all) document.querySelectorAll('[data-all]').forEach((link) => link.addEventListener('click', (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    all.showModal();
+    if (link.dataset.all) all.querySelector('input').focus();
+  }));
+
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const digits = (n) => document.documentElement.lang === 'en' ? n : String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
   const YOUTUBE = 'https://www.youtube-nocookie.com';

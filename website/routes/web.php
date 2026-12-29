@@ -570,6 +570,7 @@ $public = function () {
     Route::controller(SiteController::class)->group(function () {
         Route::get('/', 'home')->name('home');
         Route::get('about', 'about')->name('about');
+        Route::get('search', 'search')->name('search');
         Route::get('gallery', 'gallery')->name('gallery');
         Route::get('gallery/{album}', 'album')->whereNumber('album')->name('album');
         $lists = implode('|', array_column(config('site.lists'), 'path'));

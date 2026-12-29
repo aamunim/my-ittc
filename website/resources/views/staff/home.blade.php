@@ -25,7 +25,7 @@
                 </li>
             @endforeach
         </ol>
-        <p class="hint">{{ __('"The College in Numbers", "Frequently Asked Questions" and the sections you make yourself are only in the Gold design. The numbers are always just below the large picture. Reviews, photos and questions appear once at least one is added. In the Blue ticket design the course fees are on the admission ticket.') }}</p>
+        <p class="hint">{{ __('"The College in Numbers", "Frequently Asked Questions" and the sections you make yourself are only in the Gold and Black designs. The numbers are always just below the large picture. Reviews, photos and questions appear once at least one is added. In the Blue ticket design the course fees are on the admission ticket.') }}</p>
         <div class="save"><button class="btn">{{ __('Save') }}</button>@include('staff.preview-buttons', ['to' => route('staff.home.preview')])</div>
     </form>
     @include('staff.live', ['to' => route('staff.home.preview')])

@@ -9,7 +9,7 @@
     <meta property="og:title" content="@yield('title', $site->get('name'))">
     <meta property="og:description" content="@yield('description', $site->get('hero_text'))">
     <meta property="og:image" content="@yield('image', $site->image('hero_image') ?? asset('img/icon.png'))">
-    <meta name="theme-color" content="{{ ['kho' => '#0F75BD', 'ga' => '#0B2440'][$site->design] ?? '#FFFFFF' }}">
+    <meta name="theme-color" content="{{ ['kho' => '#0F75BD', 'ga' => '#0B2440', 'gha' => '#0E0E0E'][$site->design] ?? '#FFFFFF' }}">
     <link rel="icon" href="{{ asset('img/icon.png') }}">
     <link rel="apple-touch-icon" href="{{ asset('img/icon.png') }}">
     @unless (isset($preview) || isset($exception))
@@ -19,7 +19,7 @@
     <link rel="preload" href="{{ asset($bangla ? 'fonts/anek-bangla.woff2' : 'fonts/anek-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ asset('css/site.css') }}?v={{ filemtime(public_path('css/site.css')) }}">
     @if ($site->design === 'ga')<link rel="stylesheet" href="{{ asset('css/ga.css') }}?v={{ filemtime(public_path('css/ga.css')) }}">
-    <script src="{{ asset('js/first.js') }}?v={{ filemtime(public_path('js/first.js')) }}"></script>@endif
+    <script src="{{ asset('js/first.js') }}?v={{ filemtime(public_path('js/first.js')) }}"></script>@elseif ($site->design === 'gha')<link rel="stylesheet" href="{{ asset('css/gha.css') }}?v={{ filemtime(public_path('css/gha.css')) }}">@endif
     <script src="{{ asset('js/site.js') }}?v={{ filemtime(public_path('js/site.js')) }}" defer></script>
     @stack('head')
 </head>
@@ -36,6 +36,8 @@
 @endforeach
 @if ($site->design === 'ga')
 @include('parts.ga-top')
+@elseif ($site->design === 'gha')
+@include('parts.gha-top')
 @else
 <header class="top">
     <div class="wrap bar">
