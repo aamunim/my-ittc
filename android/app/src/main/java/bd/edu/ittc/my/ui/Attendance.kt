@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -55,45 +56,63 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bd.edu.ittc.my.AppViewModel
 import bd.edu.ittc.my.head.ASK_SETTINGS
+import bd.edu.ittc.my.head.ASK_TASKS
 import bd.edu.ittc.my.head.DayRow
 import bd.edu.ittc.my.head.Device
 import bd.edu.ittc.my.head.Got
 import bd.edu.ittc.my.head.HeadAsk
 import bd.edu.ittc.my.head.HeadDay
 import bd.edu.ittc.my.head.HeadDesk
+import bd.edu.ittc.my.head.HeadInsight
+import bd.edu.ittc.my.head.HeadLeave
 import bd.edu.ittc.my.head.HeadMonth
 import bd.edu.ittc.my.head.HeadPage
 import bd.edu.ittc.my.head.HeadPerson
 import bd.edu.ittc.my.head.HeadSettings
+import bd.edu.ittc.my.head.HeadTaskMonth
+import bd.edu.ittc.my.head.HeadTasks
+import bd.edu.ittc.my.head.HeadTrend
 import bd.edu.ittc.my.head.Hours
+import bd.edu.ittc.my.head.Look
+import bd.edu.ittc.my.head.Looks
+import bd.edu.ittc.my.head.Sum
 import bd.edu.ittc.my.head.Tell
 import bd.edu.ittc.my.head.askDay
+import bd.edu.ittc.my.head.askInsight
+import bd.edu.ittc.my.head.askLeave
 import bd.edu.ittc.my.head.askLeaves
 import bd.edu.ittc.my.head.askMonth
-import bd.edu.ittc.my.head.onLeave
 import bd.edu.ittc.my.head.askMyMonth
 import bd.edu.ittc.my.head.askPerson
+import bd.edu.ittc.my.head.askTaskMonth
+import bd.edu.ittc.my.head.askTimes
+import bd.edu.ittc.my.head.askTrend
 import bd.edu.ittc.my.head.body
+import bd.edu.ittc.my.head.kindName
+import bd.edu.ittc.my.head.madeName
+import bd.edu.ittc.my.head.minuteClock
+import bd.edu.ittc.my.head.minutesBetween
 import bd.edu.ittc.my.head.monthFile
 import bd.edu.ittc.my.head.monthPdf
 import bd.edu.ittc.my.head.monthSheet
+import bd.edu.ittc.my.head.onLeave
 import bd.edu.ittc.my.util.Tongue
 import bd.edu.ittc.my.util.briefDay
 import bd.edu.ittc.my.util.clock
@@ -107,23 +126,9 @@ import bd.edu.ittc.my.util.newPasswordProblem
 import bd.edu.ittc.my.util.passwordStrength
 import bd.edu.ittc.my.util.say
 import bd.edu.ittc.my.util.shortDate
+import bd.edu.ittc.my.util.span
 import bd.edu.ittc.my.util.weekday
 import bd.edu.ittc.my.util.weekdayInShort
-import bd.edu.ittc.my.head.HeadInsight
-import bd.edu.ittc.my.head.HeadTrend
-import bd.edu.ittc.my.head.Sum
-import bd.edu.ittc.my.head.askInsight
-import bd.edu.ittc.my.head.askTrend
-import bd.edu.ittc.my.head.minuteClock
-import bd.edu.ittc.my.head.Look
-import bd.edu.ittc.my.head.Looks
-import bd.edu.ittc.my.head.HeadTaskMonth
-import bd.edu.ittc.my.head.askTaskMonth
-import bd.edu.ittc.my.head.askTimes
-import bd.edu.ittc.my.head.kindName
-import bd.edu.ittc.my.head.madeName
-import bd.edu.ittc.my.head.minutesBetween
-import bd.edu.ittc.my.util.span
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -199,14 +204,13 @@ fun HeadScreen(vm: AppViewModel) {
             }
             return@Column
         }
-        val on = open.asReversed().firstNotNullOfOrNull { if (it is HeadPage.Month) "month" else if (it is HeadPage.Leave) "leave" else if (it == HeadPage.Tasks) "tasks" else if (it == HeadPage.Settings) "settings" else null } ?: "today"
-        FootMenu(listOf(Foot("today", AppIcons.Home, say("Today")), Foot("leave", AppIcons.Sun, say("Leave")), Foot("tasks", AppIcons.Tasks, say("Tasks")), Foot("month", AppIcons.Calendar, say("Month")), Foot("settings", AppIcons.Settings, say("Settings"))), on) {
+        val on = open.asReversed().firstNotNullOfOrNull { if (it is HeadPage.Month) "month" else if (it is HeadPage.Everyone || it is HeadPage.Leave) "people" else if (it == HeadPage.Tasks) "tasks" else null } ?: "today"
+        FootMenu(listOf(Foot("today", AppIcons.Home, say("Today")), Foot("tasks", AppIcons.Tasks, say("Tasks")), Foot("people", AppIcons.Person, say("People")), Foot("month", AppIcons.Chart, say("Report"))), on) {
             desk.turnTo(
                 when (it) {
-                    "leave" -> HeadPage.Leave()
+                    "people" -> HeadPage.Everyone()
                     "tasks" -> HeadPage.Tasks
                     "month" -> HeadPage.Month()
-                    "settings" -> HeadPage.Settings
                     else -> HeadPage.Today
                 },
             )
@@ -259,7 +263,7 @@ private fun TodayPage(desk: HeadDesk) {
     val day = got.data as? HeadDay
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
-        TopBar(say("Staff attendance"), day?.let { longDay(it.day) }, line = false)
+        TopBar(say("Staff attendance"), day?.let { longDay(it.day) }, line = false) { SoftIcon(AppIcons.Settings, say("Settings")) { desk.go(HeadPage.Settings) } }
         HeadBody(got, { desk.load(ask) }) {
             if (day == null) return@HeadBody
             if (day.people.isEmpty()) {
@@ -268,7 +272,7 @@ private fun TodayPage(desk: HeadDesk) {
                     Nothing(say("Nobody is on the list yet. Add the staff with their numbers on the device."), AppIcons.Person)
                     Spacer(Modifier.height(14.dp))
                     MainButton(say("Add staff"), {
-                        desk.turnTo(HeadPage.Settings)
+                        desk.go(HeadPage.Settings)
                         desk.go(HeadPage.People)
                     }, icon = AppIcons.Plus)
                 }
@@ -284,23 +288,21 @@ private fun TodayPage(desk: HeadDesk) {
                 } else {
                     // Once everyone has gone home, how many came.
                     val over = day.inside.isEmpty() && day.out.isEmpty() && day.gone.isNotEmpty()
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(digits("${if (over) day.here.size else day.inside.size}"), fontWeight = FontWeight.ExtraBold, fontSize = 52.sp, lineHeight = 54.sp, modifier = Modifier.alignByBaseline())
-                        Text(if (over) say("of {0} came today", day.due.size) else say("of {0} are inside now", day.due.size), fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.alignByBaseline())
-                    }
+                    // Before the office starts nobody owes a word yet.
+                    val silent = if ((day.now ?: "") < day.hours.starts) 0 else day.missing.count { it.status == "waiting" }
+                    Text(
+                        listOfNotNull(
+                            if (over) say("{0} of {1} came today.", day.here.size, day.due.size) else say("{0} of {1} have come.", day.here.size, day.due.size),
+                            if (silent == 0) null else if (silent == 1) say("1 sent no word.") else say("{0} sent no word.", silent),
+                        ).joinToString(" "),
+                        fontWeight = FontWeight.ExtraBold, fontSize = 23.sp, lineHeight = 29.sp, modifier = Modifier.semantics { heading() },
+                    )
                     Bars(day)
                 }
             }
             val open = { row: HeadDay.Row -> desk.go(HeadPage.Day(row.id, row.name, day.day)) }
             Part {
-                if (day.asks.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
-                    Card(padding = 0) { SettingRow(if (day.asks.size == 1) say("{0} asks for leave", day.asks[0].name) else say("{0} people ask for leave", day.asks.size), icon = AppIcons.Next) { desk.turnTo(HeadPage.Leave()) } }
-                }
-                if (day.tasks.isNotEmpty()) {
-                    Spacer(Modifier.height(if (day.asks.isEmpty()) 16.dp else 10.dp))
-                    Card(padding = 0) { SettingRow(if (day.tasks.size == 1) say("{0} finished a task", day.tasks[0].name) else say("{0} finished tasks to check", day.tasks.size), icon = AppIcons.Next) { desk.turnTo(HeadPage.Tasks) } }
-                }
+                WaitsForYou(desk, day) { desk.load(ask) }
                 DeviceNote(day.device)
                 if (day.out.isNotEmpty()) {
                     Heading(say("Out now"))
@@ -326,7 +328,41 @@ private fun TodayPage(desk: HeadDesk) {
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                SoftButton(say("See all {0} people", day.people.size), Modifier.fillMaxWidth()) { desk.go(HeadPage.Everyone()) }
+                SoftButton(say("See all {0} people", day.people.size), Modifier.fillMaxWidth()) { desk.turnTo(HeadPage.Everyone()) }
+            }
+        }
+    }
+}
+
+/** What only the principal can settle: leave asked for, answered here, and finished tasks to look at. */
+@Composable
+private fun WaitsForYou(desk: HeadDesk, day: HeadDay, onDone: () -> Unit) {
+    val many = day.asks.size + day.tasks.size
+    if (many == 0) return
+    val c = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { Heading(say("Waits for you")) }
+        Text(if (many == 1) say("1 thing") else say("{0} things", many), color = c.onSurfaceVariant, fontSize = 14.5.sp, modifier = Modifier.padding(top = 18.dp))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (day.asks.isNotEmpty()) AskedFor(desk, day.asks, null, onDone)
+        if (day.tasks.isNotEmpty()) Card(padding = 0) {
+            day.tasks.forEachIndexed { i, task ->
+                if (i > 0) Rule()
+                Row(
+                    Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                        desk.turnTo(HeadPage.Tasks)
+                        desk.go(HeadPage.Task(task.id, task.title))
+                    }.heightIn(min = 62.dp).padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.primaryContainer), contentAlignment = Alignment.Center) { Text(initials(task.name), color = c.onPrimaryContainer, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, modifier = Modifier.clearAndSetSemantics {}) }
+                    Column(Modifier.weight(1f)) {
+                        Text(task.title, fontWeight = FontWeight.Bold, fontSize = 15.5.sp, lineHeight = 20.sp)
+                        Text(say("{0} finished it", task.name), color = c.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 18.sp)
+                    }
+                    Tag(say("Check"), c.primary)
+                }
             }
         }
     }
@@ -531,7 +567,7 @@ private fun EveryonePage(desk: HeadDesk, page: HeadPage.Everyone) {
     val day = got.data as? HeadDay
     var only by rememberSaveable { mutableStateOf("all") }
     Column(Modifier.fillMaxSize()) {
-        TopBar(say("Everyone"), (page.day ?: day?.day)?.let { longDay(it) }, onBack = desk::back)
+        TopBar(say("People"), (page.day ?: day?.day)?.let { longDay(it) }) { SoftIcon(AppIcons.Sun, say("Everyone's leave")) { desk.go(HeadPage.Leave()) } }
         HeadBody(got, { desk.load(ask) }) {
             if (day == null) return@HeadBody
             Part {
@@ -560,7 +596,8 @@ private fun EveryonePage(desk: HeadDesk, page: HeadPage.Everyone) {
                     "open" -> open
                     else -> day.people
                 }
-                if (people.isEmpty()) Nothing(say("Nobody.")) else DayRows(people) { desk.go(HeadPage.Day(it.id, it.name, day.day)) }
+                if (people.isEmpty()) Nothing(say("Nobody.")) else DayRows(people) { desk.go(if (day.day == day.today) HeadPage.One(it.id, it.name, day.today.take(8) + "01") else HeadPage.Day(it.id, it.name, day.day)) }
+                Box(Modifier.padding(top = 14.dp)) { Card(padding = 0) { SettingRow(say("Everyone's leave"), icon = AppIcons.Next) { desk.go(HeadPage.Leave()) } } }
             }
         }
     }
@@ -585,6 +622,10 @@ private fun OnePage(desk: HeadDesk, page: HeadPage.One) {
             Part {
                 val first = LocalDate.parse(page.month)
                 fun turn(to: LocalDate) = desk.swap(page.copy(month = to.toString()))
+                if (!desk.mine) one.days.firstOrNull { it.day == one.today }?.let { today ->
+                    Spacer(Modifier.height(16.dp))
+                    TodayOf(one, today) { desk.go(HeadPage.Day(page.id, page.name, today.day)) }
+                }
                 Turner(monthName(page.month), say("The month before"), say("The next month"), { turn(first.minusMonths(1)) }, if (page.month < one.today) ({ turn(first.plusMonths(1)) }) else null)
                 Spacer(Modifier.height(14.dp))
                 Card {
@@ -607,7 +648,14 @@ private fun OnePage(desk: HeadDesk, page: HeadPage.One) {
                     val outs = one.days.sumOf { it.outs }
                     if (inside > 0 || outs > 0) Text(listOf(say("{0} inside", span(inside)), if (outs == 1) say("went out once") else say("went out {0} times", outs)).joinToString(" · "), color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
                 }
-                if (!desk.mine) SoftButton(say("Give leave or duty"), Modifier.padding(top = 14.dp).fillMaxWidth()) { desk.go(HeadPage.Correct(page.id, page.name, maxOf(one.today, page.month))) }
+                if (!desk.mine) {
+                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SoftButton(say("Give a task"), Modifier.weight(1f), strong = true) { desk.go(HeadPage.NewTask(one.today, page.id)) }
+                        SoftButton(say("Give leave or duty"), Modifier.weight(1f)) { desk.go(HeadPage.Correct(page.id, page.name, maxOf(one.today, page.month))) }
+                    }
+                    TasksOf(desk, page.id)
+                    LeaveOfYear(desk, page.id, page.name, one.today.take(4).toInt())
+                }
                 val trend = if (desk.mine) null else answer(desk, askTrend(page.id, page.month)).data as? HeadTrend
                 trend?.months?.filter { it.days > 0 }?.takeIf { it.size > 1 }?.let { Trend(it) }
                 val seen = one.days.filter { it.day <= one.today && (it.status != "off" || it.came != null) }.asReversed()
@@ -637,6 +685,50 @@ private fun OnePage(desk: HeadDesk, page: HeadPage.One) {
                 }
             }
         }
+    }
+}
+
+/** Today of one person, in a sentence. */
+@Composable
+private fun TodayOf(one: HeadPerson, day: HeadPerson.Day, onOpen: () -> Unit) {
+    val late = one.days.count { it.status == "late" }
+    val first = when {
+        day.came == null -> wordsOf(day).let { (word, more, _) -> word + if (more == null) "" else ", $more" }
+        day.went != null -> say("Left at {0}", clock(day.went))
+        // The last time tells whether they are out.
+        day.times.lastOrNull()?.kind == "out" -> say("Out since {0}", clock(day.times.last().at))
+        else -> say("Inside, came at {0}", clock(day.came))
+    }
+    val second = listOfNotNull(
+        day.came?.takeIf { day.went != null }?.let { say("Came at {0}", clock(it)) },
+        day.lateMin?.takeIf { day.status == "late" }?.let { if (late > 1) say("{0} min late, late {1} times this month", it, late) else say("{0} min late", it) },
+        day.insideMin?.let { if (day.went == null) say("{0} inside so far", span(it)) else say("{0} inside", span(it)) },
+    ).joinToString(", ")
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ink).clickable(role = Role.Button, onClick = onOpen).padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(say("Today"), color = Color(0xFFC9DDED), fontSize = 13.5.sp)
+        Text(first, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, lineHeight = 26.sp)
+        if (second.isNotEmpty()) Text(second, color = Color(0xFFC9DDED), fontSize = 15.sp, lineHeight = 20.sp)
+    }
+}
+
+/** Their tasks that are not finished. */
+@Composable
+private fun TasksOf(desk: HeadDesk, id: String) {
+    val all = answer(desk, ASK_TASKS).data as? HeadTasks ?: return
+    TaskCard(say("Tasks"), all.tasks.filter { it.person == id && it.state != "done" }, all.today, false) { desk.go(HeadPage.Task(it.id, it.title)) }
+}
+
+@Composable
+private fun LeaveOfYear(desk: HeadDesk, id: String, name: String, year: Int) {
+    val one = answer(desk, askLeave(id, year)).data as? HeadLeave ?: return
+    Heading(say("Leave in {0}", year))
+    Card(onClick = { desk.go(HeadPage.OneLeave(id, name, year)) }) {
+        Meter(one.casual, "casual")
+        Spacer(Modifier.height(20.dp))
+        Meter(one.medical, "medical")
     }
 }
 
@@ -1157,7 +1249,7 @@ private fun SettingsPage(desk: HeadDesk, vm: AppViewModel) {
         desk.send("save-looks", JsonObject(mapOf("once_min" to JsonPrimitive(to.onceMin), "guess" to JsonPrimitive(to.guess))), { problem = it }, again)
     }
     Column(Modifier.fillMaxSize()) {
-        TopBar(say("Settings"))
+        TopBar(say("Settings"), onBack = desk::back)
         HeadBody(got, again) {
             if (all == null) return@HeadBody
             Part {

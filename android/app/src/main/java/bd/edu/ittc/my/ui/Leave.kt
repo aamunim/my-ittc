@@ -92,12 +92,12 @@ internal fun LeavePage(desk: HeadDesk, page: HeadPage.Leave) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
-        TopBar(say("Leave"), say("Days left of each kind"))
+        TopBar(say("Leave"), say("Days left of each kind"), onBack = desk::back)
         HeadBody(got, { desk.load(ask) }) {
             if (all == null) return@HeadBody
             Part {
                 if (all.asks.isNotEmpty()) {
-                    AskedFor(desk, all.asks) { desk.load(ask) }
+                    AskedFor(desk, all.asks, say("Asked for")) { desk.load(ask) }
                     Spacer(Modifier.height(22.dp))
                 }
                 YearTurner(year, all.today.take(4).toInt()) { desk.swap(HeadPage.Leave(it)) }

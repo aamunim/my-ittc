@@ -242,9 +242,9 @@ internal fun AccountPage(desk: HeadDesk, vm: AppViewModel) {
 
 // The principal's part.
 
-/** Leave that waits for the principal: Allow, or Say no. */
+/** Leave that waits for the principal: Allow, or Say no. [title] null: another stands over it. */
 @Composable
-internal fun AskedFor(desk: HeadDesk, asks: List<LeaveAsk>, onDone: () -> Unit) {
+internal fun AskedFor(desk: HeadDesk, asks: List<LeaveAsk>, title: String?, onDone: () -> Unit) {
     val busy by desk.busy.collectAsStateWithLifecycle()
     var no by rememberSaveable { mutableStateOf<Long?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -256,7 +256,7 @@ internal fun AskedFor(desk: HeadDesk, asks: List<LeaveAsk>, onDone: () -> Unit) 
             onDone()
         }, onDone)
     }
-    Heading(say("Asked for"))
+    if (title != null) Heading(title)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ErrorText(problem)
         asks.forEach { ask ->
