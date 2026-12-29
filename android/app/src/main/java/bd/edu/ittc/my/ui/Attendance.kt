@@ -85,7 +85,9 @@ import bd.edu.ittc.my.head.HeadSettings
 import bd.edu.ittc.my.head.Hours
 import bd.edu.ittc.my.head.Tell
 import bd.edu.ittc.my.head.askDay
+import bd.edu.ittc.my.head.askLeaves
 import bd.edu.ittc.my.head.askMonth
+import bd.edu.ittc.my.head.onLeave
 import bd.edu.ittc.my.head.askPerson
 import bd.edu.ittc.my.head.body
 import bd.edu.ittc.my.head.monthFile
@@ -164,6 +166,10 @@ fun HeadScreen(vm: AppViewModel) {
                     is HeadPage.Insight -> InsightPage(desk, page)
                     is HeadPage.Correct -> CorrectPage(desk, page)
                     is HeadPage.Month -> MonthPage(desk, page, snack)
+                    is HeadPage.Leave -> LeavePage(desk, page)
+                    is HeadPage.OneLeave -> OneLeavePage(desk, page)
+                    is HeadPage.LeaveRules -> LeaveRulesPage(desk, page)
+                    is HeadPage.LeaveOf -> LeaveOfPage(desk, page)
                     HeadPage.Settings -> SettingsPage(desk, vm)
                     HeadPage.Holidays -> HolidaysPage(desk)
                     HeadPage.People -> PeoplePage(desk)
@@ -174,17 +180,24 @@ fun HeadScreen(vm: AppViewModel) {
             SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(12.dp))
         }
         // What is being written has the whole height.
-        if (page is HeadPage.Correct || page is HeadPage.Time || page is HeadPage.Edit || page == HeadPage.Password) return@Column
-        val on = open.asReversed().firstNotNullOfOrNull { if (it is HeadPage.Month) "month" else if (it == HeadPage.Settings) "settings" else null } ?: "today"
-        FootMenu(listOf(Foot("today", AppIcons.Home, say("Today")), Foot("month", AppIcons.Calendar, say("Month")), Foot("settings", AppIcons.Settings, say("Settings"))), on) {
-            desk.turnTo(if (it == "month") HeadPage.Month() else if (it == "settings") HeadPage.Settings else HeadPage.Today)
+        if (page is HeadPage.Correct || page is HeadPage.Time || page is HeadPage.Edit || page is HeadPage.LeaveOf || page == HeadPage.Password) return@Column
+        val on = open.asReversed().firstNotNullOfOrNull { if (it is HeadPage.Month) "month" else if (it is HeadPage.Leave) "leave" else if (it == HeadPage.Settings) "settings" else null } ?: "today"
+        FootMenu(listOf(Foot("today", AppIcons.Home, say("Today")), Foot("leave", AppIcons.Sun, say("Leave")), Foot("month", AppIcons.Calendar, say("Month")), Foot("settings", AppIcons.Settings, say("Settings"))), on) {
+            desk.turnTo(
+                when (it) {
+                    "leave" -> HeadPage.Leave()
+                    "month" -> HeadPage.Month()
+                    "settings" -> HeadPage.Settings
+                    else -> HeadPage.Today
+                },
+            )
         }
     }
 }
 
 /** The answer to [ask], asked for each time its page is opened, or come back to from outside the app: yesterday must not stand there as today. */
 @Composable
-private fun <T : Any> answer(desk: HeadDesk, ask: HeadAsk<T>): Got {
+internal fun <T : Any> answer(desk: HeadDesk, ask: HeadAsk<T>): Got {
     val got by desk.got.collectAsStateWithLifecycle()
     LifecycleResumeEffect(ask.key) {
         desk.load(ask)
@@ -195,7 +208,7 @@ private fun <T : Any> answer(desk: HeadDesk, ask: HeadAsk<T>): Got {
 
 /** The scrolling part under the bar: [content] when there is something to show, else the wait or what went wrong. */
 @Composable
-private fun HeadBody(got: Got, onLoad: () -> Unit, modifier: Modifier = Modifier, form: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+internal fun HeadBody(got: Got, onLoad: () -> Unit, modifier: Modifier = Modifier, form: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     Pulled(got.loading, onLoad, modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().then(if (form) Modifier.imePadding() else Modifier).verticalScroll(rememberScrollState())) {
             if (got.data != null) {
@@ -216,7 +229,7 @@ private fun HeadBody(got: Got, onLoad: () -> Unit, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun Part(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = Edge), content = content)
+internal fun Part(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = Edge), content = content)
 
 // Today.
 
@@ -345,7 +358,7 @@ private fun DeviceNote(device: Device?) {
 private fun seen(device: Device): String = device.seen?.let { dateTime("$it:00+06:00") } ?: "–"
 
 @Composable
-private fun SoftButton(text: String, modifier: Modifier = Modifier, strong: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun SoftButton(text: String, modifier: Modifier = Modifier, strong: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Box(
         modifier.heightIn(min = 50.dp).alpha(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(14.dp)).background(if (strong) c.primary else c.primaryContainer).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -360,7 +373,7 @@ private fun wordsOf(row: DayRow): Triple<String, String?, Color> {
     return when (row.status) {
         "on_time" -> Triple(clock(row.came).ifEmpty { say("Present") }, null, toneInk("g"))
         "late" -> Triple(clock(row.came), say("{0} min late", row.lateMin ?: 0), lateInk())
-        "leave" -> Triple(say("On leave"), row.until?.let { say("Until {0}", briefDay(it)) }, c.onSurfaceVariant)
+        "leave" -> Triple(onLeave(row.leaveKind), row.until?.let { say("Until {0}", briefDay(it)) }, c.onSurfaceVariant)
         "duty" -> Triple(say("On duty"), row.until?.let { say("Until {0}", briefDay(it)) }, toneInk("g"))
         "waiting" -> Triple(say("No word"), null, c.error)
         "absent" -> Triple(say("Absent"), null, c.error)
@@ -452,7 +465,7 @@ private fun FromTo(one: HeadDay.Row) {
 
 private fun sumOf(one: DayRow): String = listOfNotNull(
     when (one.status) {
-        "leave" -> say("On leave")
+        "leave" -> onLeave(one.leaveKind)
         "duty" -> say("On duty")
         else -> null
     },
@@ -463,11 +476,11 @@ private fun sumOf(one: DayRow): String = listOfNotNull(
 ).joinToString(" · ")
 
 @Composable
-private fun Rule() = Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+internal fun Rule() = Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
 
 /** "‹ December 2026 ›". */
 @Composable
-private fun Turner(name: String, before: String, after: String, onBefore: (() -> Unit)?, onAfter: (() -> Unit)?) {
+internal fun Turner(name: String, before: String, after: String, onBefore: (() -> Unit)?, onAfter: (() -> Unit)?) {
     val c = MaterialTheme.colorScheme
     @Composable
     fun Arrow(icon: ImageVector, label: String, go: (() -> Unit)?) = Box(
@@ -562,7 +575,7 @@ private fun OnePage(desk: HeadDesk, page: HeadPage.One) {
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    Calendar(one, first) { desk.go(if (it.day > one.today) HeadPage.Correct(page.id, page.name, it.day) else HeadPage.Day(page.id, page.name, it.day)) }
+                    Calendar(one, first) { desk.go(if (it.day > one.today && !it.marked) HeadPage.Correct(page.id, page.name, it.day) else HeadPage.Day(page.id, page.name, it.day)) }
                     val inside = one.days.sumOf { if (it.went == null) 0 else it.insideMin ?: 0 }
                     val outs = one.days.sumOf { it.outs }
                     if (inside > 0 || outs > 0) Text(listOf(say("{0} inside", span(inside)), if (outs == 1) say("went out once") else say("went out {0} times", outs)).joinToString(" · "), color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
@@ -822,42 +835,6 @@ private fun TimePage(desk: HeadDesk, page: HeadPage.Time) {
     }
 }
 
-// Leave, or outside duty.
-
-@Composable
-private fun CorrectPage(desk: HeadDesk, page: HeadPage.Correct) {
-    val busy by desk.busy.collectAsStateWithLifecycle()
-    var kind by rememberSaveable { mutableStateOf("leave") }
-    var from by rememberSaveable { mutableStateOf(page.day) }
-    var to by rememberSaveable { mutableStateOf(page.day) }
-    var why by rememberSaveable { mutableStateOf("") }
-    var problem by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(say("Leave or duty"), page.name, onBack = { if (!busy) desk.back() })
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Edge, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Choice(say("The day was"), listOf(listOf("leave", say("Leave")), listOf("duty", say("Duty"))), kind) {
-                kind = it
-                problem = null
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.weight(1f)) {
-                    DayField(say("From"), from, {
-                        from = it
-                        if (to < it) to = it
-                    })
-                }
-                Box(Modifier.weight(1f)) { DayField(say("To"), to, { to = it }) }
-            }
-            Words(say("Why"), why, { why = it }, most = 200, single = true)
-            ErrorText(problem)
-            MainButton(say("Save"), {
-                problem = null
-                desk.send("mark", body("person" to page.id, "from" to from, "to" to to, "kind" to kind, "came" to null, "went" to null, "why" to why.trim()), { problem = it }, desk::back)
-            }, busy = busy, icon = AppIcons.Check)
-        }
-    }
-}
-
 /** A time, or none yet (""). */
 @Composable
 private fun TimeOf(label: String, at: String, modifier: Modifier, onPick: (String) -> Unit) {
@@ -937,14 +914,14 @@ private fun MonthPage(desk: HeadDesk, page: HeadPage.Month, snack: SnackbarHostS
                         }
                     }
                 }
-                Text(if (hours) say("Days without a time of leaving, and today until they leave, are not in the hours.") else say("The Excel file has every time in and out too."), color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
+                Text(if (hours) say("Days without a time of leaving, and today until they leave, are not in the hours.") else say("The Excel file has every time in and out too, and the leave of the year."), color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
                 Box(Modifier.padding(top = 14.dp)) { Card(padding = 0) { SettingRow(say("What stands out")) { desk.go(HeadPage.Insight(now)) } } }
                 Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SoftButton(if (files.saving == "pdf") say("Saving…") else say("Save as PDF"), Modifier.weight(1f), strong = true, enabled = files.saving == null) {
                         files.save(SaveJob("pdf", monthFile(all, "pdf"), "application/pdf", "report") { monthPdf(all, brand.name ?: "MY ITTC", brand.logoBytes) })
                     }
                     SoftButton(if (files.saving == "xlsx") say("Saving…") else say("Save as Excel"), Modifier.weight(1f), enabled = files.saving == null) {
-                        files.save(SaveJob("xlsx", monthFile(all, "xlsx"), SHEET, "report") { monthSheet(all, desk.fetch(askTimes(now))) })
+                        files.save(SaveJob("xlsx", monthFile(all, "xlsx"), SHEET, "report") { monthSheet(all, desk.fetch(askTimes(now)), desk.fetch(askLeaves(now.take(4).toInt()))) })
                     }
                 }
             }
@@ -1088,7 +1065,7 @@ private fun Trend(months: List<Sum>) {
 // The settings.
 
 @Composable
-private fun SettingRow(name: String, value: String? = null, icon: ImageVector? = AppIcons.Next, onClick: () -> Unit) {
+internal fun SettingRow(name: String, value: String? = null, icon: ImageVector? = AppIcons.Next, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
@@ -1160,6 +1137,8 @@ private fun SettingsPage(desk: HeadDesk, vm: AppViewModel) {
                         SettingRow(say("New numbers on the device"), digits("${all.unknown.size}")) { desk.go(HeadPage.People) }
                     }
                 }
+                Heading(say("Leave"))
+                Card(padding = 0) { SettingRow(say("Leave a year")) { desk.go(HeadPage.LeaveRules()) } }
                 Heading(say("Tell me"))
                 val t = all.tell ?: Tell()
                 val phone = desk.phone()

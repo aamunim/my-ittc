@@ -36,6 +36,8 @@ interface DayRow {
     val earlyMin: Int?
     /** A day that is over, without a time of leaving. */
     val noOut: Boolean
+    /** Of a day of leave: casual or medical. */
+    val leaveKind: String?
 }
 
 @Serializable
@@ -68,6 +70,7 @@ data class HeadDay(
         override val outs: Int = 0,
         @SerialName("early_min") override val earlyMin: Int? = null,
         @SerialName("no_out") override val noOut: Boolean = false,
+        @SerialName("leave_kind") override val leaveKind: String? = null,
         val state: String? = null,
         @SerialName("out_since") val outSince: String? = null,
     ) : DayRow
@@ -162,6 +165,7 @@ data class HeadPerson(val month: String, val today: String, val person: Person, 
         override val outs: Int = 0,
         @SerialName("early_min") override val earlyMin: Int? = null,
         @SerialName("no_out") override val noOut: Boolean = false,
+        @SerialName("leave_kind") override val leaveKind: String? = null,
         /** The whole day was corrected, which can be taken back. */
         val marked: Boolean = false,
         val times: List<Look> = emptyList(),
@@ -281,6 +285,53 @@ data class HeadSettings(
     data class Unknown(@SerialName("device_no") val deviceNo: String, val name: String? = null)
 }
 
+/** Days of one kind of leave in a year. [due]: null when it is not said; [own]: when it is not everyone's; [taken] holds what was taken [before] the app too. */
+@Serializable
+data class Quota(val due: Int? = null, val own: Int? = null, val before: Int = 0, val taken: Int = 0) {
+    /** Less than nothing when more was given. */
+    val left: Int? get() = due?.minus(taken)
+}
+
+/** Everyone's leave in a year; [casual] and [medical]: the days a year for all. */
+@Serializable
+data class HeadLeaves(val year: Int, val today: String, val casual: Int? = null, val medical: Int? = null, val people: List<Row> = emptyList()) {
+    @Serializable
+    data class Row(val id: String, val name: String, val post: String = "", @SerialName("to_day") val toDay: String? = null, val casual: Quota = Quota(), val medical: Quota = Quota())
+}
+
+/** One person's leave in a year. [absent], [leave]: days not at work until today, without leave and with it. */
+@Serializable
+data class HeadLeave(
+    val year: Int,
+    val today: String,
+    val person: Person,
+    val casual: Quota = Quota(),
+    val medical: Quota = Quota(),
+    val absent: Int = 0,
+    val leave: Int = 0,
+    val leaves: List<Given> = emptyList(),
+) {
+    /** [days]: the working days among them. */
+    @Serializable
+    data class Given(val from: String, val to: String, val days: Int, val kind: String, val why: String = "")
+}
+
+/** What days of leave would use up: the working [days], and those that are [off]. */
+@Serializable
+data class HeadCount(val days: List<String> = emptyList(), val off: List<HeadSettings.Holiday> = emptyList(), val years: List<Year> = emptyList()) {
+    /** [taken]: without these days. */
+    @Serializable
+    data class Year(val year: Int, val days: Int, val due: Int? = null, val taken: Int = 0)
+}
+
+fun leaveName(kind: String): String = if (kind == "medical") say("Medical") else say("Casual")
+
+fun onLeave(kind: String?): String = when (kind) {
+    "casual" -> say("Casual leave")
+    "medical" -> say("Medical leave")
+    else -> say("On leave")
+}
+
 /** A question to the server, and what its answer is. [key] is what the answer is kept under. */
 class HeadAsk<T : Any>(val key: String, val action: String, val body: JsonObject, val kind: KSerializer<T>)
 
@@ -299,6 +350,15 @@ fun askTimes(month: String) = HeadAsk("times:$month", "times", body("month" to m
 fun askInsight(month: String) = HeadAsk("insight:$month", "insight", body("month" to month), HeadInsight.serializer())
 
 fun askTrend(id: String, month: String) = HeadAsk("trend:$id:$month", "trend", body("person" to id, "month" to month), HeadTrend.serializer())
+
+private fun yearBody(year: Int, vararg pairs: Pair<String, String?>) = JsonObject(body(*pairs) + ("year" to JsonPrimitive(year)))
+
+fun askLeaves(year: Int) = HeadAsk("leave:$year", "leave", yearBody(year), HeadLeaves.serializer())
+
+fun askLeave(id: String, year: Int) = HeadAsk("leave-person:$id:$year", "leave-person", yearBody(year, "person" to id), HeadLeave.serializer())
+
+fun askCount(id: String, from: String, to: String, kind: String) =
+    HeadAsk("leave-count:$id:$from:$to:$kind", "leave-count", body("person" to id, "from" to from, "to" to to, "leave_kind" to kind), HeadCount.serializer())
 
 val ASK_SETTINGS = HeadAsk("settings", "settings", JsonObject(emptyMap()), HeadSettings.serializer())
 
