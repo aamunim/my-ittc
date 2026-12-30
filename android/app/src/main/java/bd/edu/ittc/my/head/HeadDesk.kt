@@ -81,6 +81,9 @@ sealed interface HeadPage {
 /** An answer of the server: the last [data] stays while a new one is fetched or did not come. */
 data class Got(val data: Any? = null, val loading: Boolean = false, val error: String? = null)
 
+/** A thing ticked or not any more, and which press of all it was. */
+data class Tick(val on: Boolean, val no: Int)
+
 /**
  * The principal's staff attendance: its pages and what the server answered. Nothing of it is kept on
  * the phone. [canLock]: the phone has a screen lock, so it opens with that; [out] when the sign-in is
@@ -115,6 +118,11 @@ class HeadDesk(
     private var leftAt: Long? = null
     /** What is sent goes one after the other. */
     private val line = Mutex()
+    /** Things of one's tasks ticked here, by their ids: every page shows them so until the server's own answer has them. */
+    private val _ticks = MutableStateFlow<Map<Long, Tick>>(emptyMap())
+    val ticks: StateFlow<Map<Long, Tick>> = _ticks.asStateFlow()
+    private var ticked = 0
+    private var lastTick: Job? = null
     /** Photos of tasks looked at last, in memory only. */
     private val pictures = LinkedHashMap<String, ByteArray>()
     /** Comments on one's tasks that were typed and not sent, while other pages are open. */
@@ -160,6 +168,8 @@ class HeadDesk(
         _got.value = emptyMap()
         pictures.clear()
         unsent.clear()
+        _ticks.value = emptyMap()
+        lastTick = null
         _busy.value = false
     }
 
@@ -178,12 +188,17 @@ class HeadDesk(
     fun <T : Any> load(ask: HeadAsk<T>) {
         asking.remove(ask.key)?.cancel()
         put(ask.key) { it.copy(loading = true, error = null) }
+        val before = lastTick
+        val known = ticked
         asking[ask.key] = scope.launch {
+            // What was ticked just now is in the answer.
+            before?.join()
             call({ error -> put(ask.key) { it.copy(loading = false, error = error) } }) { token ->
                 api.head(token, ask.action, ask.body, ask.kind)
             }?.let { data ->
                 put(ask.key) { Got(data) }
                 when (data) {
+                    is HeadWork -> _ticks.update { all -> all - data.list.map { it.id }.filter { id -> all[id]?.let { it.no <= known } == true }.toSet() }
                     is HeadDay -> if (data.day == data.today && data.tell != null) learn(HeadRules(data.hours, data.tell))
                     is HeadSettings -> if (data.tell != null) learn(HeadRules(data.hours, data.tell))
                 }
@@ -216,9 +231,14 @@ class HeadDesk(
     /** A thing of a task ticked, or not any more. The page does not wait for it, but what is sent after it does. */
     fun tick(id: Long, on: Boolean, failed: (String) -> Unit) {
         val mine = turn
-        scope.launch {
+        val tick = Tick(on, ++ticked)
+        _ticks.update { it + (id to tick) }
+        lastTick = scope.launch {
             line.withLock {
-                if (mine == turn) call(failed) { token -> api.headSend(token, "my-tick", JsonObject(mapOf("id" to JsonPrimitive(id), "on" to JsonPrimitive(on)))) }
+                if (mine == turn) call({ wrong ->
+                    _ticks.update { if (it[id] == tick) it - id else it }
+                    failed(wrong)
+                }) { token -> api.headSend(token, "my-tick", JsonObject(mapOf("id" to JsonPrimitive(id), "on" to JsonPrimitive(on)))) }
             }
         }
     }

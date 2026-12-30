@@ -28,6 +28,7 @@ import bd.edu.ittc.my.head.HeadTimes
 import bd.edu.ittc.my.head.askCount
 import bd.edu.ittc.my.head.askDay
 import bd.edu.ittc.my.head.askLeave
+import bd.edu.ittc.my.head.askMyTask
 import bd.edu.ittc.my.head.monthSheet
 import bd.edu.ittc.my.head.onLeave
 import bd.edu.ittc.my.head.body
@@ -220,6 +221,30 @@ class HeadTest {
         assertEquals("Add a photo to send it.", wrong)
         assertFalse(desk.busy.value)
         Unit
+    }
+
+    @Test fun `a tick shows on every page until the server's answer has it`() = runBlocking {
+        session.save(kotlinx.serialization.json.Json.decodeFromString("""{"access_token":"t","refresh_token":"r","expires_at":9999999999}"""))
+        val desk = vm().head!!
+        val ask = askMyTask(7)
+        fun task(first: Boolean) = """{"data":{"id":7,"today":"2026-12-29","title":"Exam hall","due":"2026-12-30","list":[{"id":1,"text":"Lights","done":$first},{"id":2,"text":"Chairs","done":false}]}}"""
+        says["attendance/my-tick"] = 200 to """{"data":null}"""
+        says["attendance/my-task"] = 200 to task(true)
+        desk.tick(1, true) {}
+        assertEquals(true, desk.ticks.value[1]?.on)
+        desk.load(ask)
+        // Pressed after the question went out: the answer does not know of it.
+        desk.tick(2, true) {}
+        until { desk.got.value[ask.key]?.data != null }
+        assertEquals(setOf(2L), desk.ticks.value.keys)
+        // One that is refused is taken back, and says why.
+        says["attendance/my-tick"] = 409 to """{"error":{"code":"photo_needed","message":"x"}}"""
+        var wrong: String? = null
+        desk.tick(1, false) { wrong = it }
+        until { wrong != null }
+        assertNull(desk.ticks.value[1])
+        desk.forget()
+        assertTrue(desk.ticks.value.isEmpty())
     }
 
     @Test fun `tasks are told of once for each turn they take`() {

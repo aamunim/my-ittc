@@ -298,7 +298,10 @@ internal fun AskedFor(desk: HeadDesk, asks: List<LeaveAsk>, title: String?, onDo
         }
         if (asks.size > 1) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(say("{0} of {1}", at + 1, asks.size), color = c.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(start = 4.dp))
-            LinkButton(say("Look at the next"), { top = asks[(at + 1) % asks.size].id }, enabled = !busy)
+            LinkButton(say("Look at the next"), {
+                problem = null
+                top = asks[(at + 1) % asks.size].id
+            }, enabled = !busy)
         }
     }
     no?.let { id -> WhyDialog(say("Say no"), say("Why (if you like)"), say("Say no"), { no = null }) { answerIt(id, false, it) } }

@@ -49,7 +49,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -93,6 +92,7 @@ import bd.edu.ittc.my.head.HeadTasks
 import bd.edu.ittc.my.head.HeadVoices
 import bd.edu.ittc.my.head.HeadWork
 import bd.edu.ittc.my.head.MoreTime
+import bd.edu.ittc.my.head.Tick
 import bd.edu.ittc.my.head.askMyTask
 import bd.edu.ittc.my.head.askTask
 import bd.edu.ittc.my.util.briefDay
@@ -277,7 +277,8 @@ private const val DOTS = 3
 private fun Week(today: String, doing: List<HeadTask>, on: String?, onPick: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
     val now = LocalDate.parse(today)
-    val first = now.minusDays(now.dayOfWeek.value % 7L)
+    // From Saturday, as the calendar.
+    val first = now.minusDays((now.dayOfWeek.value + 1) % 7L)
     Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         repeat(7) { i ->
             val day = first.plusDays(i.toLong()).toString()
@@ -293,7 +294,7 @@ private fun Week(today: String, doing: List<HeadTask>, on: String?, onPick: (Str
                     },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Fitting(weekdayInShort(i), TextStyle(color = if (chosen || day == today) ink else c.onSurfaceVariant, textAlign = TextAlign.Center), 1, 8, 12)
+                Fitting(weekdayInShort((i + 6) % 7), TextStyle(color = if (chosen || day == today) ink else c.onSurfaceVariant, textAlign = TextAlign.Center), 1, 8, 12)
                 Text(digits("${first.plusDays(i.toLong()).dayOfMonth}"), color = ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, maxLines = 1)
                 Row(Modifier.height(6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     repeat(minOf(due.size, DOTS)) { Box(Modifier.size(6.dp).clip(CircleShape).background(if (chosen) c.onPrimary else if (due[it].late > 0) c.error else c.primary)) }
@@ -636,19 +637,15 @@ internal fun MyTasksPage(desk: HeadDesk) {
 
 /** The things of a task, ticked at once: the server hears of them one after the other. */
 @Composable
-private fun Ticks(desk: HeadDesk, one: HeadWork, ticks: MutableMap<Long, Boolean>, open: Boolean, onProblem: (String?) -> Unit) = Column {
+private fun Ticks(desk: HeadDesk, one: HeadWork, ticks: Map<Long, Tick>, open: Boolean, onProblem: (String?) -> Unit) = Column {
     val c = MaterialTheme.colorScheme
     one.list.forEachIndexed { i, it ->
         if (i > 0) Rule()
-        val on = ticks[it.id] ?: it.done
+        val on = ticks[it.id]?.on ?: it.done
         Row(
             Modifier.fillMaxWidth().toggleable(on, enabled = open, role = Role.Checkbox) { now ->
                 onProblem(null)
-                ticks[it.id] = now
-                desk.tick(it.id, now) { wrong ->
-                    ticks.remove(it.id)
-                    onProblem(wrong)
-                }
+                desk.tick(it.id, now, onProblem)
             }.heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -673,9 +670,9 @@ private fun before(one: HeadWork, left: Int): String? = when {
 internal fun NextTask(desk: HeadDesk, task: HeadTask, today: String, onOpen: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val one = answer(desk, askMyTask(task.id)).data as? HeadWork
-    val ticks = remember(task.id) { mutableStateMapOf<Long, Boolean>() }
+    val ticks by desk.ticks.collectAsStateWithLifecycle()
     var problem by remember(task.id) { mutableStateOf<String?>(null) }
-    val left = one?.list?.count { !(ticks[it.id] ?: it.done) } ?: (task.things - task.ticked)
+    val left = one?.list?.count { !(ticks[it.id]?.on ?: it.done) } ?: (task.things - task.ticked)
     Heading(say("Do this now"))
     Card(padding = 0) {
         Column(Modifier.clickable(role = Role.Button, onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)) {
@@ -732,13 +729,13 @@ internal fun MyTaskPage(desk: HeadDesk, page: HeadPage.MyTask) {
     val got = answer(desk, ask)
     val one = got.data as? HeadWork
     val busy by desk.busy.collectAsStateWithLifecycle()
-    val ticks = remember { mutableStateMapOf<Long, Boolean>() }
+    val ticks by desk.ticks.collectAsStateWithLifecycle()
     var words by rememberSaveable { mutableStateOf(desk.unsent[page.id]) }
     var out by rememberSaveable { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     val c = MaterialTheme.colorScheme
     val open = one?.state == "open" || one?.state == "back"
-    val left = one?.list.orEmpty().count { !(ticks[it.id] ?: it.done) }
+    val left = one?.list.orEmpty().count { !(ticks[it.id]?.on ?: it.done) }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(say("From the principal"), one?.let { whenWords(it) }, onBack = { if (!busy) desk.back() })
         HeadBody(got, { desk.load(ask) }, Modifier.weight(1f)) {

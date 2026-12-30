@@ -65,6 +65,7 @@ migrations and the tests that check them.
 | `20270211090000_attendance_tasks` | Tasks the principal gives (`attendance_tasks`, a row for each person; `attendance_task_things`, `attendance_task_photos`). They tick, add photos and a comment, and send; the principal approves or sends back. A weekly one is made again by `_attendance_tasks_next()` when somebody looks. The bucket `task-photos` is private and has no policies: `app-api` reads and writes it after asking `attendance_photo()` or `attendance_my_photo()`. |
 | `20270218090000_lms_trainees` | `lms_trainees()`: what the website's LMS holds of each student (roll, name, status, batch, overdue instalments) and the names of all batches, for active staff. The one thing a website session can read while the IP list is on, as the panel's server never approves it; with `ip_lock_website` its address must be listed. Null when the session does not count. |
 | `20270219090000_attendance_look` | For the app's pictures: `attendance_month()` has each person's month as a line of letters, `attendance_day()` says when somebody who has not come usually does, `attendance_my_day()` has one's own times of today. |
+| `20270220090000_sms_retry` | `sms_retry()` no longer sends a dues reminder that is out of date (the student has something new in the ledger, is archived or was reminded meanwhile, or the message is over two days old): it stays failed and says so, and the office writes a new one. `attendance_day()` works out when somebody usually comes from working days only |
 
 ## Rules the schema keeps
 

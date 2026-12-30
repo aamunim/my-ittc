@@ -119,7 +119,8 @@ export async function retryBatch(
   if (!UUID.test(batchId))
     return { ok: false, message: say("The batch was not found.", "ব্যাচটি পাওয়া যায়নি।") };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("sms_retry", { p_batch_id: batchId });
+  const { data, error } = await supabase.rpc("sms_retry", { p_batch_id: batchId });
   if (error) return { ok: false, message: message(error.message) };
+  if (!data) return { ok: false, message: say("These are out of date: the dues have changed, a newer reminder has gone, or two days have passed. Choose the students above and send a new one.", "এগুলো পুরোনো হয়ে গেছে: বকেয়া বদলেছে, নতুন রিমাইন্ডার গেছে, বা দুই দিন পার হয়েছে। ওপর থেকে স্টুডেন্ট বেছে নতুন করে পাঠান।") };
   return { ok: true };
 }

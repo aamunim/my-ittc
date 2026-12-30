@@ -776,7 +776,8 @@ private fun Calendar(one: HeadPerson, first: LocalDate, onOpen: (HeadPerson.Day)
                     val fill = fillOf(day?.status)
                     val ground = fill?.ground ?: Color.Transparent
                     val ink = fill?.ink ?: c.onSurfaceVariant
-                    val opens = day != null && day.status != "off"
+                    // A holiday too, when they came on it.
+                    val opens = day != null && (day.status != "off" || day.came != null)
                     Box(
                         Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(ground)
                             .then(if (date.toString() == one.today) Modifier.border(1.5.dp, c.onSurface, RoundedCornerShape(10.dp)) else Modifier)
