@@ -2,6 +2,7 @@ package bd.edu.ittc.my.ui
 
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,11 +15,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +38,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +54,7 @@ import bd.edu.ittc.my.head.HeadTask
 import bd.edu.ittc.my.head.LeaveAsk
 import bd.edu.ittc.my.head.MyLeave
 import bd.edu.ittc.my.head.askMyLeave
+import bd.edu.ittc.my.head.askMyMonth
 import bd.edu.ittc.my.head.body
 import bd.edu.ittc.my.head.leaveName
 import bd.edu.ittc.my.head.onLeave
@@ -59,9 +62,8 @@ import bd.edu.ittc.my.util.Tongue
 import bd.edu.ittc.my.util.briefDay
 import bd.edu.ittc.my.util.clock
 import bd.edu.ittc.my.util.dateTime
-import bd.edu.ittc.my.util.digits
-import bd.edu.ittc.my.util.initials
 import bd.edu.ittc.my.util.longDay
+import bd.edu.ittc.my.util.monthName
 import bd.edu.ittc.my.util.say
 import bd.edu.ittc.my.util.span
 import java.time.LocalDate
@@ -114,21 +116,21 @@ internal fun MinePage(desk: HeadDesk) {
             if (mine == null) return@HeadBody
             Part {
                 Spacer(Modifier.height(18.dp))
-                val month = { desk.go(HeadPage.One(mine.person.id, mine.person.name, mine.today.take(8) + "01")) }
+                val today = { desk.go(HeadPage.Day(mine.person.id, mine.person.name, mine.today)) }
                 val (first, second) = dayWords(mine)
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ink).clickable(role = Role.Button, onClick = month).padding(18.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ink).clickable(role = Role.Button, onClick = today).padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Text(first, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 29.sp)
                     if (second != null) Text(second, color = Color(0xFFC9DDED), fontSize = 15.sp, lineHeight = 21.sp)
+                    mine.day?.let { DayBar(it.times, mine.now, mine.hours.starts, mine.hours.ends) }
                 }
                 val open = { it: HeadTask -> desk.turnTo(HeadPage.MyTasks); desk.go(HeadPage.MyTask(it.id, it.title)) }
                 // What came back is waited for the longest.
                 val todo = mine.tasks.filter { it.state == "back" } + mine.tasks.filter { it.state == "open" }
-                todo.firstOrNull()?.let { NextTask(it, mine.today) { open(it) } }
+                todo.firstOrNull()?.let { NextTask(desk, it, mine.today) { open(it) } }
                 TaskCard(say("After that"), todo.drop(1), mine.today, true, open)
-                SoftButton(say("My month"), Modifier.padding(top = 16.dp).fillMaxWidth(), onClick = month)
                 if (mine.answers.isNotEmpty()) {
                     Heading(say("The principal's answer"))
                     Card(padding = 0) {
@@ -172,22 +174,40 @@ private fun AskRow(ask: LeaveAsk, onOpen: (() -> Unit)? = null) = Row(
 @Composable
 internal fun Tag(text: String, ink: Color) = Text(text, color = ink, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(ink.copy(alpha = 0.12f)).padding(horizontal = 9.dp, vertical = 4.dp))
 
+/** One's own month: how each day went, the leave that is left, and asking for some. */
 @Composable
 internal fun MyLeavePage(desk: HeadDesk, page: HeadPage.MyLeave) {
-    val year = page.year ?: remember { LocalDate.now(ZoneId.of("Asia/Dhaka")).year }
+    val now = remember { LocalDate.now(ZoneId.of("Asia/Dhaka")) }
+    val year = page.year ?: now.year
+    val month = page.month ?: now.withDayOfMonth(1).toString()
     val ask = askMyLeave(year)
     val got = answer(desk, ask)
     val one = got.data as? MyLeave
+    val days = answer(desk, askMyMonth(month))
     val busy by desk.busy.collectAsStateWithLifecycle()
     var back by rememberSaveable { mutableStateOf<Long?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
-        TopBar(say("My leave"))
-        HeadBody(got, { desk.load(ask) }) {
+        TopBar(say("My month"))
+        HeadBody(got, {
+            desk.load(ask)
+            desk.load(askMyMonth(month))
+        }) {
             if (one == null) return@HeadBody
             Part {
-                YearTurner(year, one.today.take(4).toInt()) { desk.swap(HeadPage.MyLeave(it)) }
+                val first = LocalDate.parse(month)
+                fun turn(to: LocalDate) = desk.swap(page.copy(month = to.toString()))
+                Turner(monthName(month), say("The month before"), say("The next month"), { turn(first.minusMonths(1)) }, if (month < one.today.take(8) + "01") ({ turn(first.plusMonths(1)) }) else null)
+                Spacer(Modifier.height(14.dp))
+                val mine = days.data as? HeadPerson
+                if (mine != null) {
+                    MonthOf(mine) { desk.go(HeadPage.Day(mine.person.id, mine.person.name, it.day)) }
+                    LinkButton(say("Every coming and leaving"), { desk.go(HeadPage.One(mine.person.id, mine.person.name, month)) }, Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp))
+                } else if (days.error != null) ErrorText(days.error)
+                else Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                Heading(say("My leave"))
+                YearTurner(year, one.today.take(4).toInt()) { desk.swap(page.copy(year = it)) }
                 Spacer(Modifier.height(14.dp))
                 Card {
                     Meter(one.casual, "casual")
@@ -249,11 +269,12 @@ internal fun AccountPage(desk: HeadDesk, vm: AppViewModel) {
 
 // The principal's part.
 
-/** Leave that waits for the principal: Allow, or Say no. [title] null: another stands over it. */
+/** Leave that waits for the principal: Allow, or Say no. [title] null: another stands over it. One at a time, like cards on each other. */
 @Composable
 internal fun AskedFor(desk: HeadDesk, asks: List<LeaveAsk>, title: String?, onDone: () -> Unit) {
     val busy by desk.busy.collectAsStateWithLifecycle()
     var no by rememberSaveable { mutableStateOf<Long?>(null) }
+    var top by rememberSaveable { mutableStateOf<Long?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     val c = MaterialTheme.colorScheme
     fun answerIt(id: Long, allow: Boolean, why: String) {
@@ -264,30 +285,49 @@ internal fun AskedFor(desk: HeadDesk, asks: List<LeaveAsk>, title: String?, onDo
         }, onDone)
     }
     if (title != null) Heading(title)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ErrorText(problem)
-        asks.forEach { ask ->
-            Card {
-                Row(Modifier.clickable(role = Role.Button) { desk.go(HeadPage.OneLeave(ask.person, ask.name, ask.from.take(4).toInt())) }.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(c.primaryContainer).padding(horizontal = 11.dp, vertical = 10.dp)) { Text(initials(ask.name), color = c.onPrimaryContainer, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp) }
-                    Column(Modifier.weight(1f)) {
-                        Text(ask.name, fontWeight = FontWeight.Bold, fontSize = 15.5.sp, lineHeight = 20.sp)
-                        Text(listOf(leaveName(ask.kind), daysOf(ask.from, ask.to), daysMany(ask.days)).joinToString(", "), color = leaveInk(ask.kind), fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, lineHeight = 18.sp)
-                    }
-                }
-                Text(ask.why, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp))
-                listOfNotNull(
-                    ask.left?.let { if (it < 0) say("No days left of this leave") else if (it == 1) say("1 day left before this") else say("{0} days left before this", it) },
-                    ask.others?.let { if (it.isEmpty()) say("Nobody else is away then") else say("Also away then: {0}", it.joinToString(", ")) },
-                ).joinToString(". ").takeIf { it.isNotEmpty() }?.let { Text(it, color = c.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp)) }
-                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SoftButton(say("Allow"), Modifier.weight(1f), strong = true, enabled = !busy) { answerIt(ask.id, true, "") }
-                    SoftButton(say("Say no"), Modifier.weight(1f), enabled = !busy) { no = ask.id }
-                }
-            }
+    if (asks.isEmpty()) return
+    val at = asks.indexOfFirst { it.id == top }.coerceAtLeast(0)
+    val ask = asks[at]
+    ErrorText(problem)
+    Column {
+        AskCard(ask, busy, { desk.go(HeadPage.OneLeave(ask.person, ask.name, ask.from.take(4).toInt())) }, { no = ask.id }) { answerIt(ask.id, true, "") }
+        // The edges of those under it.
+        repeat(minOf(asks.size - 1, 2)) { i ->
+            val shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
+            Box(Modifier.padding(horizontal = (12 * (i + 1)).dp).fillMaxWidth().height(9.dp).clip(shape).background(c.surface).border(1.dp, c.outlineVariant, shape))
+        }
+        if (asks.size > 1) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(say("{0} of {1}", at + 1, asks.size), color = c.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            LinkButton(say("Look at the next"), { top = asks[(at + 1) % asks.size].id }, enabled = !busy)
         }
     }
     no?.let { id -> WhyDialog(say("Say no"), say("Why (if you like)"), say("Say no"), { no = null }) { answerIt(id, false, it) } }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AskCard(ask: LeaveAsk, busy: Boolean, onOpen: () -> Unit, onNo: () -> Unit, onYes: () -> Unit) = Card {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Face(ask.name, LeaveFill, Modifier.size(48.dp), 16)
+        Column(Modifier.weight(1f)) {
+            Text(ask.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 20.sp)
+            Text(listOf(leaveName(ask.kind), daysMany(ask.days)).joinToString(", "), color = leaveInk(ask.kind), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp)
+        }
+    }
+    Text(daysOf(ask.from, ask.to), fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, lineHeight = 25.sp, modifier = Modifier.padding(top = 12.dp))
+    if (ask.why.isNotEmpty()) Text(ask.why, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 3.dp))
+    FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ask.left?.let { left ->
+            val after = left - ask.days
+            Tag(if (after < 0) say("Only {0} left", maxOf(left, 0)) else say("{0} left, then {1}", left, after), if (after < 0) c.error else toneInk("g"))
+        }
+        ask.others?.let { if (it.isEmpty()) Tag(say("Nobody else is away then"), toneInk("g")) else Tag(say("Also away then: {0}", it.joinToString(", ")), toneInk("y")) }
+    }
+    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SoftButton(say("Say no"), Modifier.weight(1f), enabled = !busy, onClick = onNo)
+        SoftButton(say("Allow"), Modifier.weight(1.4f), strong = true, enabled = !busy, onClick = onYes)
+    }
 }
 
 /** A few words, and a button. */

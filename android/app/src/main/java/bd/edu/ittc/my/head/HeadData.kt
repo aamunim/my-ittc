@@ -82,6 +82,8 @@ data class HeadDay(
         val state: String? = null,
         @SerialName("out_since") val outSince: String? = null,
         val phone: String? = null,
+        /** Of who has not come: when they come as a rule, in minutes after midnight. */
+        val usual: Int? = null,
     ) : DayRow
 
     @Serializable
@@ -151,6 +153,8 @@ data class HeadMonth(val month: String, val to: String, val today: String, val p
         val outs: Int = 0,
         val early: Int = 0,
         @SerialName("no_out") val noOut: Int = 0,
+        /** A letter for each day from the first on: o on time, l late, a absent, v leave, d duty, w not come yet, - none of these. Empty: an older server. */
+        val line: String = "",
     )
 
     val days: Int get() = people.maxOfOrNull { it.days } ?: 0
@@ -310,6 +314,8 @@ data class HeadMine(
     val answers: List<LeaveAsk> = emptyList(),
     /** What is still to be done, and what was approved lately. */
     val tasks: List<HeadTask> = emptyList(),
+    /** The time there now. */
+    val now: String? = null,
 ) {
     @Serializable
     data class Both(val casual: Quota = Quota(), val medical: Quota = Quota())
@@ -326,6 +332,7 @@ data class HeadMine(
         @SerialName("inside_min") val insideMin: Int? = null,
         @SerialName("out_since") val outSince: String? = null,
         @SerialName("leave_kind") val leaveKind: String? = null,
+        val times: List<Look> = emptyList(),
     )
 }
 

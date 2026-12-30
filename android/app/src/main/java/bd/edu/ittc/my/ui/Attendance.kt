@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,12 +19,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -52,6 +49,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -113,6 +111,8 @@ import bd.edu.ittc.my.head.monthFile
 import bd.edu.ittc.my.head.monthPdf
 import bd.edu.ittc.my.head.monthSheet
 import bd.edu.ittc.my.head.onLeave
+import bd.edu.ittc.my.head.shownDays
+import bd.edu.ittc.my.head.usualOf
 import bd.edu.ittc.my.util.Tongue
 import bd.edu.ittc.my.util.briefDay
 import bd.edu.ittc.my.util.clock
@@ -139,16 +139,11 @@ import kotlinx.serialization.json.JsonPrimitive
 
 // Staff attendance, for the principal: today, each person, the month's report and the settings.
 
-private val LateFill = Color(0xFFD97706)
-private val AwayFill = Color(0xFF8FA6B8)
-private val OutFill = Color(0xFF8E5BB5)
-private val GoneFill = Color(0xFF4B6478)
+@Composable
+internal fun outInk() = if (isSystemInDarkTheme()) Color(0xFFD3B4EC) else Color(0xFF6B3E92)
 
 @Composable
-private fun outInk() = if (isSystemInDarkTheme()) Color(0xFFD3B4EC) else Color(0xFF6B3E92)
-
-@Composable
-private fun lateInk() = if (isSystemInDarkTheme()) Color(0xFFF5B86B) else Color(0xFFA04A06)
+internal fun lateInk() = if (isSystemInDarkTheme()) Color(0xFFF5B86B) else Color(0xFFA04A06)
 
 @Composable
 fun HeadScreen(vm: AppViewModel) {
@@ -206,7 +201,7 @@ fun HeadScreen(vm: AppViewModel) {
         // What is being written has the whole height.
         if (page is HeadPage.Correct || page is HeadPage.Time || page is HeadPage.Edit || page is HeadPage.LeaveOf || page is HeadPage.AskLeave || page is HeadPage.Task || page is HeadPage.NewTask || page is HeadPage.MyTask || page == HeadPage.Speak || page is HeadPage.Said || page is HeadPage.MyAnswer || page is HeadPage.MoreTime || page is HeadPage.Proposed || page == HeadPage.Password) return@Column
         if (desk.mine) {
-            FootMenu(listOf(Foot("mine", AppIcons.Home, say("My day")), Foot("tasks", AppIcons.Tasks, say("Tasks")), Foot("leave", AppIcons.Sun, say("Leave"))), if (open.any { it is HeadPage.MyLeave }) "leave" else if (HeadPage.MyTasks in open) "tasks" else "mine") {
+            FootMenu(listOf(Foot("mine", AppIcons.Home, say("My day")), Foot("tasks", AppIcons.Tasks, say("Tasks")), Foot("leave", AppIcons.Calendar, say("Month"))), if (open.any { it is HeadPage.MyLeave }) "leave" else if (HeadPage.MyTasks in open) "tasks" else "mine") {
                 desk.turnTo(if (it == "leave") HeadPage.MyLeave() else if (it == "tasks") HeadPage.MyTasks else HeadPage.Mine)
             }
             return@Column
@@ -270,7 +265,7 @@ private fun TodayPage(desk: HeadDesk) {
     val day = got.data as? HeadDay
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
-        TopBar(say("Staff attendance"), day?.let { longDay(it.day) }, line = false) {
+        TopBar(day?.now?.let { greeting(it) } ?: say("Staff attendance"), day?.let { listOfNotNull(longDay(it.day), it.now?.let(::clock)).joinToString(", ") }, line = false) {
             SoftIcon(AppIcons.Person, say("My profile")) { desk.go(HeadPage.Profile) }
             SoftIcon(AppIcons.Settings, say("Settings")) { desk.go(HeadPage.Settings) }
         }
@@ -288,6 +283,7 @@ private fun TodayPage(desk: HeadDesk) {
                 }
                 return@HeadBody
             }
+            val open = { row: HeadDay.Row -> desk.go(HeadPage.Day(row.id, row.name, day.day)) }
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)).background(c.surface).padding(start = Edge, end = Edge, top = 4.dp, bottom = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -298,24 +294,18 @@ private fun TodayPage(desk: HeadDesk) {
                 } else {
                     // Once everyone has gone home, how many came.
                     val over = day.inside.isEmpty() && day.out.isEmpty() && day.gone.isNotEmpty()
-                    // Before the office starts nobody owes a word yet.
-                    val silent = if ((day.now ?: "") < day.hours.starts) 0 else day.missing.count { it.status == "waiting" }
                     Text(
-                        listOfNotNull(
-                            if (over) say("{0} of {1} came today.", day.here.size, day.due.size) else say("{0} of {1} have come.", day.here.size, day.due.size),
-                            if (silent == 0) null else if (silent == 1) say("1 sent no word.") else say("{0} sent no word.", silent),
-                        ).joinToString(" "),
-                        fontWeight = FontWeight.ExtraBold, fontSize = 23.sp, lineHeight = 29.sp, modifier = Modifier.semantics { heading() },
+                        if (over) say("{0} of {1} came today.", day.here.size, day.due.size) else say("{0} of {1} have come.", day.here.size, day.due.size),
+                        fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 31.sp, modifier = Modifier.semantics { heading() },
                     )
-                    Bars(day)
+                    Board(day, { one -> one.name + ", " + if (one.state == "out") say("Out now") else if (one.state == "left") say("Left") else stateName(one.status) }, open)
+                    Counts(day)
                 }
             }
-            val open = { row: HeadDay.Row -> desk.go(HeadPage.Day(row.id, row.name, day.day)) }
             Part {
-                Spacer(Modifier.height(16.dp))
-                Card(padding = 0) { SettingRow(say("The day in short, and ask")) { desk.go(HeadPage.Short) } }
-                WaitsForYou(desk, day) { desk.load(ask) }
                 DeviceNote(day.device)
+                if (day.offWhy == null && day.missing.isNotEmpty()) NoWord(day, open)
+                WaitsForYou(desk, day) { desk.load(ask) }
                 if (day.out.isNotEmpty()) {
                     Heading(say("Out now"))
                     Rows(day.out, { row ->
@@ -324,10 +314,6 @@ private fun TodayPage(desk: HeadDesk) {
                     }, open)
                 }
                 if (day.offWhy == null) {
-                    if (day.missing.isNotEmpty()) {
-                        Heading(if (day.missing.any { it.status == "waiting" }) say("Not here yet") else say("Did not come"))
-                        Rows(day.missing, call = true, onOpen = open)
-                    }
                     val late = day.people.filter { it.status == "late" }
                     if (late.isNotEmpty()) {
                         Heading(say("Late"))
@@ -339,7 +325,9 @@ private fun TodayPage(desk: HeadDesk) {
                         Rows(early, { Triple(clock(it.went), say("{0} early", span(it.earlyMin ?: 0)), lateInk()) }, open)
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(18.dp))
+                Card(padding = 0) { SettingRow(say("The day in short, and ask")) { desk.go(HeadPage.Short) } }
+                Spacer(Modifier.height(12.dp))
                 SoftButton(say("See all {0} people", day.people.size), Modifier.fillMaxWidth()) { desk.turnTo(HeadPage.Everyone()) }
             }
         }
@@ -387,41 +375,59 @@ private fun WaitsForYou(desk: HeadDesk, day: HeadDay, onDone: () -> Unit) {
     }
 }
 
-/** A bar for each person: high for those who are here. */
+private fun greeting(now: String) = if (now < "12:00") say("Good morning") else if (now < "17:00") say("Good afternoon") else say("Good evening")
+
+/** What the colours of the board are, with how many of each. */
 @Composable
-private fun Bars(day: HeadDay) {
-    val c = MaterialTheme.colorScheme
+private fun Counts(day: HeadDay) {
     fun many(status: String) = day.due.count { it.status == status }
-    val counts = listOfNotNull(
-        Triple(c.primary, day.inside.count { it.status != "late" }, say("On time")),
-        Triple(LateFill, day.inside.count { it.status == "late" }, say("Late")),
-        Triple(OutFill, day.out.size, say("Out now")).takeIf { it.second > 0 },
-        Triple(GoneFill, day.gone.size, say("Left")).takeIf { it.second > 0 },
-        Triple(Red, day.missing.size, say("Not here")),
-        Triple(AwayFill, many("leave"), say("On leave")),
-        Triple(Good, many("duty"), say("On duty")).takeIf { it.second > 0 },
+    val starts = (day.now ?: "24:00") >= day.hours.starts
+    Key(
+        listOf(
+            Kind(HereFill, say("Inside"), day.inside.count { it.status != "late" }),
+            Kind(LateFill, say("Late"), day.inside.count { it.status == "late" }),
+            Kind(OutFill, say("Out now"), day.out.size),
+            Kind(GoneFill, say("Left"), day.gone.size),
+            // Before the office starts nobody owes a word yet.
+            Kind(null, if (day.missing.any { it.status == "absent" }) say("Absent") else if (starts) say("No word") else say("Not here yet"), day.missing.size),
+            Kind(LeaveFill, say("On leave"), many("leave")),
+            Kind(DutyFill, say("On duty"), many("duty")),
+        ).filter { it.many != 0 },
     )
-    val gap = if (day.due.size <= 20) 5 else if (day.due.size <= 40) 3 else 1
-    Row(
-        Modifier.fillMaxWidth().height(58.dp).clearAndSetSemantics { contentDescription = counts.joinToString(", ") { "${it.third} ${digits("${it.second}")}" } },
-        horizontalArrangement = Arrangement.spacedBy(gap.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        counts.forEach { (colour, many, _) -> repeat(many) { Box(Modifier.weight(1f).height(if (colour == Red) 30.dp else 58.dp).clip(RoundedCornerShape(if (gap == 5) 6.dp else 2.dp)).background(colour)) } }
-    }
-    // Two rows when there are more kinds than fit.
-    counts.chunked(if (counts.size > 5) 4 else 5).forEach { line -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        line.forEach { (colour, many, name) ->
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(colour))
-                    Text(digits("$many"), fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+}
+
+private const val FEW = 4
+
+/** Who is not here without a word, with a way to call them. */
+@Composable
+private fun NoWord(day: HeadDay, onOpen: (HeadDay.Row) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val uri = LocalUriHandler.current
+    var all by rememberSaveable { mutableStateOf(false) }
+    val waiting = day.missing.any { it.status == "waiting" }
+    Heading(if (!waiting) say("Did not come") else if ((day.now ?: "24:00") < day.hours.starts) say("Not here yet") else say("No word from"))
+    Card(padding = 0) {
+        // One more is shown rather than a button for one.
+        val shown = if (all || day.missing.size <= FEW + 1) day.missing else day.missing.take(FEW)
+        shown.forEachIndexed { i, one ->
+            if (i > 0) Rule()
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(one) }.heightIn(min = 66.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Face(one)
+                Column(Modifier.weight(1f)) {
+                    Text(one.name, fontWeight = FontWeight.Bold, fontSize = 15.5.sp, lineHeight = 20.sp)
+                    (one.usual?.let { say("Mostly here by {0}", minuteClock(it)) } ?: one.post.takeIf { it.isNotEmpty() })?.let { Text(it, color = c.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 18.sp) }
                 }
-                Text(name, color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 16.sp)
+                one.phone?.let { phone -> SmallButton(AppIcons.Phone, say("Call"), say("Call {0}", one.name)) { runCatching { uri.openUri("tel:$phone") } } }
             }
         }
-        if (counts.size > 5) repeat(4 - line.size) { Spacer(Modifier.weight(1f)) }
-    } }
+        if (shown.size < day.missing.size) {
+            Rule()
+            LinkButton(say("{0} more", day.missing.size - shown.size), { all = true }, Modifier.align(Alignment.CenterHorizontally))
+        }
+    }
 }
 
 /** Why nobody may be seen: the device is not sending. */
@@ -450,7 +456,7 @@ internal fun SoftButton(text: String, modifier: Modifier = Modifier, strong: Boo
 
 /** What a day says of someone, a second line, and its colour. */
 @Composable
-private fun wordsOf(row: DayRow): Triple<String, String?, Color> {
+internal fun wordsOf(row: DayRow): Triple<String, String?, Color> {
     val c = MaterialTheme.colorScheme
     return when (row.status) {
         "on_time" -> Triple(clock(row.came).ifEmpty { say("Present") }, null, toneInk("g"))
@@ -465,9 +471,8 @@ private fun wordsOf(row: DayRow): Triple<String, String?, Color> {
 }
 
 @Composable
-private fun Rows(people: List<HeadDay.Row>, words: @Composable (HeadDay.Row) -> Triple<String, String?, Color> = { wordsOf(it) }, onOpen: (HeadDay.Row) -> Unit, call: Boolean = false) {
+private fun Rows(people: List<HeadDay.Row>, words: @Composable (HeadDay.Row) -> Triple<String, String?, Color> = { wordsOf(it) }, onOpen: (HeadDay.Row) -> Unit) {
     val c = MaterialTheme.colorScheme
-    val uri = LocalUriHandler.current
     Card(padding = 0) {
         people.forEachIndexed { i, one ->
             if (i > 0) Rule()
@@ -477,7 +482,7 @@ private fun Rows(people: List<HeadDay.Row>, words: @Composable (HeadDay.Row) -> 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Initials(one)
+                Face(one)
                 Column(Modifier.weight(1f)) {
                     Text(one.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp)
                     if (one.post.isNotEmpty()) Text(one.post, color = c.onSurfaceVariant, fontSize = 13.sp)
@@ -486,22 +491,9 @@ private fun Rows(people: List<HeadDay.Row>, words: @Composable (HeadDay.Row) -> 
                     Text(word, color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     if (more != null) Text(more, color = c.onSurfaceVariant, fontSize = 13.sp)
                 }
-                one.phone?.takeIf { call }?.let { phone -> SoftIcon(AppIcons.Phone, say("Call {0}", one.name)) { runCatching { uri.openUri("tel:$phone") } } }
             }
         }
     }
-}
-
-@Composable
-private fun Initials(one: HeadDay.Row) {
-    val c = MaterialTheme.colorScheme
-    val face = when {
-        one.state == "out" -> OutFill.copy(alpha = 0.2f)
-        one.status == "waiting" || one.status == "absent" -> c.error.copy(alpha = 0.13f)
-        one.status == "late" -> LateFill.copy(alpha = 0.18f)
-        else -> c.primaryContainer
-    }
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(face), contentAlignment = Alignment.Center) { Text(initials(one.name), fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.clearAndSetSemantics {}) }
 }
 
 /** Each person with their coming and leaving, and what the day adds up to. */
@@ -516,7 +508,7 @@ private fun DayRows(people: List<HeadDay.Row>, onOpen: (HeadDay.Row) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Initials(one)
+                Face(one)
                 Column(Modifier.weight(1f)) {
                     Text(one.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp)
                     val seen = one.came != null || one.went != null || one.outs > 0
@@ -635,45 +627,24 @@ private fun OnePage(desk: HeadDesk, page: HeadPage.One) {
     val c = MaterialTheme.colorScheme
     val uri = LocalUriHandler.current
     Column(Modifier.fillMaxSize()) {
-        TopBar(page.name, one?.person?.post?.takeIf { it.isNotEmpty() }, onBack = desk::back) {
-            one?.person?.phone?.takeIf { !desk.mine }?.let { phone -> SoftIcon(AppIcons.Phone, say("Call {0}", page.name)) { runCatching { uri.openUri("tel:$phone") } } }
-        }
+        TopBar(page.name, one?.person?.post?.takeIf { it.isNotEmpty() }, onBack = desk::back)
         HeadBody(got, { desk.load(ask) }) {
             if (one == null) return@HeadBody
             Part {
                 val first = LocalDate.parse(page.month)
                 fun turn(to: LocalDate) = desk.swap(page.copy(month = to.toString()))
-                if (!desk.mine) one.days.firstOrNull { it.day == one.today }?.let { today ->
-                    Spacer(Modifier.height(16.dp))
-                    TodayOf(one, today) { desk.go(HeadPage.Day(page.id, page.name, today.day)) }
+                if (!desk.mine) {
+                    one.days.firstOrNull { it.day == one.today }?.let { today -> TodayOf(one, today) { desk.go(HeadPage.Day(page.id, page.name, today.day)) } }
+                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        one.person.phone?.let { phone -> Tile(AppIcons.Phone, say("Call"), Modifier.weight(1f)) { runCatching { uri.openUri("tel:$phone") } } }
+                        Tile(AppIcons.Tasks, say("Give a task"), Modifier.weight(1f), strong = true) { desk.go(HeadPage.NewTask(one.today, page.id)) }
+                        Tile(AppIcons.Sun, say("Leave"), Modifier.weight(1f)) { desk.go(HeadPage.Correct(page.id, page.name, maxOf(one.today, page.month))) }
+                    }
                 }
                 Turner(monthName(page.month), say("The month before"), say("The next month"), { turn(first.minusMonths(1)) }, if (page.month < one.today) ({ turn(first.plusMonths(1)) }) else null)
                 Spacer(Modifier.height(14.dp))
-                Card {
-                    fun many(vararg status: String) = one.days.count { it.status in status }
-                    Row {
-                        listOfNotNull(
-                            Triple(many("on_time"), say("On time"), c.primary), Triple(many("late"), say("Late"), lateInk()),
-                            Triple(many("absent"), say("Absent"), c.error), Triple(many("leave"), say("Leave"), c.onSurfaceVariant),
-                            Triple(many("duty"), say("Duty"), toneInk("g")).takeIf { it.first > 0 },
-                        ).forEach { (many, name, ink) ->
-                            Column(Modifier.weight(1f)) {
-                                Text(digits("$many"), color = ink, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 28.sp)
-                                Text(name, color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 16.sp)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Calendar(one, first) { desk.go(if (it.day > one.today && !it.marked && !desk.mine) HeadPage.Correct(page.id, page.name, it.day) else HeadPage.Day(page.id, page.name, it.day)) }
-                    val inside = one.days.sumOf { if (it.went == null) 0 else it.insideMin ?: 0 }
-                    val outs = one.days.sumOf { it.outs }
-                    if (inside > 0 || outs > 0) Text(listOf(say("{0} inside", span(inside)), if (outs == 1) say("went out once") else say("went out {0} times", outs)).joinToString(" · "), color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
-                }
+                MonthOf(one) { desk.go(if (it.day > one.today && !it.marked && !desk.mine) HeadPage.Correct(page.id, page.name, it.day) else HeadPage.Day(page.id, page.name, it.day)) }
                 if (!desk.mine) {
-                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SoftButton(say("Give a task"), Modifier.weight(1f), strong = true) { desk.go(HeadPage.NewTask(one.today, page.id)) }
-                        SoftButton(say("Give leave or duty"), Modifier.weight(1f)) { desk.go(HeadPage.Correct(page.id, page.name, maxOf(one.today, page.month))) }
-                    }
                     TasksOf(desk, page.id)
                     LeaveOfYear(desk, page.id, page.name, one.today.take(4).toInt())
                 }
@@ -709,6 +680,29 @@ private fun OnePage(desk: HeadDesk, page: HeadPage.One) {
     }
 }
 
+/** A month of one person: its calendar, how many of each kind of day, and what is usual. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MonthOf(one: HeadPerson, onOpen: (HeadPerson.Day) -> Unit) {
+    fun many(status: String) = one.days.count { it.status == status }
+    Card {
+        Calendar(one, LocalDate.parse(one.month), onOpen)
+        Key(
+            listOf(
+                Kind(HereFill, say("On time"), many("on_time")), Kind(LateFill, say("Late"), many("late")), Kind(AbsentFill, say("Absent"), many("absent")),
+                Kind(LeaveFill, say("Leave"), many("leave")), Kind(DutyFill, say("Duty"), many("duty")),
+            ).filterIndexed { i, it -> i < 3 || it.many != 0 },
+            Modifier.padding(top = 14.dp),
+        )
+    }
+    val (came, inside) = usualOf(one.days)
+    // With large letters under each other.
+    if (came != null || inside != null) FlowRow(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.4f) 1 else 2) {
+        if (came != null) Fact(minuteClock(came), say("comes, on average"), Modifier.weight(1f))
+        if (inside != null) Fact(span(inside), say("inside in a day"), Modifier.weight(1f))
+    }
+}
+
 /** Today of one person, in a sentence. */
 @Composable
 private fun TodayOf(one: HeadPerson, day: HeadPerson.Day, onOpen: () -> Unit) {
@@ -725,13 +719,15 @@ private fun TodayOf(one: HeadPerson, day: HeadPerson.Day, onOpen: () -> Unit) {
         day.lateMin?.takeIf { day.status == "late" }?.let { if (late > 1) say("{0} min late, late {1} times this month", it, late) else say("{0} min late", it) },
         day.insideMin?.let { if (day.went == null) say("{0} inside so far", span(it)) else say("{0} inside", span(it)) },
     ).joinToString(", ")
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ink).clickable(role = Role.Button, onClick = onOpen).padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(say("Today"), color = Color(0xFFC9DDED), fontSize = 13.5.sp)
-        Text(first, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, lineHeight = 26.sp)
-        if (second.isNotEmpty()) Text(second, color = Color(0xFFC9DDED), fontSize = 15.sp, lineHeight = 20.sp)
+    val c = MaterialTheme.colorScheme
+    val state = if (day.went != null) "left" else if (day.times.lastOrNull()?.kind == "out") "out" else null
+    Row(Modifier.padding(top = 16.dp).fillMaxWidth().clip(Soft).clickable(role = Role.Button, onClick = onOpen).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Face(one.person.name, fillNow(day.status, state, day.came), Modifier.size(76.dp), 28)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(first, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, lineHeight = 25.sp)
+            if (second.isNotEmpty()) Text(second, color = c.onSurfaceVariant, fontSize = 14.5.sp, lineHeight = 19.sp)
+        }
+        Icon(AppIcons.Next, contentDescription = null, Modifier.size(18.dp), tint = c.primary)
     }
 }
 
@@ -777,17 +773,12 @@ private fun Calendar(one: HeadPerson, first: LocalDate, onOpen: (HeadPerson.Day)
                 week.forEach { date ->
                     if (date == null) return@forEach Spacer(Modifier.weight(1f))
                     val day = days[date.toString()]
-                    val (ground, ink) = when (day?.status) {
-                        "on_time" -> c.primaryContainer to c.onPrimaryContainer
-                        "late" -> Color(0xFFF9D9A8) to Color(0xFF5E2C04)
-                        "absent" -> Bad to Color.White
-                        "leave" -> Color(0xFF4B6478) to Color.White
-                        "duty" -> Good to Color.White
-                        else -> Color.Transparent to c.onSurfaceVariant
-                    }
+                    val fill = fillOf(day?.status)
+                    val ground = fill?.ground ?: Color.Transparent
+                    val ink = fill?.ink ?: c.onSurfaceVariant
                     val opens = day != null && day.status != "off"
                     Box(
-                        Modifier.weight(1f).heightIn(min = 38.dp).clip(RoundedCornerShape(10.dp)).background(ground)
+                        Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(ground)
                             .then(if (date.toString() == one.today) Modifier.border(1.5.dp, c.onSurface, RoundedCornerShape(10.dp)) else Modifier)
                             .then(if (opens) Modifier.clickable(role = Role.Button) { onOpen(day!!) } else Modifier)
                             .semantics { contentDescription = briefDay(date.toString()) + ", " + stateName(day?.status) },
@@ -890,7 +881,7 @@ private fun DaySum(day: HeadPerson.Day, today: String) {
     if (looks.size > 1) {
         Row(Modifier.padding(top = 14.dp).fillMaxWidth().height(24.dp).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             looks.zipWithNext { a, b ->
-                Box(Modifier.weight(minutesBetween(a.at, b.at).coerceAtLeast(1).toFloat()).fillMaxSize().clip(RoundedCornerShape(5.dp)).background(if (a.kind == "out" || a.kind == "left") OutFill.copy(alpha = 0.25f) else c.primary))
+                Box(Modifier.weight(minutesBetween(a.at, b.at).coerceAtLeast(1).toFloat()).fillMaxSize().clip(RoundedCornerShape(5.dp)).background(if (a.kind == "out" || a.kind == "left") OutFill.ground.copy(alpha = 0.25f) else c.primary))
             }
         }
         Row(Modifier.padding(top = 5.dp).clearAndSetSemantics {}) {
@@ -915,7 +906,7 @@ private fun LookRow(look: Look, before: Look?, opens: Boolean, onOpen: () -> Uni
     val c = MaterialTheme.colorScheme
     val out = look.kind == "out" || look.kind == "left"
     Row(Modifier.fillMaxWidth().then(if (opens) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier).heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (out) OutFill.copy(alpha = 0.2f) else c.primaryContainer), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (out) OutFill.ground.copy(alpha = 0.2f) else c.primaryContainer), contentAlignment = Alignment.Center) {
             Icon(if (look.kind == "seen") AppIcons.Face else if (out) AppIcons.GoOut else AppIcons.GoIn, contentDescription = null, Modifier.size(21.dp), tint = if (out) outInk() else c.onPrimaryContainer)
         }
         Column(Modifier.weight(1f)) {
@@ -1016,16 +1007,11 @@ private fun MonthPage(desk: HeadDesk, page: HeadPage.Month, snack: SnackbarHostS
                 Turner(monthName(now), say("The month before"), say("The next month"), { turn(first.minusMonths(1)) }, if (first.plusMonths(1).toString() <= all.today) ({ turn(first.plusMonths(1)) }) else null)
                 Spacer(Modifier.height(14.dp))
                 if (all.people.isEmpty()) return@Part Nothing(say("Nobody is on the list in this month."), AppIcons.Person)
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.outlineVariant).padding(4.dp).selectableGroup()) {
-                    listOf("days" to say("Days"), "hours" to say("Hours"), "tasks" to say("Tasks")).forEach { (key, name) ->
-                        Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(11.dp)).background(if (tab == key) c.surface else Color.Transparent).selectable(tab == key, role = Role.Tab) { tab = key }, contentAlignment = Alignment.Center) {
-                            Text(name, color = if (tab == key) c.onSurface else c.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        }
-                    }
-                }
+                StandsOut(desk, now) { desk.go(HeadPage.Insight(now)) }
+                Segments(listOf("days" to say("Days"), "hours" to say("Hours"), "tasks" to say("Tasks")), tab) { tab = it }
                 Spacer(Modifier.height(14.dp))
                 val duty = all.people.any { it.duty > 0 }
-                if (given != null) TaskCounts(given) else Card(padding = 0) {
+                if (given != null) TaskCounts(given) else if (!hours && all.people.any { it.line.isNotEmpty() }) DayLines(all) { desk.go(HeadPage.One(it.id, it.name, now)) } else Card(padding = 0) {
                     Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(say("Name"), color = c.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, modifier = Modifier.weight(2.7f))
                         (if (hours) listOf(say("Hours inside"), say("Times out"), say("Left early"), say("No leaving")) else listOf(say("On time"), say("Late"), say("Absent"), say("Leave")) + if (duty) listOf(say("Duty")) else emptyList()).forEach {
@@ -1058,7 +1044,6 @@ private fun MonthPage(desk: HeadDesk, page: HeadPage.Month, snack: SnackbarHostS
                     }
                 }
                 Text(if (given != null) say("Of the tasks due in this month. On time or late goes by the day it was first sent.") else if (hours) say("Days without a time of leaving, and today until they leave, are not in the hours.") else say("The Excel file has every time in and out too, and the leave of the year."), color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
-                if (given == null) Box(Modifier.padding(top = 14.dp)) { Card(padding = 0) { SettingRow(say("What stands out")) { desk.go(HeadPage.Insight(now)) } } }
                 Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SoftButton(if (files.saving == "pdf") say("Saving…") else say("Save as PDF"), Modifier.weight(1f), strong = true, enabled = files.saving == null) {
                         files.save(SaveJob("pdf", monthFile(all, "pdf"), "application/pdf", "report") { monthPdf(all, brand.name ?: "MY ITTC", brand.logoBytes, desk.fetch(askTaskMonth(now))) })
@@ -1067,6 +1052,59 @@ private fun MonthPage(desk: HeadDesk, page: HeadPage.Month, snack: SnackbarHostS
                         files.save(SaveJob("xlsx", monthFile(all, "xlsx"), SHEET, "report") { monthSheet(all, desk.fetch(askTimes(now)), desk.fetch(askLeaves(now.take(4).toInt())), desk.fetch(askTaskMonth(now))) })
                     }
                 }
+            }
+        }
+    }
+}
+
+/** The first things that stand out in the month, and the way to all of them. */
+@Composable
+private fun StandsOut(desk: HeadDesk, month: String, onOpen: () -> Unit) {
+    val all = answer(desk, askInsight(month)).data as? HeadInsight
+    val soft = Color(0xFFC9DDED)
+    val finds = all?.people.orEmpty().mapNotNull { one -> one.finds.firstOrNull { !it.record && it.words != null }?.let { one.name to it.words } }.take(2)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ink).clickable(role = Role.Button, onClick = onOpen).padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(say("What stands out"), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, lineHeight = 23.sp, modifier = Modifier.weight(1f))
+            Icon(AppIcons.Next, contentDescription = null, Modifier.size(18.dp), tint = Color.White)
+        }
+        if (finds.isEmpty()) Text(if (all == null) say("Patterns, records and the month before") else say("No pattern stands out."), color = soft, fontSize = 14.5.sp, lineHeight = 19.sp)
+        finds.forEach { (name, words) ->
+            Column {
+                Text(name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp)
+                Text(words.orEmpty(), color = soft, fontSize = 14.sp, lineHeight = 19.sp)
+            }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+}
+
+/** Each person's month as a line of days. */
+@Composable
+private fun DayLines(all: HeadMonth, onOpen: (HeadMonth.Row) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shown = remember(all) { shownDays(all.people.map { it.line }) }
+    Card(padding = 0) {
+        Key(
+            listOfNotNull(
+                Kind(HereFill, say("On time")), Kind(LateFill, say("Late")), Kind(AbsentFill, say("Absent")), Kind(LeaveFill, say("Leave")),
+                Kind(DutyFill, say("Duty")).takeIf { all.people.any { it.duty > 0 } },
+            ),
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+        )
+        all.people.forEach { p ->
+            Rule()
+            val others = listOf(p.late to say("Late"), p.absent to say("Absent"), p.leave to say("Leave"), p.duty to say("Duty")).filter { it.first > 0 }.joinToString(" · ") { (many, name) -> name + " " + digits("$many") }
+            Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(p) }.padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(p.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(say("{0} of {1} on time", p.onTime, p.days), color = c.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                }
+                MonthLine(p.line, shown)
+                if (others.isNotEmpty()) Text(others, color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp)
             }
         }
     }
@@ -1188,7 +1226,7 @@ private fun Weekdays(days: List<HeadInsight.Weekday>) {
     }
     Card {
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            listOf(say("Late") to LateFill, say("Absent") to Red).forEach { (name, colour) ->
+            listOf(say("Late") to LateFill.ground, say("Absent") to Red).forEach { (name, colour) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(11.dp).clip(RoundedCornerShape(3.dp)).background(colour))
                     Text(name, color = c.onSurfaceVariant, fontSize = 13.sp)
@@ -1201,7 +1239,7 @@ private fun Weekdays(days: List<HeadInsight.Weekday>) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(weekday(d.dow), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp, modifier = Modifier.weight(0.42f))
                     Column(Modifier.weight(0.58f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Bar(percent(d.late, d.here), LateFill, lateInk(), say("Late"))
+                        Bar(percent(d.late, d.here), LateFill.ground, lateInk(), say("Late"))
                         Bar(percent(d.absent, d.days), Red, c.error, say("Absent"))
                     }
                 }

@@ -252,8 +252,8 @@ Not for students or teachers, nor for the panel's staff sign-in: every route but
 
 | Route | Body | Data |
 |---|---|---|
-| `day` | `day` (today when left out) | `day`, `today`, `off_why`, `hours`, `device`, `tell`, `now`, `no_out` (who had no time of leaving on the last day before today), `people` with `status`, `came`, `went`, `late_min`, `corrected`, `why`, `until`, `marked`, `inside_min`, `outside_min`, `outs`, `early_min`, `state`, `out_since`, `no_out`, `leave_kind` |
-| `month` | `month` (any day in it) | each person's `days`, `on_time`, `late`, `absent`, `leave`, `duty`, `late_min`, `inside_min`, `outside_min`, `outs`, `early`, `no_out`, up to today |
+| `day` | `day` (today when left out) | `day`, `today`, `off_why`, `hours`, `device`, `tell`, `now`, `no_out` (who had no time of leaving on the last day before today), `people` with `status`, `came`, `went`, `late_min`, `corrected`, `why`, `until`, `marked`, `inside_min`, `outside_min`, `outs`, `early_min`, `state`, `out_since`, `no_out`, `leave_kind`, `phone`, `usual` (of those not seen today: when they come as a rule, in minutes after midnight, by at least five days of the last thirty; else null) |
+| `month` | `month` (any day in it) | each person's `days`, `on_time`, `late`, `absent`, `leave`, `duty`, `late_min`, `inside_min`, `outside_min`, `outs`, `early`, `no_out`, up to today, and `line`: a letter for each day from the first on (`o` on time, `l` late, `a` absent, `v` leave, `d` duty, `w` not come yet, `-` a holiday or not on the list) |
 | `insight` | `month` | the month against the one before (`now`, `before`), `weekdays`, and `people` with `finds`: what stands out ([kinds in the migration](../supabase/migrations/20270208090000_attendance_insight.sql)) |
 | `trend` | `person`, `month` | the last six months of one person: `days`, `on_time`, `late`, `absent`, `came` (minutes after midnight), `inside`, `outside` (minutes a day), `whole` (the days those are of) |
 | `times` | `month` | every time in and out of everyone, with `name` and `day` |
@@ -290,7 +290,7 @@ The staff's own (`day`, `month`… without the `my-` are the principal's):
 
 | Route | Body | Data |
 |---|---|---|
-| `my-day` | | `today`, `now`, `person`, `hours`, `off_why`, `day` (as a day of `person`, or null), `leave` (`casual`, `medical`), `tasks` (not finished, or approved in the last three days), `answers`: leave answered in the last week |
+| `my-day` | | `today`, `now`, `person`, `hours`, `off_why`, `day` (as a day of `person`, its `times` too, or null), `leave` (`casual`, `medical`), `tasks` (not finished, or approved in the last three days), `answers`: leave answered in the last week |
 | `my-month` | `month` | as `person` |
 | `my-leave` | `year` | as `leave-person`, with `open` (may they ask) and `asks`: the last twenty, `answer`: null, `allowed` or `refused` |
 | `my-count` | `from`, `to`, `leave_kind` | as `leave-count` |
