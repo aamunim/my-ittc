@@ -11,6 +11,9 @@ import type { PlanUpdateState } from "../../../actions";
 import { SuccessNotice } from "@/components/toast";
 import { plural, say } from "@/lib/say";
 
+// The database changes no more than this many students at once.
+const AT_ONCE = 500;
+
 type Row = {
   student_id: string;
   student_code: string;
@@ -36,7 +39,8 @@ export function UpdateList({
 }) {
   const [state, formAction] = useSafeAction<PlanUpdateState>(action);
   const changing = rows.filter((r) => r.changes > 0);
-  const [picked, setPicked] = useState(() => new Set(changing.map((r) => r.student_id)));
+  const first = changing.slice(0, AT_ONCE);
+  const [picked, setPicked] = useState(() => new Set(first.map((r) => r.student_id)));
   const [onlyLeft, setOnlyLeft] = useState(false);
   const [rid, setRid] = useState(newRequestId);
   const [seen, setSeen] = useState(state);
@@ -48,7 +52,7 @@ export function UpdateList({
     }
   }
   const shown = onlyLeft ? rows.filter((r) => r.skipped > 0) : rows;
-  const all = changing.length > 0 && changing.every((r) => picked.has(r.student_id));
+  const all = first.length > 0 && first.every((r) => picked.has(r.student_id));
   const toggle = (id: string) => {
     setRid(newRequestId());
     setPicked((p) => {
@@ -60,7 +64,7 @@ export function UpdateList({
   };
   const toggleAll = () => {
     setRid(newRequestId());
-    setPicked(all ? new Set() : new Set(changing.map((r) => r.student_id)));
+    setPicked(all ? new Set() : new Set(first.map((r) => r.student_id)));
   };
   const total = rows.filter((r) => picked.has(r.student_id)).reduce((s, r) => s + r.amount_change, 0);
 
@@ -68,6 +72,14 @@ export function UpdateList({
     <div className="flex flex-col gap-3">
       {state?.done ? <SuccessNotice>{state.done}</SuccessNotice> : null}
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
+      {changing.length > AT_ONCE ? (
+        <Notice tone="warn">
+          {say(
+            `No more than ${bnNumber(AT_ONCE)} students can be updated at once. Update the first ${bnNumber(AT_ONCE)}, then tick the box at the top of the list again for the next ones.`,
+            `একবারে ${bnNumber(AT_ONCE)} জনের বেশি হালনাগাদ করা যায় না। প্রথম ${bnNumber(AT_ONCE)} জনের করুন, তারপর তালিকার উপরের ঘরে আবার টিক দিয়ে পরের জনদের করুন।`,
+          )}
+        </Notice>
+      ) : null}
       <label className="flex items-center gap-2 text-sm text-muted">
         <input type="checkbox" checked={onlyLeft} onChange={(e) => setOnlyLeft(e.target.checked)} className="size-4" />
         {say("Show only those left out", "শুধু বাদ পড়াদের দেখান")}
