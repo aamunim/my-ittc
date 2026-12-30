@@ -153,9 +153,10 @@ The institute's profile, public (the same as on printed receipts and the receipt
 ### `POST /v1/auth/refresh`
 - Body: `{ "refresh_token": "..." }`.
 - Answer: `{ "session": { ... } }`. A refresh token works once; keep the new one.
+- `unauthorized`: the sign-in is over. `unavailable`: Supabase Auth is busy or down; keep the session and try again.
 
 ### `POST /v1/auth/logout` (signed in)
-Ends the session. Answers `{}`.
+Ends this session only; the person's other phones and browsers stay signed in. Answers `{}`.
 
 ### `GET /v1/me` (signed in)
 Answers `{ "students": [ ... ] }`, the same shape as in `verify`.

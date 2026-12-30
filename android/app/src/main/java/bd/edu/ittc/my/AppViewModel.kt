@@ -1649,10 +1649,9 @@ class AppViewModel(
         offline.save(null)
         academic?.forget()
         learnStore.leave()
-        viewModelScope.launch {
-            auth.signOut()
-            _screen.value = signInScreen()
-        }
+        // The phone forgets it at once, before the server is told: on a weak network that takes long.
+        viewModelScope.launch { auth.signOut() }
+        _screen.value = signInScreen()
     }
 
     // Last, when everything above it is there.

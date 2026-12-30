@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseEnv } from "@/lib/env";
 import { clientIp, ipInList } from "@/lib/security";
@@ -82,9 +83,14 @@ async function ipAllowed(
   }
 }
 
-function gatePage(status: 403 | 503): NextResponse {
+function gatePage(why: "place" | "unsure" | "auth"): NextResponse {
   const [title, body] =
-    status === 403
+    why === "auth"
+      ? [
+          say("Your sign-in cannot be checked right now", "আপনার লগইন এখন যাচাই করা যাচ্ছে না"),
+          say("You are still signed in. Please open the page again in a moment.", "আপনার লগইন ঠিক আছে। একটু পরে পাতাটি আবার খুলুন।"),
+        ]
+      : why === "place"
       ? [
           say("The panel cannot be opened from here", "এখান থেকে প্যানেল খোলা যায় না"),
           say("For safety the admin panel opens only from the college's approved internet connections. Please ask the super admin if you need it.", "নিরাপত্তার জন্য অ্যাডমিন প্যানেল শুধু প্রতিষ্ঠানের অনুমোদিত ইন্টারনেট সংযোগ থেকে খোলে। দরকার হলে সুপার অ্যাডমিনের সাথে যোগাযোগ করুন।"),
@@ -95,7 +101,7 @@ function gatePage(status: 403 | 503): NextResponse {
         ];
   const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body style="font-family:system-ui,sans-serif;background:#f5f7f9;color:#13202b;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px"><main style="max-width:420px;background:#fff;border:1px solid #e2e8ee;border-radius:16px;padding:24px"><h1 style="font-size:20px;margin:0 0 8px">${title}</h1><p style="margin:0;line-height:1.6;color:#4a5a68">${body}</p></main></body></html>`;
   return new NextResponse(html, {
-    status,
+    status: why === "place" ? 403 : 503,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
@@ -139,8 +145,8 @@ export async function proxy(request: NextRequest) {
       clientIp((n) => request.headers.get(n)),
       pathname,
     );
-    if (allowed === false) return gatePage(403);
-    if (allowed === null) return gatePage(503);
+    if (allowed === false) return gatePage("place");
+    if (allowed === null) return gatePage("unsure");
   }
 
   // The page asked for, so the lock screen can come back to it.
@@ -170,8 +176,11 @@ export async function proxy(request: NextRequest) {
 
   // Verifies the token and refreshes it when it is about to expire. Nothing may run between
   // creating the client and this call.
-  const { data } = await supabase.auth.getClaims();
+  const { data, error } = await supabase.auth.getClaims();
   const signedIn = Boolean(data?.claims?.sub);
+
+  // Supabase Auth could not be asked just now. The session is still good: not to the login page.
+  if (!signedIn && isAuthRetryableFetchError(error) && !isPublic(pathname)) return gatePage("auth");
 
   if (!signedIn && !isPublic(pathname)) {
     const login = request.nextUrl.clone();
