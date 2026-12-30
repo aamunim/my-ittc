@@ -1,4 +1,5 @@
 import "server-only";
+import { allRows, rowsFor } from "@/lib/all-rows";
 import { type ApprovalStats, approvalFlags, approvalStats, balanceAfter, type Flag, monthStartDhaka } from "@/lib/approval-inbox";
 import { approvalReport, type HistoryParams, historyRange, type ReportRow } from "@/lib/approval-history";
 import { countsAsDirectReduction, discountTarget, planOf } from "@/lib/approvals";
@@ -82,9 +83,8 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
   else if (filter.tab === "student") q = q.eq("student_id", filter.studentId).eq("status", "pending").order("requested_at");
   else if (filter.tab === "receipt") q = q.eq("receipt_id", filter.receiptId).eq("status", "pending").order("requested_at");
   else q = q.eq("id", filter.id);
-  const { data, error } = await q.limit(limit);
-  if (error) throw new Error(error.message);
-  const rows = data ?? [];
+  const asked = q.order("id");
+  const rows = await allRows((from, to) => asked.range(from, to), limit);
   if (rows.length === 0) return [];
 
   const people = [...new Set(rows.flatMap((r) => [r.requested_by, r.decided_by]).filter((x): x is string => !!x))];
@@ -98,65 +98,31 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
 
   const [staff, installments, entries, balances, recent, waiting] = await Promise.all([
     supabase.from("staff").select("user_id, full_name").in("user_id", people),
-    installmentIds.length
-      ? supabase.from("student_installments").select("id, label").in("id", installmentIds)
-      : Promise.resolve({
-          data: [] as { id: string; label: string }[],
-          error: null,
-        }),
-    entryIds.length
-      ? supabase.from("ledger_entries").select("id, kind, is_reversal, signed_amount, fee_head_id").in("id", entryIds)
-      : Promise.resolve({
-          data: [] as {
-            id: string;
-            kind: Enums["entry_kind"];
-            is_reversal: boolean;
-            signed_amount: number | null;
-            fee_head_id: string;
-          }[],
-          error: null,
-        }),
-    studentIds.length
-      ? supabase.from("student_balances").select("student_id, balance, charged, discounted, paid, refunded").in("student_id", studentIds)
-      : Promise.resolve({
-          data: [] as {
-            student_id: string;
-            balance: number | null;
-            charged: number | null;
-            discounted: number | null;
-            paid: number | null;
-            refunded: number | null;
-          }[],
-          error: null,
-        }),
-    studentIds.length
-      ? supabase
-          .from("ledger_entries")
-          .select("student_id, kind, is_reversal, approval_id, plan_update_id, amount")
-          .in("student_id", studentIds)
-          .gte("entry_date", since)
-          .in("kind", ["discount", "charge"])
-      : Promise.resolve({
-          data: [] as {
-            student_id: string;
-            kind: string;
-            is_reversal: boolean;
-            approval_id: string | null;
-            plan_update_id: string | null;
-            amount: number;
-          }[],
-          error: null,
-        }),
-    studentIds.length
-      ? supabase.from("approvals").select("id, student_id").eq("status", "pending").in("student_id", studentIds)
-      : Promise.resolve({
-          data: [] as { id: string; student_id: string }[],
-          error: null,
-        }),
+    rowsFor(installmentIds, (ids, from, to) => supabase.from("student_installments").select("id, label").in("id", ids).range(from, to)),
+    rowsFor(entryIds, (ids, from, to) =>
+      supabase.from("ledger_entries").select("id, kind, is_reversal, signed_amount, fee_head_id").in("id", ids).range(from, to),
+    ),
+    rowsFor(studentIds, (ids, from, to) =>
+      supabase.from("student_balances").select("student_id, balance, charged, discounted, paid, refunded").in("student_id", ids).range(from, to),
+    ),
+    rowsFor(studentIds, (ids, from, to) =>
+      supabase
+        .from("ledger_entries")
+        .select("student_id, kind, is_reversal, approval_id, plan_update_id, amount")
+        .in("student_id", ids)
+        .gte("entry_date", since)
+        .in("kind", ["discount", "charge"])
+        .is("approval_id", null)
+        .order("id")
+        .range(from, to),
+    ),
+    rowsFor(studentIds, (ids, from, to) =>
+      supabase.from("approvals").select("id, student_id").eq("status", "pending").in("student_id", ids).order("id").range(from, to),
+    ),
   ]);
-  for (const r of [staff, installments, entries, balances, recent, waiting]) if (r.error) throw new Error(r.error.message);
-  const entry = new Map((entries.data ?? []).map((e) => [e.id, e]));
-  for (const e of entries.data ?? []) headIds.push(e.fee_head_id);
+  if (staff.error) throw new Error(staff.error.message);
+  const entry = new Map(entries.map((e) => [e.id, e]));
+  for (const e of entries) headIds.push(e.fee_head_id);
   const heads = headIds.length
     ? await supabase
         .from("fee_heads")
@@ -166,11 +132,11 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
   if (heads.error) throw new Error(heads.error.message);
 
   const name = new Map((staff.data ?? []).map((s) => [s.user_id, s.full_name]));
-  const label = new Map((installments.data ?? []).map((i) => [i.id, i.label]));
+  const label = new Map(installments.map((i) => [i.id, i.label]));
   const head = new Map((heads.data ?? []).map((h) => [h.id, headLabel(h)]));
-  const money = new Map((balances.data ?? []).map((b) => [b.student_id, b]));
+  const money = new Map(balances.map((b) => [b.student_id, b]));
   const direct = new Map<string, number>();
-  for (const e of recent.data ?? []) {
+  for (const e of recent) {
     if (countsAsDirectReduction(e)) direct.set(e.student_id, (direct.get(e.student_id) ?? 0) + Number(e.amount));
   }
   const now = new Date();
@@ -258,7 +224,7 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
               ...sums,
               balance: bal,
               recentDirect: direct.get(r.student_id) ?? 0,
-              otherPending: (waiting.data ?? []).filter((w) => w.student_id === r.student_id && w.id !== r.id).length,
+              otherPending: waiting.filter((w) => w.student_id === r.student_id && w.id !== r.id).length,
               receipt: receipt
                 ? {
                     receivedAt: receipt.receivedAt,
@@ -364,25 +330,32 @@ export async function loadApprovalDetail(item: ApprovalItem): Promise<ApprovalDe
 export async function loadApprovalStats(): Promise<ApprovalStats> {
   const supabase = await createClient();
   const [pending, decided] = await Promise.all([
-    supabase
-      .from("approvals")
-      .select("kind, amount, requested_at, students!approvals_student_id_fkey(full_name), receipts!approvals_receipt_id_fkey(amount)")
-      .eq("status", "pending"),
-    supabase
-      .from("approvals")
-      .select("kind, status, amount, requested_at, decided_at")
-      .neq("status", "pending")
-      .gte("decided_at", monthStartDhaka(todayDhaka())),
+    allRows((from, to) =>
+      supabase
+        .from("approvals")
+        .select("kind, amount, requested_at, students!approvals_student_id_fkey(full_name), receipts!approvals_receipt_id_fkey(amount)")
+        .eq("status", "pending")
+        .order("id")
+        .range(from, to),
+    ),
+    allRows((from, to) =>
+      supabase
+        .from("approvals")
+        .select("kind, status, amount, requested_at, decided_at")
+        .neq("status", "pending")
+        .gte("decided_at", monthStartDhaka(todayDhaka()))
+        .order("id")
+        .range(from, to),
+    ),
   ]);
-  for (const r of [pending, decided]) if (r.error) throw new Error(r.error.message);
   return approvalStats(
-    (pending.data ?? []).map((p) => ({
+    pending.map((p) => ({
       kind: p.kind,
       value: Number(p.amount ?? p.receipts?.amount ?? 0),
       requestedAt: p.requested_at,
       studentName: p.students?.full_name ?? "",
     })),
-    (decided.data ?? []).map((d) => ({
+    decided.map((d) => ({
       kind: d.kind,
       status: d.status,
       amount: d.amount,
@@ -405,15 +378,18 @@ export async function loadApprovalReport(h: HistoryParams): Promise<{ rows: Repo
   const supabase = await createClient();
   const { start, end } = historyRange(h);
   const MAX = 5000;
-  const { data, error } = await supabase
-    .from("approvals")
-    .select("requested_by, decided_by, kind, status, amount, approved_amount")
-    .neq("status", "pending")
-    .gte("decided_at", start)
-    .lt("decided_at", end)
-    .limit(MAX);
-  if (error) throw new Error(error.message);
-  const rows = data ?? [];
+  const rows = await allRows(
+    (from, to) =>
+      supabase
+        .from("approvals")
+        .select("requested_by, decided_by, kind, status, amount, approved_amount")
+        .neq("status", "pending")
+        .gte("decided_at", start)
+        .lt("decided_at", end)
+        .order("id")
+        .range(from, to),
+    MAX,
+  );
   return {
     rows: approvalReport(
       rows.map((a) => ({

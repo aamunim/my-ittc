@@ -149,6 +149,8 @@ export function parseMoneyCell(v: Cell): number | "" | null {
   if (typeof v !== "string") return null;
   let s = toAsciiDigits(v).replace(/[৳,\s]|tk\.?|taka|টাকা/gi, "");
   if (!s) return "";
+  // "5,000/-", the way it is written by hand.
+  s = s.replace(/\/[-−–=]?$/, "");
   let neg = false;
   if (/^\(.*\)$/.test(s)) {
     neg = true;
@@ -419,9 +421,9 @@ export function checkRows({
       };
       diff(say("Name", "নাম"), old.full_name, name);
       diff(say("Mobile", "মোবাইল"), old.phone, payload.phone);
-      diff("অভিভাবক", old.guardian_name, gName);
+      diff(say("Guardian", "অভিভাবক"), old.guardian_name, gName);
       diff(say("Guardian's phone", "অভিভাবকের ফোন"), old.guardian_phone, payload.guardian_phone);
-      diff("ভর্তি", old.admitted_on, payload.admitted_on);
+      diff(say("Admission", "ভর্তি"), old.admitted_on, payload.admitted_on);
       if (course && course.id !== old.course_id) {
         changes.push(say(`Course: ${(old.course_id && courseName.get(old.course_id)) || "—"} → ${course.name}`, `কোর্স: ${(old.course_id && courseName.get(old.course_id)) || "—"} → ${course.name}`));
         if ((old.batch_id ?? "") !== batchId)

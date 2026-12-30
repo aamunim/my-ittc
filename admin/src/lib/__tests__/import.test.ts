@@ -54,6 +54,9 @@ describe("cells", () => {
     expect(parseMoneyCell(4500)).toBe(4500);
     expect(parseMoneyCell("৳৪,৫০০")).toBe(4500);
     expect(parseMoneyCell("4,500.50 টাকা")).toBe(4500.5);
+    expect(parseMoneyCell("5,000/-")).toBe(5000);
+    expect(parseMoneyCell("৫,০০০/= টাকা")).toBe(5000);
+    expect(parseMoneyCell("/-")).toBeNull();
     expect(parseMoneyCell("-500")).toBe(-500);
     expect(parseMoneyCell("(500)")).toBe(-500);
     expect(parseMoneyCell("abc")).toBeNull();

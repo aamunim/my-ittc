@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Progress } from "@/app/(admin)/reports/report-parts";
 import { Badge, Card, EmptyState, PageHeader, Table, btn } from "@/components/ui";
+import { allRows } from "@/lib/all-rows";
 import { requireStaff } from "@/lib/auth";
 import { addUp, batchTone, chunks, paidPct, type OverviewRow } from "@/lib/course-overview";
 import { bnDateTime, bnNumber, taka } from "@/lib/format";
@@ -70,12 +71,21 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
   for (const ids of chunks(list.map((s) => s.id))) {
     const [bal, late] = await Promise.all([
       supabase.from("student_balances").select("student_id, charged, discounted, paid, refunded, balance").in("student_id", ids),
-      supabase.from("installment_balances").select("student_id, balance").in("student_id", ids).eq("status", "overdue").gt("balance", 0),
+      // Many overdue instalments each: more than a thousand for a hundred students.
+      allRows((from, to) =>
+        supabase
+          .from("installment_balances")
+          .select("student_id, balance")
+          .in("student_id", ids)
+          .eq("status", "overdue")
+          .gt("balance", 0)
+          .order("installment_id")
+          .range(from, to),
+      ),
     ]);
     if (bal.error) throw new Error(bal.error.message);
-    if (late.error) throw new Error(late.error.message);
     const lateOf = new Map<string, number>();
-    for (const l of late.data ?? []) lateOf.set(l.student_id, (lateOf.get(l.student_id) ?? 0) + Number(l.balance ?? 0));
+    for (const l of late) lateOf.set(l.student_id, (lateOf.get(l.student_id) ?? 0) + Number(l.balance ?? 0));
     for (const r of bal.data ?? []) {
       const due = Math.max(0, Number(r.balance ?? 0));
       money.set(r.student_id, {
