@@ -107,6 +107,7 @@ internal fun MinePage(desk: HeadDesk) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
         TopBar(mine?.person?.name ?: say("My day"), mine?.let { longDay(it.today) }) {
+            SoftIcon(AppIcons.Person, say("My profile")) { desk.go(HeadPage.Profile) }
             SoftIcon(AppIcons.Settings, say("Settings")) { desk.go(HeadPage.Account) }
         }
         HeadBody(got, { desk.load(ASK_MINE) }) {
@@ -231,6 +232,8 @@ internal fun AccountPage(desk: HeadDesk, vm: AppViewModel) {
             Part {
                 Heading(say("This account"))
                 Card(padding = 0) {
+                    SettingRow(say("My profile")) { desk.go(HeadPage.Profile) }
+                    Rule()
                     SettingRow(say("Change password")) { desk.go(HeadPage.Password) }
                     Rule()
                     SettingRow(if (Tongue.bangla) "English" else "বাংলা", icon = AppIcons.Language) { Tongue.turn(!Tongue.bangla) }

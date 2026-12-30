@@ -183,6 +183,7 @@ fun HeadScreen(vm: AppViewModel) {
                     HeadPage.People -> PeoplePage(desk)
                     is HeadPage.Edit -> EditPage(desk, page)
                     HeadPage.Password -> PasswordPage(desk)
+                    HeadPage.Profile -> ProfilePage(desk)
                     HeadPage.Mine -> MinePage(desk)
                     is HeadPage.MyLeave -> MyLeavePage(desk, page)
                     is HeadPage.AskLeave -> AskLeavePage(desk, page)
@@ -269,7 +270,10 @@ private fun TodayPage(desk: HeadDesk) {
     val day = got.data as? HeadDay
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
-        TopBar(say("Staff attendance"), day?.let { longDay(it.day) }, line = false) { SoftIcon(AppIcons.Settings, say("Settings")) { desk.go(HeadPage.Settings) } }
+        TopBar(say("Staff attendance"), day?.let { longDay(it.day) }, line = false) {
+            SoftIcon(AppIcons.Person, say("My profile")) { desk.go(HeadPage.Profile) }
+            SoftIcon(AppIcons.Settings, say("Settings")) { desk.go(HeadPage.Settings) }
+        }
         HeadBody(got, { desk.load(ask) }) {
             if (day == null) return@HeadBody
             if (day.people.isEmpty()) {
@@ -1335,6 +1339,8 @@ private fun SettingsPage(desk: HeadDesk, vm: AppViewModel) {
                 )
                 Heading(say("This account"))
                 Card(padding = 0) {
+                    SettingRow(say("My profile")) { desk.go(HeadPage.Profile) }
+                    Rule()
                     SettingRow(say("Change password")) { desk.go(HeadPage.Password) }
                     Rule()
                     SettingRow(if (Tongue.bangla) "English" else "বাংলা", icon = AppIcons.Language) { Tongue.turn(!Tongue.bangla) }

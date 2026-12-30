@@ -472,6 +472,25 @@ data class HeadAnswer(val answer: String, val people: List<One> = emptyList()) {
     data class Sum(val days: Int = 0, @SerialName("on_time") val onTime: Int = 0, val late: Int = 0, val absent: Int = 0, val leave: Int = 0, val duty: Int = 0)
 }
 
+/** Who is signed in, for themselves. [kind]: principal or staff; [login]: what they sign in with. [people]: how many the principal has on the list. */
+@Serializable
+data class HeadProfile(
+    val today: String,
+    val kind: String,
+    val name: String,
+    val login: String,
+    val id: String = "",
+    val post: String = "",
+    val phone: String? = null,
+    @SerialName("device_no") val deviceNo: String? = null,
+    @SerialName("from_day") val fromDay: String? = null,
+    val hours: Hours = Hours(),
+    @SerialName("last_login_at") val lastLoginAt: String? = null,
+    @SerialName("password_set_at") val passwordSetAt: String? = null,
+    val people: Int = 0,
+    val month: HeadAnswer.Sum? = null,
+)
+
 /** Of the tasks due in a month: how many were given, finished on time, finished late, and not yet. */
 @Serializable
 data class HeadTaskMonth(val month: String, val today: String, val people: List<Row> = emptyList()) {
@@ -588,6 +607,8 @@ fun askLeave(id: String, year: Int) = HeadAsk("leave-person:$id:$year", "leave-p
 
 fun askCount(id: String, from: String, to: String, kind: String) =
     HeadAsk("leave-count:$id:$from:$to:$kind", "leave-count", body("person" to id, "from" to from, "to" to to, "leave_kind" to kind), HeadCount.serializer())
+
+val ASK_PROFILE = HeadAsk("profile", "profile", JsonObject(emptyMap()), HeadProfile.serializer())
 
 val ASK_MINE = HeadAsk("mine", "my-day", JsonObject(emptyMap()), HeadMine.serializer())
 
