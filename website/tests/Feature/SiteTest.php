@@ -186,6 +186,7 @@ class SiteTest extends TestCase
     {
         Learn::save('state', 'on');
         $this->app->forgetScopedInstances();
+        config(['site.supabase_url' => 'https://accounts.test', 'site.supabase_key' => 'anon']);
         foreach (['/search', '/bn/search', '/notices', '/faq'] as $page) {
             $this->get("$page?q[]=x&category[a][b]=y&page[]=2")->assertOk();
         }
