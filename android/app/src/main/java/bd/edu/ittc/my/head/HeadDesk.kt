@@ -60,6 +60,8 @@ sealed interface HeadPage {
     /** Someone on the list, or a new one ([id] null). */
     data class Edit(val id: String? = null, val name: String = "", val post: String = "", val phone: String = "", val deviceNo: String = "") : HeadPage
     data object Password : HeadPage
+    /** Who is signed in, for themselves: the principal or one of the staff. */
+    data object Profile : HeadPage
 
     // The staff's own; One and Day too, about themselves.
     data object Mine : HeadPage

@@ -29,3 +29,5 @@ select tests.eq((select (x -> 'month' ->> 'absent')::integer from z where n = 'Z
 select tests.eq((select count(*)::integer from z, jsonb_object_keys(x -> 'days') where n = 'Z1'), 13, 'the last two weeks, day by day');
 select tests.logout();
 delete from public.attendance_viewers;
+
+\echo '61_attendance_ask: ok'

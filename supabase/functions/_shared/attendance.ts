@@ -116,6 +116,7 @@ const texts = (most: number) => (v: unknown) => Array.isArray(v) && v.length <= 
 const long = (v: unknown) => typeof v === "string" && v.length <= 1000;
 export const ACTIONS: Record<string, Record<string, (v: unknown) => boolean>> = {
   "me": {},
+  "profile": {},
   "day": { day: text },
   "month": { month: text },
   "person": { person: text, month: text },
