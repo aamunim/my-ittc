@@ -253,8 +253,9 @@ The `sms-send` edge function (also deployed by **Deploy database**) sends queued
 
 `scripts/clear-test-data.sql` deletes every student and everything about students (fees,
 payments, receipts, approvals, exams, SMS, imports, cash closings, bank deposits, the audit log and
-students' sign-ins) and starts receipt numbers again; it keeps the setup, the staff and all of
-staff attendance. `tests/99_clear_test_data.sql` runs it, and fails when a new table is missing
+students' sign-ins) and starts receipt numbers again; it also deletes the courses,
+batches, sessions, campuses, fee plans, added fee heads and discount rules (the first campus and
+the built-in fee heads stay), and keeps the settings, the staff and all of staff attendance. `tests/99_clear_test_data.sql` runs it, and fails when a new table is missing
 from it. Run it
 once, by hand, in the dashboard's SQL Editor, only while nothing real is in. It is one
 transaction: if a step fails, nothing is deleted. Photos in the `student-photos` bucket are
