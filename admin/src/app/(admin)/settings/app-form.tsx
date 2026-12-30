@@ -5,15 +5,17 @@ import { SubmitButton } from "@/components/submit-button";
 import { SuccessNotice } from "@/components/toast";
 import { Field, Notice, inputClass } from "@/components/ui";
 import { say } from "@/lib/say";
+import { useResponseKey } from "@/lib/use-response-key";
 import { type AppLoginSettingsState, type AppVersionState, saveAppLogin, saveAppVersion } from "./app-actions";
 
 export function AppLoginForm({ passwordOn, otpWithPassword }: { passwordOn: boolean; otpWithPassword: boolean }) {
   const [state, formAction] = useActionState<AppLoginSettingsState, FormData>(saveAppLogin, undefined);
+  const key = useResponseKey(state);
   const [password, setPassword] = useState(passwordOn);
   const [otp, setOtp] = useState(otpWithPassword);
 
   return (
-    <form action={formAction} className="flex max-w-xl flex-col gap-4 text-sm">
+    <form key={key} action={formAction} className="flex max-w-xl flex-col gap-4 text-sm">
       <label className="flex items-start gap-2">
         <input type="checkbox" name="password" checked={password} onChange={(e) => setPassword(e.target.checked)} className="mt-1" />
         <span>

@@ -108,6 +108,32 @@ class LearnDutyTest extends LearnTestCase
         $this->as($this->other)->get('/learn/notices')->assertOk()->assertSee('You have a new subject or class: Psychology')->assertSee('You observe Practice Teaching at');
     }
 
+    public function test_a_stand_in_who_takes_over_stands_in_for_nobody(): void
+    {
+        ClassCover::put($this->class, CarbonImmutable::parse('2027-01-05'), $this->other);
+        ClassCover::put($this->class, CarbonImmutable::parse('2027-01-12'), $this->other);
+        $this->travelTo('2027-01-06 10:00:00');
+        $this->staff()->post("/staff/lms/teachers/{$this->own->id}/hand-over", ['to' => $this->other->id, 'subjects' => [$this->subject->id]])->assertSessionHas('ok');
+        // The day that has gone by was for someone else, and stays so.
+        $this->assertSame(['2027-01-05'], ClassCover::get()->map(fn ($c) => $c->day->toDateString())->all());
+        $this->as($this->other)->get('/learn/routine?from=2027-01-12')->assertSee('Psychology')->assertDontSee('In place of');
+
+        // Named for the class in the routine, or for the subject: the same.
+        $save = ['subject_id' => $this->subject->id, 'every' => 'week', 'weekday' => 2, 'starts_at' => '10:00', 'ends_at' => '11:00'];
+        ClassCover::put($this->class->fresh(), CarbonImmutable::parse('2027-01-12'), $this->own);
+        $this->staff()->post("/staff/lms/routine/class/{$this->class->id}", $save + ['teacher_id' => $this->own->id])->assertSessionHas('ok');
+        $this->assertSame(1, ClassCover::count());
+        ClassCover::put($this->class->fresh(), CarbonImmutable::parse('2027-01-12'), $this->other);
+        $this->staff()->post("/staff/lms/routine/class/{$this->class->id}", $save + ['teacher_id' => null])->assertSessionHas('ok');
+        $this->assertSame(1, ClassCover::count());
+
+        // One of two teachers, named for a day, stays named.
+        $this->subject->teachers()->attach($this->own);
+        ClassCover::put($this->class->fresh(), CarbonImmutable::parse('2027-01-12'), $this->own);
+        $this->staff()->post("/staff/lms/routine/class/{$this->class->id}", $save + ['teacher_id' => null])->assertSessionHas('ok');
+        $this->assertSame(2, ClassCover::count());
+    }
+
     public function test_holidays_of_the_year(): void
     {
         $me = $this->trainee(['batch_id' => Batch::named('B.Ed', '2026')->id]);

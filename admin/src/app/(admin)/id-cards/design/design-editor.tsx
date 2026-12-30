@@ -21,6 +21,7 @@ import {
 import type { Institution } from "@/lib/institution";
 import { loadImage, releaseImage } from "@/lib/photo-canvas";
 import { say } from "@/lib/say";
+import { useResponseKey } from "@/lib/use-response-key";
 import { type DesignState, saveDesign } from "./actions";
 
 const SAMPLE: CardStudent = {
@@ -66,6 +67,7 @@ export function DesignEditor({
 }) {
   const sample: CardStudent = { ...SAMPLE, qr: sampleQr, serial: 1 };
   const [state, formAction] = useActionState<DesignState, FormData>(saveDesign, undefined);
+  const key = useResponseKey(state);
   const [d, setD] = useState<IdCardDesign>(initial);
   const [signature, setSignature] = useState<string | null>(initialSignature);
   const [sigError, setSigError] = useState<string | null>(null);
@@ -121,7 +123,7 @@ export function DesignEditor({
       </section>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <style>{"@media print { @page { size: A4; margin: 10mm; } }"}</style>
-        <form action={formAction} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 print:hidden">
+        <form key={key} action={formAction} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 print:hidden">
           <div className="grid grid-cols-[1fr_auto] gap-3">
             <Field label={say("Direction", "দিক")} error={e.orientation}>
               <select

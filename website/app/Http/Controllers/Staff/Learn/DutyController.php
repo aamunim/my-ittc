@@ -126,6 +126,7 @@ class DutyController extends Controller
                 }
                 $teacher->update(['is_active' => false]);
             }
+            ClassCover::tidy();
         });
         Activity::log('changed', __('LMS: duties of :name to :to', ['name' => $teacher->name, 'to' => $to->name]));
 

@@ -51,7 +51,9 @@ export function InviteForm({ disabled }: { disabled: boolean }) {
   const key = useResponseKey(state);
   const v = state?.values ?? {};
   const e = state?.errors ?? {};
-  const [linkState, setLinkState] = useState<RowState>(undefined);
+  // A link opens one person's account: it goes away with the invitation it was made for.
+  const [made, setMade] = useState<{ userId: string; state: RowState }>();
+  const linkState = made?.userId === state?.sent?.userId ? made?.state : undefined;
   const [pending, start] = useTransition();
   return (
     <div className="flex flex-col gap-3">
@@ -90,7 +92,10 @@ export function InviteForm({ disabled }: { disabled: boolean }) {
                   type="button"
                   disabled={pending}
                   className={small}
-                  onClick={() => start(async () => setLinkState(await copyLink(state.sent!.userId)))}
+                  onClick={() => {
+                    const userId = state.sent!.userId;
+                    start(async () => setMade({ userId, state: await copyLink(userId) }));
+                  }}
                 >
                   {say("Make an invitation link", "আমন্ত্রণ লিংক তৈরি করুন")}
                 </button>
@@ -127,13 +132,16 @@ export function StaffRowActions({
   const [pending, start] = useTransition();
   const stepUp = useStepUp();
   // Every change to someone's access needs a fresh authenticator code first.
-  const run = (fn: () => Promise<RowState>) =>
+  const run = (fn: () => Promise<RowState>, undo?: () => void) =>
     start(async () => {
       setConfirm(null);
-      if (!(await stepUp())) return;
+      if (!(await stepUp())) return undo?.();
       try {
-        setState(await fn());
+        const now = await fn();
+        setState(now);
+        if (!now?.done) undo?.();
       } catch {
+        undo?.();
         setState({ message: say("The server did not answer. Open the page again to see whether it was done.", "সার্ভারের উত্তর আসেনি। পাতাটি আবার খুলে দেখুন কাজটা হয়েছে কি না।") });
       }
     });
@@ -153,7 +161,10 @@ export function StaffRowActions({
                 select.value = role;
                 return;
               }
-              run(() => changeRole(userId, next));
+              // Not done: the box shows the role they still have.
+              run(() => changeRole(userId, next), () => {
+                select.value = role;
+              });
             }}
             className={`${small} pr-2`}
           >

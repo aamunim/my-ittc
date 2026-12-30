@@ -20,7 +20,8 @@ function Row({ row }: { row?: Helpline }) {
   const [removed, remove] = useActionState<HelplineState, FormData>(deleteHelpline, undefined);
   return (
     <Card className="flex flex-col gap-3 p-4 text-sm">
-      <form action={save} className="flex flex-col gap-3">
+      {/* React resets a form after its action; what was typed or ticked stays instead. */}
+      <form action={save} onReset={(ev) => ev.preventDefault()} className="flex flex-col gap-3">
         {row ? <input type="hidden" name="id" value={row.id} /> : null}
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_6rem]">
           <label className="flex flex-col gap-1">

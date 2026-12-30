@@ -7,6 +7,7 @@ use App\Http\Controllers\Learn\SavesContent;
 use App\Models\Activity;
 use App\Models\Learn\Batch;
 use App\Models\Learn\Chapter;
+use App\Models\Learn\ClassCover;
 use App\Models\Learn\ClassTime;
 use App\Models\Learn\File;
 use App\Models\Learn\Grade;
@@ -67,6 +68,7 @@ class ContentController extends Controller
         $subject->save();
         $subject->teachers()->sync($data['teachers'] ?? []);
         $subject->batches()->sync($data['batches'] ?? []);
+        ClassCover::tidy();
         Activity::log($new ? 'added' : 'changed', __('LMS subject: :name', ['name' => $subject->t('name')]));
 
         return redirect()->route('staff.lms.subject', $subject)->with('ok', $new ? __('The subject is added. Now add lessons.') : __('Saved.'));

@@ -28,6 +28,13 @@ class ClassCover extends Model
         return $this->belongsTo(Teacher::class);
     }
 
+    /** Whoever has become the only teacher of a class is no stand-in for the days ahead: it is their own class. */
+    public static function tidy(): void
+    {
+        static::whereDate('day', '>=', today())->with('lesson.teacher', 'lesson.subject.teachers')->get()
+            ->filter(fn (self $cover) => $cover->lesson->ownTeachers()->modelKeys() === [$cover->teacher_id])->each->delete();
+    }
+
     /** Gives the class of this day to someone else, or back to its own teacher (null), and tells them. Says whether anything changed. */
     public static function put(ClassTime $class, CarbonInterface $day, ?Teacher $to): bool
     {
