@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Card, Notice, PageHeader, btn } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
 import { dueText, readInstallments, versionChanges, type PlanVersion } from "@/lib/fee-plan-versions";
+import { allRows } from "@/lib/all-rows";
 import { bnNumber, taka } from "@/lib/format";
 import { changeText, previewTotals, UPDATE_MODES, updateMode, type UpdateMode } from "@/lib/plan-update";
 import { CAN } from "@/lib/roles";
@@ -33,7 +34,7 @@ export default async function PlanUpdatePage({ params, searchParams }: PageProps
   const saved = one(sp.saved) === "1";
 
   const supabase = await createClient();
-  const [plan, versions, heads, courses, onPlan, preview] = await Promise.all([
+  const [plan, versions, heads, courses, onPlan, found] = await Promise.all([
     supabase.from("fee_plans").select("id, name, active, course_id").eq("id", id).maybeSingle(),
     supabase
       .from("fee_plan_versions")
@@ -44,9 +45,11 @@ export default async function PlanUpdatePage({ params, searchParams }: PageProps
     supabase.from("fee_heads").select("id, name_bn, name_en"),
     supabase.from("courses").select("id, name"),
     supabase.from("student_fee_plans").select("student_id", { count: "exact", head: true }).eq("fee_plan_id", id),
-    supabase.rpc("plan_update_preview", { p_fee_plan_id: id, p_mode: mode, p_dates: dates }),
+    allRows((from, to) =>
+      supabase.rpc("plan_update_preview", { p_fee_plan_id: id, p_mode: mode, p_dates: dates }).order("student_code").order("student_id").range(from, to),
+    ),
   ]);
-  for (const r of [plan, versions, heads, courses, onPlan, preview]) if (r.error) throw new Error(r.error.message);
+  for (const r of [plan, versions, heads, courses, onPlan]) if (r.error) throw new Error(r.error.message);
   const p = plan.data;
   if (!p) notFound();
 
@@ -62,7 +65,8 @@ export default async function PlanUpdatePage({ params, searchParams }: PageProps
     }),
   );
   const changes = cur ? versionChanges(prev ?? null, cur, headName, courseName) : [];
-  const rows = preview.data ?? [];
+  // Those with nothing to change come last.
+  const rows = [...found.filter((r) => r.changes), ...found.filter((r) => !r.changes)];
   const t = previewTotals(rows);
   const total = onPlan.count ?? 0;
   const upToDate = Math.max(0, total - rows.length);
