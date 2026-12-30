@@ -82,6 +82,7 @@ class Notice extends Model
             'answer' => __('Your question has an answer: :name', ['name' => $name]),
             'question' => __('A new question in :name', ['name' => $name]),
             'off' => __('Class cancelled: :name, :day', ['name' => $name, 'day' => $this->day()]),
+            'held' => __('The class will be held after all: :name, :day', ['name' => $name, 'day' => $this->day()]),
             'cover' => __('You take this class in place of another teacher: :name, :day', ['name' => $name, 'day' => $this->day()]),
             'uncover' => __('You need not take this class any more: :name, :day', ['name' => $name, 'day' => $this->day()]),
             'covered' => __('Another teacher takes your class: :name, :day', ['name' => $name, 'day' => $this->day()]),
@@ -90,6 +91,7 @@ class Notice extends Model
             'given' => __('You have a new subject or class: :name', ['name' => $name]),
             'observe' => __('You observe Practice Teaching at :name', ['name' => $name]),
             'holiday' => __('Holiday: :name, :day', ['name' => $name, 'day' => $this->day().($this->data['till'] === $this->data['day'] ? '' : ' – '.$this->day('till'))]),
+            'workday' => __('Not a holiday any more, the classes will be held: :name, :day', ['name' => $name, 'day' => $this->day().($this->data['till'] === $this->data['day'] ? '' : ' – '.$this->day('till'))]),
             'more' => isset($this->data['day']) ? __('You have more time for :name: until :at', ['name' => $name, 'at' => $this->until()]) : __('You have more minutes for the quiz: :name', ['name' => $name]),
             'again' => __('You may take the quiz again: :name, until :at', ['name' => $name, 'at' => $this->until()]),
             'undone' => __('You have not handed in: :name', ['name' => $name]),
@@ -104,7 +106,7 @@ class Notice extends Model
 
     public function icon(): string
     {
-        return ['task' => 'pen', 'quiz' => 'quiz', 'result' => 'mark', 'observed' => 'school', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar', 'cover' => 'calendar', 'uncover' => 'calendar', 'covered' => 'calendar', 'yours' => 'calendar', 'holiday' => 'calendar', 'given' => 'book', 'observe' => 'school', 'undone' => 'pen', 'more' => 'clock', 'again' => 'quiz', 'untaken' => 'quiz', 'diary' => 'school', 'unmarked' => 'pen', 'unanswered' => 'chat', 'slides' => 'stack', 'recording' => 'film'][$this->kind] ?? 'bell';
+        return ['task' => 'pen', 'quiz' => 'quiz', 'result' => 'mark', 'observed' => 'school', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar', 'held' => 'calendar', 'workday' => 'calendar', 'cover' => 'calendar', 'uncover' => 'calendar', 'covered' => 'calendar', 'yours' => 'calendar', 'holiday' => 'calendar', 'given' => 'book', 'observe' => 'school', 'undone' => 'pen', 'more' => 'clock', 'again' => 'quiz', 'untaken' => 'quiz', 'diary' => 'school', 'unmarked' => 'pen', 'unanswered' => 'chat', 'slides' => 'stack', 'recording' => 'film'][$this->kind] ?? 'bell';
     }
 
     public function url(): string

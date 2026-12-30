@@ -38,6 +38,32 @@ class LearnDutyTest extends LearnTestCase
         $this->class = ClassTime::create(['subject_id' => $this->subject->id, 'weekday' => 2, 'starts_at' => '10:00', 'ends_at' => '11:00', 'room' => '204']);
     }
 
+    public function test_a_class_or_a_working_day_that_comes_back_is_told_too(): void
+    {
+        $me = $this->trainee();
+        $kinds = fn () => Notice::of($me)->orderBy('id')->pluck('kind')->all();
+        $off = "/staff/lms/routine/class/{$this->class->id}/off";
+        $this->staff()->post($off, ['day' => '2027-01-12']);
+        $this->staff()->post($off, ['day' => '2027-01-12', 'back' => 1]);
+        $this->staff()->post($off, ['day' => '2027-01-12', 'back' => 1]);
+        $this->assertSame(['held'], $kinds());
+        $this->assertSame(['held'], Notice::of($this->own)->pluck('kind')->all());
+        $this->as($me)->get('/learn/notices')->assertSee('The class will be held after all: Psychology')->assertDontSee('Class cancelled');
+        $this->staff()->post($off, ['day' => '2027-01-12']);
+        $this->assertSame(['off'], $kinds());
+        // A day that is over is nobody's news, and on a holiday it stays off.
+        $this->staff()->post($off, ['day' => '2026-12-29']);
+        $this->staff()->post($off, ['day' => '2026-12-29', 'back' => 1]);
+        $this->assertSame(['off'], $kinds());
+        $this->staff()->post('/staff/lms/routine/holiday', ['from_day' => '2027-01-12', 'name_en' => 'Fog']);
+        $this->staff()->post($off, ['day' => '2027-01-12', 'back' => 1]);
+        $this->assertSame(['off', 'holiday'], $kinds());
+
+        $this->staff()->delete('/staff/lms/routine/holiday/'.Holiday::sole()->id);
+        $this->assertSame(['off', 'workday'], $kinds());
+        $this->as($me)->get('/learn/notices')->assertSee('Not a holiday any more, the classes will be held: Fog');
+    }
+
     public function test_another_teacher_takes_a_class_on_one_day(): void
     {
         $me = $this->trainee(['batch_id' => Batch::named('B.Ed', '2026')->id]);

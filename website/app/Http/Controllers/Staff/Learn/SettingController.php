@@ -22,6 +22,7 @@ use App\Support\Roster;
 use App\Support\Visits;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -43,7 +44,9 @@ class SettingController extends Controller
         $today = Overview::today();
         $missed = $today->where('state', 'missed')->count();
         $unseen = Recording::missing(ClassTime::query())->count();
-        $oldest = (int) $owing->max('oldest');
+        // Of all papers, also in a subject nobody teaches now.
+        $sent = Paper::where('state', 'sent')->min('sent_at');
+        $oldest = $sent ? (int) Carbon::parse($sent)->diffInDays(now()) : 0;
         $old = $owing->firstWhere('oldest', $oldest);
         $since = fn (int $n) => trans_choice(':n day|:n days', $n, ['n' => Local::digits($n)]);
 
@@ -54,12 +57,12 @@ class SettingController extends Controller
                 [__('Trainees this week'), Local::digits($week), __('of :count', ['count' => Local::digits($count)]), 0, $days[1]->values()->all(), route('staff.lms.students')],
                 $this->percent(__('Attendance'), Overview::attendance(), __('No roll call this week'), route('staff.lms.attendance')),
                 $this->percent(__('Work handed in'), Overview::handedIn(), __('Nothing was due this week'), route('staff.lms.tasks')),
-                [__('Papers to mark'), Local::digits($papers), $oldest ? __('The oldest has waited :days', ['days' => $since($oldest)]) : __('Nothing is waiting'), $oldest > 7 ? -1 : 0, [], route('staff.lms.tasks')],
+                [__('Papers to mark'), Local::digits($papers), $oldest ? __('The oldest has waited :days', ['days' => $since($oldest)]) : ($papers ? __('Handed in within a day') : __('Nothing is waiting')), $oldest > 7 ? -1 : 0, [], route('staff.lms.tasks')],
             ],
             'today' => $today,
             'needs' => array_filter([
                 [$missed, 'done', 'r', trans_choice('class without a roll call|classes without a roll call', $missed), null, '#today'],
-                [$papers, 'pen', $oldest > 7 ? 'r' : 'y', trans_choice('paper waits for marks|papers wait for marks', $papers), $oldest ? __('The oldest: :days, :name', ['days' => $since($oldest), 'name' => $old->t('name')]) : null, route('staff.lms.tasks')],
+                [$papers, 'pen', $oldest > 7 ? 'r' : 'y', trans_choice('paper waits for marks|papers wait for marks', $papers), $oldest ? ($old ? __('The oldest: :days, :name', ['days' => $since($oldest), 'name' => $old->t('name')]) : __('The oldest has waited :days', ['days' => $since($oldest)])) : null, route('staff.lms.tasks')],
                 [$unseen, 'film', 'y', trans_choice('class without its recording|classes without their recording', $unseen), __('Online classes of the last :n days', ['n' => Local::digits(Recording::WAITS)]), route('staff.lms.recordings')],
                 [$open, 'chat', 'b', trans_choice('question without an answer|questions without an answer', $open), null, route('staff.lms.questions', ['open' => 1])],
                 [$away->count(), 'people', 'y', trans_choice('trainee worth a call|trainees worth a call', $away->count()), __('Away for long, work not handed in, or often absent'), route('staff.lms.students', ['show' => 'call'])],

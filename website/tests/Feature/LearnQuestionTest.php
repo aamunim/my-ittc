@@ -120,6 +120,13 @@ class LearnQuestionTest extends LearnTestCase
             $task->papers()->create(['student_id' => $one->id, 'first_at' => now()->subDays(9), 'sent_at' => now()->subDays(9)]);
         }
         $this->staff()->get('/staff/lms')->assertOk()->assertSee('কার কী বাকি')->assertSee($this->teacher->name)->assertSee('৯ দিন');
+        // One of today waits too, also where nobody teaches.
+        $task->papers()->update(['sent_at' => now()->subHour()]);
+        $this->get('/staff/lms')->assertSee('এক দিনের মধ্যে জমা পড়েছে')->assertDontSee('কিছু জমে নেই');
+        $task->papers()->update(['sent_at' => now()->subDays(9)]);
+        $this->subject->teachers()->detach();
+        $this->get('/staff/lms')->assertOk()->assertSee('৯ দিন');
+        $this->subject->teachers()->attach($this->teacher);
         $this->fee('lock');
         $this->me->update(['overdue' => 3000, 'overdue_since' => today()->subDays(20)]);
         $this->as($this->me);
