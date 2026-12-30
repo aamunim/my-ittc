@@ -220,6 +220,59 @@ data class IdCardInfo(
 @Serializable
 data class CardAnswer(val card: IdCardInfo)
 
+/**
+ * An exam the student was put on the list of. [state], the first thing in the way of the admit card:
+ * not_allowed, inactive, fee, dues, photo, waiting (for [opensOn]) or open.
+ */
+@Serializable
+data class Exam(
+    val id: String,
+    val name: String,
+    @SerialName("starts_on") val startsOn: String,
+    val subjects: List<String> = emptyList(),
+    @SerialName("routine_url") val routineUrl: String? = null,
+    @SerialName("may_sit") val maySit: Boolean = false,
+    /** Class attendance, in percent; null: not known. */
+    val attendance: Double? = null,
+    @SerialName("opens_on") val opensOn: String,
+    val state: String = "",
+    /** The college lets them sit though something is left. */
+    val allowed: Boolean = false,
+    /** The installment of the exam fee. */
+    @SerialName("installment_id") val installmentId: String? = null,
+    val fee: Double = 0.0,
+    @SerialName("fee_due_on") val feeDueOn: String? = null,
+    @SerialName("need_fee") val needFee: Boolean = true,
+    @SerialName("fee_left") val feeLeft: Double = 0.0,
+    @SerialName("need_dues") val needDues: Boolean = true,
+    /** Other installments due by the first exam day, the oldest on [duesSince]. */
+    @SerialName("dues_left") val duesLeft: Double = 0.0,
+    @SerialName("dues_since") val duesSince: String? = null,
+    @SerialName("need_photo") val needPhoto: Boolean = false,
+    @SerialName("has_photo") val hasPhoto: Boolean = false,
+)
+
+@Serializable
+data class Exams(val exams: List<Exam> = emptyList())
+
+/** What is printed on an admit card. [signature]: the principal's, a data: URL. */
+@Serializable
+data class ExamCard(
+    val exam: String,
+    val subjects: List<String> = emptyList(),
+    @SerialName("card_no") val cardNo: Int = 0,
+    val name: String,
+    @SerialName("student_code") val studentCode: String,
+    val course: String? = null,
+    val batch: String? = null,
+    val session: String? = null,
+    @SerialName("verify_url") val verifyUrl: String? = null,
+    val signature: String? = null,
+)
+
+@Serializable
+data class ExamCardAnswer(val card: ExamCard)
+
 /** One line of the account statement. kind: charge, late_fee, discount, payment or refund. */
 @Serializable
 data class StatementLine(
@@ -256,6 +309,7 @@ data class HomeData(
     val profile: Profile? = null,
     val card: IdCardInfo? = null,
     val helplines: List<Helpline>? = null,
+    val exams: List<Exam>? = null,
 )
 
 /** A number the office put behind the dashboard's Helpline button. */

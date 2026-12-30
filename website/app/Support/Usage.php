@@ -211,7 +211,7 @@ class Usage
             $page = substr($page, 4);
 
             return __('App').': '.(str_starts_with($page, '/') ? self::name($page) : match ($page) {
-                'home' => __('Home'), 'fees' => __('Fees'), 'pay' => __('Paying a fee'), 'receipts' => __('Receipts'), 'profile' => __('Profile'), 'id-card' => __('ID card'), 'statement' => __('Statement'), 'sign-in' => __('Sign in'), default => $page
+                'home' => __('Home'), 'fees' => __('Fees'), 'pay' => __('Paying a fee'), 'receipts' => __('Receipts'), 'profile' => __('Profile'), 'id-card' => __('ID card'), 'statement' => __('Statement'), 'exam' => __('Exam'), 'admit-card' => __('Admit card'), 'sign-in' => __('Sign in'), default => $page
             });
         }
         [$first, $second, $third] = explode('/', trim($page, '/'), 3) + ['', '', ''];

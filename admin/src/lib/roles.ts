@@ -29,6 +29,9 @@ export const CAN = {
   approve: ["super_admin", "accounts"],
   // Cancel a receipt at once, without a second person's approval.
   cancelReceiptNow: ["super_admin"],
+  manageExams: ["super_admin", "accounts"],
+  // Open an admit card though money or a photo is missing.
+  allowExamCard: ["super_admin"],
   manageStaff: ["super_admin"],
   importStudents: ["super_admin", "accounts"],
   manageSettings: ["super_admin"],

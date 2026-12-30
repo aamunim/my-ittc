@@ -53,6 +53,14 @@ class StaffAuth
         return $answer->status() === 401 ? 'expired' : (string) $answer->throw()->json('state');
     }
 
+    /** Is this the token of someone working on the panel now? The database looks at the role, the 2FA and the session. */
+    public function isStaff(string $token): bool
+    {
+        $answer = $this->http($token)->post('/rest/v1/rpc/is_staff', (object) []);
+
+        return ! in_array($answer->status(), [401, 403], true) && $answer->throw()->json() === true;
+    }
+
     public function name(string $token, string $id): ?string
     {
         return $this->http($token)->get('/rest/v1/staff', ['select' => 'full_name', 'user_id' => "eq.$id"])->json('0.full_name');

@@ -1265,6 +1265,53 @@ export type Database = {
           },
         ];
       };
+      exams: {
+        Row: {
+          batch_id: string;
+          classes_from: string | null;
+          created_at: string;
+          created_by: string | null;
+          fee: number;
+          fee_due_on: string | null;
+          id: string;
+          min_attendance: number | null;
+          name: string;
+          need_dues: boolean;
+          need_fee: boolean;
+          need_photo: boolean;
+          opened_at: string | null;
+          opened_by: string | null;
+          opens_before: number;
+          routine_url: string | null;
+          starts_on: string;
+          status: string;
+          subjects: string[];
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      exam_students: {
+        Row: {
+          allowed_at: string | null;
+          allowed_by: string | null;
+          allowed_reason: string | null;
+          attendance: number | null;
+          card_no: number | null;
+          card_seen_at: string | null;
+          decided_at: string | null;
+          decided_by: string | null;
+          exam_id: string;
+          installment_id: string | null;
+          may_sit: boolean | null;
+          reason: string | null;
+          student_id: string;
+          token: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       receipt_paper_checks: {
         Row: {
           checked_at: string;
@@ -2122,6 +2169,17 @@ export type Database = {
       ensure_student_cards: { Args: { p_ids: string[] }; Returns: { student_id: string; serial: number; token: string }[] };
       revoke_student_card: { Args: { p_student_id: string; p_reason: string; p_note?: string }; Returns: number | null };
       uncheck_receipt_paper: { Args: { p_receipt_id: string }; Returns: boolean };
+      save_exam: { Args: { p_id: string | null; p_exam: Json }; Returns: string };
+      refresh_exam_list: { Args: { p_exam_id: string; p_attendance?: Json }; Returns: Json };
+      decide_exam_students: { Args: { p_exam_id: string; p_student_ids: string[]; p_may_sit: boolean | null; p_reason?: string }; Returns: number };
+      accept_exam_suggestions: { Args: { p_exam_id: string }; Returns: number };
+      open_exam: { Args: { p_exam_id: string }; Returns: Json };
+      close_exam: { Args: { p_exam_id: string; p_closed?: boolean }; Returns: undefined };
+      delete_exam: { Args: { p_exam_id: string }; Returns: undefined };
+      allow_exam_card: { Args: { p_exam_id: string; p_student_id: string; p_reason: string | null }; Returns: undefined };
+      exam_list: { Args: Record<PropertyKey, never>; Returns: Json };
+      exam_sheet: { Args: { p_exam_id: string }; Returns: Json };
+      verify_exam_card: { Args: { p_token: string }; Returns: Json };
       verify_card: {
         Args: { p_token: string };
         Returns: { status: string; student_name: string; course: string | null; serial: number; issued_on: string; revoked_on: string | null }[];

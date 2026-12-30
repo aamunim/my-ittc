@@ -28,6 +28,9 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/approvals", get label() {
     return say("Approvals", "অনুমোদন");
   }, icon: "check" },
+      { href: "/exams", get label() {
+    return say("Exams and admit cards", "পরীক্ষা ও প্রবেশপত্র");
+  }, icon: "pen" },
       { href: "/scan", get label() {
     return say("Scanner", "স্ক্যানার");
   }, icon: "scan" },

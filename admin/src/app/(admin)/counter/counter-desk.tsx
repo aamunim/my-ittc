@@ -58,6 +58,8 @@ type Props = {
   studentId: string;
   due: number;
   installments: DeskInstallment[];
+  /** Chosen on the page that sent us here. */
+  firstId?: string;
   moreInstallments: number;
   requestId: string;
   canDiscount: boolean;
@@ -76,6 +78,7 @@ function Desk({
   studentId,
   due,
   installments,
+  firstId,
   moreInstallments,
   requestId,
   canDiscount,
@@ -85,7 +88,7 @@ function Desk({
   const v = state?.values ?? {};
   const e = state?.errors ?? {};
   // "Where it goes first": an installment chosen to be paid before older ones, or none.
-  const [first, setFirstRaw] = useState(v.installment_id ?? "");
+  const [first, setFirstRaw] = useState(v.installment_id ?? firstId ?? "");
   const firstIdx = installments.findIndex((i) => i.id === first);
   const order = useMemo(() => payOrder(installments.length, firstIdx), [installments.length, firstIdx]);
   // Balances in the order money goes in; tiles stay in date order.

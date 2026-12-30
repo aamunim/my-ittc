@@ -27,6 +27,13 @@ fun statementNote(l: StatementLine, say: (String) -> String = { it }): String = 
 fun statementFileName(roll: String): String =
     "Statement-" + roll.replace(Regex("[^A-Za-z0-9._-]"), "-").take(60) + ".pdf"
 
+/** 7 -> "0007". */
+fun cardNumber(n: Int): String = n.toString().padStart(4, '0')
+
+/** "AdmitCard-ITTC-0001.pdf". */
+fun admitFileName(roll: String): String =
+    "AdmitCard-" + roll.replace(Regex("[^A-Za-z0-9._-]"), "-").take(60) + ".pdf"
+
 /** "IDCard-ITTC-0001.png". */
 fun cardFileName(roll: String): String =
     "IDCard-" + roll.replace(Regex("[^A-Za-z0-9._-]"), "-").take(60) + ".png"

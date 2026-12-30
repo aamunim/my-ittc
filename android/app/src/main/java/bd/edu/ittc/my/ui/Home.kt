@@ -121,6 +121,8 @@ fun HomeScreen(s: Screen.Home, vm: AppViewModel) {
                 Page.IdCard -> IdCardPage(s, vm)
                 Page.Statement -> StatementPage(s, vm)
                 Page.Learn -> AcademicPage(s, vm)
+                Page.Exam -> ExamPage(s, vm)
+                Page.ExamCard -> AdmitCardPage(s, vm)
             }
             Menu(s.page, Modifier.align(Alignment.BottomCenter), vm::showPage)
         }
@@ -138,8 +140,12 @@ private fun Menu(page: Page, modifier: Modifier, onOpen: (Page) -> Unit) = FootM
         Foot(Page.IdCard.name, AppIcons.IdCard, say("ID card")),
         Foot(Page.Profile.name, AppIcons.Person, say("Profile")),
     ),
-    // The statement is opened from the fees.
-    (if (page == Page.Statement) Page.Fees else page).name, modifier,
+    // The statement is opened from the fees, an exam from the dashboard.
+    when (page) {
+        Page.Statement -> Page.Fees
+        Page.Exam, Page.ExamCard -> Page.Dashboard
+        else -> page
+    }.name, modifier,
 ) { onOpen(Page.valueOf(it)) }
 
 /** The helpline, on every page of the app's own. */
@@ -217,6 +223,7 @@ private fun Dashboard(s: Screen.Home, vm: AppViewModel) {
             Column(Modifier.fillMaxWidth().padding(horizontal = Edge).navigationBarsPadding()) {
                 if (s.error != null) Box(Modifier.padding(top = 14.dp)) { ErrorText(s.error) }
                 if (s.stale && (!s.loading || s.error != null)) Text(savedText(s), color = c.onSurfaceVariant, fontSize = 12.5.sp, modifier = Modifier.padding(top = 10.dp))
+                ExamTiles(s, vm::openExam)
                 Heading(say("Do these first"))
                 ToDo(s, today, leaf, vm)
                 TodaysClasses(s, today, shut, old, leaf, vm)

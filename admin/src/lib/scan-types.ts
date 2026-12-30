@@ -67,7 +67,7 @@ export type ScanReceipt = {
 };
 
 export type ScanResult =
-  | { type: "student"; via: "card" | "code"; student: ScanStudent; card: ScanCard | null }
+  | { type: "student"; via: "card" | "code" | "exam"; student: ScanStudent; card: ScanCard | null; exam?: string }
   | { type: "receipt"; receipt: ScanReceipt }
   | { type: "foreign"; what: "card" | "receipt" | "link"; host: string }
   | { type: "fake_card" }

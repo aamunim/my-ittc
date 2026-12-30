@@ -12,9 +12,10 @@ const PUBLIC_PATHS = [
   "/verify",
   "/pay",
   "/c",
+  "/e",
 ];
 // Of those, the pages for students and the public: open from anywhere, even with the IP list on.
-const OPEN_EVERYWHERE = ["/verify", "/pay", "/c"];
+const OPEN_EVERYWHERE = ["/verify", "/pay", "/c", "/e"];
 
 function under(pathname: string, list: string[]): boolean {
   return list.some((p) => pathname === p || pathname.startsWith(`${p}/`));

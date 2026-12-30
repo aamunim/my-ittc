@@ -26,7 +26,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
-/** Tells of a fee by a notification: before its day, on it, and once a week while it is overdue. The phone asks the server itself, a few times a day. */
+/** Tells of a fee by a notification: before its day, on it, and once a week while it is overdue; and of an exam and its admit card. The phone asks the server itself, a few times a day. */
 class DueWatch(private val context: Context) {
     private val prefs = context.getSharedPreferences("due", Context.MODE_PRIVATE)
 
@@ -45,7 +45,7 @@ class DueWatch(private val context: Context) {
         prefs.edit { clear() }
     }
 
-    /** Shows it, unless this very one was shown. [name] when the phone has more than one student. */
+    /** Shows it, unless this very one was shown. [studentId] is followed by the exam's id for an exam's news. [name] when the phone has more than one student. */
     fun show(studentId: String, name: String?, news: DueNews) {
         if (prefs.getString(studentId, null) == news.key) return
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
@@ -90,7 +90,17 @@ class DueWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
                 // The next time asks again.
                 continue
             }
-            dueNews(fees)?.let { app.due.show(one.id, one.fullName.takeIf { students.size > 1 }, it) }
+            val name = one.fullName.takeIf { students.size > 1 }
+            dueNews(fees)?.let { app.due.show(one.id, name, it) }
+            val exams = try {
+                app.auth.call { app.api.exams(it, one.id) }
+            } catch (_: SignedOut) {
+                app.due.stop()
+                return Result.success()
+            } catch (_: ApiException) {
+                continue
+            }
+            exams.forEach { exam -> examNews(exam, fees.today)?.let { app.due.show("${one.id}/${exam.id}", name, it) } }
         }
         return Result.success()
     }

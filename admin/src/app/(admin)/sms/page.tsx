@@ -9,11 +9,13 @@ import {
   inputClass,
 } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
-import { bnDateTime, bnNumber } from "@/lib/format";
+import { examReminder, owing } from "@/lib/exams";
+import { bnDate, bnDateTime, bnNumber, taka } from "@/lib/format";
 import { CAN } from "@/lib/roles";
 import { SMS_STATUS } from "@/lib/sms";
 import { createClient } from "@/lib/supabase/server";
 import { say } from "@/lib/say";
+import { loadExam } from "../exams/load";
 import { RetryBatch, SmsComposer, type Row } from "./sms-composer";
 
 export function generateMetadata() {
@@ -57,6 +59,10 @@ export default async function SmsPage({
       ? sp.student
       : undefined;
 
+  // Those an exam's page sent here: they may sit but their admit card waits for money.
+  const exam = typeof sp.exam === "string" ? await loadExam(sp.exam) : null;
+  const late = exam ? new Set(owing(exam.students).map((x) => x.id)) : null;
+
   const supabase = await createClient();
   const [settings, report, courses, batches, history] = await Promise.all([
     supabase
@@ -89,6 +95,11 @@ export default async function SmsPage({
     (r) => Number(r.balance) > 0,
   );
   if (studentId) dues = dues.filter((r) => r.id === studentId);
+
+  if (late) dues = dues.filter((r) => late.has(r.id));
+  const template = exam
+    ? examReminder({ name: exam.exam.name, starts: bnDate(exam.exam.starts_on), due: bnDate(exam.exam.fee_due_on && exam.exam.fee_due_on >= exam.today ? exam.exam.fee_due_on : exam.exam.opens_on >= exam.today ? exam.exam.opens_on : exam.exam.starts_on), fee: Number(exam.exam.fee) ? taka(exam.exam.fee).replace("৳", say("Tk ", "৳")) : null })
+    : s.sms_template;
 
   // Last reminder per student, from the history already loaded.
   const lastSms = new Map<string, string>();
@@ -203,12 +214,21 @@ export default async function SmsPage({
         >
           {say("Show", "দেখুন")}
         </button>
-        {studentId || g || overdueOnly ? (
+        {studentId || g || overdueOnly || exam ? (
           <Link href="/sms" className={`${btn.link} text-sm`}>
             {say("Everyone", "সবাই")}
           </Link>
         ) : null}
       </form>
+
+      {exam ? (
+        <Notice>
+          {say(`For ${exam.exam.name}: those who may sit but owe the exam fee or older dues.`, `${exam.exam.name}: যারা বসতে পারবে কিন্তু পরীক্ষার ফি বা আগের বকেয়া বাকি।`)}{" "}
+          <Link href={`/exams/${exam.exam.id}`} className={btn.link}>
+            {say("Back to the exam", "পরীক্ষায় ফিরুন")}
+          </Link>
+        </Notice>
+      ) : null}
 
       {rows.length === 0 ? (
         <EmptyState art="done" title={say("Nobody owes anything", "কারো কাছে বকেয়া নেই")}>
@@ -216,9 +236,9 @@ export default async function SmsPage({
         </EmptyState>
       ) : s.sms_enabled ? (
         <SmsComposer
-          key={`${g}|${overdueOnly}|${studentId ?? ""}`}
+          key={`${exam?.exam.id ?? ""}|${g}|${overdueOnly}|${studentId ?? ""}`}
           rows={rows}
-          defaultTemplate={s.sms_template}
+          defaultTemplate={template}
           institution={s.institution_name_bn}
         />
       ) : null}

@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bd.edu.ittc.my.api.ApiClient
 import bd.edu.ittc.my.api.ApiException
+import bd.edu.ittc.my.api.Exam
+import bd.edu.ittc.my.api.ExamCard
 import bd.edu.ittc.my.api.Fees
 import bd.edu.ittc.my.api.Helpline
 import bd.edu.ittc.my.api.HomeData
@@ -71,7 +73,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 
 /** Which screen, and what it shows. */
-enum class Page { Dashboard, Learn, Fees, Profile, IdCard, Statement }
+enum class Page { Dashboard, Learn, Fees, Profile, IdCard, Statement, Exam, ExamCard }
 
 /** A screen's name in the website's report; null: nothing to count. */
 fun pageOf(screen: Screen, learn: List<String>, staff: List<String>): String? = when (screen) {
@@ -87,6 +89,8 @@ fun pageOf(screen: Screen, learn: List<String>, staff: List<String>): String? = 
         Page.Profile -> "profile"
         Page.IdCard -> "id-card"
         Page.Statement -> "statement"
+        Page.Exam -> "exam"
+        Page.ExamCard -> "admit-card"
     }
     else -> "sign-in"
 }?.take(300)
@@ -235,6 +239,11 @@ sealed interface Screen {
         val photo: Photo? = null,
         val card: IdCardInfo? = null,
         val statement: Statement? = null,
+        /** The exams they were put on the list of, the next one first. */
+        val exams: List<Exam> = emptyList(),
+        /** The exam of the open page, and its admit card. */
+        val examId: String? = null,
+        val examCard: ExamCard? = null,
         val pageLoading: Boolean = false,
         val pageError: String? = null,
         /** [fees] are the copy kept on the phone: the server has not answered yet. No paying. */
@@ -885,6 +894,7 @@ class AppViewModel(
                     profile = answer.profile ?: it.profile,
                     card = answer.card ?: it.card,
                     helplines = answer.helplines ?: it.helplines,
+                    exams = answer.exams ?: it.exams,
                 )
             } else {
                 it
@@ -948,6 +958,7 @@ class AppViewModel(
                 profile = home.profile,
                 card = home.card,
                 helplines = home.helplines,
+                exams = home.exams,
                 learn = home.learn,
                 photoTag = home.photo?.tag,
                 photo = home.photo?.let { Base64.getEncoder().encodeToString(it.bytes) },
@@ -1245,6 +1256,7 @@ class AppViewModel(
             profile = kept.profile,
             card = kept.card,
             helplines = kept.helplines,
+            exams = kept.exams,
             learn = kept.learn,
             photo = photo,
         )
@@ -1305,7 +1317,28 @@ class AppViewModel(
         _screen.update { if (it is Screen.Home) it.copy(page = page, notice = null, pageError = null) else it }
         if (page == Page.Dashboard) askLearn()
         if (page == Page.Learn && (_screen.value as? Screen.Home)?.learn == true) academic?.again()
-        if (page == Page.Profile || page == Page.IdCard || page == Page.Statement) loadPage()
+        if (page == Page.Profile || page == Page.IdCard || page == Page.Statement || page == Page.ExamCard) loadPage()
+    }
+
+    /** From the dashboard: what is left for the admit card of an exam. */
+    fun openExam(id: String) {
+        _screen.update { if (it is Screen.Home) it.copy(examId = id, examCard = it.examCard.takeIf { _ -> it.examId == id }) else it }
+        showPage(Page.Exam)
+        val s = _screen.value as? Screen.Home ?: return
+        viewModelScope.launch { loadExams(s.student.id) }
+    }
+
+    /** The exams as they stand now, quietly: what was shown stays when they cannot be read. */
+    private suspend fun loadExams(id: String) {
+        try {
+            val list = auth.call { api.exams(it, id) }
+            _screen.update { if (it is Screen.Home && it.student.id == id) it.copy(exams = list) else it }
+            keep()
+        } catch (_: SignedOut) {
+            _screen.value = signInScreen()
+        } catch (_: ApiException) {
+            // A server from before the exams, or no network.
+        }
     }
 
     fun noticeShown() = _screen.update { if (it is Screen.Home) it.copy(notice = null) else it }
@@ -1317,12 +1350,29 @@ class AppViewModel(
     fun loadPage() {
         val s = _screen.value as? Screen.Home ?: return
         val page = s.page
-        if (page != Page.Profile && page != Page.IdCard && page != Page.Statement) return
+        // The exam's page shows the fees' news too: all of it is asked again.
+        if (page == Page.Exam) return loadFees()
+        if (page != Page.Profile && page != Page.IdCard && page != Page.Statement && page != Page.ExamCard) return
+        val exam = s.examId
+        if (page == Page.ExamCard && exam == null) return
         val id = s.student.id
         // What went wrong before stays written until the answer: the page does not jump.
         _screen.value = s.copy(pageLoading = true)
         viewModelScope.launch {
             try {
+                val admit = if (page == Page.ExamCard && exam != null) {
+                    try {
+                        auth.call { api.examCard(it, id, exam) }
+                    } catch (e: ApiException) {
+                        if (e.code != "not_found") throw e
+                        // It shut again: the exam's page says what is left.
+                        _screen.update { if (it is Screen.Home && it.student.id == id && it.page == Page.ExamCard) it.copy(page = Page.Exam, examCard = null, pageLoading = false) else it }
+                        loadExams(id)
+                        return@launch
+                    }
+                } else {
+                    null
+                }
                 val (profile, card, statement) = coroutineScope {
                     val p = async { auth.call { api.profile(it, id) } }
                     val c = if (page == Page.IdCard) async { auth.call { api.idCard(it, id) } } else null
@@ -1337,6 +1387,7 @@ class AppViewModel(
                             photo = photo,
                             card = card ?: it.card,
                             statement = statement ?: it.statement,
+                            examCard = if (admit != null && it.examId == exam) admit else it.examCard,
                             pageLoading = false,
                             pageError = null,
                         )
@@ -1366,6 +1417,8 @@ class AppViewModel(
                 val fees = auth.call { api.fees(it, s.student.id) }
                 _screen.update { if (it is Screen.Home && it.student.id == s.student.id) it.copy(fees = fees, loading = false, error = null, stale = false, feesAt = now()) else it }
                 keep()
+                // After the fees: asking for them settles a payment made just now.
+                loadExams(s.student.id)
             } catch (_: SignedOut) {
                 _screen.value = signInScreen()
             } catch (e: ApiException) {
@@ -1389,6 +1442,12 @@ class AppViewModel(
         if (home.stale) return
         if (payOptions(fees).isEmpty()) return
         _screen.value = Screen.Pay(home = home.copy(notice = null), fees = fees)
+    }
+
+    /** What is left for an exam's card, chosen already on the pay screen. */
+    fun openPay(exam: Exam) {
+        openPay()
+        _screen.update { if (it is Screen.Pay) payFor(exam, payOptions(it.fees)).let { (n, other) -> it.copy(choice = n, other = other) } else it }
     }
 
     fun onPayChoice(index: Int) = _screen.update { if (it is Screen.Pay) it.copy(choice = index, error = null) else it }
@@ -1516,7 +1575,7 @@ class AppViewModel(
     fun closeResult() {
         val s = _screen.value as? Screen.PayResult ?: return
         checking?.cancel()
-        _screen.value = s.home.copy(page = Page.Dashboard)
+        _screen.value = s.home.copy(page = if (s.home.page == Page.Exam) Page.Exam else Page.Dashboard)
         loadFees()
     }
 
