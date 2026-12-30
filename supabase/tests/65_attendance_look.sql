@@ -14,9 +14,9 @@ grant select on p to public;
 create temp table o as select d::date as day, public._attendance_off(d::date) is not null as off from n, generate_series(m1::timestamp, today, interval '1 day') d;
 grant select on o to public;
 
--- L1 and L2 come every day until yesterday: at 08:50, on the 12th of last month late. L3 came four times lately.
+-- L1 and L2 come every day until yesterday: at 08:50, on the 12th of last month late, on a holiday in the afternoon. L3 came four times lately.
 insert into public.attendance_punches (device_no, at, button)
-  select 'l' || i, d + case when d::date = m1 + 11 then time '09:40' else time '08:50' end, 'in'
+  select 'l' || i, d + case when d::date = m1 + 11 then time '09:40' when d::date in (select day from o where off) then time '14:50' else time '08:50' end, 'in'
   from n, generate_series(1, 2) i, generate_series(m1::timestamp, today - interval '1 day', interval '1 day') d
   union all select 'l3', today - i + time '08:30', 'in' from n, generate_series(1, 4) i;
 

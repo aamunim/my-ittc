@@ -90,6 +90,24 @@ select tests.eq(public.sms_batch_allowed((select (j ->> 'batch_id')::uuid from t
 select tests.eq((public.sms_batch_left((select (j ->> 'batch_id')::uuid from t_q)) ->> 'queued')::int, 1, 'one left');
 select tests.logout();
 
+-- One that is out of date is not sent again: money moved since, or it is some days old.
+update public.sms_messages set status = 'failed' where id = (select id from t_claim);
+update public.sms_messages set created_at = now() - interval '3 days' where id = (select id from t_claim);
+select tests.login('00000000-0000-0000-0000-0000000000a3');
+select tests.eq(public.sms_retry((select (j ->> 'batch_id')::uuid from t_q)), 0, 'three days old');
+select tests.logout();
+select tests.eq((select status || '|' || provider_response from public.sms_messages where id = (select id from t_claim)),
+  'failed|Not sent: out of date. Write a new reminder.', 'and it says why');
+update public.sms_messages set provider_response = 'no', created_at = (select max(l.created_at) from public.ledger_entries l
+  where l.student_id = sms_messages.student_id) - interval '1 second' where id = (select id from t_claim);
+select tests.login('00000000-0000-0000-0000-0000000000a3');
+select tests.eq(public.sms_retry((select (j ->> 'batch_id')::uuid from t_q)), 0, 'the dues have changed');
+select tests.logout();
+update public.sms_messages set provider_response = 'no', status = 'failed', created_at = now() where id = (select id from t_claim);
+select tests.login('00000000-0000-0000-0000-0000000000a3');
+select tests.eq(public.sms_retry((select (j ->> 'batch_id')::uuid from t_q)), 1, 'a fresh one goes');
+select tests.logout();
+
 -- A test message, super admin only.
 select tests.login('00000000-0000-0000-0000-0000000000a1');
 select tests.throws($$select public.queue_test_sms('12345', 'hello')$$, 'invalid_phone', 'a real number');
