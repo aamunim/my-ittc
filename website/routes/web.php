@@ -193,6 +193,8 @@ Route::middleware(['web', AnswerApp::class.':app'])->prefix('staff')->group(func
             Route::get('trainees', [LearnPeopleController::class, 'students'])->name('students');
             Route::post('trainees/fetch', [LearnPeopleController::class, 'fetch'])->name('students.fetch');
             Route::post('trainees/bulk', [LearnPeopleController::class, 'bulk'])->name('students.bulk');
+            Route::get('trainees/gone', [LearnPeopleController::class, 'gone'])->name('students.gone');
+            Route::delete('trainees/gone', [LearnPeopleController::class, 'dropGone']);
             Route::get('trainees/{student}', [LearnPeopleController::class, 'student'])->name('student');
             Route::put('trainees/{student}', [LearnPeopleController::class, 'exempt'])->name('students.exempt');
             Route::get('attendance', [StaffAttendanceController::class, 'index'])->name('attendance');

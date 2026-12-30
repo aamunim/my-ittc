@@ -15,6 +15,7 @@ use App\Models\Learn\Task;
 use App\Models\Learn\Teacher;
 use App\Support\Gradebook;
 use App\Support\Learn;
+use App\Support\LearnGone;
 use App\Support\LearnSync;
 use App\Support\Local;
 use App\Support\Panel;
@@ -120,6 +121,50 @@ class PeopleController extends Controller
         Learn::save('fetched_at', now()->toDateTimeString());
 
         return back()->with($count ? 'ok' : 'notice', $count ? trans_choice(':count trainee came with the name, batch and fees.|:count trainees came with their names, batches and fees.', $count, ['count' => Local::digits($count)]) : __('No active trainees were found in MY ITTC. See whether your account may see the list of students.'));
+    }
+
+    /** Trainees and batches MY ITTC no longer has, to look at before deleting them. */
+    public function gone(Request $request, StaffAuth $auth): View|RedirectResponse
+    {
+        $gone = $this->findGone($request, $auth);
+
+        return is_string($gone) ? redirect()->route('staff.lms.students')->with('notice', $gone) : view('staff.lms.gone', $gone);
+    }
+
+    /** Deletes them, some at a time. Asked of MY ITTC again, and only if it is the same as what was shown. */
+    public function dropGone(Request $request, StaffAuth $auth): RedirectResponse
+    {
+        $data = $request->validate(['students' => 'required|integer', 'batches' => 'required|integer']);
+        set_time_limit(300);
+        $gone = $this->findGone($request, $auth);
+        if (is_string($gone)) {
+            return redirect()->route('staff.lms.students')->with('notice', $gone);
+        }
+        [$students, $batches] = [$gone['students'], $gone['batches']];
+        if ([$students->count(), $batches->count()] !== [(int) $data['students'], (int) $data['batches']]) {
+            return back()->with('notice', __('The list has changed meanwhile. Look at it again.'));
+        }
+        $now = $students->take(LearnGone::MOST);
+        $more = $students->count() - $now->count();
+        // The batches go with the last trainees.
+        $batches = $more ? $batches->take(0) : $batches;
+        LearnGone::drop($now, $batches);
+        Activity::log('deleted', __('LMS: :n trainees and :b batches that MY ITTC does not have', ['n' => $now->count(), 'b' => $batches->count()]));
+        $said = __('Deleted: :n trainees and :b batches. They are in the trash for 30 days.', ['n' => Local::digits($now->count()), 'b' => Local::digits($batches->count())]);
+
+        return $more ? back()->with('ok', $said.' '.__(':n are left: press the button again.', ['n' => Local::digits($more)])) : redirect()->route('staff.lms.students')->with('ok', $said);
+    }
+
+    /** What is gone, or why that cannot be said. */
+    private function findGone(Request $request, StaffAuth $auth): array|string
+    {
+        try {
+            return LearnGone::find($auth, $request->session()->get('staff')['access_token']) ?? __('MY ITTC does not show you its trainees. Sign in again and try once more.');
+        } catch (ConnectionException|RequestException $e) {
+            report($e);
+
+            return __('MY ITTC could not be reached. Try again in a little while.');
+        }
     }
 
     public function exempt(Request $request, Student $student): RedirectResponse

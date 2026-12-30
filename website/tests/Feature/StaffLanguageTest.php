@@ -9,6 +9,7 @@ use App\Models\Learn\ClassTime;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Task;
 use App\Support\Panel;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 
 /** Staff only opens in English: no Bangla but what staff have written themselves. */
@@ -38,6 +39,8 @@ class StaffLanguageTest extends LearnTestCase
         $task->papers()->create(['student_id' => $trainee->id, 'state' => 'sent', 'sent_at' => now(), 'first_at' => now()]);
         $pages = $pages->concat(["/staff/lms/subjects/$subject->id", "/staff/lms/subjects/$subject->id/about", "/staff/lms/subjects/$subject->id/copy", "/staff/lms/subjects/$subject->id/shown", "/staff/lms/subjects/$subject->id/progress", "/staff/lms/tasks/form?from=$task->id", "/staff/lms/routine/class/$class->id", "/staff/lms/teachers/$teacher->id", "/staff/lms/teachers/$teacher->id/away", "/staff/lms/teachers/$teacher->id/hand-over", "/staff/lms/tasks/form/$task->id", "/staff/lms/bank/$subject->id", "/staff/lms/quiz?subject=$subject->id", "/staff/lms/grades?subject=$subject->id&batch=$batch->id"]);
 
+        // MY ITTC, for the page of those it no longer has.
+        Http::fake(['*/rpc/is_staff' => Http::response('true', 200, ['Content-Type' => 'application/json']), 'accounts.test/rest/v1/*' => Http::response([])]);
         $this->assertGreaterThan(50, $pages->count());
         foreach ($pages as $page) {
             $html = $this->staff()->get($page)->baseResponse;

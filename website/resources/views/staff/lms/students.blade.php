@@ -48,4 +48,5 @@
             <form id="bulk" class="bulk" method="post" action="{{ route('staff.lms.students.bulk') }}" hidden>@csrf<b></b><button class="btn" name="do" value="exempt">{{ __('Exempt from the fee rule') }}</button><button class="btn" name="do" value="end">{{ __('End exemption') }}</button><button class="btn" name="do" value="excel">Excel</button></form>
         @endif
     @endif
+    <p style="margin-top:24px"><a href="{{ route('staff.lms.students.gone') }}">{{ __('Delete those who are not in MY ITTC any more') }}</a></p>
 @endsection
