@@ -15,6 +15,7 @@ use App\Support\Local;
 use App\Support\Site;
 use App\Support\Video;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -187,10 +188,11 @@ class SiteTest extends TestCase
         Learn::save('state', 'on');
         $this->app->forgetScopedInstances();
         config(['site.supabase_url' => 'https://accounts.test', 'site.supabase_key' => 'anon']);
+        Http::preventStrayRequests();
         foreach (['/search', '/bn/search', '/notices', '/faq'] as $page) {
             $this->get("$page?q[]=x&category[a][b]=y&page[]=2")->assertOk();
         }
-        foreach (['/contact' => 'name', '/staff/login' => 'email', '/learn/login' => 'phone', '/teachers/login' => 'phone'] as $page => $field) {
+        foreach (['/contact' => 'name', '/staff/login' => 'email', '/learn/login' => 'who', '/teachers/login' => 'phone'] as $page => $field) {
             $this->from($page)->post($page, [$field => ['x']])->assertRedirect($page)->assertSessionHasErrors();
             $this->get($page)->assertOk();
         }
