@@ -1,4 +1,5 @@
 import type { Database } from "@/lib/database.types";
+import { parseDate } from "@/lib/money";
 import { normalizeBdPhone } from "@/lib/phone";
 import { say } from "@/lib/say";
 
@@ -66,7 +67,7 @@ export function parseStudentForm(
   if (batch_id && !course_id) errors.batch_id = say("Choose the course before the batch.", "ব্যাচের আগে কোর্স বাছুন।");
 
   const admitted_on = text(formData, "admitted_on") || null;
-  if (admitted_on && (!/^\d{4}-\d{2}-\d{2}$/.test(admitted_on) || Number.isNaN(Date.parse(admitted_on))))
+  if (admitted_on && !parseDate(admitted_on))
     errors.admitted_on = say("Enter a correct date.", "সঠিক তারিখ দিন।");
 
   const blood_group = text(formData, "blood_group").toUpperCase() || null;

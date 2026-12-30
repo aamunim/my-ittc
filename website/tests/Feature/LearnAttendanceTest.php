@@ -37,6 +37,16 @@ class LearnAttendanceTest extends LearnTestCase
         $this->class = ClassTime::create(['subject_id' => $this->subject->id, 'batch_id' => $batch->id, 'weekday' => today()->dayOfWeek, 'starts_at' => '09:30', 'ends_at' => '10:20']);
     }
 
+    public function test_a_wrong_day_in_the_address_does_not_go_round_in_circles(): void
+    {
+        foreach (['attendance?batch=1&month=-1' => 'attendance?batch=1', 'attendance?from=x&to=y' => 'attendance', 'log?day=-1&q=a' => 'log?q=a'] as $asked => $opened) {
+            $this->staff()->get("/staff/lms/$asked")->assertRedirect("/staff/lms/$opened")->assertSessionHasErrors();
+            $this->staff()->get("/staff/lms/$opened")->assertOk();
+        }
+        $this->staff()->get('/staff/lms/portfolios')->assertRedirect('/staff/lms/schools');
+        $this->staff()->get('/staff/lms/portfolios?batch=x')->assertRedirect('/staff/lms/portfolios');
+    }
+
     public function test_a_teacher_calls_the_roll(): void
     {
         $day = today()->toDateString();

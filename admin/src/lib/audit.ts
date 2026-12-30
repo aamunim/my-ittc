@@ -4,6 +4,7 @@ import { APPROVAL_STATUS } from "@/lib/approvals";
 import { EXAM_STATUS } from "@/lib/exams";
 import { bnDateTime, bnNumber } from "@/lib/format";
 import { APPROVAL_KIND_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
+import { parseDate } from "@/lib/money";
 import { ROLE_NAMES, type StaffRole } from "@/lib/roles";
 import { say } from "@/lib/say";
 
@@ -893,13 +894,12 @@ export type AuditFilters = {
   receipt: string;
   page: number;
 };
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function readAuditFilters(sp: Record<string, string | string[] | undefined>, today: string): AuditFilters {
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
-  const from = DATE.test(one("from")) ? one("from") : "";
-  const to = DATE.test(one("to")) ? one("to") : "";
+  const from = parseDate(one("from")) ?? "";
+  const to = parseDate(one("to")) ?? "";
   const actor = one("actor") === "system" || UUID.test(one("actor")) ? one("actor") : "";
   const page = Math.min(Math.max(Number.parseInt(one("page"), 10) || 1, 1), 1000);
   return {

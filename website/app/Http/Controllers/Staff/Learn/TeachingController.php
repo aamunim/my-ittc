@@ -117,8 +117,11 @@ class TeachingController extends Controller
     }
 
     /** All portfolios of a batch or a school, one after another, to print or keep as one PDF. */
-    public function portfolios(Request $request): View
+    public function portfolios(Request $request): View|RedirectResponse
     {
+        if (! $request->hasAny('batch', 'school')) {
+            return to_route('staff.lms.schools');
+        }
         $data = $request->validate(['batch' => 'required_without:school|integer', 'school' => 'integer']);
         $key = isset($data['batch']) ? 'batch' : 'school';
         $all = Student::where('is_active', true)->where("{$key}_id", $data[$key])->has('taught')->with(['batch', 'school', 'taught' => fn ($q) => $q->with('school', 'teacher')->orderBy('day')->orderBy('id')])->orderBy('code')->get();
