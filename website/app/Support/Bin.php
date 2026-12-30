@@ -230,6 +230,7 @@ class Bin
             'subject' => ['book', __('Subject')], 'chapter' => ['stack', __('Chapter')], 'lesson' => ['book', __('Lesson')], 'material' => ['folder', __('Material')], 'task' => ['pen', __('Assignment')],
             'quiz' => ['quiz', __('Quiz')], 'bank' => ['quiz', __('Question of the bank')], 'question' => ['chat', __('Question')], 'answer' => ['chat', __('Answer')], 'faq' => ['chat', __('Common question')],
             'school' => ['pulse', __('School')], 'class' => ['calendar', __('Class')], 'holiday' => ['calendar', __('Holiday')], 'recording' => ['film', __('Class recording')], 'post' => ['bell', __('Notice')],
+            'trainee' => ['people', __('Trainee')], 'batch' => ['people', __('Batch')], 'call' => ['calendar', __('Attendance')],
             'repo-class' => ['folder', __("Class of the teachers' repository")], 'repo-file' => ['folder', __("File of the teachers' repository")], 'repo-version' => ['folder', __('Earlier version of a file')], default => ['bin', $kind],
         };
     }
