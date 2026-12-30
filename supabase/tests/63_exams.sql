@@ -113,4 +113,17 @@ select public.delete_exam(tests.id('exam3'));
 select tests.eq((select count(*) from public.exam_students where exam_id = tests.id('exam3')), 0::bigint, 'a draft goes with its list');
 select tests.logout();
 
+-- Who left the batch before getting a card comes off the list, and is not charged.
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+insert into public.batches (id, course_id, name) values ('00000000-0000-0000-0000-000000006302', '00000000-0000-0000-0000-000000006300', 'E-2');
+select tests.keep('exam4', public.save_exam(null, pg_temp.exam(9, '{"min_attendance": null}')));
+update public.students set batch_id = '00000000-0000-0000-0000-000000006302' where id = pg_temp.st(4);
+select tests.eq(public.accept_exam_suggestions(tests.id('exam4')), 3, 'no yes to one who moved');
+update public.students set batch_id = '00000000-0000-0000-0000-000000006302' where id = pg_temp.st(3);
+select tests.eq(public.open_exam(tests.id('exam4')), '{"may_sit": 2, "charged": 2}', 'nor a fee for one who moved after the yes');
+update public.students set batch_id = '00000000-0000-0000-0000-000000006302' where id = pg_temp.st(2);
+select tests.eq((public.refresh_exam_list(tests.id('exam4')) ->> 'added')::integer, 0, 'the list again');
+select tests.eq((select array_agg(student_id order by student_id) from public.exam_students where exam_id = tests.id('exam4')), array[pg_temp.st(1), pg_temp.st(2)], 'who has a card stays');
+select tests.logout();
+
 \echo '63_exams: ok'
