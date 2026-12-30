@@ -3,6 +3,7 @@ import Link from "next/link";
 import { btn, inputClass } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
 import { bnDate, todayDhaka } from "@/lib/format";
+import { parseDate } from "@/lib/money";
 import type { PaperRow } from "@/lib/paper-check";
 import { CAN, can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
@@ -14,14 +15,13 @@ export function generateMetadata(): Metadata {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export default async function PapersPage({ searchParams }: PageProps<"/counter/papers">) {
   const staff = await requireRole(CAN.takePayment);
   const everyone = can(staff.role, "approve");
   const sp = await searchParams;
   const today = todayDhaka();
-  const day = typeof sp.day === "string" && DAY.test(sp.day) && sp.day <= today ? sp.day : today;
+  const day = typeof sp.day === "string" && parseDate(sp.day) && sp.day <= today ? sp.day : today;
   // Accounts and super admin can check anyone's papers; others their own.
   const who = everyone && typeof sp.staff === "string" && UUID.test(sp.staff) ? sp.staff : staff.id;
   const from = `${day}T00:00:00+06:00`;

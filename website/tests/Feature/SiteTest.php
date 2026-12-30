@@ -10,6 +10,7 @@ use App\Models\Page;
 use App\Models\Person;
 use App\Models\Setting;
 use App\Support\Html;
+use App\Support\Learn;
 use App\Support\Local;
 use App\Support\Site;
 use App\Support\Video;
@@ -179,6 +180,19 @@ class SiteTest extends TestCase
         Page::where('slug', 'history')->update(['is_published' => false]);
         $this->get('/history')->assertNotFound();
         $this->get('/')->assertDontSee('কলেজের ইতিহাস');
+    }
+
+    public function test_a_list_in_the_place_of_a_text_breaks_no_page(): void
+    {
+        Learn::save('state', 'on');
+        $this->app->forgetScopedInstances();
+        foreach (['/search', '/bn/search', '/notices', '/faq'] as $page) {
+            $this->get("$page?q[]=x&category[a][b]=y&page[]=2")->assertOk();
+        }
+        foreach (['/contact' => 'name', '/staff/login' => 'email', '/learn/login' => 'phone', '/teachers/login' => 'phone'] as $page => $field) {
+            $this->from($page)->post($page, [$field => ['x']])->assertRedirect($page)->assertSessionHasErrors();
+            $this->get($page)->assertOk();
+        }
     }
 
     public function test_search_treats_wildcards_as_letters(): void

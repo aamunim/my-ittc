@@ -67,6 +67,8 @@ group("filters", () => {
   it("keeps only valid values", () => {
     const f = readAuditFilters({ from: "2026-12-01", to: "bad", actor: "system", group: "staff", action: "DROP", page: "0", student: "x" }, "2026-12-16");
     expect(f).toEqual({ from: "2026-12-01", to: "", actor: "system", group: "staff", action: "", student: "", receipt: "", page: 1 });
+    // A day that is in no calendar.
+    expect(readAuditFilters({ from: "2026-02-31" }, "2026-12-16").from).toBe("");
     expect(readAuditFilters({ group: "toString" }, "2026-12-16").group).toBe("");
     expect(nextDay("2026-12-31")).toBe("2027-01-01");
   });
