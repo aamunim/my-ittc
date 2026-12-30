@@ -65,7 +65,8 @@ sealed interface HeadPage {
 
     // The staff's own; One and Day too, about themselves.
     data object Mine : HeadPage
-    data class MyLeave(val year: Int? = null) : HeadPage
+    /** One's own month, and the leave of a year. [month]: its first day; null: this one. */
+    data class MyLeave(val year: Int? = null, val month: String? = null) : HeadPage
     /** [today] is where the days begin to be chosen. */
     data class AskLeave(val today: String) : HeadPage
     data object MyTasks : HeadPage

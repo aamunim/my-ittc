@@ -15,21 +15,22 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,8 +45,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,13 +62,19 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,8 +97,9 @@ import bd.edu.ittc.my.head.askMyTask
 import bd.edu.ittc.my.head.askTask
 import bd.edu.ittc.my.util.briefDay
 import bd.edu.ittc.my.util.clock
-import bd.edu.ittc.my.util.initials
+import bd.edu.ittc.my.util.digits
 import bd.edu.ittc.my.util.say
+import bd.edu.ittc.my.util.weekdayInShort
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.LocalDate
@@ -164,7 +174,7 @@ internal fun TaskRow(task: HeadTask, today: String, mine: Boolean, onOpen: () ->
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).heightIn(min = 62.dp).padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (!mine) Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.primaryContainer), contentAlignment = Alignment.Center) { Text(initials(task.name), color = c.onPrimaryContainer, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp) }
+        if (!mine) Face(task.name, HereFill, Modifier.size(42.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(task.title, fontWeight = FontWeight.Bold, fontSize = 15.5.sp, lineHeight = 20.sp)
             if (more != null) Text(more, color = c.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 18.sp)
@@ -206,13 +216,13 @@ private fun WaitingVoice(one: HeadVoices.One, today: String, onOpen: () -> Unit)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TasksPage(desk: HeadDesk) {
     val got = answer(desk, ASK_TASKS)
     val all = got.data as? HeadTasks
     val voices = (answer(desk, ASK_VOICES).data as? HeadVoices)?.voices.orEmpty()
     var show by rememberSaveable { mutableStateOf("day") }
+    var only by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         TopBar(say("Tasks"), all?.let { say("{0} going on, {1} to check", it.tasks.count { t -> t.state == "open" || t.state == "back" }, it.tasks.count { t -> t.state == "sent" }) }) {
             if (all != null && all.people.isNotEmpty()) SoftIcon(AppIcons.Plus, say("Give a task")) { desk.go(HeadPage.NewTask(all.today)) }
@@ -228,32 +238,134 @@ internal fun TasksPage(desk: HeadDesk) {
                     Spacer(Modifier.height(14.dp))
                     return@Part MainButton(say("Give a task"), { desk.go(HeadPage.NewTask(all.today)) }, icon = AppIcons.Plus)
                 }
-                val check = all.tasks.filter { it.state == "sent" }
+                val open = { it: HeadTask -> desk.go(HeadPage.Task(it.id, it.title)) }
+                Segments(listOf("day" to say("Days"), "person" to say("People"), "done" to say("Finished")), show) { show = it }
                 val doing = all.tasks.filter { it.state == "open" || it.state == "back" }
-                val late = doing.filter { it.late > 0 }
-                FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("day" to say("By day"), "person" to say("By person"), "done" to say("Finished")).forEach { (key, name) -> Chip(name, key == show) { show = key } }
+                val chosen = only?.takeIf { show == "day" }
+                if (show == "day") {
+                    Week(all.today, doing, chosen) { only = if (it == only) null else it }
+                    if (chosen == null) SentCards(desk, all.tasks.filter { it.state == "sent" }, open)
                 }
-                val groups = when (show) {
-                    "done" -> listOf(say("Finished in the last 30 days") to all.tasks.filter { it.state == "done" }.reversed())
-                    "person" -> all.tasks.filter { it.state != "done" }.groupBy { it.person }.values.sortedBy { it[0].name }.map { it[0].name to it }
+                val late = doing.filter { it.late > 0 }
+                val groups = when {
+                    show == "done" -> listOf(say("Finished in the last 30 days") to all.tasks.filter { it.state == "done" }.reversed())
+                    show == "person" -> all.tasks.filter { it.state != "done" }.groupBy { it.person }.values.sortedBy { it[0].name }.map { it[0].name to it }
+                    chosen != null -> listOf(briefDay(chosen) to doing.filter { it.due == chosen })
                     else -> {
                         val rest = doing - late.toSet()
                         val week = LocalDate.parse(all.today).plusDays(7).toString()
                         listOf(
-                            say("Done, for you to check") to check, say("Late") to late, say("Today") to rest.filter { it.due <= all.today },
+                            say("Late") to late, say("Today") to rest.filter { it.due <= all.today },
                             say("In the next 7 days") to rest.filter { it.due > all.today && it.due <= week }, say("Later") to rest.filter { it.due > week },
                         )
                     }
                 }.filter { it.second.isNotEmpty() }
-                if (groups.isEmpty()) {
+                if (groups.isEmpty() && (show != "day" || chosen != null || all.tasks.none { it.state == "sent" })) {
                     Spacer(Modifier.height(16.dp))
-                    Nothing(say("Nothing here now."))
+                    Nothing(if (chosen != null) say("No task is due on {0}.", briefDay(chosen)) else say("Nothing here now."))
                 }
-                groups.forEach { (name, tasks) -> TaskCard(name, tasks, all.today, false) { desk.go(HeadPage.Task(it.id, it.title)) } }
+                groups.forEach { (name, tasks) -> TaskCard(name, tasks, all.today, false, open) }
             }
         }
     }
+}
+
+private const val DOTS = 3
+
+/** The week with today in it, a dot for each task due on a day; pressed, only that day's are shown. */
+@Composable
+private fun Week(today: String, doing: List<HeadTask>, on: String?, onPick: (String) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val now = LocalDate.parse(today)
+    val first = now.minusDays(now.dayOfWeek.value % 7L)
+    Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        repeat(7) { i ->
+            val day = first.plusDays(i.toLong()).toString()
+            val due = doing.filter { it.due == day }
+            val chosen = day == on
+            val ink = if (chosen) c.onPrimary else if (day == today) c.onPrimaryContainer else c.onSurface
+            val about = briefDay(day) + ", " + if (due.size == 1) say("1 task") else say("{0} tasks", due.size)
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (chosen) c.primary else if (day == today) c.primaryContainer else c.surface)
+                    .selectable(chosen, role = Role.Button) { onPick(day) }.padding(vertical = 8.dp).clearAndSetSemantics {
+                        contentDescription = about
+                        selected = chosen
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Fitting(weekdayInShort(i), TextStyle(color = if (chosen || day == today) ink else c.onSurfaceVariant, textAlign = TextAlign.Center), 1, 8, 12)
+                Text(digits("${first.plusDays(i.toLong()).dayOfMonth}"), color = ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, maxLines = 1)
+                Row(Modifier.height(6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    repeat(minOf(due.size, DOTS)) { Box(Modifier.size(6.dp).clip(CircleShape).background(if (chosen) c.onPrimary else if (due[it].late > 0) c.error else c.primary)) }
+                }
+            }
+        }
+    }
+}
+
+private const val SHOWN = 6
+
+/** Finished ones to look at: two beside each other, with their photo or comment. */
+@Composable
+private fun SentCards(desk: HeadDesk, sent: List<HeadTask>, onOpen: (HeadTask) -> Unit) {
+    if (sent.isEmpty()) return
+    var more by rememberSaveable { mutableStateOf(false) }
+    Heading(say("Done, for you to check"))
+    val shown = if (more || sent.size <= SHOWN) sent else sent.take(SHOWN)
+    // One alone, and with large letters, has the whole line.
+    val across = if (sent.size == 1 || LocalDensity.current.fontScale > 1.4f) 1 else 2
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        shown.chunked(across).forEach { line ->
+            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                line.forEach { task -> SentCard(desk, task, Modifier.weight(1f).fillMaxHeight()) { onOpen(task) } }
+                if (line.size < across) Spacer(Modifier.weight(1f))
+            }
+        }
+        if (shown.size < sent.size) QuietButton(say("{0} more", sent.size - shown.size), { more = true })
+    }
+}
+
+@Composable
+private fun SentCard(desk: HeadDesk, task: HeadTask, modifier: Modifier, onOpen: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val one = if (task.photos > 0 || task.hasComment) answer(desk, askTask(task.id)).data as? HeadWork else null
+    val photo = one?.pictures?.firstOrNull()
+    Column(modifier.clip(Soft).background(c.surface).border(1.dp, c.outlineVariant, Soft).clickable(role = Role.Button, onClick = onOpen)) {
+        Box(Modifier.fillMaxWidth().height(104.dp).background(c.primaryContainer), contentAlignment = Alignment.Center) {
+            when {
+                photo != null -> Preview(desk, photo)
+                one != null && one.comment.isNotEmpty() -> Text("“${one.comment}”", color = c.onPrimaryContainer, fontSize = 14.5.sp, lineHeight = 19.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(12.dp))
+                else -> Icon(AppIcons.Tasks, contentDescription = null, Modifier.size(30.dp), tint = c.onPrimaryContainer)
+            }
+            if (task.photos > 1) Text(digits("${task.photos}"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 8.dp, vertical = 2.dp).clearAndSetSemantics { contentDescription = photoWords(task.photos).orEmpty() })
+        }
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(task.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(task.name, color = c.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (task.late > 0) Text(lateWords(task.late), color = toneInk("y"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
+    }
+}
+
+/** A photo that only shows what is there; its page has it whole. */
+@Composable
+private fun Preview(desk: HeadDesk, id: String) {
+    var picture by remember(id) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(id) { picture = desk.picture(id)?.let { withContext(Dispatchers.Default) { decode(it, PREVIEW) } } }
+    val shown = picture
+    if (shown != null) Image(shown, contentDescription = say("Photo"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    else Icon(AppIcons.Picture, contentDescription = null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+}
+
+private const val PREVIEW = 640
+
+/** [least]: it may be made smaller, but not under this many dots across. */
+private fun decode(bytes: ByteArray, least: Int): ImageBitmap? {
+    val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
+    var by = 1
+    while (minOf(size.outWidth, size.outHeight) / (by * 2) >= least) by *= 2
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = by })?.asImageBitmap()
 }
 
 /** When it was sent, or is due. */
@@ -264,9 +376,25 @@ private fun whenWords(one: HeadWork): String {
     } else if (one.due == one.today) say("Due today") + byHour(one.at) else say("Due {0}", briefDay(one.due)) + byHour(one.at)
 }
 
-/** The principal looks at one: approves it or sends it back once it is sent. */
+/** The principal looks at one: approves it or has it done again once it is sent, and goes on to the next that waits. */
 @Composable
 internal fun TaskPage(desk: HeadDesk, page: HeadPage.Task) {
+    // Those answered here: the list may still have them for a moment.
+    val done = remember { mutableStateListOf<Long>() }
+    val rest = (answer(desk, ASK_TASKS).data as? HeadTasks)?.tasks.orEmpty().filter { it.state == "sent" && it.id != page.id && it.id !in done }
+    key(page.id) {
+        OneTask(desk, page, rest.size) {
+            done += page.id
+            val next = rest.firstOrNull() ?: return@OneTask desk.back()
+            desk.load(ASK_TASKS)
+            desk.swap(HeadPage.Task(next.id, next.title))
+        }
+    }
+}
+
+/** [rest]: how many more wait to be checked. */
+@Composable
+private fun OneTask(desk: HeadDesk, page: HeadPage.Task, rest: Int, onAnswered: () -> Unit) {
     val ask = askTask(page.id)
     val got = answer(desk, ask)
     val one = got.data as? HeadWork
@@ -275,61 +403,73 @@ internal fun TaskPage(desk: HeadDesk, page: HeadPage.Task) {
     var sure by rememberSaveable { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     val c = MaterialTheme.colorScheme
+    val sent = one?.state == "sent"
     fun answerIt(ok: Boolean) {
         problem = null
-        desk.send("answer-task", of(page.id, "ok" to JsonPrimitive(ok), "why" to JsonPrimitive(why.trim())), { problem = it }, desk::back)
+        desk.send("answer-task", of(page.id, "ok" to JsonPrimitive(ok), "why" to JsonPrimitive(why.trim())), { problem = it }, onAnswered)
     }
-    Column(Modifier.fillMaxSize()) {
-        TopBar(page.title, one?.name, onBack = { if (!busy) desk.back() })
-        HeadBody(got, { desk.load(ask) }, form = true) {
+    Column(Modifier.fillMaxSize().imePadding()) {
+        TopBar(one?.name?.ifEmpty { null } ?: page.title, if (!sent || rest == 0) null else if (rest == 1) say("1 more to check after this") else say("{0} more to check after this", rest), onBack = { if (!busy) desk.back() })
+        HeadBody(got, { desk.load(ask) }, Modifier.weight(1f)) {
             if (one == null) return@HeadBody
-            Part {
-                Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(listOfNotNull(whenWords(one), say("every week").takeIf { one.weekly }).joinToString(", "), fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
-                    if (one.late > 0) Tag(lateWords(one.late), if (one.state == "done" || one.state == "sent") toneInk("y") else c.error)
-                    else if (one.state == "sent" || one.state == "done") Tag(say("On time"), toneInk("g"))
+            val photo = one.pictures.firstOrNull()
+            if (photo != null) Shot(desk, photo, Modifier.fillMaxWidth().height(270.dp), shape = RectangleShape)
+            // The rest comes up over the photo's foot.
+            Column(
+                Modifier.fillMaxWidth().then(if (photo == null) Modifier else Modifier.offset(y = (-22).dp)).clip(if (photo == null) RectangleShape else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(if (photo == null) pale else c.surface).padding(start = Edge, end = Edge, top = 20.dp, bottom = 16.dp),
+            ) {
+                Text(one.title.ifEmpty { page.title }, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp, lineHeight = 29.sp, modifier = Modifier.semantics { heading() })
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(listOfNotNull(whenWords(one), say("every week").takeIf { one.weekly }).joinToString(", "), color = c.onSurfaceVariant, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
+                    if (one.late > 0) Tag(lateWords(one.late), if (one.state == "done" || sent) toneInk("y") else c.error)
+                    else if (sent || one.state == "done") Tag(say("On time"), toneInk("g"))
                     else if (one.state == "back") Tag(say("Sent back"), c.error)
+                }
+                if (one.pictures.size > 1) {
+                    Spacer(Modifier.height(14.dp))
+                    Pairs(one.pictures.drop(1).map<String, @Composable (Modifier) -> Unit> { id -> { m -> Shot(desk, id, m) } })
                 }
                 Told(one, say("You said"))
                 if (one.said.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
                     Tip(say("In your words: {0}", one.said))
                 }
-                if (one.more?.state == "asked" && one.state != "sent" && one.state != "done") {
+                if (one.more?.state == "asked" && !sent && one.state != "done") {
                     Heading(say("Asks for more time"))
                     Card { AskedTime(desk, one.id, one.due, one.more) { desk.load(ask) } }
                 }
-                Pictures(desk, one)
-                if (one.list.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    Card(padding = 0) {
-                        one.list.forEachIndexed { i, it ->
-                            if (i > 0) Rule()
-                            val state = if (it.done) say("Ticked") else say("Not ticked")
-                            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Icon(if (it.done) AppIcons.Check else AppIcons.Minus, contentDescription = state, Modifier.size(20.dp), tint = if (it.done) toneInk("g") else c.onSurfaceVariant)
-                                Text(it.text, fontSize = 15.5.sp, lineHeight = 20.sp)
+                if (one.list.isNotEmpty()) Column(Modifier.padding(top = 14.dp)) {
+                    one.list.forEach {
+                        val state = if (it.done) say("Ticked") else say("Not ticked")
+                        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.heightIn(min = 42.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.size(26.dp).clip(CircleShape).background(if (it.done) Good else c.outlineVariant).semantics { contentDescription = state }, contentAlignment = Alignment.Center) {
+                                Icon(if (it.done) AppIcons.Check else AppIcons.Minus, contentDescription = null, Modifier.size(16.dp), tint = if (it.done) Color.White else c.onSurfaceVariant)
                             }
+                            Text(it.text, fontSize = 15.5.sp, lineHeight = 20.sp)
                         }
                     }
                 }
                 Comment(one)
                 one.reply?.let { Spoken(desk, it, say("{0} answered", one.name)) }
-                ErrorText(problem)
-                if (one.state == "sent") {
+                if (sent) {
                     Spacer(Modifier.height(18.dp))
-                    Words(say("Your answer (if any)"), why, { why = it }, lines = 2, most = 300)
-                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SoftButton(say("Send back"), Modifier.weight(1f), enabled = !busy) { answerIt(false) }
-                        SoftButton(say("Good, finished"), Modifier.weight(1f), strong = true, enabled = !busy) { answerIt(true) }
-                    }
-                }
+                    Words(say("Say something back (if you like)"), why, { why = it }, lines = 2, most = 300)
+                } else ErrorText(problem)
                 Column(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (one.weekly) LinkButton(say("Stop it coming every week"), { sure = "week" }, enabled = !busy)
                     LinkButton(say("Delete this task"), { sure = "gone" }, enabled = !busy, muted = true)
                 }
             }
         }
+        if (sent) Under {
+            Column(Modifier.navigationBarsPadding().padding(horizontal = Edge, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ErrorText(problem)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SoftButton(say("Do again"), Modifier.weight(1f), enabled = !busy) { answerIt(false) }
+                    SoftButton(if (rest == 0) say("Good") else say("Good, next"), Modifier.weight(1.5f), strong = true, enabled = !busy) { answerIt(true) }
+                }
+            }
+        } else Spacer(Modifier.navigationBarsPadding())
     }
     when (sure) {
         "week" -> Certain(say("This one stays, but no new one comes next week."), say("Stop"), { sure = "" }) {
@@ -378,8 +518,8 @@ internal fun AskedTime(desk: HeadDesk, id: Long, due: String, more: MoreTime?, o
     Text(more.why, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp))
     ErrorText(problem)
     Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SoftButton(say("Allow"), Modifier.weight(1f), strong = true, enabled = !busy) { answerIt(true, "") }
         SoftButton(say("Say no"), Modifier.weight(1f), enabled = !busy) { no = true }
+        SoftButton(say("Allow"), Modifier.weight(1.4f), strong = true, enabled = !busy) { answerIt(true, "") }
     }
     if (no) WhyDialog(say("Say no"), say("Why (if you like)"), say("Say no"), { no = false }) { answerIt(false, it) }
 }
@@ -421,7 +561,7 @@ private fun Pairs(cells: List<@Composable (Modifier) -> Unit>) = Column(vertical
 
 /** A photo of a task; pressed, it fills the screen. [onOut]: it may still be taken away. */
 @Composable
-private fun Shot(desk: HeadDesk, id: String, modifier: Modifier, onOut: (() -> Unit)? = null) {
+private fun Shot(desk: HeadDesk, id: String, modifier: Modifier, shape: Shape = Soft, onOut: (() -> Unit)? = null) {
     val c = MaterialTheme.colorScheme
     var turn by remember { mutableIntStateOf(0) }
     var picture by remember(id) { mutableStateOf<ImageBitmap?>(null) }
@@ -435,7 +575,7 @@ private fun Shot(desk: HeadDesk, id: String, modifier: Modifier, onOut: (() -> U
     }
     val name = say("Photo")
     val again = say("The photo did not come. Press to try again.")
-    Box(modifier.clip(Soft).background(c.surfaceVariant).clickable(enabled = picture != null || failed, role = Role.Button) { if (failed) turn++ else large = true }.semantics { contentDescription = if (failed) again else name }, contentAlignment = Alignment.Center) {
+    Box(modifier.clip(shape).background(c.surfaceVariant).clickable(enabled = picture != null || failed, role = Role.Button) { if (failed) turn++ else large = true }.semantics { contentDescription = if (failed) again else name }, contentAlignment = Alignment.Center) {
         val shown = picture
         when {
             shown != null -> Image(shown, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -494,24 +634,67 @@ internal fun MyTasksPage(desk: HeadDesk) {
     }
 }
 
-/** The task to go on with, large. */
+/** The things of a task, ticked at once: the server hears of them one after the other. */
 @Composable
-internal fun NextTask(task: HeadTask, today: String, onOpen: () -> Unit) {
+private fun Ticks(desk: HeadDesk, one: HeadWork, ticks: MutableMap<Long, Boolean>, open: Boolean, onProblem: (String?) -> Unit) = Column {
     val c = MaterialTheme.colorScheme
-    Heading(say("Next"))
-    Card(onClick = onOpen) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(say("From the principal"), color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            DueTag(task, today, true)
+    one.list.forEachIndexed { i, it ->
+        if (i > 0) Rule()
+        val on = ticks[it.id] ?: it.done
+        Row(
+            Modifier.fillMaxWidth().toggleable(on, enabled = open, role = Role.Checkbox) { now ->
+                onProblem(null)
+                ticks[it.id] = now
+                desk.tick(it.id, now) { wrong ->
+                    ticks.remove(it.id)
+                    onProblem(wrong)
+                }
+            }.heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).then(if (on) Modifier.background(c.primary) else Modifier.border(2.dp, c.outline, RoundedCornerShape(9.dp))), contentAlignment = Alignment.Center) {
+                if (on) Icon(AppIcons.Check, contentDescription = null, Modifier.size(18.dp), tint = c.onPrimary)
+            }
+            Text(it.text, color = if (on) c.onSurfaceVariant else c.onSurface, fontWeight = if (on) FontWeight.Normal else FontWeight.SemiBold, fontSize = 15.5.sp, lineHeight = 20.sp)
         }
-        Text(task.title, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, lineHeight = 29.sp, modifier = Modifier.padding(vertical = 8.dp))
-        if (task.state == "back" && task.answer.isNotEmpty()) Text(task.answer, color = c.error, fontSize = 15.sp, lineHeight = 20.sp)
-        if (task.things > 0) Steps(task.ticked, task.things, c.primary)
-        listOfNotNull(tickedWords(task), say("a photo is needed").takeIf { task.photo && task.photos == 0 }).joinToString(", ").takeIf { it.isNotEmpty() }?.let {
-            Text(it, color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/** What still stands before [one] can be sent; null: nothing. [left]: what is not ticked. */
+private fun before(one: HeadWork, left: Int): String? = when {
+    left == 1 -> say("1 step left before you can send")
+    left > 1 -> say("{0} steps left before you can send", left)
+    one.photo && one.pictures.isEmpty() -> say("Add a photo to send it.")
+    else -> null
+}
+
+/** The task to go on with, large: its things are ticked right here. */
+@Composable
+internal fun NextTask(desk: HeadDesk, task: HeadTask, today: String, onOpen: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val one = answer(desk, askMyTask(task.id)).data as? HeadWork
+    val ticks = remember(task.id) { mutableStateMapOf<Long, Boolean>() }
+    var problem by remember(task.id) { mutableStateOf<String?>(null) }
+    val left = one?.list?.count { !(ticks[it.id] ?: it.done) } ?: (task.things - task.ticked)
+    Heading(say("Do this now"))
+    Card(padding = 0) {
+        Column(Modifier.clickable(role = Role.Button, onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(say("From the principal"), color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                DueTag(task, today, true)
+            }
+            Text(task.title, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, lineHeight = 28.sp, modifier = Modifier.padding(top = 6.dp))
+            if (task.state == "back" && task.answer.isNotEmpty()) Text(task.answer, color = c.error, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp))
+            if (task.things > 0) Steps(task.things - left, task.things, c.primary, Modifier.padding(top = 6.dp))
         }
-        Spacer(Modifier.height(14.dp))
-        SoftButton(if (task.ticked == 0 && task.state == "open") say("Begin") else say("Go on"), Modifier.fillMaxWidth(), strong = true, onClick = onOpen)
+        if (one != null && one.list.isNotEmpty()) {
+            Rule()
+            Ticks(desk, one, ticks, one.state == "open" || one.state == "back") { problem = it }
+        }
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ErrorText(problem)
+            SoftButton(if (left > 0) say("Open the task") else if (task.photo && task.photos == 0) say("Add a photo and send") else say("Look over and send"), Modifier.fillMaxWidth(), strong = left == 0, onClick = onOpen)
+        }
     }
 }
 
@@ -549,19 +732,30 @@ internal fun MyTaskPage(desk: HeadDesk, page: HeadPage.MyTask) {
     val got = answer(desk, ask)
     val one = got.data as? HeadWork
     val busy by desk.busy.collectAsStateWithLifecycle()
-    // Shown at once; the server hears of them one after the other.
     val ticks = remember { mutableStateMapOf<Long, Boolean>() }
     var words by rememberSaveable { mutableStateOf(desk.unsent[page.id]) }
     var out by rememberSaveable { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     val c = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize()) {
-        TopBar(page.title, one?.let { listOf(say("From the principal"), whenWords(it)).joinToString(". ") }, onBack = { if (!busy) desk.back() })
-        HeadBody(got, { desk.load(ask) }, form = true) {
+    val open = one?.state == "open" || one?.state == "back"
+    val left = one?.list.orEmpty().count { !(ticks[it.id] ?: it.done) }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        TopBar(say("From the principal"), one?.let { whenWords(it) }, onBack = { if (!busy) desk.back() })
+        HeadBody(got, { desk.load(ask) }, Modifier.weight(1f)) {
             if (one == null) return@HeadBody
-            val open = one.state == "open" || one.state == "back"
             Part {
-                Told(one, say("The principal said"))
+                Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(page.title, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp, lineHeight = 29.sp, modifier = Modifier.weight(1f).semantics { heading() })
+                    if (one.list.isNotEmpty()) {
+                        val did = one.list.size - left
+                        val about = say("{0} of {1} ticked", did, one.list.size)
+                        Box(Modifier.clearAndSetSemantics { contentDescription = about }) { Ring(did * 100 / one.list.size, digits("$did"), digits("${one.list.size}"), 72, if (left == 0) Good else c.primary, c.onSurface) }
+                    }
+                }
+                if (one.state == "back") Column(Modifier.padding(top = 14.dp).fillMaxWidth().clip(Soft).background(LateFill.ground).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(say("Do again"), color = LateFill.ink, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp)
+                    Text(one.answer.ifEmpty { say("Sent back by the principal") }, color = LateFill.ink, fontSize = 15.sp, lineHeight = 20.sp)
+                } else Told(one, say("The principal said"))
                 one.voice?.let { Spoken(desk, it.copy(text = one.said), say("The principal said")) } ?: one.said.takeIf { it.isNotEmpty() }?.let {
                     Spacer(Modifier.height(12.dp))
                     Tip(say("The principal said") + ": " + it)
@@ -579,32 +773,9 @@ internal fun MyTaskPage(desk: HeadDesk, page: HeadPage.MyTask) {
                         ).filter { t -> t.isNotEmpty() }.joinToString(" "),
                     )
                 }
-                val left = one.list.count { !(ticks[it.id] ?: it.done) }
                 if (one.list.isNotEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { Heading(say("Things to do")) }
-                        Text(say("{0} of {1}", one.list.size - left, one.list.size), color = c.onSurfaceVariant, fontSize = 14.5.sp, modifier = Modifier.padding(top = 18.dp))
-                    }
-                    Card(padding = 0) {
-                        one.list.forEachIndexed { i, it ->
-                            if (i > 0) Rule()
-                            val on = ticks[it.id] ?: it.done
-                            Row(
-                                Modifier.fillMaxWidth().toggleable(on, enabled = open && !busy, role = Role.Checkbox) { now ->
-                                    problem = null
-                                    ticks[it.id] = now
-                                    desk.tick(it.id, now) { wrong ->
-                                        ticks.remove(it.id)
-                                        problem = wrong
-                                    }
-                                }.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Checkbox(on, null, enabled = open)
-                                Text(it.text, fontSize = 15.5.sp, lineHeight = 20.sp)
-                            }
-                        }
-                    }
+                    Heading(say("Things to do"))
+                    Card(padding = 0) { Ticks(desk, one, ticks, open && !busy) { problem = it } }
                 }
                 if (!open) {
                     Pictures(desk, one)
@@ -627,19 +798,17 @@ internal fun MyTaskPage(desk: HeadDesk, page: HeadPage.MyTask) {
                         desk.send("my-remove-voice", of(page.id), { problem = it }) { desk.load(ask) }
                     }, enabled = !busy, muted = true)
                 }
-                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuietButton(if (one.reply == null) say("Answer by voice") else say("Speak again"), { desk.go(HeadPage.MyAnswer(page.id)) }, Modifier.weight(1f), enabled = !busy)
-                    if (one.more?.state != "asked") QuietButton(say("More time"), { desk.go(HeadPage.MoreTime(page.id, page.title, one.due)) }, Modifier.weight(1f), enabled = !busy)
+                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Tile(AppIcons.Mic, if (one.reply == null) say("Answer by voice") else say("Speak again"), Modifier.weight(1f)) { if (!busy) desk.go(HeadPage.MyAnswer(page.id)) }
+                    if (one.more?.state != "asked") Tile(AppIcons.Clock, say("More time"), Modifier.weight(1f)) { if (!busy) desk.go(HeadPage.MoreTime(page.id, page.title, one.due)) }
                 }
-                Spacer(Modifier.height(14.dp))
+            }
+        }
+        if (one != null && open) Under {
+            Column(Modifier.navigationBarsPadding().padding(horizontal = Edge, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ErrorText(problem)
-                val wait = when {
-                    left == 1 && one.list.size == 1 -> say("Tick it to send the task.")
-                    left > 0 -> say("Tick all {0} to send it.", one.list.size)
-                    one.photo && one.pictures.isEmpty() -> say("Add a photo to send it.")
-                    else -> null
-                }
-                SoftButton(say("Send to the principal"), Modifier.fillMaxWidth(), strong = true, enabled = wait == null && !busy) {
+                val wait = before(one, left)
+                SoftButton(wait ?: say("Send to the principal"), Modifier.fillMaxWidth(), strong = wait == null, enabled = wait == null && !busy) {
                     problem = null
                     desk.send("my-send-task", of(page.id, "comment" to JsonPrimitive((words ?: one.comment).trim())), {
                         problem = it
@@ -649,9 +818,8 @@ internal fun MyTaskPage(desk: HeadDesk, page: HeadPage.MyTask) {
                         desk.back()
                     }
                 }
-                if (wait != null) Text(wait, color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
             }
-        }
+        } else Spacer(Modifier.navigationBarsPadding())
     }
     out?.let { id ->
         Certain(say("Remove this photo?"), say("Remove"), { out = null }) {

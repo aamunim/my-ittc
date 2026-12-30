@@ -264,7 +264,6 @@ internal fun Opener(text: String, icon: ImageVector, about: String, onOpen: () -
 }
 
 /** A day, "2026-12-22". [empty]: it may also be none. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DayField(label: String?, day: String, onChange: (String) -> Unit, empty: Boolean = false, about: String = label.orEmpty()) {
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -272,27 +271,25 @@ internal fun DayField(label: String?, day: String, onChange: (String) -> Unit, e
         if (label != null) Label(label)
         Opener(if (day.isEmpty()) say("No day chosen") else shortDate(day), AppIcons.Calendar, about) { picking = true }
     }
-    if (picking) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = runCatching { LocalDate.parse(day).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull())
-        DatePickerDialog(
-            onDismissRequest = { picking = false },
-            confirmButton = {
-                LinkButton(say("Choose"), {
-                    state.selectedDateMillis?.let { onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()) }
-                    picking = false
-                })
-            },
-            dismissButton = {
-                if (empty && day.isNotEmpty()) {
-                    LinkButton(say("No day"), {
-                        onChange("")
-                        picking = false
-                    }, muted = true)
-                }
-                LinkButton(say("Cancel"), { picking = false }, muted = true)
-            },
-        ) { DatePicker(state) }
+    if (picking) DayDialog(day, { picking = false }, empty) {
+        onChange(it)
+        picking = false
     }
+}
+
+/** Asks for a day. [empty]: it may also be none, "". */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DayDialog(day: String, onClose: () -> Unit, empty: Boolean = false, onPick: (String) -> Unit) {
+    val state = rememberDatePickerState(initialSelectedDateMillis = runCatching { LocalDate.parse(day).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull())
+    DatePickerDialog(
+        onDismissRequest = onClose,
+        confirmButton = { LinkButton(say("Choose"), { state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()) } ?: onClose() }) },
+        dismissButton = {
+            if (empty && day.isNotEmpty()) LinkButton(say("No day"), { onPick("") }, muted = true)
+            LinkButton(say("Cancel"), onClose, muted = true)
+        },
+    ) { DatePicker(state) }
 }
 
 /** A time of day, "14:30". */
