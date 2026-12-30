@@ -7,6 +7,7 @@
 export type ScanTarget =
   | { kind: "receipt"; token: string; foreign: string | null }
   | { kind: "card"; token: string; foreign: string | null }
+  | { kind: "exam"; token: string; foreign: string | null }
   | { kind: "student"; code: string }
   | { kind: "link"; host: string }
   | { kind: "unknown"; text: string };
@@ -41,6 +42,8 @@ export function parseScan(raw: string, ourHosts: readonly string[]): ScanTarget 
     if (receipt) return { kind: "receipt", token: receipt[1], foreign };
     const card = /^\/c\/([0-9a-f]{24})$/.exec(path);
     if (card) return { kind: "card", token: card[1], foreign };
+    const exam = /^\/e\/([0-9a-f]{24})$/.exec(path);
+    if (exam) return { kind: "exam", token: exam[1], foreign };
     return { kind: "link", host };
   }
   if (RECEIPT_TOKEN.test(text)) return { kind: "receipt", token: text, foreign: null };

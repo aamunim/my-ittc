@@ -86,6 +86,12 @@ class ApiClient(
 
     suspend fun statement(token: String, studentId: String): Statement = get("/v1/students/$studentId/statement", token)
 
+    suspend fun exams(token: String, studentId: String): List<Exam> = get<Exams>("/v1/students/$studentId/exams", token).exams
+
+    /** not_found unless the card is open. */
+    suspend fun examCard(token: String, studentId: String, exam: String): ExamCard =
+        get<ExamCardAnswer>("/v1/students/$studentId/exam-card?exam=$exam", token).card
+
     /** The student's photo (JPEG), or null when there is none. */
     suspend fun photo(token: String, studentId: String): ByteArray? = picture(token, "/v1/students/$studentId/photo")
 

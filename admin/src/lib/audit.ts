@@ -1,6 +1,7 @@
 // The audit log page: turns audit_log rows (whole old and new rows as JSON) into short Bangla
 // lines with only the fields that changed.
 import { APPROVAL_STATUS } from "@/lib/approvals";
+import { EXAM_STATUS } from "@/lib/exams";
 import { bnDateTime, bnNumber } from "@/lib/format";
 import { APPROVAL_KIND_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { ROLE_NAMES, type StaffRole } from "@/lib/roles";
@@ -34,6 +35,9 @@ export const AUDIT_GROUPS = {
   staff: { get label() {
     return say("Staff", "স্টাফ");
   }, tables: ["staff"] },
+  exams: { get label() {
+    return say("Exams and admit cards", "পরীক্ষা ও প্রবেশপত্র");
+  }, tables: ["exams", "exam_students"] },
   settings: { get label() {
     return say("Settings", "সেটিং");
   }, tables: ["app_settings", "campuses", "receipt_templates", "receipt_series", "id_card_design", "ip_allowlist", "app_helplines", "attendance_viewers"] },
@@ -165,6 +169,12 @@ const TABLE_NAMES: Record<string, string> = {
   },
   get student_cards() {
     return say("ID card", "আইডি কার্ড");
+  },
+  get exams() {
+    return say("Exam", "পরীক্ষা");
+  },
+  get exam_students() {
+    return say("Admit card: who may sit", "প্রবেশপত্র: কে বসতে পারবে");
   },
   get receipt_paper_checks() {
     return say("Paper receipt checked", "কাগজের রসিদ মেলানো");
@@ -659,12 +669,69 @@ const FIELD_NAMES: Record<string, string> = {
   get app_otp_with_password() {
     return say("App code besides the password", "অ্যাপে পাসওয়ার্ডের সঙ্গে কোড");
   },
+  get fee() {
+    return say("Exam fee", "পরীক্ষার ফি");
+  },
+  get fee_due_on() {
+    return say("Last day to pay", "টাকা দেওয়ার শেষ দিন");
+  },
+  get classes_from() {
+    return say("Classes counted from", "ক্লাস গোনা শুরু");
+  },
+  get min_attendance() {
+    return say("Class attendance, at least (%)", "ক্লাসে হাজিরা, অন্তত (%)");
+  },
+  get need_dues() {
+    return say("Older dues must be clear", "আগের বকেয়া পরিশোধ লাগবে");
+  },
+  get need_fee() {
+    return say("Exam fee must be paid", "পরীক্ষার ফি পরিশোধ লাগবে");
+  },
+  get need_photo() {
+    return say("Photo needed", "ছবি লাগবে");
+  },
+  get opened_at() {
+    return say("List finished", "তালিকা শেষ করা");
+  },
+  get opened_by() {
+    return say("List finished by", "তালিকা শেষ করেছেন");
+  },
+  get opens_before() {
+    return say("Cards open, days before", "কার্ড খোলে, কত দিন আগে");
+  },
+  get routine_url() {
+    return say("Routine", "রুটিন");
+  },
+  get subjects() {
+    return say("Subjects", "বিষয়");
+  },
+  get allowed_at() {
+    return say("Special permission given", "বিশেষ অনুমতির সময়");
+  },
+  get allowed_by() {
+    return say("Special permission by", "বিশেষ অনুমতি দিয়েছেন");
+  },
+  get allowed_reason() {
+    return say("Reason for the special permission", "বিশেষ অনুমতির কারণ");
+  },
+  get attendance() {
+    return say("Class attendance (%)", "ক্লাসে হাজিরা (%)");
+  },
+  get card_no() {
+    return say("Seat", "আসন");
+  },
+  get card_seen_at() {
+    return say("Card taken in the app", "অ্যাপে কার্ড নেওয়া");
+  },
+  get may_sit() {
+    return say("May sit", "বসতে পারবে");
+  },
 };
 
 // Bookkeeping fields nobody needs to read.
 const HIDDEN = new Set(["failed_count", "locked_until", "last_login_at", 
   "id", "created_at", "created_by", "updated_at", "updated_by", "campus_id", "verify_token", "pdf_path",
-  "template_version_id", "import_batch_id", "gateway_updated_at", "gateway_updated_by", "requested_by",
+  "template_version_id", "import_batch_id", "exam_id", "installment_id", "gateway_updated_at", "gateway_updated_by", "requested_by",
   "requested_at", "student_id", "receipt_id", "entry_id", "payload", "counts", "undone_by", "user_id",
   "plan_installment_id", "source", "notes", "token", "client_request_id", "series_id", "serial_year", "serial_no",
   "approval_id", "sms_updated_at", "sms_updated_by", "security_updated_at", "security_updated_by",
@@ -673,11 +740,11 @@ const HIDDEN = new Set(["failed_count", "locked_until", "last_login_at",
 const BULKY = new Set(["institution_logo", "photo_path", "config"]);
 const STAFF_FIELDS = new Set([
   "cancelled_by", "decided_by", "staff_id", "issued_by", "revoked_by", "checked_by", "started_by", "closed_by", "received_by", "reissued_by",
-  "author", "smtp_confirmed_by",
+  "author", "smtp_confirmed_by", "opened_by", "allowed_by",
 ]);
 const MONEY = new Set([
   "amount", "default_amount", "discount_approval_threshold", "late_fee_amount", "opening", "cash_in", "cash_out", "expected", "counted", "difference", "amount_change", "late_fee_tier2_amount",
-  "cash_book_opening", "daily_refund_approve_limit", "large_discount_alert",
+  "cash_book_opening", "daily_refund_approve_limit", "large_discount_alert", "fee",
 ]);
 
 export type Names = { staff: Map<string, string>; courses: Map<string, string>; batches: Map<string, string> };
@@ -708,6 +775,8 @@ export function formatValue(field: string, value: unknown, names: Names): string
     if (Number.isFinite(n)) return `৳${bnNumber(n)}`;
   }
   if (/_at$/.test(field) && typeof value === "string" && Number.isFinite(Date.parse(value))) return bnDateTime(value);
+  if (Array.isArray(value) && value.every((x) => typeof x === "string")) return value.join(", ").slice(0, 200) || null;
+  if (field === "status" && Object.hasOwn(EXAM_STATUS, s)) return EXAM_STATUS[s as keyof typeof EXAM_STATUS].label;
   if (field === "status") return STUDENT_STATUS_NAMES[s as keyof typeof STUDENT_STATUS_NAMES] ?? APPROVAL_STATUS[s]?.label ?? s;
   if (field === "role") return ROLE_NAMES[s as StaffRole] ?? s;
   if (field === "kind") return APPROVAL_KIND_NAMES[s as keyof typeof APPROVAL_KIND_NAMES] ?? s;
@@ -782,6 +851,13 @@ export function describe(row: AuditRow, names: Names): AuditLine {
     case "student_cards":
       title = `${what} ${str("serial")}`;
       link = str("student_id") ? `/students/${str("student_id")}` : null;
+      break;
+    case "exams":
+      title = `${what}: ${str("name")}`;
+      link = row.action === "DELETE" || !str("id") ? null : `/exams/${str("id")}`;
+      break;
+    case "exam_students":
+      link = str("exam_id") ? `/exams/${str("exam_id")}?tab=sit` : null;
       break;
     case "receipt_paper_checks":
       link = str("receipt_id") ? `/receipts/${str("receipt_id")}` : null;

@@ -86,10 +86,10 @@ Turning a way off also ends what the sessions made through it can see: their `/v
 What the app shows on opening, in one request:
 
 ```json
-{ "config": { ... }, "students": [ { ... } ], "student_id": "...", "fees": { ... }, "profile": { ... }, "card": { ... }, "helplines": [ ... ] }
+{ "config": { ... }, "students": [ { ... } ], "student_id": "...", "fees": { ... }, "profile": { ... }, "card": { ... }, "helplines": [ ... ], "exams": [ ... ] }
 ```
 
-`config` is as `/v1/config`, `students` as `/v1/me`, `fees` as the fees route, `profile` and `card` as theirs (without the outer key). `student` is optional. The answer is for that student if the signed-in person may see them, else for their only student; with several and none asked for, `student_id` and the three after it are null. `profile` or `card` may be null if it could not be read. Errors are as for `/v1/me`; this route never answers `not_found`, so an app can take `not_found` to mean a server that does not have it yet and use the single routes.
+`config` is as `/v1/config`, `students` as `/v1/me`, `fees` as the fees route, `profile` and `card` as theirs (without the outer key). `student` is optional. The answer is for that student if the signed-in person may see them, else for their only student; with several and none asked for, `student_id` and all after it are null. `exams` is as the exams route (without the outer key). `profile`, `card` or `exams` may be null if it could not be read. Errors are as for `/v1/me`; this route never answers `not_found`, so an app can take `not_found` to mean a server that does not have it yet and use the single routes.
 
 ### `GET /v1/helplines` (signed in)
 The numbers the office set on the panel (Settings → App), in its order. Also in `/v1/home` as `helplines` (null if they could not be read).
@@ -227,6 +227,15 @@ The photo itself (`image/jpeg`, about 300 x 360), or `not_found` when there is n
 
 #### `GET /v1/students/<id>/statement`
 `{ "totals": { "charged", "discounted", "paid", "balance" }, "lines": [ { "date", "kind", "reversal", "installments", "heads", "receipt_no", "method", "debit", "credit", "balance" } ] }`: the same account statement the panel prints, oldest first. Entries written together are one line (a payment by its receipt). `kind` is `charge`, `late_fee`, `discount`, `payment` or `refund`; `debit` adds to what is owed, `credit` takes off it, `balance` runs after each line. `paid` is net of refunds.
+
+#### `GET /v1/students/<id>/exams`
+`{ "exams": [ { "id", "name", "starts_on", "subjects", "routine_url", "may_sit", "attendance", "opens_on", "state", "allowed", "installment_id", "fee", "fee_due_on", "need_fee", "fee_left", "need_dues", "dues_left", "dues_since", "need_photo", "has_photo" } ] }`: the exams the office finished the list of and decided this student on, the next one first, until the office closes the exam (at most 60 days after its first day).
+- `state` is the first thing in the way of the admit card: `not_allowed`, `inactive` (not studying), `fee`, `dues`, `photo`, `waiting` (all done; opens on `opens_on`) or `open`.
+- `dues_left` is what is left of other installments due on or before the first exam day, the oldest due on `dues_since`. `installment_id` is the exam fee's installment, for paying it.
+- `allowed`: the principal gave special permission; money and photo do not stop the card, but are still owed.
+
+#### `GET /v1/students/<id>/exam-card?exam=<exam id>`
+`{ "card": { "exam", "subjects", "card_no", "name", "student_code", "course", "batch", "session", "verify_url", "signature" } }`: what is printed on the admit card. `not_found` unless the exam's `state` is `open`. `verify_url` is its QR, the public check page (`<panel>/e/<token>`), which says at any time whether the card is still good. The first call is noted, so the office sees who took theirs.
 
 #### `GET /v1/payments/<tran_id>`
 `{ "payment": { "tran_id", "student_id", "amount", "charge", "status", "created_at", "finished_at", "receipt_id", "receipt_no" } }`.

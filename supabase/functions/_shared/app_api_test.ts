@@ -16,6 +16,7 @@ import {
   readJson,
   readPassword,
   readPay,
+  readExam,
   readRoll,
   retryAfter,
   routeOf,
@@ -95,11 +96,16 @@ Deno.test("hook: Standard Webhooks signature", async () => {
   assertEquals(readHook({ user: {}, sms: { otp: "1" } }), null);
 });
 
+Deno.test("readExam takes an id only", () => {
+  assertEquals(readExam("0F8FAD5B-d9cb-469f-a165-70867728950e"), "0f8fad5b-d9cb-469f-a165-70867728950e");
+  assertEquals([readExam(null), readExam(""), readExam("1 or 1")], [null, null, null]);
+});
+
 Deno.test("idRoute reads student and payment routes", () => {
   const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
   assertEquals(idRoute(`/v1/students/${id}/fees`), { kind: "student", studentId: id, part: "fees" });
   assertEquals(idRoute(`/v1/students/${id.toUpperCase()}/pay`), { kind: "student", studentId: id, part: "pay" });
-  for (const part of ["profile", "photo", "id-card", "statement"] as const) {
+  for (const part of ["profile", "photo", "id-card", "statement", "exams", "exam-card"] as const) {
     assertEquals(idRoute(`/v1/students/${id}/${part}`), { kind: "student", studentId: id, part });
   }
   assertEquals(idRoute(`/v1/students/${id}/secrets`), null);

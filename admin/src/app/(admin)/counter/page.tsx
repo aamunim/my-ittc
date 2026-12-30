@@ -32,6 +32,7 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 60) : "";
   const id = typeof sp.id === "string" && UUID.test(sp.id) ? sp.id : null;
+  const first = typeof sp.first === "string" && UUID.test(sp.first) ? sp.first : null;
   const supabase = await createClient();
 
   // A search with exactly one match (a scanned code, a phone number) opens that student.
@@ -167,7 +168,7 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
         </div>
 
         {id ? (
-          <StudentDesk id={id} canDiscount={can(staff.role, "approve")} />
+          <StudentDesk id={id} first={first} canDiscount={can(staff.role, "approve")} />
         ) : (
           <div className="xl:col-span-2 xl:[grid-area:head]">
             {q ? (
@@ -220,7 +221,7 @@ function Kbd({ k, children }: { k: string; children: React.ReactNode }) {
   );
 }
 
-async function StudentDesk({ id, canDiscount }: { id: string; canDiscount: boolean }) {
+async function StudentDesk({ id, first, canDiscount }: { id: string; first: string | null; canDiscount: boolean }) {
   const supabase = await createClient();
   const [student, balance, installments, receipts, settings] = await Promise.all([
     supabase
@@ -255,6 +256,9 @@ async function StudentDesk({ id, canDiscount }: { id: string; canDiscount: boole
 
   const b = balance.data;
   const due = (installments.data ?? []).filter((i) => i.status !== "cancelled");
+  // An instalment asked for by another page (an exam's fee) is always among those shown.
+  const firstDue = first ? due.find((i) => i.installment_id === first) : undefined;
+  const shown = firstDue && due.indexOf(firstDue) >= SHOWN ? [...due.slice(0, SHOWN - 1), firstDue] : due.slice(0, SHOWN);
   const total = Number(b?.balance ?? 0);
   const overdue = due.filter((i) => i.status === "overdue").reduce((t, i) => t + Number(i.balance), 0);
   const last = (receipts.data ?? []).find((r) => r.kind === "payment" && !r.cancelled_at);
@@ -339,7 +343,8 @@ async function StudentDesk({ id, canDiscount }: { id: string; canDiscount: boole
           action={takePayment.bind(null, s.id)}
           studentId={s.id}
           due={total}
-          installments={due.slice(0, SHOWN).map((i) => ({
+          firstId={firstDue?.installment_id ?? undefined}
+          installments={shown.map((i) => ({
             id: i.installment_id!,
             label: i.label ?? say(`Instalment ${bnNumber(i.seq)}`, `কিস্তি ${bnNumber(i.seq)}`),
             dueOn: bnDate(i.due_on),

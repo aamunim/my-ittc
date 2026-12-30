@@ -65,6 +65,12 @@ const CAN_LABELS: Record<keyof typeof CAN, string> = {
   get idCards() {
     return say("ID cards", "আইডি কার্ড");
   },
+  get manageExams() {
+    return say("Exams, who may sit and admit cards", "পরীক্ষা, কে বসবে ও প্রবেশপত্র");
+  },
+  get allowExamCard() {
+    return say("Special permission for an admit card", "প্রবেশপত্রের বিশেষ অনুমতি");
+  },
   get viewAudit() {
     return say("Seeing the audit log", "অডিট লগ দেখা");
   },

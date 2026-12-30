@@ -149,6 +149,14 @@ async function lookup(supabase: Supabase, raw: string): Promise<ScanResult> {
       };
       return { type: "student", via: "card", student, card };
     }
+    case "exam": {
+      // An admit card: its student. Whether they may sit is on the card's own page.
+      if (target.foreign) return { type: "foreign", what: "card", host: target.foreign };
+      const { data, error } = await supabase.from("exam_students").select("student_id").eq("token", target.token).maybeSingle();
+      if (error) throw new Error(error.message);
+      const student = data ? await studentSummary(supabase, data.student_id) : null;
+      return student ? { type: "student", via: "exam", student, card: null, exam: target.token } : { type: "fake_card" };
+    }
     case "student": {
       const { data, error } = await supabase.from("students").select("id").ilike("student_code", exactLike(target.code)).limit(2);
       if (error) throw new Error(error.message);

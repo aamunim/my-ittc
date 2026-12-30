@@ -44,6 +44,7 @@ const ICONS: Record<AuditGroup | "other", string> = {
   courses: "M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM8 7h7",
   fees: "M3 12V3h9l9 9-9 9zM7.5 7.5h.01",
   staff: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
+  exams: "M4 20h4L19 9l-4-4L4 16z",
   settings: "M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M10 16v4",
   import: "M12 16V4M7 9l5-5 5 5M4 20h16",
   cash: "M3 7h18v12H3zM16 13h2M6 4h12",

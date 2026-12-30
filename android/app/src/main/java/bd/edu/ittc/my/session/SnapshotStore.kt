@@ -1,6 +1,7 @@
 package bd.edu.ittc.my.session
 
 import android.content.Context
+import bd.edu.ittc.my.api.Exam
 import bd.edu.ittc.my.api.Fees
 import bd.edu.ittc.my.api.Helpline
 import bd.edu.ittc.my.api.IdCardInfo
@@ -28,6 +29,7 @@ data class Snapshot(
     val profile: Profile? = null,
     val card: IdCardInfo? = null,
     val helplines: List<Helpline> = emptyList(),
+    val exams: List<Exam> = emptyList(),
     /** The LMS was open to this student. */
     val learn: Boolean = false,
     val photoTag: String? = null,

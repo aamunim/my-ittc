@@ -8,6 +8,7 @@ use App\Http\Controllers\Learn\GradeController;
 use App\Http\Controllers\Learn\LoginController as LearnLoginController;
 use App\Http\Controllers\Learn\MarkController;
 use App\Http\Controllers\Learn\NoticeController;
+use App\Http\Controllers\Learn\PanelController as LearnPanelController;
 use App\Http\Controllers\Learn\QuestionController;
 use App\Http\Controllers\Learn\QuizController;
 use App\Http\Controllers\Learn\SubjectController;
@@ -415,6 +416,9 @@ Route::controller(LearnAppController::class)->prefix('learn/app')->middleware('t
     Route::get('/', 'state');
     Route::post('/', 'enter');
 });
+
+// MY ITTC's panel asks for a batch's subjects and class attendance, for its exams: no session
+Route::get('learn/panel/batch', [LearnPanelController::class, 'batch'])->middleware('throttle:learn-app');
 
 // The LMS, in both languages as the public pages are
 $learn = function () {

@@ -148,8 +148,8 @@ function Body({ reply }: { reply: ScanReply }) {
       ) : (
         <Band
           tone="ok"
-          title={r.via === "card" ? say("The ID card is valid", "আইডি কার্ড বৈধ") : say("Student found", "স্টুডেন্ট পাওয়া গেছে")}
-          sub={r.via === "card" && card ? say(`Card no. ${bnNumber(card.serial)} · issued ${bnDate(card.issuedAt)}`, `কার্ড নং ${bnNumber(card.serial)} · ইস্যু ${bnDate(card.issuedAt)}`) : say("From the student ID barcode", "Student ID বারকোড থেকে")}
+          title={r.via === "exam" ? say("Admit card of", "প্রবেশপত্রটি যার") : r.via === "card" ? say("The ID card is valid", "আইডি কার্ড বৈধ") : say("Student found", "স্টুডেন্ট পাওয়া গেছে")}
+          sub={r.via === "card" && card ? say(`Card no. ${bnNumber(card.serial)} · issued ${bnDate(card.issuedAt)}`, `কার্ড নং ${bnNumber(card.serial)} · ইস্যু ${bnDate(card.issuedAt)}`) : r.exam ? <Link href={`/e/${r.exam}`} className="underline">{say("See whether it is open for the exam", "পরীক্ষার জন্য খোলা কি না দেখুন")}</Link> : say("From the student ID barcode", "Student ID বারকোড থেকে")}
         />
       );
       return (

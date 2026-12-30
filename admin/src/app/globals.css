@@ -172,6 +172,7 @@ body {
 
 /* Receipts print on A5 (or half an A4 sheet) with the page's own margins. */
 @media print {
+  .dock { display: none; }
   @page {
     size: A5;
     margin: 10mm;

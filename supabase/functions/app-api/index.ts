@@ -9,7 +9,7 @@
 //   POST /v1/auth/refresh           { refresh_token } -> { session }
 //   POST /v1/auth/logout            (signed in)      -> {}
 //   GET  /v1/me                     (signed in)      -> { students }
-//   GET  /v1/home?student=<id>      (signed in)      -> { config, students, student_id, fees, profile, card, helplines }
+//   GET  /v1/home?student=<id>      (signed in)      -> { config, students, student_id, fees, profile, card, helplines, exams }
 //                                     what the app needs on opening, in one request
 //   GET  /v1/helplines              (signed in)      -> { helplines }   the numbers the office set
 //   GET  /v1/students/<id>/fees     (signed in)      -> { student, totals, installments, due_now, online }
@@ -20,6 +20,8 @@
 //   GET  /v1/students/<id>/profile  (signed in)      -> { profile }   photo: a tag that changes with the picture, or null
 //   GET  /v1/students/<id>/photo    (signed in)      -> the photo itself (image/jpeg), or not_found
 //   GET  /v1/students/<id>/id-card  (signed in)      -> { card }      status none | revoked | inactive | valid
+//   GET  /v1/students/<id>/exams    (signed in)      -> { exams }     the exams they were put on the list of, and what is left for the admit card
+//   GET  /v1/students/<id>/exam-card?exam=<id> (signed in) -> { card }  the admit card; not_found unless it is open
 //   GET  /v1/students/<id>/statement (signed in)     -> { totals, lines }  as the panel's account statement
 // Staff attendance, for the principal, and the staff's own (my-…; see _shared/attendance.ts):
 //   POST /v1/attendance/login       { email, password } -> { session, must_change_password, name, kind }   email: the staff's mobile number
@@ -66,6 +68,7 @@ import {
   readJson,
   readPassword,
   readPay,
+  readExam,
   readRoll,
   retryAfter,
   routeOf,
@@ -665,13 +668,14 @@ async function home(e: Env, token: string, wanted: string | null): Promise<Respo
   if ("fail" in mine) return mine.fail;
   if (!conf) return fail("unavailable");
   const id = pickStudent(mine.students, wanted);
-  if (!id) return ok({ config: conf, students: mine.students, student_id: null, fees: null, profile: null, card: null, helplines: null });
+  if (!id) return ok({ config: conf, students: mine.students, student_id: null, fees: null, profile: null, card: null, helplines: null, exams: null });
   const args = { p_student_id: id };
-  const [fees, profile, card, help] = await Promise.all([
+  const [fees, profile, card, help, exams] = await Promise.all([
     userData(e, token, "app_fees", args),
     userData(e, token, "app_profile", args),
     userData(e, token, "app_id_card", args),
     userData(e, token, "app_helplines", {}),
+    userData(e, token, "app_exams", args),
   ]);
   // Never "not_found" here: to the app that means a server without this route.
   if ("fail" in fees) return fees.fail.status === 401 ? fees.fail : fail("unavailable");
@@ -684,6 +688,7 @@ async function home(e: Env, token: string, wanted: string | null): Promise<Respo
     profile: "data" in profile && isRecord(profile.data) ? profile.data : null,
     card: "data" in card && isRecord(card.data) ? card.data : null,
     helplines: "data" in help && Array.isArray(help.data) ? help.data : null,
+    exams: "data" in exams && Array.isArray(exams.data) ? exams.data : null,
   });
 }
 
@@ -787,7 +792,16 @@ async function idRoutes(e: Env, req: Request, route: NonNullable<ReturnType<type
     profile: "app_profile",
     "id-card": "app_id_card",
     statement: "app_statement",
+    exams: "app_exams",
+    "exam-card": "app_exam_card",
   }[route.part];
+  if (route.part === "exam-card") {
+    const exam = readExam(new URL(req.url).searchParams.get("exam"));
+    if (!exam) return fail("invalid_request");
+    const card = await userData(e, token, fn, { p_student_id: route.studentId, p_exam_id: exam });
+    if ("fail" in card) return card.fail;
+    return isRecord(card.data) ? ok({ card: card.data }) : fail("unavailable");
+  }
   let r = await userData(e, token, fn, { p_student_id: route.studentId });
   if ("fail" in r) return r.fail;
   // Theirs (the database answered): a payment they left open at EPS may have been paid.

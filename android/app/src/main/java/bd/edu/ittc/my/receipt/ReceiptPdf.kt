@@ -58,11 +58,12 @@ internal fun paint(size: Float, color: Int = INK, bold: Boolean = false) = TextP
 }
 
 /** Draws [text] wrapped to [width] at (x, y); returns its height. */
-internal fun Canvas.text(text: String, x: Float, y: Float, width: Float, p: TextPaint, align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL): Float {
+internal fun Canvas.text(text: String, x: Float, y: Float, width: Float, p: TextPaint, align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL, tight: Boolean = false): Float {
     if (text.isEmpty()) return 0f
     val layout = StaticLayout.Builder.obtain(text, 0, text.length, p, width.toInt().coerceAtLeast(1))
         .setAlignment(align)
-        .setLineSpacing(0f, 1.1f)
+        .setLineSpacing(0f, if (tight) 1f else 1.1f)
+        .setIncludePad(!tight)
         .build()
     save()
     translate(x, y)

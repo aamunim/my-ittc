@@ -96,7 +96,7 @@ fun Avatar(name: String, photo: Photo?, size: Int) {
 
 /** The frame of each page: the bar, pull to refresh, the first load and its error. */
 @Composable
-private fun AccountPage(
+internal fun AccountPage(
     title: String,
     s: Screen.Home,
     vm: AppViewModel,
@@ -104,13 +104,19 @@ private fun AccountPage(
     snack: SnackbarHostState? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // The statement is opened from the fees and is not in the menu below: it needs its own way back.
-    val back = { vm.showPage(if (s.page == Page.Statement) Page.Fees else Page.Dashboard) }
+    // These are not in the menu below: they need their own way back.
+    val from = when (s.page) {
+        Page.Statement -> Page.Fees
+        Page.ExamCard -> Page.Exam
+        Page.Exam -> Page.Dashboard
+        else -> null
+    }
+    val back = { vm.showPage(from ?: Page.Dashboard) }
     BackHandler(onBack = back)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(title, onBack = if (s.page == Page.Statement) back else null) { HelpButton() }
-            Pulled(s.pageLoading, vm::loadPage, Modifier.fillMaxSize()) {
+            TopBar(title, onBack = if (from != null) back else null) { HelpButton() }
+            Pulled(s.pageLoading || s.page == Page.Exam && s.loading, vm::loadPage, Modifier.fillMaxSize()) {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge).navigationBarsPadding(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -304,7 +310,7 @@ private fun NoCard() {
 
 /** Full brightness while on screen, so a scanner reads the QR; back to normal after. */
 @Composable
-private fun BrightScreen() {
+internal fun BrightScreen() {
     val activity = LocalActivity.current ?: return
     DisposableEffect(activity) {
         val window = activity.window
