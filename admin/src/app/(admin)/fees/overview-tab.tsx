@@ -1,33 +1,48 @@
 import Link from "next/link";
 import { Card, btn } from "@/components/ui";
+import { allRows } from "@/lib/all-rows";
 import { collectedPercent, courseCollection, coursesWithoutPlan, groupGaps, staleFixedPlans } from "@/lib/fee-overview";
 import { bnDate, bnNumber, taka, todayDhaka } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { plural, say } from "@/lib/say";
 
-const GAP_LIMIT = 1000;
 const SHOW_STUDENTS = 12;
 
 // The overview: totals over every plan, what needs a look, and collection per course.
 export async function OverviewTab() {
   const supabase = await createClient();
-  const [plans, stats, gaps, courses, fixed] = await Promise.all([
-    supabase.from("fee_plans").select("id, name, active, course_id, courses(name)").is("student_id", null),
-    supabase.from("fee_plan_stats").select("fee_plan_id, students, billed, paid, balance, overdue"),
-    supabase.from("fee_plan_gaps").select("student_id, student_code, full_name, course_id, gap").order("full_name").limit(GAP_LIMIT),
+  // A plan of one student's own is a plan too, so there can be more than the database gives at once.
+  const [allPlans, stats, gaps, courses, fixed] = await Promise.all([
+    allRows((from, to) => supabase.from("fee_plans").select("id, name, active, course_id, student_id, courses(name)").order("id").range(from, to)),
+    allRows((from, to) =>
+      supabase.from("fee_plan_stats").select("fee_plan_id, students, billed, paid, balance, overdue").order("fee_plan_id").range(from, to),
+    ),
+    allRows((from, to) =>
+      supabase.from("fee_plan_gaps").select("student_id, student_code, full_name, course_id, gap").order("full_name").order("student_id").order("gap").range(from, to),
+    ),
     supabase.from("courses").select("id, name, active").order("name"),
-    supabase.from("fee_plan_installments").select("fee_plan_id, label, due_on").not("due_on", "is", null),
+    allRows((from, to) =>
+      supabase
+        .from("fee_plan_installments")
+        .select("fee_plan_id, label, due_on, fee_plans!inner(student_id)")
+        .is("fee_plans.student_id", null)
+        .not("due_on", "is", null)
+        .order("id")
+        .range(from, to),
+    ),
   ]);
-  for (const r of [plans, stats, gaps, courses, fixed]) if (r.error) throw new Error(r.error.message);
+  if (courses.error) throw new Error(courses.error.message);
 
-  const planRows = (plans.data ?? []).map((p) => ({
+  const everyPlan = allPlans.map((p) => ({
     id: p.id,
     name: p.name,
     active: p.active,
     course_id: p.course_id,
     course: p.courses?.name ?? "?",
+    own: p.student_id !== null,
   }));
-  const statRows = (stats.data ?? []).map((s) => ({
+  const planRows = everyPlan.filter((p) => !p.own);
+  const statRows = stats.map((s) => ({
     ...s,
     billed: Number(s.billed),
     paid: Number(s.paid),
@@ -43,11 +58,11 @@ export async function OverviewTab() {
   const overdue = statRows.reduce((s, x) => s + x.overdue, 0);
   const pct = collectedPercent(billed, paid);
 
-  const { noPlan, otherCourse } = groupGaps(gaps.data ?? [], courseName);
-  const gapCount = (gaps.data ?? []).length;
-  const stale = staleFixedPlans(planRows, fixed.data ?? [], todayDhaka());
+  const { noPlan, otherCourse } = groupGaps(gaps, courseName);
+  const gapCount = gaps.length;
+  const stale = staleFixedPlans(planRows, fixed, todayDhaka());
   const bare = coursesWithoutPlan(courses.data ?? [], planRows);
-  const byCourse = courseCollection(planRows, statRows);
+  const byCourse = courseCollection(everyPlan, statRows);
   const issues = noPlan.length + (otherCourse.length > 0 ? 1 : 0) + stale.length + bare.length;
 
   return (
@@ -73,7 +88,7 @@ export async function OverviewTab() {
         <Card className={`px-4 py-3 ${gapCount > 0 ? "border-warn-line! bg-warn-soft!" : ""}`}>
           <div className="text-[13px] text-muted">{say("Fee problems", "ফি-তে গোলমাল")}</div>
           <div className={`text-[22px] font-bold ${gapCount > 0 ? "text-warn" : ""}`}>
-            {say(`${bnNumber(gapCount)}${gapCount >= GAP_LIMIT ? "+" : ""}`, `${bnNumber(gapCount)}${gapCount >= GAP_LIMIT ? "+" : ""} জন`)}
+            {say(bnNumber(gapCount), `${bnNumber(gapCount)} জন`)}
           </div>
           <div className="text-xs text-muted">{say("No plan, or a plan of another course", "প্ল্যান নেই বা অন্য কোর্সের প্ল্যান")}</div>
         </Card>
