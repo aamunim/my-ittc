@@ -158,7 +158,7 @@ class OfficeLearnController extends OfficeController
         $off = $class->offs()->whereDate('day', $on)->exists();
         $held = $request->boolean('held');
         if ($held && $off) {
-            $class->offs()->whereDate('day', $on)->delete();
+            RoutineController::hold($class, $on);
         } elseif (! $held) {
             RoutineController::cancel($class, $on, $data['why'] ?? null);
         }

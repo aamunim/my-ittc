@@ -223,7 +223,7 @@ class RoutineController extends Controller
             return back()->with('notice', __('This class is not held on that day.'));
         }
         $on = $request->boolean('back');
-        $on ? $class->offs()->whereDate('day', $day)->delete() : self::cancel($class, $day, $data['why'] ?? null);
+        $on ? self::hold($class, $day) : self::cancel($class, $day, $data['why'] ?? null);
         Activity::log($on ? 'brought back' : 'cancelled', __('LMS class: :name, :day', ['name' => $class->subject->t('name'), 'day' => Local::date($day)]));
 
         return redirect()->route('staff.lms.routine', ['from' => $data['day']])->with('ok', $on ? __('The class will be held after all.') : __('The class is cancelled.'));
@@ -236,9 +236,29 @@ class RoutineController extends Controller
         if (! $off->wasRecentlyCreated || $day->isPast() && ! $day->isToday()) {
             return;
         }
+        self::tell($class, $day, 'off', 'held');
+    }
+
+    /** Takes that back, and tells those who heard it was off. */
+    public static function hold(ClassTime $class, CarbonImmutable $day): void
+    {
+        if (! $class->offs()->whereDate('day', $day)->delete() || $day->isPast() && ! $day->isToday()) {
+            return;
+        }
+        // On a holiday a weekly class stays off.
+        if ($class->on_day || ! Holiday::between($day, $day)->exists()) {
+            self::tell($class, $day, 'held', 'off');
+        }
+    }
+
+    /** Tells those who would come. What was said before ($not) is not true any more. */
+    private static function tell(ClassTime $class, CarbonImmutable $day, string $kind, string $not): void
+    {
+        $of = "$class->id-".$day->format('ymd');
+        Notice::whereIn('once', ["$kind-$of", "$not-$of"])->delete();
         $data = ['name' => $class->subject->names(), 'day' => $day->toDateString(), 'go' => ['routine']];
-        Notice::tell('student', $class->subject->studying()->when($class->batch_id, fn ($q, $id) => $q->where('batch_id', $id))->pluck('id'), 'off', $data);
-        Notice::tell('teacher', ($by = $class->covers()->whereDate('day', $day)->value('teacher_id')) ? [$by] : $class->ownTeachers()->modelKeys(), 'off', $data);
+        Notice::tell('student', $class->subject->studying()->when($class->batch_id, fn ($q, $id) => $q->where('batch_id', $id))->pluck('id'), $kind, $data, "$kind-$of");
+        Notice::tell('teacher', ($by = $class->covers()->whereDate('day', $day)->value('teacher_id')) ? [$by] : $class->ownTeachers()->modelKeys(), $kind, $data, "$kind-$of");
     }
 
     /** The holidays of the year, and a form for more. */
@@ -289,7 +309,13 @@ class RoutineController extends Controller
     public function deleteHoliday(Holiday $holiday): RedirectResponse
     {
         Bin::drop($holiday, 'holiday', $holiday->t('name'));
+        $told = Notice::where('once', "holiday-$holiday->id")->get(['id', 'student_id', 'teacher_id', 'data']);
         Notice::where('once', "holiday-$holiday->id")->delete();
+        if ($told->isNotEmpty() && $holiday->to_day->gte(today())) {
+            foreach (['student', 'teacher'] as $as) {
+                Notice::tell($as, $told->pluck("{$as}_id")->filter(), 'workday', $told[0]->data);
+            }
+        }
         Activity::log('deleted', __('LMS holiday: :name', ['name' => $holiday->t('name')]));
 
         return redirect()->route('staff.lms.routine', ['from' => $holiday->from_day->toDateString()])->with('ok', __('It is not a holiday any more: the classes will be held.'));
