@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, Card, Table, btn } from "@/components/ui";
+import { allRows, rowsFor } from "@/lib/all-rows";
 import { bnDate, bnNumber, taka, todayDhaka } from "@/lib/format";
 import { EXEMPT_KINDS, exemptKind, lateFeeExample, previewSummary } from "@/lib/late-fee";
 import { createClient } from "@/lib/supabase/server";
@@ -14,12 +15,21 @@ const LIST_LIMIT = 300;
 // run will charge, worked out by the database with the same rules as the run.
 export async function LateTab({ editable, settingsEditable }: { editable: boolean; settingsEditable: boolean }) {
   const supabase = await createClient();
-  const [settings, preview, recent, exemptions, plans, courses, rules] = await Promise.all([
+  const [settings, rows, recent, exemptions, plans, courses, rules] = await Promise.all([
     supabase
       .from("app_settings")
       .select("late_fee_enabled, late_fee_amount, late_fee_grace_days, late_fee_since, late_fee_tier2_amount, late_fee_tier2_days")
       .single(),
-    supabase.rpc("late_fee_preview"),
+    allRows((from, to) =>
+      supabase
+        .rpc("late_fee_preview")
+        .order("exempt", { nullsFirst: true })
+        .order("due_on")
+        .order("student_code")
+        .order("tier")
+        .order("installment_id")
+        .range(from, to),
+    ),
     supabase.from("late_fee_recent").select("charged_count, charged, waived").maybeSingle(),
     supabase
       .from("late_fee_exemptions")
@@ -29,19 +39,15 @@ export async function LateTab({ editable, settingsEditable }: { editable: boolea
     supabase.from("courses").select("id, name, active").order("name"),
     supabase.from("discount_rules").select("id, name, active").order("sort_order").order("name"),
   ]);
-  for (const r of [settings, preview, recent, exemptions, plans, courses, rules]) if (r.error) throw new Error(r.error.message);
+  for (const r of [settings, recent, exemptions, plans, courses, rules]) if (r.error) throw new Error(r.error.message);
   const a = settings.data;
   if (!a) throw new Error("app_settings missing");
-  const rows = preview.data ?? [];
   const sum = previewSummary(rows);
   const exempt = exemptions.data ?? [];
 
   const studentIds = exempt.flatMap((x) => (x.student_id ? [x.student_id] : []));
-  const students = studentIds.length
-    ? await supabase.from("students").select("id, student_code, full_name").in("id", studentIds.slice(0, 500))
-    : { data: [], error: null };
-  if (students.error) throw new Error(students.error.message);
-  const studentName = new Map((students.data ?? []).map((s) => [s.id, `${s.student_code} · ${s.full_name}`]));
+  const students = await rowsFor(studentIds, (ids, from, to) => supabase.from("students").select("id, student_code, full_name").in("id", ids).range(from, to));
+  const studentName = new Map(students.map((s) => [s.id, `${s.student_code} · ${s.full_name}`]));
   const courseName = new Map((courses.data ?? []).map((c) => [c.id, c.name]));
   const planName = new Map((plans.data ?? []).map((p) => [p.id, `${p.name} (${courseName.get(p.course_id) ?? "—"})`]));
   const ruleName = new Map((rules.data ?? []).map((r) => [r.id, r.name]));
