@@ -118,7 +118,7 @@ class PeopleController extends Controller
 
             return back()->with('notice', __('MY ITTC could not be reached. Try again in a little while.'));
         }
-        Learn::save('fetched_at', now()->toDateTimeString());
+        $count && Learn::save('fetched_at', now()->toDateTimeString());
 
         return back()->with($count ? 'ok' : 'notice', $count ? trans_choice(':count trainee came with the name, batch and fees.|:count trainees came with their names, batches and fees.', $count, ['count' => Local::digits($count)]) : __('No active trainees were found in MY ITTC. See whether your account may see the list of students.'));
     }

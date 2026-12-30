@@ -2225,6 +2225,7 @@ export type Database = {
       };
       auth_lockout: { Args: { p_email: string | null; p_user: string | null; p_ip: string | null }; Returns: string | null };
       staff_session_check: { Args: { p_ip?: string | null; p_user_agent?: string | null }; Returns: Json };
+      lms_trainees: { Args: Record<PropertyKey, never>; Returns: Json };
       lock_my_session: { Args: Record<PropertyKey, never>; Returns: undefined };
       unlock_my_session: { Args: Record<PropertyKey, never>; Returns: boolean };
       sign_out_staff: { Args: { p_user: string }; Returns: undefined };

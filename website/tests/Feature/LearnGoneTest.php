@@ -31,11 +31,8 @@ class LearnGoneTest extends LearnTestCase
 
     private function ittc(array $ids, array $batches = [], bool $staff = true): void
     {
-        Http::fake([
-            '*/rpc/is_staff' => Http::response($staff ? 'true' : 'false', 200, ['Content-Type' => 'application/json']),
-            '*/rest/v1/students?*' => Http::response(array_map(fn ($id) => ['id' => $id], $ids)),
-            '*/rest/v1/batches?*' => Http::response(array_map(fn ($name) => ['id' => $name, 'name' => $name, 'courses' => ['name' => 'B.Ed']], $batches)),
-        ]);
+        $answer = $staff ? ['students' => array_map(fn ($id) => ['id' => $id], $ids), 'batches' => array_map(fn ($name) => ['course' => 'B.Ed', 'name' => $name], $batches)] : null;
+        Http::fake(['*/rpc/lms_trainees' => Http::response(json_encode($answer), 200, ['Content-Type' => 'application/json'])]);
     }
 
     public function test_they_go_with_their_work_and_can_be_brought_back(): void
@@ -90,7 +87,7 @@ class LearnGoneTest extends LearnTestCase
     public function test_an_error_deletes_nobody(): void
     {
         $this->trainee();
-        Http::fake(['*/rpc/is_staff' => Http::response('true', 200, ['Content-Type' => 'application/json']), '*' => Http::response([], 500)]);
+        Http::fake(['*/rpc/lms_trainees' => Http::response([], 500)]);
         $this->staff()->delete(self::URL, ['students' => 1, 'batches' => 0])->assertSessionHas('notice');
         $this->assertSame(1, Student::count());
     }

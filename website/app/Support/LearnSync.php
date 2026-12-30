@@ -41,14 +41,12 @@ class LearnSync
     /** Everyone, read as the signed-in staff member. Returns how many are active. */
     public static function all(StaffAuth $auth, string $token): int
     {
-        $people = $auth->rows($token, 'students', ['select' => 'id,student_code,full_name,status,courses(name),batches(name)', 'order' => 'id']);
-        $late = collect($auth->rows($token, 'installment_balances', ['select' => 'installment_id,student_id,due_on,balance,status', 'status' => 'eq.overdue', 'balance' => 'gt.0', 'order' => 'installment_id']))->groupBy('student_id');
-        $balances = collect($auth->rows($token, 'student_balances', ['select' => 'student_id,balance', 'balance' => 'gt.0', 'order' => 'student_id']))->pluck('balance', 'student_id');
+        $people = $auth->trainees($token)['students'] ?? [];
 
-        return DB::transaction(function () use ($people, $late, $balances) {
+        return DB::transaction(function () use ($people) {
             foreach ($people as $one) {
-                $student = self::fill($one, $one['courses']['name'] ?? null, $one['batches']['name'] ?? null);
-                $student->setFees($late[$one['id']] ?? [], (float) ($balances[$one['id']] ?? 0));
+                $student = self::fill($one, $one['course'], $one['batch']);
+                $student->setFees($one['late'], (float) $one['balance']);
                 $student->save();
             }
             // Those no longer in MY ITTC keep their work here, but do not come in.

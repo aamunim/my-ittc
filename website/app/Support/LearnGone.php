@@ -24,13 +24,13 @@ class LearnGone
      */
     public static function find(StaffAuth $auth, string $token): ?array
     {
-        if (! $auth->isStaff($token)) {
+        if (! $all = $auth->trainees($token)) {
             return null;
         }
-        $there = array_flip(array_map(strtolower(...), array_column($auth->rows($token, 'students', ['select' => 'id', 'order' => 'id']), 'id')));
+        $there = array_flip(array_map(strtolower(...), array_column($all['students'], 'id')));
         $named = [];
-        foreach ($auth->rows($token, 'batches', ['select' => 'id,name,courses(name)', 'order' => 'id']) as $one) {
-            $named[self::name($one['courses']['name'] ?? '', $one['name'] ?? '')] = true;
+        foreach ($all['batches'] as $one) {
+            $named[self::name($one['course'], $one['name'])] = true;
         }
         $students = Student::with('batch')->orderBy('code')->get()->reject(fn ($s) => isset($there[strtolower($s->ittc_id)]))->values();
         // A batch goes when none of its trainees stays, and none who stays handed in work or took a quiz set for it.
