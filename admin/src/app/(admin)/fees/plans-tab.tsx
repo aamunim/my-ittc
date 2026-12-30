@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, Card, btn, inputClass } from "@/components/ui";
+import { rowsFor } from "@/lib/all-rows";
 import { PLAN_STATUSES, collectedPercent, planState, planTimeline, type PlanStatus } from "@/lib/fee-overview";
 import { bnDate, bnNumber, taka } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -23,14 +24,23 @@ export async function PlansTab({ editable, course, status, q }: { editable: bool
   if (status === "draft") query = query.eq("active", false).is("activated_at", null);
   if (status === "off") query = query.eq("active", false).not("activated_at", "is", null);
   if (q) query = query.ilike("name", `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
-  const [plans, stats, courses] = await Promise.all([
+  const [plans, courses] = await Promise.all([
     query,
-    supabase.from("fee_plan_stats").select("fee_plan_id, students, billed, paid, balance, overdue, overdue_students"),
     supabase.from("courses").select("id, name").order("name"),
   ]);
-  for (const r of [plans, stats, courses]) if (r.error) throw new Error(r.error.message);
-  const statOf = new Map((stats.data ?? []).map((s) => [s.fee_plan_id, s]));
+  for (const r of [plans, courses]) if (r.error) throw new Error(r.error.message);
   const list = plans.data ?? [];
+  const stats = await rowsFor(
+    list.map((p) => p.id),
+    (ids, from, to) =>
+      supabase
+        .from("fee_plan_stats")
+        .select("fee_plan_id, students, billed, paid, balance, overdue, overdue_students")
+        .in("fee_plan_id", ids)
+        .order("fee_plan_id")
+        .range(from, to),
+  );
+  const statOf = new Map(stats.map((s) => [s.fee_plan_id, s]));
 
   return (
     <section aria-label={say("Fee plan", "ফি প্ল্যান")} className="flex flex-col gap-3">

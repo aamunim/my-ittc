@@ -599,6 +599,13 @@ class StaffTest extends TestCase
         $this->assertCount(1, Storage::disk('public')->allFiles());
         $this->delete('/staff/trash', ['names' => ["blog-$image"]]);
         $this->assertSame([], Storage::disk('public')->allFiles());
+        // A slide's picture for phones too.
+        $this->post('/staff/content/slide', ['title' => 'x', 'published_on' => '2026-12-01', 'image' => UploadedFile::fake()->image('a.jpg'), 'image_small' => UploadedFile::fake()->image('b.jpg')])->assertSessionHasNoErrors();
+        $this->assertCount(2, Storage::disk('public')->allFiles());
+        $slide = Item::max('id');
+        $bulk('delete', [$slide], 'slide');
+        $this->delete('/staff/trash', ['names' => ["slide-$slide"]]);
+        $this->assertSame([], Storage::disk('public')->allFiles());
         $page = Page::firstWhere('slug', 'history');
         $added = Page::create(['title' => 'নিজের', 'slug' => 'own']);
         $bulk('delete', [$page->id, $added->id], 'page')->assertSessionHas('ok', '১টা ট্র্যাশে রাখা হয়েছে। সাইটের নিজের ১টা পাতা মোছা যায় না, শুধু বন্ধ রাখা যায়।');
