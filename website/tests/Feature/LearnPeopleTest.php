@@ -234,11 +234,11 @@ class LearnPeopleTest extends LearnTestCase
     {
         $gone = $this->trainee(['ittc_id' => '22222222-2222-4222-8222-222222222222', 'code' => 'OLD']);
         $exempt = $this->trainee(['is_exempt' => true]);
-        $one = fn ($id, $code, $status = 'active') => ['id' => $id, 'student_code' => $code, 'full_name' => "Trainee $code", 'status' => $status, 'courses' => ['name' => 'B.Ed'], 'batches' => ['name' => '2026']];
+        $one = fn ($id, $code, $status = 'active') => ['id' => $id, 'student_code' => $code, 'full_name' => "Trainee $code", 'status' => $status, 'course' => 'B.Ed', 'batch' => '2026', 'balance' => 0, 'late' => []];
         Http::fake([
-            'accounts.test/rest/v1/students?*' => Http::response([$one(self::ID, 'ITTC-0001'), $one('33333333-3333-4333-8333-333333333333', 'ITTC-0002', 'archived')]),
-            'accounts.test/rest/v1/installment_balances?*' => Http::response([['installment_id' => 'i', 'student_id' => self::ID, 'due_on' => today()->subDays(30)->toDateString(), 'balance' => 4000, 'status' => 'overdue']]),
-            'accounts.test/rest/v1/student_balances?*' => Http::response([['student_id' => self::ID, 'balance' => 3500]]),
+            'accounts.test/rest/v1/rpc/lms_trainees' => Http::response(['batches' => [], 'students' => [
+                ['balance' => 3500, 'late' => [['due_on' => today()->subDays(30)->toDateString(), 'balance' => 4000, 'status' => 'overdue']]] + $one(self::ID, 'ITTC-0001'), $one('33333333-3333-4333-8333-333333333333', 'ITTC-0002', 'archived'),
+            ]]),
         ]);
         $this->staff()->post('/staff/lms/trainees/fetch')->assertSessionHas('ok');
         Http::assertSent(fn (Sent $r) => $r->hasHeader('Authorization', 'Bearer staff-token'));
@@ -254,8 +254,7 @@ class LearnPeopleTest extends LearnTestCase
     public function test_everyone_is_fetched_by_itself_while_staff_work(): void
     {
         Http::fake([
-            'accounts.test/rest/v1/students?*' => Http::response([['id' => self::ID, 'student_code' => 'ITTC-0001', 'full_name' => 'New One', 'status' => 'active', 'courses' => ['name' => 'B.Ed'], 'batches' => ['name' => '2026']]]),
-            'accounts.test/rest/v1/*' => Http::response([]),
+            'accounts.test/rest/v1/rpc/lms_trainees' => Http::response(['batches' => [], 'students' => [['id' => self::ID, 'student_code' => 'ITTC-0001', 'full_name' => 'New One', 'status' => 'active', 'course' => 'B.Ed', 'batch' => '2026', 'balance' => 0, 'late' => []]]]),
         ]);
         // Not before the first time by hand, and not while it is fresh.
         $this->staff()->get('/staff/lms/trainees')->assertOk();
@@ -331,9 +330,11 @@ class LearnPeopleTest extends LearnTestCase
     public function test_an_empty_or_failing_answer_puts_nobody_out(): void
     {
         $me = $this->trainee();
-        Http::fake(['*/students?*' => Http::sequence()->push([])->push('', 500), '*' => Http::response([])]);
+        Http::fake(['*/rpc/lms_trainees' => Http::sequence()->push(['students' => [], 'batches' => []])->push('null', 200, ['Content-Type' => 'application/json'])->push('', 500)]);
         $this->staff()->post('/staff/lms/trainees/fetch')->assertSessionHas('notice');
         $this->staff()->post('/staff/lms/trainees/fetch')->assertSessionHas('notice');
+        $this->staff()->post('/staff/lms/trainees/fetch')->assertSessionHas('notice');
+        $this->assertNull(Learn::raw('fetched_at'));
         $this->assertTrue($me->refresh()->is_active);
     }
 

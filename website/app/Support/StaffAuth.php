@@ -66,16 +66,14 @@ class StaffAuth
         return $this->http($token)->get('/rest/v1/staff', ['select' => 'full_name', 'user_id' => "eq.$id"])->json('0.full_name');
     }
 
-    /** Every row of a table the staff member may read; they come a thousand at a time. */
-    public function rows(string $token, string $table, array $query): array
+    /**
+     * Every student and batch of MY ITTC, for the LMS. It works with the panel's IP list on too, when no table can be read from here.
+     *
+     * @return array{students: list<array>, batches: list<array>}|null null when MY ITTC does not take them for staff now
+     */
+    public function trainees(string $token): ?array
     {
-        $rows = [];
-        do {
-            $page = $this->http($token)->get("/rest/v1/$table", $query + ['limit' => 1000, 'offset' => count($rows)])->throw()->json();
-            $rows = [...$rows, ...$page];
-        } while (count($page) === 1000);
-
-        return $rows;
+        return $this->http($token)->timeout(60)->post('/rest/v1/rpc/lms_trainees', (object) [])->throw()->json();
     }
 
     public function signOut(string $token): void
