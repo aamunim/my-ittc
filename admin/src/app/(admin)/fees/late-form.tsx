@@ -9,6 +9,7 @@ import { toAsciiDigits } from "@/lib/money";
 import { saveLateFee, type LateFeeState } from "./actions";
 import { SuccessNotice } from "@/components/toast";
 import { say } from "@/lib/say";
+import { useResponseKey } from "@/lib/use-response-key";
 
 function days(v: string): number {
   return Number(toAsciiDigits(v)) || 0;
@@ -20,9 +21,12 @@ export function LateFeeForm({ initial, since, today }: { initial: LateFeeSetting
   const [graceDays, setGraceDays] = useState(String(initial.late_fee_grace_days));
   const [tier2, setTier2] = useState(initial.late_fee_tier2_amount !== null);
   const [tier2Days, setTier2Days] = useState(initial.late_fee_tier2_days === null ? "" : String(initial.late_fee_tier2_days));
+  const [amount, setAmount] = useState(initial.late_fee_amount ? String(initial.late_fee_amount) : "");
+  const [tier2Amount, setTier2Amount] = useState(initial.late_fee_tier2_amount ? String(initial.late_fee_tier2_amount) : "");
+  const key = useResponseKey(state);
   const e = state?.errors ?? {};
   return (
-    <form action={formAction} data-step-up className="flex flex-col gap-3">
+    <form key={key} action={formAction} data-step-up className="flex flex-col gap-3">
       <label className="flex items-center gap-2 text-[15px]">
         <input type="checkbox" name="on" checked={on} onChange={(ev) => setOn(ev.target.checked)} className="size-4" />
         {say("Late fees on", "বিলম্ব ফি চালু")}
@@ -42,7 +46,8 @@ export function LateFeeForm({ initial, since, today }: { initial: LateFeeSetting
           <input
             name="amount"
             inputMode="decimal"
-            defaultValue={initial.late_fee_amount ? String(initial.late_fee_amount) : ""}
+            value={amount}
+            onChange={(ev) => setAmount(ev.target.value)}
             className={inputClass}
           />
         </Field>
@@ -67,7 +72,8 @@ export function LateFeeForm({ initial, since, today }: { initial: LateFeeSetting
               <input
                 name="tier2_amount"
                 inputMode="decimal"
-                defaultValue={initial.late_fee_tier2_amount ? String(initial.late_fee_tier2_amount) : ""}
+                value={tier2Amount}
+                onChange={(ev) => setTier2Amount(ev.target.value)}
                 className={inputClass}
               />
             </Field>

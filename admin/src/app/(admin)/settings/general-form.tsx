@@ -13,8 +13,9 @@ export function GeneralForm({ initial }: { initial: GeneralSettings }) {
   const [state, formAction] = useActionState<GeneralState, FormData>(saveGeneral, undefined);
   const e = state?.errors ?? {};
 
+  // React resets a form after its action; what was typed or ticked stays instead.
   return (
-    <form action={formAction} className="flex max-w-xl flex-col gap-4">
+    <form action={formAction} onReset={(ev) => ev.preventDefault()} className="flex max-w-xl flex-col gap-4">
       <Field
         label={say("A discount needs a second person's approval when it is more than (৳)", "ডিসকাউন্টে দ্বিতীয় জনের অনুমোদন লাগবে, যদি পরিমাণ এর বেশি হয় (৳)")}
         hint={say("Discounts given to the student without approval in the last 30 days are added in. With 0, every discount needs approval. The same rule holds for the super admin.", "গত ৩০ দিনে এই ছাত্রকে অনুমোদন ছাড়া যত ছাড় দেওয়া হয়েছে, তা যোগ করে হিসাব হয়। ০ দিলে প্রতিটা ছাড়েই অনুমোদন লাগবে। সুপার অ্যাডমিনের ক্ষেত্রেও একই নিয়ম।")}

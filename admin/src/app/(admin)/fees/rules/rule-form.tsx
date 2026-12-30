@@ -8,6 +8,7 @@ import { ruleKind, ruleValueText, suggestedAmount, type RuleValues } from "@/lib
 import { taka } from "@/lib/format";
 import { parseAmount } from "@/lib/money";
 import { say } from "@/lib/say";
+import { useResponseKey } from "@/lib/use-response-key";
 import type { RuleState } from "../actions";
 
 export function RuleForm({
@@ -22,11 +23,12 @@ export function RuleForm({
   const [state, formAction] = useActionState(action, undefined);
   const v = { ...initial, ...state?.values };
   const e = state?.errors ?? {};
+  const key = useResponseKey(state);
   const [kind, setKind] = useState(ruleKind(v.kind));
   const [value, setValue] = useState(v.value);
   const n = parseAmount(value);
   return (
-    <form action={formAction} className="grid max-w-2xl gap-4 sm:grid-cols-2">
+    <form key={key} action={formAction} className="grid max-w-2xl gap-4 sm:grid-cols-2">
       {state?.message ? (
         <div className="sm:col-span-2">
           <Notice tone="bad">{state.message}</Notice>

@@ -6,12 +6,14 @@ import { Notice, inputClass } from "@/components/ui";
 import { bnDate, taka } from "@/lib/format";
 import { GATEWAY_NAMES, type PayInfo, gatewayCharge } from "@/lib/pay";
 import { say } from "@/lib/say";
+import { useResponseKey } from "@/lib/use-response-key";
 import { type PayState, startOnlinePayment } from "./actions";
 
 const option = "flex cursor-pointer items-start gap-2.5 rounded-xl border border-line p-3 has-[:checked]:border-accent has-[:checked]:bg-accent-soft";
 
 export function PayForm({ token, info }: { token: string; info: PayInfo }) {
   const [state, formAction] = useActionState<PayState, FormData>(startOnlinePayment.bind(null, token), undefined);
+  const key = useResponseKey(state);
   const [choice, setChoice] = useState("all");
   const [other, setOther] = useState("");
   const amount =
@@ -24,7 +26,7 @@ export function PayForm({ token, info }: { token: string; info: PayInfo }) {
   const charge = gatewayCharge(amount, info.charge_percent);
 
   return (
-    <form action={formAction} className="flex flex-col gap-2">
+    <form key={key} action={formAction} className="flex flex-col gap-2">
       <label className={option}>
         <input type="radio" name="choice" value="all" checked={choice === "all"} onChange={() => setChoice("all")} className="mt-1" />
         <span>{say(`All ${taka(info.payable)}`, `পুরো ${taka(info.payable)}`)}</span>

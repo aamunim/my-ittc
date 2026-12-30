@@ -5,6 +5,7 @@ import { useState } from "react";
 import { SubmitButton } from "@/components/submit-button";
 import { Badge, Notice, Table, inputClass } from "@/components/ui";
 import { bnDate, bnNumber, taka } from "@/lib/format";
+import { useResponseKey } from "@/lib/use-response-key";
 import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
 import type { BulkState } from "../students/bulk-actions";
 import { assignChosen } from "./actions";
@@ -38,30 +39,43 @@ export function AssignList({
   editable: boolean;
 }) {
   const [state, action] = useSafeAction<BulkState>(assignChosen);
+  const key = useResponseKey(state);
   const [onlyWithout, setOnlyWithout] = useState(false);
   const [picked, setPicked] = useState(() => new Set(students.filter((s) => s.plans.length === 0 && !s.otherCourse).map((s) => s.id)));
   const [planId, setPlanId] = useState(plans.length === 1 ? plans[0].id : "");
   const [mode, setMode] = useState<"own" | "one">("own");
+  const [startOn, setStartOn] = useState("");
   const [rid, setRid] = useState(newRequestId);
   const [ruleRid, setRuleRid] = useState(newRequestId);
   const [ruleId, setRuleId] = useState("");
+  // Another list of students is another request: with the old number the server would refuse it.
+  const newRequest = () => {
+    setRid(newRequestId());
+    setRuleRid(newRequestId());
+  };
   // After a plan is given, start again with nobody ticked (the list below comes back fresh).
   const [seen, setSeen] = useState(state);
   if (state !== seen) {
     setSeen(state);
-    if (state?.done) setPicked(new Set());
+    if (state?.done) {
+      setPicked(new Set());
+      newRequest();
+    }
   }
 
   const shown = onlyWithout ? students.filter((s) => s.plans.length === 0) : students;
   const allShown = shown.length > 0 && shown.every((s) => picked.has(s.id));
-  const toggle = (id: string) =>
+  const toggle = (id: string) => {
+    newRequest();
     setPicked((p) => {
       const n = new Set(p);
       if (n.has(id)) n.delete(id);
       else n.add(id);
       return n;
     });
-  const toggleAll = () =>
+  };
+  const toggleAll = () => {
+    newRequest();
     setPicked((p) => {
       const n = new Set(p);
       for (const s of shown) {
@@ -70,6 +84,7 @@ export function AssignList({
       }
       return n;
     });
+  };
   const planName = plans.find((p) => p.id === planId)?.name ?? "";
 
   return (
@@ -156,11 +171,9 @@ export function AssignList({
           </Notice>
         ) : (
           <form
+            key={key}
             action={action}
-            onChange={() => {
-              setRid(newRequestId());
-              setRuleRid(newRequestId());
-            }}
+            onChange={newRequest}
             onSubmit={(e) => {
               const rule = rules.find((r) => r.id === ruleId);
               if (
@@ -200,7 +213,7 @@ export function AssignList({
               <option value="one">{say("Start: from one date", "শুরু: একটা তারিখ থেকে")}</option>
             </select>
             {mode === "one" ? (
-              <input type="date" name="start_on" required aria-label={say("Start date", "শুরুর তারিখ")} className={`${inputClass} h-10 w-auto!`} />
+              <input type="date" name="start_on" required value={startOn} onChange={(e) => setStartOn(e.target.value)} aria-label={say("Start date", "শুরুর তারিখ")} className={`${inputClass} h-10 w-auto!`} />
             ) : null}
             {rules.length > 0 ? (
               <select

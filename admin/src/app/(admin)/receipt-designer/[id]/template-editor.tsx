@@ -28,6 +28,7 @@ import {
   copiesOf,
 } from "@/lib/receipt-template";
 import { say } from "@/lib/say";
+import { useResponseKey } from "@/lib/use-response-key";
 import { type TemplateState, saveTemplate } from "../actions";
 
 export function TemplateEditor({
@@ -45,6 +46,9 @@ export function TemplateEditor({
 }) {
   const [state, formAction] = useActionState<TemplateState, FormData>(saveTemplate.bind(null, templateId), undefined);
   const [t, setT] = useState<ReceiptTemplate>(initial.config);
+  const key = useResponseKey(state);
+  const [name, setName] = useState(initial.name);
+  const [isDefault, setIsDefault] = useState(initial.is_default);
   const [course, setCourse] = useState(initial.course_id);
   const [refund, setRefund] = useState(false);
   const e = state?.errors ?? {};
@@ -92,9 +96,9 @@ export function TemplateEditor({
       </section>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <style>{`@media print { @page { size: ${PAGE_SIZE[t.paper]}; margin: ${PAGE_MARGIN[t.paper]}; } }`}</style>
-        <form action={formAction} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 print:hidden">
+        <form key={key} action={formAction} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 print:hidden">
           <Field label={say("Name of the design", "নকশার নাম")} error={e.name}>
-            <input name="name" defaultValue={initial.name} maxLength={80} placeholder={say("For example: Plain receipt", "যেমন: সাধারণ রসিদ")} className={inputClass} />
+            <input name="name" value={name} onChange={(ev) => setName(ev.target.value)} maxLength={80} placeholder={say("For example: Plain receipt", "যেমন: সাধারণ রসিদ")} className={inputClass} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label={say("Paper", "কাগজ")} error={e.paper}>
@@ -242,7 +246,7 @@ export function TemplateEditor({
             </Field>
             {course === "" ? (
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="is_default" defaultChecked={initial.is_default} />
+                <input type="checkbox" name="is_default" checked={isDefault} onChange={(ev) => setIsDefault(ev.target.checked)} />
                 {say("Default design (for courses that do not have their own)", "ডিফল্ট নকশা (যে কোর্সের নিজস্ব নকশা নেই, তাদের রসিদ এতে কাটা হবে)")}
               </label>
             ) : (

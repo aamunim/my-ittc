@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Learn\LoginController;
 use App\Models\Activity;
 use App\Models\Learn\Batch;
+use App\Models\Learn\ClassCover;
 use App\Models\Learn\ClassTime;
 use App\Models\Learn\Quiz;
 use App\Models\Learn\RollCall;
@@ -211,6 +212,7 @@ class PeopleController extends Controller
     {
         $teacher->update($this->teacher($request, $teacher) + ['is_active' => $request->boolean('is_active')]);
         $request->has('teaches') && $teacher->subjects()->sync($this->subjects($request));
+        ClassCover::tidy();
         Activity::often('changed', __('LMS teacher: :name', ['name' => $teacher->name]));
 
         return back()->with('ok', __(':name: saved.', ['name' => $teacher->name]));
