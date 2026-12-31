@@ -62,8 +62,8 @@ internal fun ProfilePage(desk: HeadDesk) {
                     }
                 }
                 val h = me.hours
-                val office = listOf(
-                    say("Office time") to "${clock(h.starts)} – ${clock(h.ends)}",
+                val times = h.runs()
+                val office = (if (times.map { it.second }.distinct().size == 1) listOf(say("Office time") to hoursOf(times[0].second)) else times.map { (days, time) -> daysOf(days) to hoursOf(time) }) + listOf(
                     say("Weekly holiday") to h.weeklyOff.sortedBy { (it + 1) % 7 }.joinToString(", ") { weekday(it) },
                 )
                 Spacer(Modifier.height(16.dp))

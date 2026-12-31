@@ -18,6 +18,13 @@ Deno.test("the records as they are given to the model", () => {
     "days before today: 12-27 absent, 12-28 on_time", "casual leave left this year: 3 days", "away: 2026-12-31 Thu leave", "task: Files; due 2026-12-27; not finished, late", "Closed days ahead: 2027-01-01 Fri (Weekly holiday)", "<question>\nWho was late?\n"]) assertStringIncludes(text, line);
 });
 
+Deno.test("the time of each weekday is said when they differ", () => {
+  const day = { starts: "09:00", ends: "17:00" };
+  const of = (days: { starts: string; ends: string }[]) => askText({ ...facts, hours: { ...facts.hours, days } }, "x");
+  assertStringIncludes(of([day, day, day, day, day, { starts: "14:00", ends: "18:00" }, day]), "Office hours today 09:00 to 17:00 (by weekday: Sunday 09:00 to 17:00,");
+  assertStringIncludes(of(Array(7).fill(day)), "Office hours today 09:00 to 17:00; late");
+});
+
 Deno.test("the answer, with the numbers of whom it speaks of", () => {
   assertEquals(readAnswer({ answer: " Sample One. ", people: [1, 1, 9, 0, "x"] }, facts), { answer: "Sample One.", people: [{ id: "a", name: "Sample One", month }] });
   assertEquals(readAnswer({ answer: " ", people: [] }, facts), null);

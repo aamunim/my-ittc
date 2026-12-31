@@ -4,7 +4,7 @@
 type Sum = { days: number; on_time: number; late: number; absent: number; leave: number; duty: number; late_min: number; inside_min: number; outs: number };
 export type Facts = {
   now: string; off_why: string | null; month: string; before: string;
-  hours: { starts: string; late_after: number; ends: string };
+  hours: { starts: string; late_after: number; ends: string; days?: { starts: string; ends: string }[] };
   ahead: { off: { day: string; title: string }[]; away: { person: string; day: string; kind: string }[] };
   people: {
     id: string; name: string; post: string; casual_left: number | null;
@@ -14,6 +14,11 @@ export type Facts = {
   }[];
 };
 export type Answer = { answer: string; people: { id: string; name: string; month: Sum | null }[] };
+
+// Said only when the days differ.
+const NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const week = (days: { starts: string; ends: string }[] = []) =>
+  new Set(days.map((d) => `${d.starts} ${d.ends}`)).size > 1 ? ` (by weekday: ${days.map((d, i) => `${NAMES[i]} ${d.starts} to ${d.ends}`).join(", ")})` : "";
 
 export const ASK_SCHEMA = {
   type: "object",
@@ -55,7 +60,7 @@ export function askText(f: Facts, question: string): string {
     ].join("\n");
   });
   return `<records>
-Now: ${day(today)} ${f.now.slice(11)}. Office hours ${f.hours.starts} to ${f.hours.ends}; late after ${f.hours.late_after} minutes.${f.off_why ? ` Closed today: ${f.off_why}.` : ""}
+Now: ${day(today)} ${f.now.slice(11)}. Office hours today ${f.hours.starts} to ${f.hours.ends}${week(f.hours.days)}; late after ${f.hours.late_after} minutes.${f.off_why ? ` Closed today: ${f.off_why}.` : ""}
 This month is from ${f.month} until today, last month from ${f.before}.
 Closed days ahead: ${f.ahead.off.filter((o) => o.day > today).map((o) => `${day(o.day)} (${o.title})`).join(", ") || "none"}
 

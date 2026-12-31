@@ -59,6 +59,8 @@ sealed interface HeadPage {
     data object Settings : HeadPage
     /** What is asked of who goes out. */
     data object OutRules : HeadPage
+    /** The office time of each day of the week. */
+    data object Week : HeadPage
     data object Holidays : HeadPage
     data object People : HeadPage
     /** Someone on the list, or a new one ([id] null). */

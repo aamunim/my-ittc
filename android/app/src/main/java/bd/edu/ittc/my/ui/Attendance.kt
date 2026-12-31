@@ -176,6 +176,7 @@ fun HeadScreen(vm: AppViewModel) {
                     is HeadPage.LeaveOf -> LeaveOfPage(desk, page)
                     HeadPage.Settings -> SettingsPage(desk, vm)
                     HeadPage.OutRules -> OutRulesPage(desk)
+                    HeadPage.Week -> WeekPage(desk)
                     is HeadPage.Outs -> OutsPage(desk, page, snack)
                     HeadPage.Holidays -> HolidaysPage(desk)
                     HeadPage.People -> PeoplePage(desk)
@@ -1307,7 +1308,7 @@ private fun SettingsPage(desk: HeadDesk, vm: AppViewModel) {
     fun hours(to: Hours) {
         asking = ""
         problem = null
-        desk.send("save-hours", JsonObject(mapOf("starts" to JsonPrimitive(to.starts), "late_after" to JsonPrimitive(to.lateAfter), "ends" to JsonPrimitive(to.ends), "weekly_off" to JsonArray(to.weeklyOff.map { JsonPrimitive(it) }))), { problem = it }, again)
+        desk.send("save-week", weekBody(to), { problem = it }, again)
     }
     fun tell(to: Tell) {
         asking = ""
@@ -1333,13 +1334,12 @@ private fun SettingsPage(desk: HeadDesk, vm: AppViewModel) {
                 Heading(say("Office time"))
                 val h = all.hours
                 Card(Modifier.alpha(if (busy) 0.6f else 1f), padding = 0) {
-                    SettingRow(say("Starts"), clock(h.starts)) { asking = "starts" }
+                    val times = h.runs()
+                    SettingRow(say("Office hours"), if (times.map { it.second }.distinct().size == 1) hoursOf(times[0].second) else say("By the day")) { desk.go(HeadPage.Week) }
                     Rule()
                     SettingRow(say("Late after"), minutes(h.lateAfter)) { asking = "late" }
                     Rule()
-                    SettingRow(say("Ends"), clock(h.ends)) { asking = "ends" }
-                    Rule()
-                    SettingRow(say("Weekly holiday"), h.weeklyOff.sortedBy { (it + 1) % 7 }.joinToString(", ") { weekday(it) }.ifEmpty { say("None") }) { asking = "week" }
+                    SettingRow(say("Weekly holiday"), h.weeklyOff.sortedBy { (it + 1) % 7 }.joinToString(", ") { weekday(it) }.ifEmpty { say("None") }) { desk.go(HeadPage.Week) }
                     Rule()
                     SettingRow(say("Other holidays"), say("{0} ahead", all.holidays.count { it.day >= all.today })) { desk.go(HeadPage.Holidays) }
                 }
@@ -1403,12 +1403,9 @@ private fun SettingsPage(desk: HeadDesk, vm: AppViewModel) {
                 }
                 val close = { asking = "" }
                 when (asking) {
-                    "starts" -> ClockDialog(timeOf(h.starts), close) { hours(h.copy(starts = it)) }
-                    "ends" -> ClockDialog(timeOf(h.ends), close) { hours(h.copy(ends = it)) }
                     "late" -> ListOf(say("Late after"), (listOf(0, 5, 10, 15, 20, 30, 45, 60) + h.lateAfter).distinct().sorted().map { listOf("$it", minutes(it)) }, "${h.lateAfter}", close) { hours(h.copy(lateAfter = it.toInt())) }
                     "once" -> ListOf(say("The same face again counts once within"), (listOf(1, 2, 3, 5, 10) + all.looks.onceMin).distinct().sorted().map { listOf("$it", say("{0} minutes", it)) }, "${all.looks.onceMin}", close) { looks(all.looks.copy(onceMin = it.toInt())) }
                     "out-min" -> ListOf(say("Someone is out too long"), listOf(listOf("0", say("Off"))) + (listOf(15, 30, 45, 60, 90, 120) + listOfNotNull(t.outMin)).distinct().sorted().map { listOf("$it", span(it)) }, "${t.outMin ?: 0}", close) { tell(t.copy(outMin = it.toInt().takeIf { m -> m > 0 })) }
-                    "week" -> WeekDialog(h.weeklyOff, close) { hours(h.copy(weeklyOff = it)) }
                     "absent" -> ClockDialog(timeOf(t.absentAt ?: "10:15"), close, none = say("Off")) { tell(t.copy(absentAt = it.ifEmpty { null })) }
                     "out" -> Certain(signOutAsk(vm), say("Sign out"), close, vm::leaveStaff)
                 }
@@ -1417,7 +1414,7 @@ private fun SettingsPage(desk: HeadDesk, vm: AppViewModel) {
     }
 }
 
-private fun timeOf(at: String): LocalTime = runCatching { LocalTime.parse(at) }.getOrDefault(LocalTime.of(9, 0))
+internal fun timeOf(at: String): LocalTime = runCatching { LocalTime.parse(at) }.getOrDefault(LocalTime.of(9, 0))
 
 @Composable
 private fun DeviceCard(device: Device?, pressed: HeadSettings.Pressed?) {
@@ -1456,29 +1453,6 @@ internal fun Certain(ask: String, press: String, onClose: () -> Unit, onYes: () 
     },
     dismissButton = { LinkButton(say("Cancel"), onClose, muted = true) },
 )
-
-@Composable
-private fun WeekDialog(off: List<Int>, onClose: () -> Unit, onPick: (List<Int>) -> Unit) {
-    var chosen by remember { mutableStateOf(off.toSet()) }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(say("Weekly holiday"), fontWeight = FontWeight.ExtraBold, fontSize = 19.sp) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                listOf(6, 0, 1, 2, 3, 4, 5).forEach { day ->
-                    val on = day in chosen
-                    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox) { chosen = if (it) chosen + day else chosen - day }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(on, null)
-                        Text(weekday(day), fontSize = 16.sp, modifier = Modifier.padding(start = 12.dp))
-                    }
-                }
-            }
-        },
-        // A week with no working day is refused.
-        confirmButton = { LinkButton(say("Save"), { onPick(chosen.sorted()) }, enabled = chosen.size < 7) },
-        dismissButton = { LinkButton(say("Cancel"), onClose, muted = true) },
-    )
-}
 
 @Composable
 private fun HolidaysPage(desk: HeadDesk) {

@@ -92,7 +92,7 @@ class HeadWatch(private val context: Context) {
     @Synchronized
     fun tell(day: HeadDay, at: String) {
         day.tell?.let { learn(HeadRules(day.hours, it, day.outRules?.tell == true)) }
-        val from = day.tell?.absentAt
+        val from = day.tell?.absentAt?.let { tellFrom(it, day.hours) }
         if (from != null && at >= from && told != day.today) {
             val names = missingNews(day, at)
             val shown = names == null || show(
