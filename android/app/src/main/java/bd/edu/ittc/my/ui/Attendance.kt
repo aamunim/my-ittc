@@ -269,10 +269,10 @@ private fun TodayPage(desk: HeadDesk, vm: AppViewModel) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
         TopBar(day?.now?.let { greeting(it) } ?: say("Staff attendance"), day?.let { listOfNotNull(longDay(it.day), it.now?.let(::clock)).joinToString(", ") }, line = false) {
+            PartSwitch(vm, website = false)
             SoftIcon(AppIcons.Person, say("My profile")) { desk.go(HeadPage.Profile) }
             SoftIcon(AppIcons.Settings, say("Settings")) { desk.go(HeadPage.Settings) }
         }
-        PartSwitch(vm, website = false)
         HeadBody(got, { desk.load(ask) }) {
             if (day == null) return@HeadBody
             if (day.people.isEmpty()) {

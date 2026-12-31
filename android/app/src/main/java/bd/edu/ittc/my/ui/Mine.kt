@@ -113,11 +113,11 @@ internal fun MinePage(desk: HeadDesk, vm: AppViewModel) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
         TopBar(mine?.person?.name ?: say("My day"), mine?.let { longDay(it.today) }) {
+            PartSwitch(vm, website = false)
             SoftIcon(AppIcons.Person, say("My profile")) { desk.go(HeadPage.Profile) }
             SoftIcon(AppIcons.Settings, say("Settings")) { desk.go(HeadPage.Account) }
         }
         if (mine != null) LaunchedEffect(mine.person.web) { vm.linked(mine.person.web) }
-        PartSwitch(vm, website = false)
         HeadBody(got, { desk.load(ASK_MINE) }) {
             if (mine == null) return@HeadBody
             Part {

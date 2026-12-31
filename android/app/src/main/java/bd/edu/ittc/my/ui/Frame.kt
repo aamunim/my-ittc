@@ -100,12 +100,12 @@ internal fun Fitting(text: String, style: TextStyle, lines: Int, least: Int, mos
 
 /** A round button on the bar, or on a page's own ground. */
 @Composable
-internal fun SoftIcon(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {
+internal fun SoftIcon(icon: ImageVector, label: String, on: Boolean = false, strong: Boolean = false, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Box(
-        Modifier.size(48.dp).clip(CircleShape).background(if (on) Yellow else c.surfaceVariant).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(48.dp).clip(CircleShape).background(if (on) Yellow else if (strong) c.primary else c.surfaceVariant).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = if (on) Ink else c.onSurface) }
+    ) { Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = if (on) Ink else if (strong) c.onPrimary else c.onSurface) }
 }
 
 /** The notices, and how many are new. */
