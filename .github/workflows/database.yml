@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17  # as production: a word it reserves is an error only there
         env:
           POSTGRES_PASSWORD: postgres
         ports:
