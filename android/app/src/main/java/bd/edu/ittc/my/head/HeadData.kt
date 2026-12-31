@@ -111,14 +111,46 @@ data class HeadDay(
 @Serializable
 data class Device(val state: String = "none", val seen: String? = null)
 
-/** [weeklyOff]: 0 Sunday to 6 Saturday. */
+/** [starts], [ends]: of the day asked for. [weeklyOff]: 0 Sunday to 6 Saturday, as the seven [days] are. */
 @Serializable
 data class Hours(
     val starts: String = "09:00",
     @SerialName("late_after") val lateAfter: Int = 10,
     val ends: String = "17:00",
     @SerialName("weekly_off") val weeklyOff: List<Int> = emptyList(),
-)
+    val days: List<Day> = emptyList(),
+) {
+    @Serializable
+    data class Day(val starts: String, val ends: String)
+
+    /** Of a weekday. From a server of before every day is the same. */
+    fun of(weekday: Int): Day = days.getOrNull(weekday) ?: Day(starts, ends)
+
+    fun on(weekday: Int): Hours = of(weekday).let { copy(starts = it.starts, ends = it.ends) }
+
+    /** The open days from Saturday on, those next to each other with the same time together. */
+    fun runs(): List<Pair<List<Int>, Day>> {
+        val all = mutableListOf<Pair<List<Int>, Day>>()
+        var last: Int? = null
+        WEEK_FROM_SATURDAY.filter { it !in weeklyOff }.forEach { day ->
+            val before = all.lastOrNull()
+            if (before != null && before.second == of(day) && last == (day + 6) % 7) all[all.lastIndex] = before.first + day to before.second else all += listOf(day) to of(day)
+            last = day
+        }
+        return all
+    }
+
+    /** [day] with this time, or closed; and those [also] with the same. */
+    fun with(day: Int, time: Day, open: Boolean, also: Set<Int>): Hours {
+        val these = also + day
+        return copy(days = List(7) { if (it in these) time else of(it) }, weeklyOff = if (open) weeklyOff - these else (weeklyOff + these).distinct().sorted())
+    }
+}
+
+val WEEK_FROM_SATURDAY = listOf(6, 0, 1, 2, 3, 4, 5)
+
+/** From when on to tell who is not here: a day may start after the hour set for it. */
+fun tellFrom(absentAt: String, hours: Hours): String = if (absentAt >= hours.starts) absentAt else maxOf(absentAt, clockAfter(hours.starts, hours.lateAfter))
 
 /**
  * What the phone tells of: who is not there at [absentAt], a device that is [cutOff], someone who is
@@ -728,20 +760,22 @@ data class HeadRules(val hours: Hours, val tell: Tell, @SerialName("late_back") 
 /** Is it worth asking the server at [now]? [told]: the day whose absent ones were told of; [summed]: today was told of in short. */
 fun worthAsking(rules: HeadRules?, now: LocalDateTime, told: String?, summed: Boolean = false): Boolean {
     if (rules == null) return now.hour in 7..20
-    if (now.dayOfWeek.value % 7 in rules.hours.weeklyOff) return false
+    val weekday = now.dayOfWeek.value % 7
+    if (weekday in rules.hours.weeklyOff) return false
+    val hours = rules.hours.on(weekday)
     val at = now.toLocalTime().toString().take(5)
-    if (rules.tell.summary && !summed && minutesBetween(rules.hours.ends, at) in SUMMARY_AFTER..180) return true
+    if (rules.tell.summary && !summed && minutesBetween(hours.ends, at) in SUMMARY_AFTER..180) return true
     // A little after the end too, to hear of who left just before it.
-    if (at > LocalTime.parse(rules.hours.ends).let { if (it > LocalTime.of(23, 39)) it else it.plusMinutes(20) }.toString()) return false
-    if (at >= rules.hours.starts && (rules.tell.outMin != null || rules.tell.early || rules.tell.noOut || rules.lateBack)) return true
-    if (at > rules.hours.ends) return false
-    val absent = rules.tell.absentAt
-    return absent != null && at >= absent && told != now.toLocalDate().toString() || rules.tell.cutOff && at >= rules.hours.starts
+    if (at > LocalTime.parse(hours.ends).let { if (it > LocalTime.of(23, 39)) it else it.plusMinutes(20) }.toString()) return false
+    if (at >= hours.starts && (rules.tell.outMin != null || rules.tell.early || rules.tell.noOut || rules.lateBack)) return true
+    if (at > hours.ends) return false
+    val absent = rules.tell.absentAt?.let { tellFrom(it, hours) }
+    return absent != null && at >= absent && told != now.toLocalDate().toString() || rules.tell.cutOff && at >= hours.starts
 }
 
 /** Who is not there, for the notification: null when it is not the time, or a holiday, or nobody is missing. */
 fun missingNews(day: HeadDay, at: String): List<String>? {
-    val from = day.tell?.absentAt ?: return null
+    val from = day.tell?.absentAt?.let { tellFrom(it, day.hours) } ?: return null
     if (day.offWhy != null || at < from) return null
     return day.missing.map { it.name }.ifEmpty { null }
 }

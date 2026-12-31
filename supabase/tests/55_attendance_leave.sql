@@ -3,6 +3,8 @@
 \set QUIET on
 set client_min_messages = warning;
 
+-- A set day: in the first days of a year, those below are more than a year ahead, which is refused.
+create or replace function public._attendance_now() returns timestamp language sql stable set search_path = '' as $$ select timestamp '2026-12-29 12:00' $$;
 -- Next year, whose days are all still to come or this side of a year from now.
 create temp table n as select extract(year from x)::integer as y, x::date as today,
   (select min(d)::date from generate_series(date_trunc('year', x) + interval '1 year', date_trunc('year', x) + interval '1 year 6 days', interval '1 day') d where extract(dow from d) = 4) as thu
@@ -67,5 +69,7 @@ delete from public.attendance_viewers;
 delete from public.attendance_people;
 delete from public.attendance_holidays;
 delete from public.attendance_leave_years;
+-- As it was, for the tests after this one.
+create or replace function public._attendance_now() returns timestamp language sql stable set search_path = '' as $$ select (now() at time zone 'Asia/Dhaka')::timestamp $$;
 
 \echo '55_attendance_leave: ok'

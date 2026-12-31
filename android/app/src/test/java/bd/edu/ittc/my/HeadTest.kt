@@ -373,6 +373,23 @@ class HeadTest {
         assertTrue(at("2026-12-29T09:00", by = null))
     }
 
+    @Test fun `each day of the week has its own time`() {
+        val usual = Hours.Day("09:00", "17:00")
+        val all = Hours("09:00", 10, "17:00", listOf(2))
+        assertEquals(listOf(listOf(6, 0, 1) to usual, listOf(3, 4, 5) to usual), all.runs())
+        val short = all.with(5, Hours.Day("14:00", "18:00"), true, setOf(6))
+        assertEquals(listOf(listOf(6) to short.of(5), listOf(0, 1) to usual, listOf(3, 4) to usual, listOf(5) to short.of(5)), short.runs())
+        assertEquals(listOf(2, 5), short.with(5, short.of(5), false, emptySet()).weeklyOff)
+        assertEquals(emptyList<Int>(), short.with(2, usual, true, emptySet()).weeklyOff)
+        // A Friday: nobody is missed in the morning, and the day is over after six.
+        val rules = HeadRules(short, Tell("10:15", summary = true))
+        assertEquals(listOf(false, false, true, false, true), listOf("10:30", "14:09", "14:10", "17:30", "18:10").map { worthAsking(rules, LocalDateTime.parse("2027-01-01T$it"), if (it > "17") "2027-01-01" else null) })
+        assertTrue(worthAsking(rules, LocalDateTime.parse("2026-12-30T10:15"), null))
+        val day = HeadDay("2027-01-01", "2027-01-01", hours = short.on(5), tell = Tell("10:15"), people = listOf(HeadDay.Row("a", "Sample One", status = "waiting")))
+        assertNull(missingNews(day, "14:09"))
+        assertEquals(listOf("Sample One"), missingNews(day, "14:10"))
+    }
+
     @Test fun `who is missing is told by name, but not early nor on a holiday`() {
         val all = HeadDay("2026-12-29", "2026-12-29", tell = Tell("10:15"), people = listOf(HeadDay.Row("a", "Sample One", status = "waiting"), HeadDay.Row("b", "Sample Two", status = "on_time")))
         assertEquals(listOf("Sample One"), missingNews(all, "10:20"))

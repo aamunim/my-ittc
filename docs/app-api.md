@@ -280,6 +280,7 @@ Not for students or teachers, nor for the panel's staff sign-in: every route but
 | `task-month` | `month` | of the tasks due in it, for each person: `given`, `on_time`, `late` (finished), `not_yet` |
 | `settings` | | `hours`, `holidays`, `people`, `tell`, `device`, and `unknown`: numbers the device sent that are nobody's |
 | `save-hours` | `starts`, `late_after`, `ends`, `weekly_off` (0 Sunday to 6 Saturday) | counts from today; the days before keep theirs |
+| `save-week` | `starts`, `ends` (seven each, Sunday first), `late_after`, `weekly_off` | the office time of every day of the week, as `hours.days` gives it; counts from today. `hours.starts` and `hours.ends` are those of the day asked for. `save-hours` sets one time for all days |
 | `save-tell` | `absent_at`, `cut_off`, `out_min` (0: off), `early`, `no_out`, `summary` | the last four stay as they are when left out |
 | `save-phone` | `token` | Firebase's address of this phone, to be woken when there is news |
 | `test-push` | `token` | wakes this phone now; `push_off` when the server has no Firebase key or Firebase refused |
