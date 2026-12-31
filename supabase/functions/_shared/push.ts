@@ -75,12 +75,17 @@ export async function push(a: Account, tokens: string[], about: string, get: typ
 // Something was heard from the device: wakes the phones when there is news. Never throws.
 export async function tellPhones(base: Base, seen: boolean, account = readAccount(Deno.env.get("FIREBASE_SERVICE_ACCOUNT"))): Promise<void> {
   if (!account) return;
-  try {
-    const { data } = await rpc<string[]>(base, "attendance_to_push", { p_seen: seen });
-    if (!Array.isArray(data) || data.length === 0) return;
-    const done = await push(account, data, "attendance");
-    await rpc(base, "attendance_push_done", { p_ok: done.ok, p_gone: done.gone });
-  } catch (err) {
-    console.error("push", err instanceof Error ? err.message : "error");
-  }
+  const wake = async (list: string, args: Record<string, unknown>, about: string) => {
+    try {
+      const { data } = await rpc<string[]>(base, list, args);
+      if (!Array.isArray(data) || data.length === 0) return;
+      const done = await push(account, data, about);
+      await rpc(base, "attendance_push_done", { p_ok: done.ok, p_gone: done.gone });
+    } catch (err) {
+      console.error("push", err instanceof Error ? err.message : "error");
+    }
+  };
+  // Who just went out, or came back late, is asked why.
+  if (seen) await wake("attendance_outs_to_push", {}, "mine");
+  await wake("attendance_to_push", { p_seen: seen }, "attendance");
 }

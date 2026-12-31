@@ -91,7 +91,7 @@ class HeadWatch(private val context: Context) {
     /** One at a time: woken while it asks by itself, it would tell twice. */
     @Synchronized
     fun tell(day: HeadDay, at: String) {
-        day.tell?.let { learn(HeadRules(day.hours, it)) }
+        day.tell?.let { learn(HeadRules(day.hours, it, day.outRules?.tell == true)) }
         val from = day.tell?.absentAt
         if (from != null && at >= from && told != day.today) {
             val names = missingNews(day, at)
@@ -104,7 +104,7 @@ class HeadWatch(private val context: Context) {
         }
         // Once each; what was told of earlier days is forgotten.
         val before = prefs.getStringSet(NEWS, null).orEmpty().filter { it.startsWith(day.today) }.toSet()
-        val now = (askNews(day) + taskNews(day) + timeNews(day) + inOutNews(day, at) + listOfNotNull(summaryNews(day, at))).filter { "${day.today} ${it.key}" !in before && show(it.tag, it.title, it.text) }
+        val now = (askNews(day) + taskNews(day) + timeNews(day) + deniedNews(day) + inOutNews(day, at) + listOfNotNull(summaryNews(day, at))).filter { "${day.today} ${it.key}" !in before && show(it.tag, it.title, it.text) }
         if (now.isNotEmpty()) prefs.edit { putStringSet(NEWS, before + now.map { "${day.today} ${it.key}" }) }
         val device = day.device ?: return
         if (device.state != "cut_off") {

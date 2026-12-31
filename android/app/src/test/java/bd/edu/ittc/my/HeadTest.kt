@@ -31,6 +31,14 @@ import bd.edu.ittc.my.head.askLeave
 import bd.edu.ittc.my.head.askMyTask
 import bd.edu.ittc.my.head.monthSheet
 import bd.edu.ittc.my.head.onLeave
+import bd.edu.ittc.my.head.HeadOutMonth
+import bd.edu.ittc.my.head.OutRules
+import bd.edu.ittc.my.head.Outing
+import bd.edu.ittc.my.head.askOutMonth
+import bd.edu.ittc.my.head.clockAfter
+import bd.edu.ittc.my.head.later
+import bd.edu.ittc.my.head.outsSheet
+import bd.edu.ittc.my.head.whyOf
 import bd.edu.ittc.my.head.body
 import bd.edu.ittc.my.head.excel
 import bd.edu.ittc.my.head.missingNews
@@ -130,21 +138,21 @@ class HeadTest {
         says["attendance/password"] = signed("own")
         says["attendance/day"] = 200 to day
         val vm = vm()
-        vm.turnTo(Role.Principal)
-        assertEquals(Screen.HeadEntry(), vm.screen.value)
-        vm.onHead { it.copy(email = " p@example.com ", password = "office-pass") }
-        vm.headLogin()
-        until { (vm.screen.value as? Screen.HeadEntry)?.first == true }
+        vm.turnTo(Role.Staff)
+        assertEquals(Screen.OfficeEntry(), vm.screen.value)
+        vm.onOffice { it.copy(email = " p@example.com ", password = "office-pass") }
+        vm.officeLogin()
+        until { (vm.screen.value as? Screen.OfficeEntry)?.first == true }
         // Not signed in yet: closed now, the phone knows nobody.
         assertNull(session.load())
-        vm.onHead { it.copy(new = "office-pass", again = "office-pass") }
-        vm.headLogin()
-        assertTrue((vm.screen.value as Screen.HeadEntry).error != null)
-        vm.onHead { it.copy(new = "my-own-pass", again = "my-own-pass") }
-        vm.headLogin()
+        vm.onOffice { it.copy(new = "office-pass", again = "office-pass") }
+        vm.officeLogin()
+        assertTrue((vm.screen.value as Screen.OfficeEntry).error != null)
+        vm.onOffice { it.copy(new = "my-own-pass", again = "my-own-pass") }
+        vm.officeLogin()
         until { vm.screen.value == Screen.Head }
         assertEquals("own", session.load()?.accessToken)
-        assertEquals("p@example.com", entries.entry.names[Name.Principal])
+        assertEquals("p@example.com", entries.entry.names[Name.Staff])
         // The password was typed just now: no lock.
         val desk = vm.head!!
         assertFalse(desk.locked.value)
@@ -161,9 +169,9 @@ class HeadTest {
         says["attendance/login"] = signed("t").let { it.first to it.second.dropLast(1) + ""","kind":"staff"}""" }
         says["attendance/my-day"] = 200 to """{"data":{"today":"2026-12-29","person":{"id":"a","name":"Sample One"},"day":{"status":"on_time","came":"08:56"},"answers":[{"id":4,"kind":"casual","from":"2027-01-07","to":"2027-01-07","answer":"refused","answer_why":"Exam"}]}}"""
         val vm = vm()
-        vm.turnTo(Role.Principal)
-        vm.onHead { it.copy(email = "01700000001", password = "my-own-pass") }
-        vm.headLogin()
+        vm.turnTo(Role.Staff)
+        vm.onOffice { it.copy(email = "01700000001", password = "my-own-pass") }
+        vm.officeLogin()
         until { vm.screen.value == Screen.Head }
         val desk = vm.head!!
         assertEquals(listOf<HeadPage>(HeadPage.Mine), desk.open.value)
@@ -175,12 +183,12 @@ class HeadTest {
         assertEquals("Your leave is not allowed" to "Thu 7 Jan. Exam", news.title to news.text)
         assertEquals(listOf<HeadPage>(HeadPage.Mine), vm().head!!.open.value)
         // The principal after them on the same phone has the principal's.
-        vm.leaveHead()
+        vm.leaveStaff()
         until { session.load() == null }
         says["attendance/login"] = signed("p")
-        vm.turnTo(Role.Principal)
-        vm.onHead { it.copy(email = "p@example.com", password = "my-own-pass") }
-        vm.headLogin()
+        vm.turnTo(Role.Staff)
+        vm.onOffice { it.copy(email = "p@example.com", password = "my-own-pass") }
+        vm.officeLogin()
         until { vm.screen.value == Screen.Head }
         assertEquals(listOf<HeadPage>(HeadPage.Today), desk.open.value)
         Unit
@@ -206,6 +214,30 @@ class HeadTest {
         val day = HeadDay("2026-12-25", "2026-12-25", offWhy = "Weekly holiday", asks = listOf(LeaveAsk(1, "medical", "2026-12-30", "2026-12-31", "Doctor", name = "Sample Two")))
         val news = askNews(day).single()
         assertEquals("Sample Two asks for leave" to "Medical, Wed 30 Dec to Thu 31 Dec, Doctor", news.title to news.text)
+    }
+
+    @Test fun `who went out is asked why, and the principal sees who is late back`() = runBlocking {
+        val rules = OutRules()
+        fun one(needs: String? = null, reason: String? = null, back: String? = null, late: Int? = null) = Outing(id = 1, person = "a", name = "Sample One", out = "11:20", back = back, reason = reason, until = reason?.let { "12:20" }, lateMin = late, needs = needs)
+        fun mine(o: Outing) = HeadMine("2026-12-29", Person("a", "Sample One"), now = "11:25", outings = listOf(o), outRules = rules)
+        assertEquals("Write why, and when you will be back.", mineNews(mine(one("why"))).single().text)
+        assertEquals("Write why it took longer.", mineNews(mine(one("late", "Bank", "12:45", 25))).single().text)
+        assertTrue(mineNews(mine(one(null, "Bank"))).isEmpty())
+        assertEquals("12:10", later("11:20", 50))
+        assertNull(later("23:30", 45))
+        assertEquals("the page has just come", "11:20", clockAfter("11:20", 0))
+        assertEquals("12:10", clockAfter("11:20", 50))
+        assertEquals("23:59", clockAfter("23:30", 45))
+        session.save(kotlinx.serialization.json.Json.decodeFromString("""{"access_token":"t","refresh_token":"r","expires_at":9999999999}"""))
+        says["attendance/out-month"] = 200 to """{"data":{"month":"2026-12-01","today":"2026-12-29","to":"2026-12-29","reasons":[{"reason":"Bank","times":2,"min":95}],"people":[{"id":"a","name":"Sample One","times":2,"min":95,"late":1,"none":0}],"outings":[
+            {"id":1,"person":"a","name":"Sample One","day":"2026-12-28","out":"11:20","back":"12:45","min":85,"reason":"Bank","note":"Salary","until":"12:20","late_min":25,"late_reason":"Traffic"}]}}"""
+        val desk = vm().head!!
+        desk.load(askOutMonth("2026-12-01"))
+        until { desk.got.value.values.any { it.data is HeadOutMonth } }
+        val month = desk.got.value.values.firstNotNullOf { it.data as? HeadOutMonth }
+        assertEquals("Bank: Salary", month.outings.single().let { whyOf(it.reason, it.note) })
+        val book = ZipInputStream(outsSheet(month).inputStream()).use { zip -> generateSequence { zip.nextEntry }.joinToString("") { zip.readBytes().decodeToString() } }
+        assertTrue(listOf("Sample One", "Traffic", "Salary").all { it in book })
     }
 
     @Test fun `ticks go one after the other, and before the task is sent`() = runBlocking {
@@ -292,15 +324,15 @@ class HeadTest {
         until { desk.got.value["day:"]?.data != null }
         says["attendance/day"] = 403 to """{"error":{"code":"not_principal","message":"x"}}"""
         desk.load(askDay(null))
-        until { vm.screen.value is Screen.HeadEntry }
-        assertEquals("p@example.com", (vm.screen.value as Screen.HeadEntry).email)
-        assertTrue((vm.screen.value as Screen.HeadEntry).error != null)
+        until { vm.screen.value is Screen.OfficeEntry }
+        assertEquals("p@example.com", (vm.screen.value as Screen.OfficeEntry).email)
+        assertTrue((vm.screen.value as Screen.OfficeEntry).error != null)
         until { session.load() == null }
         assertTrue(desk.got.value.isEmpty())
         session.save(kotlinx.serialization.json.Json.decodeFromString("""{"access_token":"t","refresh_token":"r","expires_at":9999999999}"""))
         val next = vm()
-        next.leaveHead()
-        until { next.screen.value is Screen.HeadEntry }
+        next.leaveStaff()
+        until { next.screen.value is Screen.OfficeEntry }
         assertNull(session.load())
         until { asked.any { it.startsWith("auth/logout") } }
     }

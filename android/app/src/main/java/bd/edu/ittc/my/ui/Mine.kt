@@ -1,5 +1,9 @@
 package bd.edu.ittc.my.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -103,7 +107,7 @@ private fun dayWords(mine: HeadMine): Pair<String, String?> {
 }
 
 @Composable
-internal fun MinePage(desk: HeadDesk) {
+internal fun MinePage(desk: HeadDesk, vm: AppViewModel) {
     val got = answer(desk, ASK_MINE)
     val mine = got.data as? HeadMine
     val c = MaterialTheme.colorScheme
@@ -112,6 +116,8 @@ internal fun MinePage(desk: HeadDesk) {
             SoftIcon(AppIcons.Person, say("My profile")) { desk.go(HeadPage.Profile) }
             SoftIcon(AppIcons.Settings, say("Settings")) { desk.go(HeadPage.Account) }
         }
+        if (mine != null) LaunchedEffect(mine.person.web) { vm.linked(mine.person.web) }
+        PartSwitch(vm, website = false)
         HeadBody(got, { desk.load(ASK_MINE) }) {
             if (mine == null) return@HeadBody
             Part {
@@ -126,6 +132,7 @@ internal fun MinePage(desk: HeadDesk) {
                     if (second != null) Text(second, color = Color(0xFFC9DDED), fontSize = 15.sp, lineHeight = 21.sp)
                     mine.day?.let { DayBar(it.times, mine.now, mine.hours.starts, mine.hours.ends) }
                 }
+                MyOutings(desk, mine)
                 val open = { it: HeadTask -> desk.turnTo(HeadPage.MyTasks); desk.go(HeadPage.MyTask(it.id, it.title)) }
                 // What came back is waited for the longest.
                 val todo = mine.tasks.filter { it.state == "back" } + mine.tasks.filter { it.state == "open" }
@@ -264,7 +271,7 @@ internal fun AccountPage(desk: HeadDesk, vm: AppViewModel) {
             }
         }
     }
-    if (asking) Certain(say("Sign out of staff attendance?"), say("Sign out"), { asking = false }, vm::leaveHead)
+    if (asking) Certain(signOutAsk(vm), say("Sign out"), { asking = false }, vm::leaveStaff)
 }
 
 // The principal's part.
@@ -383,6 +390,7 @@ internal fun OwnSignIn(desk: HeadDesk, id: String, name: String, phone: String, 
         ErrorText(problem)
         if (phone.isEmpty() || changed) Text(say("Write their mobile number and save it first. They sign in with it."), color = c.onSurfaceVariant, fontSize = 14.sp, lineHeight = 19.sp)
         else SoftButton(if (has == null) say("Give a sign-in") else say("Make a new password"), Modifier.fillMaxWidth(), enabled = !busy) { if (has == null) give() else sure = "new" }
+        if (has != null) WebsiteLink(desk, id, all.people.first { it.id == id }.web.orEmpty())
         if (has != null) LinkButton(say("Take the sign-in away"), { sure = "take" }, Modifier.align(Alignment.CenterHorizontally), enabled = !busy, muted = true)
     }
     when (sure) {
@@ -393,6 +401,31 @@ internal fun OwnSignIn(desk: HeadDesk, id: String, name: String, phone: String, 
         }
     }
     given?.let { Given(name, it) { given = null } }
+}
+
+/** The email of their staff sign-in to the website: it opens their attendance too. */
+@Composable
+private fun WebsiteLink(desk: HeadDesk, id: String, now: String) {
+    val busy by desk.busy.collectAsStateWithLifecycle()
+    var email by rememberSaveable(now) { mutableStateOf(now) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val c = MaterialTheme.colorScheme
+    Card {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(say("Do they work on the website too?"), fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 21.sp)
+            Text(say("Write the email of their staff sign-in. Then the email opens both, and they can go from one to the other."), color = c.onSurfaceVariant, fontSize = 14.sp, lineHeight = 19.sp)
+            Field(
+                value = email, onChange = { email = it.take(200) }, label = say("Email of the website's staff sign-in"), icon = AppIcons.Mail, enabled = !busy, isError = problem != null,
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done, autoCorrectEnabled = false),
+            )
+            ErrorText(problem)
+            if (email.trim().lowercase() != now) SoftButton(if (email.isBlank()) say("Take the link away") else say("Save the link"), Modifier.fillMaxWidth(), strong = true, enabled = !busy) {
+                problem = null
+                desk.send("save-web", body("person" to id, "email" to email.trim()), { problem = it }) { desk.load(ASK_SETTINGS) }
+            }
+            Text(say("This gives nobody a website sign-in. Those are made in the admin panel, under Staff."), color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+    }
 }
 
 /** The first password, shown once. */
@@ -420,7 +453,7 @@ private fun Given(name: String, one: HeadSignIn, onClose: () -> Unit) {
         },
         confirmButton = {
             LinkButton(say("Send"), {
-                val text = say("MY ITTC app: open it, press \"Staff attendance\" under the sign-in, and sign in with {0} and the password {1}", one.login, one.password)
+                val text = say("MY ITTC app: open it, press \"Staff\", and sign in with {0} and the password {1}", one.login, one.password)
                 runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)) }
             })
         },

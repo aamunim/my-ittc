@@ -219,7 +219,7 @@ internal fun AccountPlace(s: Place) {
                 AccountRow(AppIcons.Download, say("Files on this phone")) { shelf = true }
             }
             AccountRow(AppIcons.Language, if (Tongue.bangla) "English" else "বাংলা") { Tongue.turn(!Tongue.bangla) }
-            AccountRow(AppIcons.Exit, say("Sign out"), if (office) s.vm::leaveOffice else s.vm::leaveTeacher)
+            AccountRow(AppIcons.Exit, say("Sign out"), if (office) s.vm::leaveStaff else s.vm::leaveTeacher)
         }
         if (!later.isNullOrEmpty()) Text(say("Points of a class still wait for the internet on this phone. Signing out loses them."), color = c.error, fontSize = 13.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 12.dp))
     }

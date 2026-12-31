@@ -54,7 +54,11 @@ sealed interface HeadPage {
     data class Month(val month: String? = null) : HeadPage
     /** What stands out in a month and the one before. */
     data class Insight(val month: String) : HeadPage
+    /** A month of goings out. */
+    data class Outs(val month: String) : HeadPage
     data object Settings : HeadPage
+    /** What is asked of who goes out. */
+    data object OutRules : HeadPage
     data object Holidays : HeadPage
     data object People : HeadPage
     /** Someone on the list, or a new one ([id] null). */
@@ -199,8 +203,8 @@ class HeadDesk(
                 put(ask.key) { Got(data) }
                 when (data) {
                     is HeadWork -> _ticks.update { all -> all - data.list.map { it.id }.filter { id -> all[id]?.let { it.no <= known } == true }.toSet() }
-                    is HeadDay -> if (data.day == data.today && data.tell != null) learn(HeadRules(data.hours, data.tell))
-                    is HeadSettings -> if (data.tell != null) learn(HeadRules(data.hours, data.tell))
+                    is HeadDay -> if (data.day == data.today && data.tell != null) learn(HeadRules(data.hours, data.tell, data.outRules?.tell == true))
+                    is HeadSettings -> if (data.tell != null) learn(HeadRules(data.hours, data.tell, data.outRules?.tell == true))
                 }
             }
         }

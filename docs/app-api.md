@@ -248,7 +248,7 @@ The photo itself (`image/jpeg`, about 300 x 360), or `not_found` when there is n
 
 Not for students or teachers, nor for the panel's staff sign-in: every route but `login` answers `not_principal` to anyone else. The principal has all but the `my-` routes; one of the staff, with the sign-in the principal gave, only the `my-` ones, which are always about themselves. It has nothing to do with the website or the LMS. All are `POST` with a JSON body; times are `HH:MM` and days `YYYY-MM-DD`, by the clock in Dhaka.
 
-- `/v1/attendance/login` `{ "email", "password" }` gives `{ "session", "name", "must_change_password", "kind" }`. `email` is the principal's email, or the mobile number of one of the staff; `kind` is `principal` or `staff`. With `must_change_password`, nothing else works until `/v1/attendance/password` `{ "current_password", "new_password" }`, which gives a new session. Five wrong passwords lock it for 15 minutes. `/v1/auth/refresh` and `/v1/auth/logout` are the same as a student's.
+- `/v1/attendance/login` `{ "email", "password" }` gives `{ "session", "name", "must_change_password", "kind", "web" }`. `email` is the principal's email, the mobile number of one of the staff, or the email of their staff sign-in to the website when the principal linked it (`save-web`): then `password` is the website's, `web` is that email, and the session is the one of their attendance. It is no sign-in to the website, which asks for its own code. `kind` is `principal` or `staff`. With `must_change_password`, nothing else works until `/v1/attendance/password` `{ "current_password", "new_password" }`, which gives a new session. Five wrong passwords lock it for 15 minutes. `/v1/auth/refresh` and `/v1/auth/logout` are the same as a student's.
 - The rest answer `{ "data" }`:
 
 | Route | Body | Data |
@@ -271,6 +271,7 @@ Not for students or teachers, nor for the panel's staff sign-in: every route but
 | `save-leave-ask` | `on` | whether the staff may ask in the app |
 | `give-sign-in` | `person` | `login` (their mobile number) and a first `password`, told once; the one before stops at once. `phone_needed`, `phone_taken` |
 | `take-sign-in` | `person` | |
+| `save-web` | `person`, `email` (empty: taken off) | links the email of their staff sign-in to the website, which then opens their attendance too. `web_unknown`: no active staff account has it; `web_taken` |
 | `tasks` | | `today`, `people` (`signs_in`: has a sign-in), `tasks`: those not finished, and those finished in the last 30 days: `id`, `person`, `name`, `title`, `due`, `state` (`open`, `sent`, `back`: sent back, `done`), `things`, `ticked`, `photos`, `photo` (needed), `weekly`, `late` (days), `backs`, `sent_at`, `has_comment` |
 | `task` | `id` | the same with `list` (`id`, `text`, `done`), `pictures`, `comment`, `answer` |
 | `give-task` | `people`, `title`, `things` (up to 20), `due`, `photo`, `weekly` | each of them gets one; their phones are woken |
@@ -283,6 +284,9 @@ Not for students or teachers, nor for the panel's staff sign-in: every route but
 | `save-phone` | `token` | Firebase's address of this phone, to be woken when there is news |
 | `test-push` | `token` | wakes this phone now; `push_off` when the server has no Firebase key or Firebase refused |
 | `save-looks` | `once_min`, `guess` | |
+| `save-outs` | `ask`, `late_ask`, `grace` (minutes), `tell`, `reasons` (1 to 12) | the rules for going out |
+| `out-month` | `month` | `reasons` (`reason`: null for none, `times`, `min`), `people` (`times`, `min`, `late`, `none`) and `outings`, every one |
+| `answer-out` | `id`, `ok` | "I did not go out": yes leaves that look at the device out of the day; their phone is woken |
 | `save-holiday` | `from`, `to`, `title` (left out: the holiday is taken away) | |
 | `save-person` | `id` (left out: a new one), `name`, `post`, `phone`, `device_no` | |
 | `remove-person` | `id` | the days until now stay in the reports |
@@ -296,6 +300,9 @@ The staff's own (`day`, `month`… without the `my-` are the principal's):
 | `my-leave` | `year` | as `leave-person`, with `open` (may they ask) and `asks`: the last twenty, `answer`: null, `allowed` or `refused` |
 | `my-count` | `from`, `to`, `leave_kind` | as `leave-count` |
 | `my-ask` | `from`, `to`, `leave_kind`, `why` | the principal's phone is woken. `already_asked`, `asks_closed`, `no_working_day` |
+| `my-out` | `out` (the time the device has), `reason`, `note`, `until`, `not_back` | why they went out and until when; sent again it changes that, a later `until` is counted in `more`. `reason_needed`, `until_needed`, `until_passed`, `out_late` (the time and the minutes allowed are over) |
+| `my-out-late` | `out`, `reason`, `note` | why it took longer |
+| `my-not-out` | `out`, `why` | says they did not go out; the principal's phone is woken |
 | `my-ask-back` | `id` | takes back what is not answered yet |
 | `my-phone` | `token` | as `save-phone` |
 | `my-tasks`, `my-task` | , `id` | as `tasks` and `task` |
@@ -324,6 +331,7 @@ The staff's own (`day`, `month`… without the `my-` are the principal's):
 - `kind` of a time: `came`, `out`, `back`, `left`, or `seen` (no button, with guessing off). `made`: `button`, `guess` (no button was pressed: taken as the other of the one before) or `principal`. The device's own record is never changed.
 - `inside_min` and `outside_min` are null when a day has no time of coming or leaving; today they count until now. `state`, today only: `in`, `out` or `left`.
 - The last time out is the leaving when Check Out was pressed, or the office has ended, or (without a button) the day is over.
+- `outings` in `day`, `my-day` and the days of `person`: each going out in office hours, `out`, `back`, `gone` (left for the day), `min`, `reason`, `note`, `until`, `not_back`, `more`, `late_min`, `late_reason`, `late_note`, `denied` (`asked`, `yes` or `no`), `denied_why`, and `needs`: what they still have to write, `why` or `late` (today only). `out_rules`: `ask`, `late_ask`, `grace`, `tell`, `reasons`.
 - `early_min`: left before the end by more than the minutes allowed for being late.
 - News at once: `attendance-in` wakes the phones with a data message, `about`: `attendance` (ask for `day` and tell what is new), `mine` (one of the staff: ask for `my-day`) or `test`. It names nobody. `tell.push` says whether the last one went through; the app asks every 15 minutes besides.
 - `device.state`: `ok`, `cut_off`, `quiet` (it sends only when someone comes, so silence says nothing) or `none`.

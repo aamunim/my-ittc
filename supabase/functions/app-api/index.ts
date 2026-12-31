@@ -282,14 +282,31 @@ async function passwordChange(e: Env, req: Request, token: string, body: Record<
 }
 
 type Kind = "principal" | "staff";
-type Principal = { session: Session; name: string; mustChange: boolean; kind: Kind };
+type Principal = { session: Session; name: string; mustChange: boolean; kind: Kind; web?: string };
 
-// The principal's email or a staff member's mobile number, and the password: the same limits as
-// for students, counted in the database.
+// A session of an attendance account without its password: whoever asks has proved who they are with
+// the email and password of their staff sign-in to the website.
+async function sessionOf(e: Env, email: string): Promise<Session | null> {
+  const headers: Record<string, string> = { apikey: e.serviceKey, "Content-Type": "application/json" };
+  if (e.serviceKey.startsWith("eyJ")) headers.Authorization = `Bearer ${e.serviceKey}`;
+  // Nothing is mailed: the link's own secret comes back here, and is used at once.
+  const res = await fetch(`${e.supabaseUrl}/auth/v1/admin/generate_link`, { method: "POST", headers, body: JSON.stringify({ type: "magiclink", email }), signal: AbortSignal.timeout(15000) });
+  const hash = (await res.json().catch(() => null) as { hashed_token?: string } | null)?.hashed_token;
+  if (!res.ok || !hash) {
+    console.error("auth attendance link", res.status);
+    return null;
+  }
+  const got = await auth(e, "verify", { type: "magiclink", token_hash: hash });
+  if (got.status >= 300) console.error("auth attendance verify", got.status);
+  return got.status < 300 ? toSession(got.json, now()) : null;
+}
+
+// The principal's email, a staff member's mobile number, or the email of their staff sign-in to the
+// website that the principal linked, and the password: the same limits as for students, counted in the
+// database.
 async function checkPrincipal(e: Env, req: Request, email: string, password: string): Promise<Principal | { error: string; retry_after?: number }> {
   const phone = normalizePhone(email);
-  const kind: Kind = phone ? "staff" : "principal";
-  const begin = await rpc<{ email: string | null; try_id: number; locked_for?: number; person?: string }>(e, phone ? "attendance_staff_login_begin" : "attendance_login_begin", {
+  const begin = await rpc<{ email: string | null; try_id: number; locked_for?: number; person?: string; web?: string }>(e, phone ? "attendance_staff_login_begin" : "attendance_login_begin", {
     ...(phone ? { p_login: phone } : { p_email: email }),
     p_ip_hash: await ipHash(req.headers.get("x-forwarded-for")),
   });
@@ -302,17 +319,27 @@ async function checkPrincipal(e: Env, req: Request, email: string, password: str
   }
   if (begin.data.locked_for) return { error: "account_locked", retry_after: begin.data.locked_for };
   if (!begin.data.email) return { error: "invalid_principal_login" };
-  const signed = await auth(e, "token?grant_type=password", { email: begin.data.email, password });
+  const { person, web } = begin.data;
+  const kind: Kind = person ? "staff" : "principal";
+  const signed = await auth(e, "token?grant_type=password", { email: web ?? begin.data.email, password });
   if (signed.status === 429) return { error: "too_many_requests", retry_after: 60 };
   if (signed.status >= 500) {
     console.error("auth principal", signed.status);
     return { error: "unavailable" };
   }
-  const session = signed.status < 300 ? toSession(signed.json, now()) : null;
-  const result = await rpc<{ must_change: boolean; name: string; locked_for: number | null }>(e, phone ? "attendance_staff_login_result" : "attendance_login_result", {
+  let session = signed.status < 300 ? toSession(signed.json, now()) : null;
+  if (session && web) {
+    // It was only to see whether the password is right: the website has a sign-in of its own.
+    await auth(e, "logout?scope=local", {}, session.access_token).catch(() => null);
+    const first = (signed.json as { user?: { app_metadata?: { must_change_password?: boolean } } }).user?.app_metadata?.must_change_password;
+    if (first) return { error: "invalid_principal_login" };
+    session = await sessionOf(e, begin.data.email);
+    if (!session) return { error: "unavailable" };
+  }
+  const result = await rpc<{ must_change: boolean; name: string; locked_for: number | null }>(e, person ? "attendance_staff_login_result" : "attendance_login_result", {
     p_try_id: begin.data.try_id,
     p_ok: session !== null,
-    ...(phone ? { p_person: begin.data.person } : {}),
+    ...(person ? { p_person: person } : {}),
   });
   if (!session) {
     const locked = result.data?.locked_for;
@@ -323,7 +350,7 @@ async function checkPrincipal(e: Env, req: Request, email: string, password: str
     await auth(e, "logout?scope=local", {}, session.access_token).catch(() => null);
     return { error: "unavailable" };
   }
-  return { session, name: result.data.name, mustChange: result.data.must_change === true, kind };
+  return { session, name: result.data.name, mustChange: result.data.must_change === true && !web, kind, web };
 }
 
 async function principalLogin(e: Env, req: Request, body: Record<string, unknown>): Promise<Response> {
@@ -331,7 +358,7 @@ async function principalLogin(e: Env, req: Request, body: Record<string, unknown
   const password = readPassword(body.password);
   if (!email || !password) return fail("invalid_principal_login");
   const p = await checkPrincipal(e, req, email, password);
-  return "error" in p ? failWith(p) : ok({ session: p.session, name: p.name, must_change_password: p.mustChange, kind: p.kind });
+  return "error" in p ? failWith(p) : ok({ session: p.session, name: p.name, must_change_password: p.mustChange, kind: p.kind, web: p.web ?? null });
 }
 
 // As passwordChange, for the principal and the staff.

@@ -185,16 +185,7 @@ fun SignInScreen(s: Screen, vm: AppViewModel) {
                     .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) { slip.below(this) }
-            if (vm.headToo) {
-                Text(
-                    say("Staff attendance"),
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(top = 12.dp).clip(CircleShape).clickable(enabled = !busy, role = Role.Button) { vm.turnTo(Who.Principal) }.padding(horizontal = 18.dp, vertical = 13.dp),
-                )
-            }
-            Spacer(Modifier.height(if (vm.headToo) 12.dp else 28.dp))
+            Spacer(Modifier.height(28.dp))
         }
     }
 }
@@ -376,16 +367,21 @@ private fun teacherSlip(s: Screen.TeacherEntry, vm: AppViewModel) = Slip(
     ErrorText(s.error)
 }
 
-/** The staff's sign-in: the email and password of the panel, then the code of the 2FA app. */
+/** The staff's sign-in, one for the website's part (then with the code of the 2FA app) and for attendance. */
 private fun officeSlip(s: Screen.OfficeEntry, vm: AppViewModel) = Slip(
-    if (s.codeToo) say("Enter the code") else say("Staff sign-in"),
-    if (s.codeToo) say("The 6 digits in your 2FA app now.") else say("For the college office"),
+    if (s.first) say("Create your password") else if (s.codeToo) say("Enter the code") else say("Staff sign-in"),
+    if (s.first) say("You signed in with the office's password. Choose your own to keep your account safe.") else if (s.codeToo) say("The 6 digits in your 2FA app now.") else say("For the website, and for your attendance"),
     below = {
-        TicketButton(if (s.busy) say("Signing in…") else if (s.codeToo) say("Sign in") else say("Continue"), vm::officeLogin, busy = s.busy)
-        if (!s.codeToo) SmallPrint(say("Use the same email and password as the admin panel."))
+        TicketButton(if (s.busy) say("Signing in…") else if (s.first) say("Save and continue") else say("Sign in"), vm::officeLogin, busy = s.busy)
+        if (!s.codeToo && !s.first) SmallPrint(say("Forgot your password? Ask the office for a new one."))
     },
 ) {
-    if (s.codeToo) {
+    if (s.first) {
+        BackHandler(enabled = !s.busy) { vm.onOffice { it.copy(first = false, password = "", new = "", again = "") } }
+        SecretField(s.new, { new -> vm.onOffice { it.copy(new = new.take(72)) } }, say("New password"), !s.busy, s.error != null, ImeAction.Next, modifier = NewPasswordHere)
+        StrengthBar(passwordStrength(s.new))
+        SecretField(s.again, { again -> vm.onOffice { it.copy(again = again.take(72)) } }, say("Confirm password"), !s.busy, s.error != null, ImeAction.Done, vm::officeLogin, NewPasswordHere)
+    } else if (s.codeToo) {
         val back = { vm.onOffice { it.copy(codeToo = false, code = "") } }
         BackHandler(enabled = !s.busy, onBack = back)
         CodeBoxes(s.code, !s.busy, s.error != null) { typed ->
@@ -397,8 +393,8 @@ private fun officeSlip(s: Screen.OfficeEntry, vm: AppViewModel) = Slip(
         Field(
             value = s.email,
             onChange = { email -> vm.onOffice { it.copy(email = email.take(200)) } },
-            label = say("Email"),
-            icon = AppIcons.Mail,
+            label = say("Email or mobile number"),
+            icon = AppIcons.Person,
             modifier = NameHere,
             enabled = !s.busy,
             isError = s.error != null,
