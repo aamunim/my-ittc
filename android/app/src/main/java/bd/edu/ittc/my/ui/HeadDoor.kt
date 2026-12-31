@@ -1,5 +1,7 @@
 package bd.edu.ittc.my.ui
 
+import bd.edu.ittc.my.util.latinDigits
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
@@ -55,46 +57,58 @@ import bd.edu.ittc.my.util.say
 
 // The way into staff attendance: the sign-in, and the phone's own lock the next times.
 
+/** The website's part beside one's attendance: its own sign-in, once on this phone. */
 @Composable
-fun HeadSignIn(s: Screen.HeadEntry, vm: AppViewModel) {
+fun OpenWebsite(s: Screen.OpenWebsite, vm: AppViewModel) {
     val c = MaterialTheme.colorScheme
-    val others = { vm.turnTo(if (vm.homeRole == Role.Principal) Role.Student else vm.homeRole) }
-    BackHandler(enabled = !s.busy && (s.first || vm.homeRole != Role.Principal)) { if (s.first) vm.onHead { it.copy(first = false, password = "", new = "", again = "") } else others() }
-    LightStatusIcons()
-    Column(Modifier.fillMaxSize().background(c.background).imePadding().verticalScroll(rememberScrollState())) {
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)).background(Blue).statusBarsPadding().padding(start = 28.dp, end = 28.dp, top = 40.dp, bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Logo(68)
-            Text(if (s.first) say("Create your password") else say("Staff attendance"), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 35.sp, modifier = Modifier.semantics { heading() })
-            Text(if (s.first) say("You signed in with the office's password. Choose your own to keep your account safe.") else say("For the principal, and for staff who were given a sign-in by the principal."), color = Color.White, fontSize = 16.sp, lineHeight = 21.sp)
-        }
-        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = Edge, vertical = 26.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (s.first) {
-                SecretField(s.new, { new -> vm.onHead { it.copy(new = new.take(72)) } }, say("New password"), !s.busy, s.error != null, ImeAction.Next, modifier = NewPasswordHere)
-                StrengthBar(passwordStrength(s.new))
-                SecretField(s.again, { again -> vm.onHead { it.copy(again = again.take(72)) } }, say("Confirm password"), !s.busy, s.error != null, ImeAction.Done, vm::headLogin, NewPasswordHere)
-            } else {
-                Field(
-                    value = s.email,
-                    onChange = { email -> vm.onHead { it.copy(email = email.take(200)) } },
-                    label = say("Email or mobile number"),
-                    icon = AppIcons.Person,
-                    modifier = NameHere,
-                    enabled = !s.busy,
-                    isError = s.error != null,
-                    keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrectEnabled = false),
-                )
-                SecretField(s.password, { password -> vm.onHead { it.copy(password = password.take(200)) } }, say("Password"), !s.busy, s.error != null, ImeAction.Done, vm::headLogin, PasswordHere)
-            }
+    BackHandler(enabled = !s.busy, onBack = vm::toAttendance)
+    Column(Modifier.fillMaxSize().background(c.background).imePadding()) {
+        TopBar(say("Open the website"), say("Once on this phone"), onBack = vm::toAttendance)
+        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 480.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Edge, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(say("The website needs your email and a code."), fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp)
+            Field(
+                value = s.email,
+                onChange = { email -> vm.onWebsite { it.copy(email = email.take(200)) } },
+                label = say("Email"),
+                icon = AppIcons.Mail,
+                modifier = NameHere,
+                enabled = !s.busy,
+                isError = s.error != null,
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+            )
+            SecretField(s.password, { password -> vm.onWebsite { it.copy(password = password.take(200)) } }, say("Password"), !s.busy, s.error != null, ImeAction.Next, modifier = PasswordHere)
+            Field(
+                value = s.code,
+                onChange = { code -> vm.onWebsite { it.copy(code = latinDigits(code).filter(Char::isDigit).take(6)) } },
+                label = say("Code from your 2FA app"),
+                icon = AppIcons.Lock,
+                enabled = !s.busy,
+                isError = s.error != null,
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                onDone = vm::openWebsite,
+            )
             ErrorText(s.error)
-            MainButton(if (s.busy) say("Signing in…") else if (s.first) say("Save and continue") else say("Sign in"), vm::headLogin, busy = s.busy)
-            Text(say("On this phone, a fingerprint opens it next time."), color = c.onSurfaceVariant, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            if (!s.first) LinkButton(say("Back to the other sign-ins"), others, Modifier.align(Alignment.CenterHorizontally), enabled = !s.busy)
+            MainButton(if (s.busy) say("Signing in…") else say("Open the website"), vm::openWebsite, busy = s.busy)
+            Text(say("Your mobile number opens only your own attendance. After this, one press takes you to either."), color = c.onSurfaceVariant, fontSize = 14.sp, lineHeight = 19.sp)
+            Box(Modifier.navigationBarsPadding())
         }
-        Box(Modifier.navigationBarsPadding())
     }
+}
+
+/** "Website | My attendance", on the first page of each part, for whoever has both. */
+@Composable
+internal fun PartSwitch(vm: AppViewModel, website: Boolean) {
+    val web by vm.web.collectAsStateWithLifecycle()
+    if (web == null) return
+    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(start = Edge, end = Edge, top = 8.dp, bottom = 10.dp)) {
+        Segments(listOf("web" to say("Website"), "mine" to if (vm.head?.mine == true) say("My attendance") else say("Staff attendance")), if (website) "web" else "mine") { if (it == "web") vm.toWebsite() else vm.toAttendance() }
+    }
+}
+
+@Composable
+internal fun signOutAsk(vm: AppViewModel): String {
+    val web by vm.web.collectAsStateWithLifecycle()
+    return if (web == null) say("Sign out of staff attendance?") else say("Sign out of staff attendance and the website?")
 }
 
 /** Shown in place of the pages until the phone's lock is opened. */

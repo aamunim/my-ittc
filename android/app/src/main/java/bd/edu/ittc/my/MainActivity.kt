@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
             vm.screen.map { it is Screen.Home }.distinctUntilChanged().collect { home -> if (home) app.due.start() else if (!app.auth.signedIn) app.due.stop() }
         }
         lifecycleScope.launch {
-            vm.screen.map { it == Screen.Head }.distinctUntilChanged().collect { head ->
+            vm.screen.map { it == Screen.Head || it == Screen.Office && app.headAuth.signedIn }.distinctUntilChanged().collect { head ->
                 if (head) {
                     app.headWatch.start()
                     app.headPush.start()

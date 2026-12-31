@@ -165,6 +165,7 @@ internal fun Pages(s: Screen.Home?, vm: AppViewModel, lms: Academic) {
         TopBar(top.title, top.sub, if (first) null else here.back, line = s == null) {
             top.action?.invoke(this) ?: if (!lms.office && !path.startsWith("learn/notices")) Bell(unread) { lms.go("learn/notices") } else Unit
         }
+        if (path == OFFICE) PartSwitch(vm, website = true)
         if (s != null) TabRow(studentTabs(), place, lms::begin)
         // The bar has kept clear of the phone's own above, and the menu of the one below.
         val below = if (s == null) WindowInsets.navigationBars.add(WindowInsets(bottom = FootHeight)) else WindowInsets(0)
@@ -201,7 +202,7 @@ private fun Drawn(path: String, leaf: Leaf, s: Screen.Home?, vm: AppViewModel, l
     val one = Place(vm, lms, leaves)
     val sheet = leaf.sheet
     if (sheet == null) {
-        if (leaf.loading || leaf.error == null) Coming(path) else DidNotCome(leaf.error, path, lms, onLeave = if (path == OFFICE) vm::leaveOffice else if (lms.teacher && path == TODAY) vm::leaveTeacher else null)
+        if (leaf.loading || leaf.error == null) Coming(path) else DidNotCome(leaf.error, path, lms, onLeave = if (path == OFFICE) vm::leaveStaff else if (lms.teacher && path == TODAY) vm::leaveTeacher else null)
         return
     }
     if (sheet.frame.shut) return Closed(path, sheet.frame, leaf, vm, lms)

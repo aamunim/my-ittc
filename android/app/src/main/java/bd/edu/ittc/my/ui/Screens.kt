@@ -83,7 +83,7 @@ private fun Screens(vm: AppViewModel, screen: Screen, onUpdate: () -> Unit) {
                 Screen.Teacher -> TeacherScreen(vm)
                 Screen.Office -> OfficeScreen(vm)
                 Screen.Head -> HeadScreen(vm)
-                is Screen.HeadEntry -> HeadSignIn(screen, vm)
+                is Screen.OpenWebsite -> OpenWebsite(screen, vm)
                 is Screen.Home -> HomeScreen(screen, vm)
                 is Screen.Pay -> PayScreen(screen, vm)
                 is Screen.PayResult -> PayResultScreen(screen, vm)

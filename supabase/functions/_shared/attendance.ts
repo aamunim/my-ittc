@@ -143,6 +143,7 @@ export const ACTIONS: Record<string, Record<string, (v: unknown) => boolean>> = 
   "save-person": { id: text, name: text, post: text, phone: text, device_no: text },
   "remove-person": { id: text },
   "take-sign-in": { person: text },
+  "save-web": { person: text, email: text },
   "tasks": {},
   "task": { id: whole },
   "give-task": { people: texts(200), title: text, things: texts(20), due: text, photo: flag, weekly: flag },
@@ -171,6 +172,12 @@ export const ACTIONS: Record<string, Record<string, (v: unknown) => boolean>> = 
   "my-ask": { from: text, to: text, leave_kind: text, why: text },
   "my-ask-back": { id: whole },
   "my-phone": { token: text },
+  "my-out": { out: text, reason: text, note: text, until: text, not_back: flag },
+  "my-out-late": { out: text, reason: text, note: text },
+  "my-not-out": { out: text, why: text },
+  "answer-out": { id: whole, ok: flag },
+  "out-month": { month: text },
+  "save-outs": { ask: flag, late_ask: flag, grace: whole, tell: flag, reasons: texts(20) },
 };
 
 // Whose phones hear at once of what was done: the principal's, or those of the staff the database
@@ -184,6 +191,8 @@ export const WAKES: Record<string, "principal" | "staff"> = {
   "my-send-task": "principal",
   "my-more-time": "principal",
   "answer-time": "staff",
+  "my-not-out": "principal",
+  "answer-out": "staff",
 };
 
 // The database answers these with the photos and recordings whose files are to be deleted.

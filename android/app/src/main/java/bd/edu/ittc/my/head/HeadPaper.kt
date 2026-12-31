@@ -10,6 +10,7 @@ import bd.edu.ittc.my.receipt.Pages
 import bd.edu.ittc.my.receipt.high
 import bd.edu.ittc.my.receipt.paint
 import bd.edu.ittc.my.receipt.row
+import bd.edu.ittc.my.util.clock
 import bd.edu.ittc.my.util.digits
 import bd.edu.ittc.my.util.monthName
 import bd.edu.ittc.my.util.say
@@ -32,31 +33,33 @@ private fun numbers(p: HeadMonth.Row) = listOf(p.days, p.onTime, p.late, p.absen
 
 private fun taskHeaders() = listOf(say("Name"), say("Tasks given"), say("On time"), say("Late"), say("Not yet"))
 
+private const val ROOM = PAGE_WIDE - 2 * PAGE_SIDE
+
+private fun Pages.table(wide: List<Float>, names: List<String>, rows: List<List<String>>, muted: Int) {
+    gap(8f)
+    fun top() = row(wide, names, { paint(7f, bold = true) }, fill = Color.rgb(233, 242, 249))
+    val ink = { i: Int -> paint(9.5f, if (i == muted) MUTED else INK, bold = i == 0) }
+    // The head stands on each page, and never alone at the foot of one.
+    if (rows.isNotEmpty() && y + 30f + high(wide, rows[0], ink) > low) room(low)
+    top()
+    rows.forEach { cells ->
+        if (y + high(wide, cells, ink) > low) {
+            room(low)
+            top()
+        }
+        row(wide, cells, ink)
+    }
+}
+
 fun monthPdf(all: HeadMonth, college: String, logo: ByteArray?, tasks: HeadTaskMonth? = null): ByteArray {
     val book = Pages(say("Staff attendance") + ", " + monthName(all.month))
     book.head(college, say("Staff attendance"), listOf(Portfolio.Fact(say("Month"), monthName(all.month)), Portfolio.Fact(say("Counted up to"), shortDate(all.to))), logo)
-    val room = PAGE_WIDE - 2 * PAGE_SIDE
-    fun table(wide: List<Float>, names: List<String>, rows: List<List<String>>, muted: Int) {
-        book.gap(8f)
-        fun top() = book.row(wide, names, { paint(7f, bold = true) }, fill = Color.rgb(233, 242, 249))
-        val ink = { i: Int -> paint(9.5f, if (i == muted) MUTED else INK, bold = i == 0) }
-        // The head stands on each page, and never alone at the foot of one.
-        if (rows.isNotEmpty() && book.y + 30f + book.high(wide, rows[0], ink) > book.low) book.room(book.low)
-        top()
-        rows.forEach { cells ->
-            if (book.y + book.high(wide, cells, ink) > book.low) {
-                book.room(book.low)
-                top()
-            }
-            book.row(wide, cells, ink)
-        }
-    }
-    table(listOf(118f, 66f) + List(7) { (room - 184f) / 7 }, headers(), all.people.map { p -> listOf(p.name, p.post) + numbers(p).map { digits("$it") } }, 1)
+    book.table(listOf(118f, 66f) + List(7) { (ROOM - 184f) / 7 }, headers(), all.people.map { p -> listOf(p.name, p.post) + numbers(p).map { digits("$it") } }, 1)
     book.gap(10f)
-    table(listOf(150f) + List(5) { (room - 150f) / 5 }, hourHeaders(), all.people.map { listOf(it.name, span(it.insideMin), span(it.outsideMin), digits("${it.outs}"), digits("${it.early}"), digits("${it.noOut}")) }, -1)
+    book.table(listOf(150f) + List(5) { (ROOM - 150f) / 5 }, hourHeaders(), all.people.map { listOf(it.name, span(it.insideMin), span(it.outsideMin), digits("${it.outs}"), digits("${it.early}"), digits("${it.noOut}")) }, -1)
     if (tasks != null && tasks.people.isNotEmpty()) {
         book.gap(10f)
-        table(listOf(150f) + List(4) { (room - 150f) / 4 }, taskHeaders(), tasks.people.map { listOf(it.name) + listOf(it.given, it.onTime, it.late, it.notYet).map { n -> digits("$n") } }, -1)
+        book.table(listOf(150f) + List(4) { (ROOM - 150f) / 4 }, taskHeaders(), tasks.people.map { listOf(it.name) + listOf(it.given, it.onTime, it.late, it.notYet).map { n -> digits("$n") } }, -1)
     }
     return book.done()
 }
@@ -71,6 +74,38 @@ fun monthSheet(all: HeadMonth, times: HeadTimes, leaves: HeadLeaves, tasks: Head
         "Leave ${leaves.year}" to listOf(listOf(say("Name"), say("Post")) + listOf(say("Casual"), say("Medical")).flatMap { listOf(say("{0}, a year", it), say("{0}, taken", it), say("{0}, left", it)) }) +
             leaves.people.map { listOf(it.name, it.post) + listOf(it.casual, it.medical).flatMap { q -> listOf(q.due ?: "", q.taken, q.left ?: "") } },
         tasks?.people?.takeIf { it.isNotEmpty() }?.let { people -> "Tasks" to listOf(taskHeaders()) + people.map { listOf(it.name, it.given, it.onTime, it.late, it.notYet) } },
+    ),
+)
+
+/** "going-out-2026-12.pdf". */
+fun outsFile(all: HeadOutMonth, ending: String) = "going-out-${all.month.take(7)}.$ending"
+
+private fun outHeaders(time: String) = listOf(say("Name"), say("Times out"), time, say("Late back"), say("No reason"))
+
+/** What was said of a going out: until when, and why it took longer. */
+private fun toldOf(one: Outing) = listOfNotNull(
+    whyOf(one.reason, one.note).ifEmpty { say("No reason") },
+    if (one.notBack) say("Not back today") else one.until?.let { say("Back by {0}", clock(it)) },
+    one.lateMin?.let { listOf(say("{0} late", span(it)), whyOf(one.lateReason, one.lateNote)).filter { t -> t.isNotEmpty() }.joinToString(": ") },
+).joinToString(". ")
+
+fun outsPdf(all: HeadOutMonth, college: String, logo: ByteArray?): ByteArray {
+    val book = Pages(say("Going out") + ", " + monthName(all.month))
+    book.head(college, say("Going out"), listOf(Portfolio.Fact(say("Month"), monthName(all.month)), Portfolio.Fact(say("Times out"), digits("${all.outings.size}"))), logo)
+    book.table(listOf(ROOM / 2, ROOM / 4, ROOM / 4), listOf(say("Why"), say("Times out"), say("Time")), all.reasons.map { listOf(it.reason?.let { r -> say(r) } ?: say("No reason"), digits("${it.times}"), span(it.min)) }, -1)
+    book.gap(10f)
+    book.table(listOf(150f) + List(4) { (ROOM - 150f) / 4 }, outHeaders(say("Time")), all.people.map { listOf(it.name, digits("${it.times}"), span(it.min), digits("${it.late}"), digits("${it.none}")) }, -1)
+    book.gap(10f)
+    book.table(listOf(62f, 110f, 56f, 56f, ROOM - 284f), listOf(say("Day"), say("Name"), say("Out"), say("Back"), say("Why")), all.outings.map { listOf(shortDate(it.day), it.name, clock(it.out), it.back?.let(::clock) ?: "–", toldOf(it)) }, 0)
+    return book.done()
+}
+
+fun outsSheet(all: HeadOutMonth): ByteArray = excel(
+    listOf(
+        "People" to listOf(outHeaders(say("Hours out"))) + all.people.map { listOf(it.name, it.times, hours(it.min), it.late, it.none) },
+        "Reasons" to listOf(listOf(say("Why"), say("Times out"), say("Hours out"))) + all.reasons.map { listOf(it.reason?.let { r -> say(r) } ?: say("No reason"), it.times, hours(it.min)) },
+        "Every time" to listOf(listOf(say("Name"), say("Day"), say("Out"), say("Back"), say("Minutes out"), say("Why"), say("Back by"), say("More time"), say("Minutes late"), say("Why it took longer"))) +
+            all.outings.map { listOf(it.name, it.day, it.out, it.back.orEmpty(), it.min, whyOf(it.reason, it.note), if (it.notBack) say("Not back today") else it.until.orEmpty(), it.more, it.lateMin ?: 0, whyOf(it.lateReason, it.lateNote)) },
     ),
 )
 
