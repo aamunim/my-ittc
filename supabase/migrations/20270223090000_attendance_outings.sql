@@ -189,7 +189,7 @@ $$;
 
 -- needs: what the person is still to write, today: why (they went out) or late (why it took longer).
 create function public._attendance_outing_json(p_day date, p_person uuid default null)
-returns table (person_id uuid, out_at time, open boolean, planned boolean, late_min integer, json jsonb)
+returns table (person_id uuid, out_at time, open boolean, planned boolean, late_min integer, info jsonb)
 language sql
 stable
 security definer
@@ -240,7 +240,7 @@ begin
     -- With every time in and out.
     'day', (select public._attendance_row_json(r) || jsonb_build_object('times', coalesce((
         select jsonb_agg(public._attendance_time_json(t) order by t.at, t.added) from public._attendance_times(v_today, v_today, v_person) t), '[]')) from public._attendance_rows(v_today, v_today, v_person) r),
-    'outings', coalesce((select jsonb_agg(o.json order by o.out_at) from public._attendance_outing_json(v_today, v_person) o), '[]'),
+    'outings', coalesce((select jsonb_agg(o.info order by o.out_at) from public._attendance_outing_json(v_today, v_person) o), '[]'),
     'out_rules', public._attendance_out_rules(),
     'leave', public._attendance_leave_json(v_person, extract(year from v_today)::integer),
     -- What is still to be done, and what was approved lately, for the news.
@@ -281,7 +281,7 @@ begin
       case when extract(dow from v_day)::integer in (
         select jsonb_array_elements_text(public._attendance_hours_json(v_day) -> 'weekly_off')::integer) then 'Weekly holiday' end),
     'tell', public._attendance_tell_json(),
-    'outings', coalesce((select jsonb_agg(o.json order by o.out_at) from public._attendance_outing_json(v_day) o), '[]'),
+    'outings', coalesce((select jsonb_agg(o.info order by o.out_at) from public._attendance_outing_json(v_day) o), '[]'),
     'out_rules', public._attendance_out_rules(),
     'asks', public._attendance_asks_json(),
     'tasks', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'name', p.full_name, 'title', t.title, 'backs', t.backs) order by t.sent_at), '[]')
@@ -331,8 +331,8 @@ begin
         from public._attendance_times(v_from, v_to, p_person) t group by t.day
       ),
       outs as (
-        select o.day, jsonb_agg(o.json order by o.out_at) as list from (
-          select d.day, j.out_at, j.json from (select distinct day from times) d, lateral public._attendance_outing_json(d.day, p_person) j) o group by o.day
+        select o.day, jsonb_agg(o.info order by o.out_at) as list from (
+          select d.day, j.out_at, j.info from (select distinct day from times) d, lateral public._attendance_outing_json(d.day, p_person) j) o group by o.day
       )
       select jsonb_agg(public._attendance_row_json(r) || jsonb_build_object('times', coalesce(x.list, '[]'), 'outings', coalesce(o.list, '[]')) order by r.day)
       from public._attendance_rows(v_from, v_to, p_person) r left join times x on x.day = r.day left join outs o on o.day = r.day), '[]'));
@@ -391,7 +391,7 @@ AS $$
     union all
     select 'out ' || r.person_id || ' ' || r.out_since from r
     where r.state = 'out' and n.now::time <= h.ends and n.now::time - r.out_since >= make_interval(mins => d.tell_out_min)
-      and not exists (select 1 from o where o.person_id = r.person_id and (o.planned or o.json -> 'not_back' = 'true'))
+      and not exists (select 1 from o where o.person_id = r.person_id and (o.planned or o.info -> 'not_back' = 'true'))
     union all
     select 'late_back ' || o.person_id || ' ' || o.out_at from o where d.tell_late_back and o.planned and o.late_min is not null
     union all
@@ -605,7 +605,7 @@ as $$
     select f.token from public.attendance_staff_phones f
     join public.attendance_people p on p.id = f.person_id
     where exists (select 1 from public.attendance_punches u where u.device_no = p.device_no and u.received_at > now() - interval '30 seconds' and u.at > public._attendance_now() - interval '10 minutes')
-      and exists (select 1 from public._attendance_outing_json(public._attendance_now()::date, p.id) o where o.json ->> 'needs' is not null))
+      and exists (select 1 from public._attendance_outing_json(public._attendance_now()::date, p.id) o where o.info ->> 'needs' is not null))
 $$;
 
 revoke execute on function public.attendance_out_month(date) from public, anon, authenticated;
