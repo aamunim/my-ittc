@@ -268,6 +268,8 @@ class HeadTest {
         // Pressed after the question went out: the answer does not know of it.
         desk.tick(2, true) {}
         until { desk.got.value[ask.key]?.data != null }
+        // The ticks it knows of go a moment after the answer is there.
+        until { 1L !in desk.ticks.value }
         assertEquals(setOf(2L), desk.ticks.value.keys)
         // One that is refused is taken back, and says why.
         says["attendance/my-tick"] = 409 to """{"error":{"code":"photo_needed","message":"x"}}"""
