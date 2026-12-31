@@ -227,6 +227,10 @@ export function toSession(raw: unknown, nowSeconds: number): Session | null {
   return { access_token: access, refresh_token: refresh, expires_in: expiresIn, expires_at: expiresAt, token_type: "bearer" };
 }
 
+// Supabase Auth gave no session. Only its own no ends a sign-in: when it is busy or down, the app
+// must keep the session it has and try again.
+export const refused = (status: number, no: string): string => (status === 429 || status >= 500 ? "unavailable" : no);
+
 // The caller's IP, hashed: the rate limit needs to tell callers apart, not to know who they are.
 export async function ipHash(forwardedFor: string | null): Promise<string | null> {
   const ip = (forwardedFor ?? "").split(",")[0].trim();

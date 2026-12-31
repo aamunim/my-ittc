@@ -175,6 +175,19 @@ class ApiTest {
         assertEquals("Bearer new", server.takeRequest().headers["Authorization"])
     }
 
+    @Test fun aServerThatCannotRefreshNowDoesNotSignOut() = runTest {
+        val store = MemorySessionStore(Session("old", "r1", expiresAt = 30))
+        val auth = Auth(api, store, now = { 0 })
+        answer(503, """{"error":{"code":"unavailable","message":"সার্ভারে সমস্যা হচ্ছে।"}}""")
+        try {
+            auth.call { api.me(it) }
+            fail()
+        } catch (e: ApiException) {
+            assertEquals("unavailable", e.code)
+        }
+        assertEquals("r1", store.load()!!.refreshToken)
+    }
+
     @Test fun aDeadRefreshTokenSignsOut() = runTest {
         val store = MemorySessionStore(Session("old", "r1", expiresAt = 30))
         val auth = Auth(api, store, now = { 0 })

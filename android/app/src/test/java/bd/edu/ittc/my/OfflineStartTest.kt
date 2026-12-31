@@ -143,6 +143,25 @@ class OfflineStartTest {
         assertNull(offline.load())
     }
 
+    @Test fun signingOutDoesNotWaitForASlowServer() = runBlocking {
+        val told = java.util.concurrent.CountDownLatch(1)
+        serve { path ->
+            if (path == "/v1/auth/logout") {
+                told.countDown()
+                Thread.sleep(3000)
+            }
+            down(path)
+        }
+        val sessions = MemorySessionStore(session)
+        val vm = vm(sessions, MemorySnapshotStore(kept))
+        withTimeout(5000) { vm.screen.first { it is Screen.Home && !it.loading } }
+
+        vm.signOut()
+        assertTrue(vm.screen.value !is Screen.Home)
+        assertNull(sessions.load())
+        assertTrue(told.await(5, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
     @Test fun aCopyWithoutASessionIsDropped() = runBlocking {
         serve { path -> if (path == "/v1/config") 200 to """{"min_version":1}""" else 503 to "" }
         val offline = MemorySnapshotStore(kept)

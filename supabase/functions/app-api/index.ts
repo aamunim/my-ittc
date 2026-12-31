@@ -70,6 +70,7 @@ import {
   readPay,
   readExam,
   readRoll,
+  refused,
   retryAfter,
   routeOf,
   type Session,
@@ -160,13 +161,13 @@ async function otpVerify(e: Env, body: Record<string, unknown>): Promise<Respons
   const verified = await auth(e, "verify", { type: "sms", phone: e164(phone), token: code });
   if (verified.status === 429) return fail("too_many_requests", { retry_after: 60 });
   const session = verified.status < 300 ? toSession(verified.json, now()) : null;
-  if (!session) return fail("invalid_code");
+  if (!session) return fail(refused(verified.status, "invalid_code"));
   const me = await asUser(e, session.access_token, "app_me", {});
   const students = Array.isArray(me.data) ? me.data : [];
   if (students.length === 0) {
     // Signed in, but nobody to show (e.g. archived since the code was sent): end that session.
-    await auth(e, "logout", {}, session.access_token).catch(() => null);
-    return fail("not_registered");
+    await auth(e, "logout?scope=local", {}, session.access_token).catch(() => null);
+    return fail(Array.isArray(me.data) ? "not_registered" : "unavailable");
   }
   return ok({ session, students });
 }
@@ -227,7 +228,7 @@ async function passwordLogin(e: Env, req: Request, body: Record<string, unknown>
   const students = Array.isArray(me.data) ? me.data : [];
   if (students.length === 0) {
     await auth(e, "logout?scope=local", {}, session.access_token).catch(() => null);
-    return fail("not_registered");
+    return fail(Array.isArray(me.data) ? "not_registered" : "unavailable");
   }
   return ok({ session, must_change_password: false, students });
 }
@@ -275,7 +276,7 @@ async function passwordChange(e: Env, req: Request, token: string, body: Record<
   const students = Array.isArray(me.data) ? me.data : [];
   if (students.length === 0) {
     await auth(e, "logout?scope=local", {}, fresh).catch(() => null);
-    return fail("not_registered");
+    return fail(Array.isArray(me.data) ? "not_registered" : "unavailable");
   }
   return ok({ session: checked.session, students });
 }
@@ -630,7 +631,7 @@ async function refresh(e: Env, body: Record<string, unknown>): Promise<Response>
   if (!token) return fail("invalid_request");
   const res = await auth(e, "token?grant_type=refresh_token", { refresh_token: token });
   const session = res.status < 300 ? toSession(res.json, now()) : null;
-  return session ? ok({ session }) : fail("unauthorized");
+  return session ? ok({ session }) : fail(refused(res.status, "unauthorized"));
 }
 
 type Mine = { students: { id?: unknown }[] } | { fail: Response };
@@ -856,7 +857,8 @@ Deno.serve(async (req) => {
     if (route === "/v1/auth/logout") {
       if (method !== "POST") return fail("method_not_allowed");
       const token = bearer(req.headers.get("Authorization"));
-      if (token) await auth(e, "logout", {}, token);
+      // This phone or browser only: the others they are signed in on stay as they are.
+      if (token) await auth(e, "logout?scope=local", {}, token);
       return ok({});
     }
     if (route === "/v1/auth/password/change") {

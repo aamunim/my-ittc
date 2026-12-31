@@ -18,6 +18,7 @@ import {
   readPay,
   readExam,
   readRoll,
+  refused,
   retryAfter,
   routeOf,
   toSession,
@@ -189,4 +190,9 @@ Deno.test("the student /v1/home answers for", () => {
   assertEquals(pickStudent(two, null), null);
   assertEquals(pickStudent([{ id: "a1" }], "c3"), "a1");
   assertEquals(pickStudent([], null), null);
+});
+
+Deno.test("only a no of Supabase Auth ends a sign-in, not a bad moment of it", () => {
+  for (const status of [429, 500, 502, 503, 504]) assertEquals(refused(status, "unauthorized"), "unavailable");
+  for (const status of [400, 401, 403, 404]) assertEquals(refused(status, "unauthorized"), "unauthorized");
 });
