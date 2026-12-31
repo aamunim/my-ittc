@@ -95,14 +95,13 @@ fun OpenWebsite(s: Screen.OpenWebsite, vm: AppViewModel) {
     }
 }
 
-/** "Website | My attendance", on the first page of each part, for whoever has both. */
+/** One round button on the bar of each part's first page: over to the other part, for whoever has both. */
 @Composable
 internal fun PartSwitch(vm: AppViewModel, website: Boolean) {
     val web by vm.web.collectAsStateWithLifecycle()
     if (web == null) return
-    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(start = Edge, end = Edge, top = 8.dp, bottom = 10.dp)) {
-        Segments(listOf("web" to say("Website"), "mine" to if (vm.head?.mine == true) say("My attendance") else say("Staff attendance")), if (website) "web" else "mine") { if (it == "web") vm.toWebsite() else vm.toAttendance() }
-    }
+    val label = if (!website) say("Open the website") else if (vm.head?.mine == true) say("My attendance") else say("Staff attendance")
+    SoftIcon(if (website) AppIcons.Clock else AppIcons.Globe, label, strong = true, onClick = if (website) vm::toAttendance else vm::toWebsite)
 }
 
 @Composable

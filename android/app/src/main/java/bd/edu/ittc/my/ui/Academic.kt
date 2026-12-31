@@ -163,9 +163,9 @@ internal fun Pages(s: Screen.Home?, vm: AppViewModel, lms: Academic) {
     Column(Modifier.fillMaxSize().background(pale)) {
         val top = tops[path] ?: Top(nameOf(path))
         TopBar(top.title, top.sub, if (first) null else here.back, line = s == null) {
+            if (path == OFFICE) PartSwitch(vm, website = true)
             top.action?.invoke(this) ?: if (!lms.office && !path.startsWith("learn/notices")) Bell(unread) { lms.go("learn/notices") } else Unit
         }
-        if (path == OFFICE) PartSwitch(vm, website = true)
         if (s != null) TabRow(studentTabs(), place, lms::begin)
         // The bar has kept clear of the phone's own above, and the menu of the one below.
         val below = if (s == null) WindowInsets.navigationBars.add(WindowInsets(bottom = FootHeight)) else WindowInsets(0)
