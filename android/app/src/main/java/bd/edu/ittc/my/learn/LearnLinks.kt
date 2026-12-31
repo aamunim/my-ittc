@@ -77,3 +77,9 @@ fun fileName(disposition: String?, url: String, extension: String?): String {
     val end = if (dot != null) good.substring(dot) else extension?.let { ".$it" }.orEmpty()
     return good.substring(0, dot ?: good.length).take(80).trim() + end
 }
+
+/** [name] for the file that came [from] there, with a number when another file has it. [has]: from where the one of a name came, null when there is none. */
+fun ownName(name: String, from: String, has: (String) -> String?): String {
+    val end = name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+    return generateSequence(1) { it + 1 }.map { if (it == 1) name else "${name.removeSuffix(end)} ($it)$end" }.first { has(it).let { had -> had == null || had == from } }
+}

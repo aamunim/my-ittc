@@ -56,6 +56,11 @@ class QuestionController extends Controller
         }
         $data = $request->validate(['subject_id' => ['required', Rule::in($subjects->modelKeys())], 'lesson_id' => 'nullable|integer', 'body' => 'required|string|max:2000'], ['subject_id.*' => __('Please choose the subject.'), 'body.required' => __('Please write your question.')]);
         $lesson = Lesson::open()->whereHas('chapter', fn ($q) => $q->where('subject_id', $data['subject_id']))->find($data['lesson_id'] ?? 0);
+        // The answer to the app was lost on a weak network, and Send pressed again: asked once.
+        $sent = Question::where(['student_id' => $me->id, 'subject_id' => $data['subject_id'], 'lesson_id' => $lesson?->id, 'body' => $data['body']])->where('created_at', '>', now()->subMinutes(10))->first();
+        if ($sent) {
+            return redirect()->route('learn.question', $sent->id)->with('ok', __('Your question is sent.'));
+        }
         $question = Question::create(['lesson_id' => $lesson?->id, 'student_id' => $me->id, 'is_anonymous' => Learn::anonymous() && $request->boolean('is_anonymous')] + $data);
         $subject = $subjects->find($data['subject_id']);
         Notice::tell('teacher', $subject->teachers()->pluck('learn_teachers.id'), 'question', ['name' => $subject->names(), 'go' => ['question', $question->id]]);
@@ -69,9 +74,13 @@ class QuestionController extends Controller
         $question = Question::of($me)->findOrFail($id);
         $voice = $me->isTeacher() && $request->hasFile('voice');
         $data = $request->validate(['body' => [$voice ? 'nullable' : 'required', 'string', 'max:5000'], 'voice' => 'nullable|file'], ['body.required' => __('Please write the answer.')]);
+        $by = $me->isTeacher() ? 'teacher_id' : 'student_id';
+        if (! $voice && $question->answers()->where([$by => $me->id, 'body' => $data['body']])->where('created_at', '>', now()->subMinutes(10))->exists()) {
+            return redirect()->route('learn.question', $id)->with('ok', __('Your answer is sent.'));
+        }
         $question->answers()->create([
             'body' => $data['body'] ?? null, 'voice_id' => $voice ? File::keep($request->file('voice'), File::SOUNDS, 'voice', 10)->id : null,
-            $me->isTeacher() ? 'teacher_id' : 'student_id' => $me->id,
+            $by => $me->id,
         ]);
         if ($me->isTeacher() || $me->id !== $question->student_id) {
             $question->tell($me->isTeacher() ? null : $me->id);

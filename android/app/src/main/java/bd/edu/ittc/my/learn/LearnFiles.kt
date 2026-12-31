@@ -228,11 +228,19 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
         return File(reading, "said-$id.m4a")
     }
 
-    /** Where a downloaded file is kept until the student removes it: many files are called "Notes.pdf", so its [title] names it. */
+    /** Where a downloaded file is kept until the student removes it: many files are called "Notes.pdf", so its [title] names it. Another file of the same title gets a number. */
     fun toKeep(file: Attached, title: String): File {
         val end = file.name.substringAfterLast('.', "")
-        return File(dir, fileName("filename=\"${title.replace('"', ' ').take(60).trim()}${if (end.isEmpty()) "" else ".$end"}\"", file.url, null))
+        val name = fileName("filename=\"${title.replace('"', ' ').take(60).trim()}${if (end.isEmpty()) "" else ".$end"}\"", file.url, null)
+        if (file.url.isEmpty()) return File(dir, name)
+        val from = file.url.substringBefore('?').replace("/bn/", "/")
+        val own = ownName(name, from) { kept.getString(it, null) ?: if (File(dir, it).exists()) "" else null }
+        kept.edit { putString(own, from) }
+        return File(dir, own)
     }
+
+    /** From where each downloaded file came, by its name. */
+    private val kept = context.getSharedPreferences("learn-kept", Context.MODE_PRIVATE)
 
     /** Keeps a PDF the app made among the downloaded files. */
     suspend fun keepPdf(title: String, make: () -> ByteArray): File = withContext(Dispatchers.IO) {
@@ -305,6 +313,7 @@ class LearnFiles(private val context: Context, private val news: () -> NewsWatch
     }
 
     private fun wipe() {
+        kept.edit { clear() }
         dir.deleteRecursively()
         shots.deleteRecursively()
         leaves.deleteRecursively()

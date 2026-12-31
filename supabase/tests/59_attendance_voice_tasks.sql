@@ -62,6 +62,14 @@ grant select on t to public;
 select tests.eq(j ->> 'at', '12:00', 'by noon') from t;
 select tests.throws((select format('select public.attendance_give_tasks(%L, gen_random_uuid(), true)', jsonb_build_array(pg_temp.t('W1', 1)))), 'not_found', 'of nothing that was said');
 select tests.eq(cardinality(public.attendance_give_task(array[pg_temp.id('W1')], 'By hand', '{}', today, false, false)), 1, 'as before') from n;
+-- The answer was lost and the button pressed again: once. Another task, day or person is its own.
+select public.attendance_give_tasks(jsonb_build_array(pg_temp.t('W1', 4, '{"title":"Lost"}')), null, false);
+select public.attendance_give_tasks(jsonb_build_array(pg_temp.t('W1', 4, '{"title":"Lost"}')), null, false);
+select tests.eq((select count(*) from jsonb_array_elements(public.attendance_tasks() -> 'tasks') x where x ->> 'title' = 'Lost'), 1::bigint, 'pressed twice, given once');
+select public.attendance_give_tasks(jsonb_build_array(pg_temp.t('W1', 5, '{"title":"Lost"}'), pg_temp.t('W2', 4, '{"title":"Lost"}'), pg_temp.t('W1', 4, '{"title":"Lost","things":["B"]}')), null, false);
+select tests.eq((select count(*) from jsonb_array_elements(public.attendance_tasks() -> 'tasks') x where x ->> 'title' = 'Lost'), 4::bigint, 'the others are other tasks');
+select public.attendance_remove_task((x ->> 'id')::bigint) from jsonb_array_elements(public.attendance_tasks() -> 'tasks') x where x ->> 'title' = 'Lost';
+
 select tests.logout();
 
 select tests.login('00000000-0000-0000-0000-000000000592', 'aal1');

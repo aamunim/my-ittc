@@ -66,17 +66,19 @@ Deno.test("validation answer", () => {
   const paid = validationToFinish(TRAN, {
     status: "VALID", tran_id: TRAN, val_id: "v1", amount: "3000.00", currency: "BDT",
     currency_type: "BDT", currency_amount: "3000.00", card_type: "BKASH-BKash", bank_tran_id: "B1", risk_level: "0",
-  });
+  })!;
   assertEquals(paid.p_status, "paid");
   assertEquals(paid.p_amount, 3000);
   assertEquals(paid.p_currency, "BDT");
   assertEquals(paid.p_risk_level, 0);
   assertEquals(paid.p_note, undefined);
-  assertEquals(validationToFinish(TRAN, { status: "VALIDATED", tran_id: TRAN, val_id: "v", amount: "1", currency: "BDT", risk_level: "1" }).p_note !== undefined, true);
+  assertEquals(validationToFinish(TRAN, { status: "VALIDATED", tran_id: TRAN, val_id: "v", amount: "1", currency: "BDT", risk_level: "1" })?.p_note !== undefined, true);
   // Someone else's val_id, or an invalid one, never pays this attempt.
-  assertEquals(validationToFinish(TRAN, { status: "VALID", tran_id: "ITTCOTHER", amount: "3000" }).p_status, "failed");
-  assertEquals(validationToFinish(TRAN, { status: "INVALID_TRANSACTION" }).p_status, "failed");
-  assertEquals(validationToFinish(TRAN, null).p_status, "failed");
+  assertEquals(validationToFinish(TRAN, { status: "VALID", tran_id: "ITTCOTHER", amount: "3000" })?.p_status, "failed");
+  assertEquals(validationToFinish(TRAN, { status: "INVALID_TRANSACTION" })?.p_status, "failed");
+  // No word about the payment is not a no: the money may have been taken.
+  assertEquals(validationToFinish(TRAN, null), null);
+  assertEquals(validationToFinish(TRAN, { APIConnect: "FAILED" }), null);
 });
 
 Deno.test("posted statuses without a val_id", () => {
