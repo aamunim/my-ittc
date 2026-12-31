@@ -182,7 +182,10 @@ data class HeadPerson(val month: String, val today: String, val person: Person, 
         /** The whole day was corrected, which can be taken back. */
         val marked: Boolean = false,
         val times: List<Look> = emptyList(),
-    ) : DayRow
+    ) : DayRow {
+        /** When they went out, while they are. A face shown again meanwhile ("seen") does not bring them in. */
+        val outSince: String? get() = times.lastOrNull { it.kind != "seen" }?.takeIf { it.kind == "out" }?.at
+    }
 }
 
 /**

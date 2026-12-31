@@ -710,8 +710,7 @@ private fun TodayOf(one: HeadPerson, day: HeadPerson.Day, onOpen: () -> Unit) {
     val first = when {
         day.came == null -> wordsOf(day).let { (word, more, _) -> word + if (more == null) "" else ", $more" }
         day.went != null -> say("Left at {0}", clock(day.went))
-        // The last time tells whether they are out.
-        day.times.lastOrNull()?.kind == "out" -> say("Out since {0}", clock(day.times.last().at))
+        day.outSince != null -> say("Out since {0}", clock(day.outSince))
         else -> say("Inside, came at {0}", clock(day.came))
     }
     val second = listOfNotNull(
@@ -720,7 +719,7 @@ private fun TodayOf(one: HeadPerson, day: HeadPerson.Day, onOpen: () -> Unit) {
         day.insideMin?.let { if (day.went == null) say("{0} inside so far", span(it)) else say("{0} inside", span(it)) },
     ).joinToString(", ")
     val c = MaterialTheme.colorScheme
-    val state = if (day.went != null) "left" else if (day.times.lastOrNull()?.kind == "out") "out" else null
+    val state = if (day.went != null) "left" else if (day.outSince != null) "out" else null
     Row(Modifier.padding(top = 16.dp).fillMaxWidth().clip(Soft).clickable(role = Role.Button, onClick = onOpen).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Face(one.person.name, fillNow(day.status, state, day.came), Modifier.size(76.dp), 28)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -753,7 +752,7 @@ private fun LeaveOfYear(desk: HeadDesk, id: String, name: String, year: Int) {
 private fun leaving(day: HeadPerson.Day, today: String): String? = when {
     day.came == null || day.status == "leave" || day.status == "duty" -> null
     day.went != null -> say("to {0}", clock(day.went))
-    day.day == today -> if (day.times.lastOrNull()?.kind == "out") say("out now") else say("still here")
+    day.day == today -> if (day.outSince != null) say("out now") else say("still here")
     else -> say("leaving not marked")
 }
 

@@ -16,11 +16,17 @@ cd "$path"
 source=${WEBSITE_SOURCE:-https://github.com/aamunim/my-ittc/releases/download/website}
 status="$path/status.txt" failed="$path/failed" log="$path/storage/logs/deploy.log"
 
-# One at a time. A lock left by a run the server killed is dropped after an hour.
+# One at a time. A lock left by a run the server killed is dropped by the next one; one that does not say
+# whose it is, or whose run hangs, after an hour.
 lock="$path/update.lock"
-[[ -z "$(find "$lock" -maxdepth 0 -mmin +60 2> /dev/null)" ]] || rmdir "$lock"
+owner=$(cat "$lock/pid" 2> /dev/null || true)
+if [[ -n "$(find "$lock" -maxdepth 0 -mmin +60 2> /dev/null)" ]] || { [[ "$owner" =~ ^[0-9]+$ ]] && ! kill -0 "$owner" 2> /dev/null; }; then
+  rm -f "$lock/pid"
+  rmdir "$lock" 2> /dev/null || true
+fi
 mkdir "$lock" 2> /dev/null || exit 0
-trap 'rmdir "$lock"' EXIT
+trap 'rm -f "$lock/pid"; rmdir "$lock"' EXIT
+echo $$ > "$lock/pid"
 
 mkdir -p "$path/releases" "$path/storage/logs" "$path/storage/app/public" "$path/storage/app/private" \
   "$path/storage/framework/cache/data" "$path/storage/framework/sessions" "$path/storage/framework/views"
