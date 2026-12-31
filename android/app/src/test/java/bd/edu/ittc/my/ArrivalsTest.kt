@@ -52,6 +52,16 @@ class ArrivalsTest {
     }
 
     @Test
+    fun `who went out is out until they come back`() {
+        fun day(vararg looks: Look) = HeadPerson.Day("2026-12-01", "on_time", came = "08:56", times = looks.toList())
+        assertEquals("11:20", day(Look("08:56", "came"), Look("11:20", "out")).outSince)
+        // The face shown again without a button.
+        assertEquals("11:20", day(Look("08:56", "came"), Look("11:20", "out"), Look("11:25", "seen")).outSince)
+        assertEquals(null, day(Look("08:56", "came"), Look("11:20", "out"), Look("12:05", "back")).outSince)
+        assertEquals(null, day().outSince)
+    }
+
+    @Test
     fun `in and out until now, or until they left`() {
         val times = listOf(Look("08:56", "came"), Look("08:57", "seen"), Look("11:20", "out"), Look("12:05", "back"))
         assertEquals(listOf(Stretch(536, 680, false), Stretch(680, 725, true), Stretch(725, 830, false)), stretches(times, "13:50"))

@@ -47,8 +47,10 @@ class LinkCheck
             }
         }
         $web = array_filter($links, fn ($l) => $l[0] !== null);
-        // In another order each day, so that all have their turn.
-        foreach (collect(array_keys($web))->shuffle()->chunk(10) as $some) {
+        // In another order each day, so that all have their turn. Of this site's own pages two at a time:
+        // each takes one of the few processes the hosting allows, which visitors need.
+        [$own, $others] = collect(array_keys($web))->shuffle()->partition(fn ($link) => str_starts_with($web[$link][0].'/', rtrim((string) config('app.url'), '/').'/'));
+        foreach ($others->chunk(10)->concat($own->chunk(2)) as $some) {
             if (microtime(true) > $until) {
                 break;
             }
