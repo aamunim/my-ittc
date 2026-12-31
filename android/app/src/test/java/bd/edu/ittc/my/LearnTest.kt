@@ -35,6 +35,7 @@ import bd.edu.ittc.my.learn.Pin
 import bd.edu.ittc.my.learn.flat
 import bd.edu.ittc.my.learn.News
 import bd.edu.ittc.my.learn.fileName
+import bd.edu.ittc.my.learn.ownName
 import bd.edu.ittc.my.learn.isDrawn
 import bd.edu.ittc.my.learn.isNight
 import bd.edu.ittc.my.learn.MemoryOfficeStore
@@ -112,6 +113,17 @@ class LearnTest {
         assertEquals("s", startAt("s", "learn/app/abc"))
         assertEquals("s", startAt("s", "bn/learn/login"))
         assertEquals("s?to=learn%2Fmaterials%3Fkind%3Dpdf", startAt("s", "learn/materials?kind=pdf"))
+    }
+
+    @Test fun `two files of one title do not take each other's place`() {
+        val has = mutableMapOf<String, String>()
+        fun keep(from: String) = ownName("Notes.pdf", from, has::get).also { has[it] = from }
+        assertEquals("Notes.pdf", keep("learn/materials/1/file"))
+        assertEquals("Notes (2).pdf", keep("learn/materials/2/file"))
+        // Downloaded again: in its own place.
+        assertEquals("Notes.pdf", keep("learn/materials/1/file"))
+        assertEquals("Notes (2).pdf", keep("learn/materials/2/file"))
+        assertEquals("Notes (3)", ownName("Notes", "x") { if (it == "Notes (3)") null else "" })
     }
 
     @Test fun `downloaded files get a safe name`() {

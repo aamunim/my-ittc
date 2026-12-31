@@ -153,12 +153,17 @@ class LearnJsonTest extends LearnTestCase
         $this->getJson("/learn/questions/ask?lesson={$this->lesson->id}")->assertJson(['subject' => $this->subject->id, 'lesson' => ['name' => 'Lesson one'], 'anonymous' => true, 'subjects' => [['name' => 'Psychology']]]);
         $to = $this->postJson('/learn/questions/ask', ['subject_id' => $this->subject->id, 'body' => 'Why?', 'is_anonymous' => 1])->json('to');
         $this->assertSame('learn/questions/'.($q = Question::sole())->id, $to);
+        // The answer was lost on the way and Send pressed again: the same question.
+        $this->assertSame($to, $this->postJson('/learn/questions/ask', ['subject_id' => $this->subject->id, 'body' => 'Why?', 'is_anonymous' => 1])->json('to'));
+        $this->assertSame(1, Question::count());
         $this->getJson("/$to")->assertJson(['can_delete' => true, 'question' => ['body' => 'Why?', 'mine' => true, 'answers' => []]]);
         // A classmate does not get the hidden name.
         $mate = $this->trainee(['ittc_id' => '22222222-2222-4222-8222-222222222222', 'code' => 'ITTC-0002', 'name' => 'Mate']);
         $this->as($mate)->getJson('/learn/questions')->assertJson(['rows' => [['mine' => false, 'same' => false, 'others' => 0]]])->assertDontSee('Test Trainee');
         $this->postJson("/learn/questions/$q->id/same")->assertOk();
         $this->postJson("/learn/questions/$q->id", ['body' => 'So.'])->assertJson(['ok' => 'Your answer is sent.']);
+        $this->postJson("/learn/questions/$q->id", ['body' => 'So.'])->assertJson(['ok' => 'Your answer is sent.']);
+        $this->assertSame(1, $q->answers()->count());
         $this->getJson("/learn/questions/$q->id")->assertJson(['can_delete' => false, 'question' => ['same' => true, 'others' => 1, 'answers' => [['body' => 'So.', 'best' => false, 'voice' => null]]]]);
         $this->as($this->me)->getJson('/learn')->assertJson(['unread' => 1, 'news' => ['go' => ['question', $q->id], 'icon' => 'chat', 'new' => true]]);
         $this->as($this->me)->getJson('/learn/notices')->assertJson(['unread' => 0, 'rows' => [['go' => ['question', $q->id], 'icon' => 'chat', 'new' => true]]]);

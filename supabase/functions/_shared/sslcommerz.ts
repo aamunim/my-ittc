@@ -132,11 +132,13 @@ export type Finish = {
 
 // What SSLCommerz's validation API (validationserverAPI.php) says about a val_id, as the
 // arguments for online_payment_finish. Only VALID or VALIDATED for this very tran_id is paid;
-// the database then checks the amount and currency against the attempt.
-export function validationToFinish(tranId: string, json: unknown): Finish {
+// the database then checks the amount and currency against the attempt. Null: SSLCommerz did not say
+// (busy, or it refused the store's sign-in): record nothing, for the money may have been taken.
+export function validationToFinish(tranId: string, json: unknown): Finish | null {
   const j = (json ?? {}) as Record<string, unknown>;
   const s = (k: string) => (typeof j[k] === "string" ? (j[k] as string) : typeof j[k] === "number" ? String(j[k]) : "");
   const status = s("status");
+  if (!status) return null;
   if ((status === "VALID" || status === "VALIDATED") && s("tran_id") === tranId) {
     // currency_type/currency_amount are what the payment was opened in; amount/currency what
     // the store is paid in. Both are BDT here.
@@ -155,7 +157,7 @@ export function validationToFinish(tranId: string, json: unknown): Finish {
       p_note: risk === 1 ? "SSLCommerz এটাকে ঝুঁকিপূর্ণ বলেছে। ছাত্রের সাথে মিলিয়ে নিন।" : undefined,
     };
   }
-  return { p_tran_id: tranId, p_status: "failed", p_note: `validation: ${status || "no answer"}`.slice(0, 300) };
+  return { p_tran_id: tranId, p_status: "failed", p_note: `validation: ${status}`.slice(0, 300) };
 }
 
 // A status SSLCommerz posts without a val_id: what to record. Null: nothing (wait for the IPN).
