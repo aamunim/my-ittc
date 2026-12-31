@@ -37,6 +37,8 @@ select tests.throws($$select public.attendance_my_out('11:20', 'Bank', '', '11:2
 select tests.throws($$select public.attendance_my_out('11:21', 'Bank', '', '12:20')$$, 'not_found', 'only a real going out');
 select tests.throws($$select public.attendance_answer_out(1, true)$$, 'not_principal', 'the principal answers');
 select tests.throws($$select public.attendance_out_month('2027-03-01')$$, 'not_principal', 'not everyone''s');
+select public.attendance_my_out('11:20', 'Bank', '', '23:58');
+select tests.eq(coalesce(x ->> 'late_min', '-'), '-', 'the minutes allowed do not go round midnight') from pg_temp.mine() x;
 select public.attendance_my_out('11:20', ' Bank ', ' Salary ', '12:20');
 select tests.eq((x ->> 'reason') || (x ->> 'note') || (x ->> 'until') || coalesce(x ->> 'needs', '-') || (x ->> 'more'), 'BankSalary12:20-0', 'written') from pg_temp.mine() x;
 select tests.logout();

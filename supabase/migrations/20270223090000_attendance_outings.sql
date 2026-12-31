@@ -176,7 +176,7 @@ as $$
   )
   select w.person_id, w.day, w.at, w.back, w.back is null and w.gone, (extract(epoch from w.till - w.at) / 60)::integer,
     o.id, o.reason, coalesce(o.note, ''), o.until, coalesce(o.not_back, false), coalesce(o.more, 0),
-    case when w.till > o.until + make_interval(mins => w.grace) then (extract(epoch from w.till - o.until) / 60)::integer end,
+    case when w.till - o.until > make_interval(mins => w.grace) then (extract(epoch from w.till - o.until) / 60)::integer end,
     o.late_reason, coalesce(o.late_note, ''), o.denied, coalesce(o.denied_why, '')
   from over w
   left join lateral (
@@ -485,7 +485,7 @@ begin
       raise exception 'until_needed' using errcode = '22023';
     end if;
     if (v_until is distinct from o.until or coalesce(p_not_back, false) <> o.not_back) then
-      if o.until is not null and o.now > o.until + make_interval(mins => o.grace) then
+      if o.until is not null and o.now - o.until > make_interval(mins => o.grace) then
         raise exception 'out_late' using errcode = 'P0001';
       end if;
       if v_until is not null and v_until <= o.now then
