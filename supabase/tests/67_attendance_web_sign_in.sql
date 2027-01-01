@@ -59,6 +59,17 @@ select public.attendance_save_web(id, '') from w where n = 'W1';
 select tests.logout();
 select tests.eq((select web_email from public.attendance_people p join w on w.id = p.id where n = 'W1'), null, 'and taken off again');
 
+-- The principal's own email may be a website sign-in of theirs as well.
+select tests.eq(public.attendance_login_begin('p67@example.com', 'ip67c') -> 'also', null, 'nobody of the website has it');
+update auth.users set email = 'P67@example.com' where id = '00000000-0000-0000-0000-000000000674';
+select tests.eq(public.attendance_login_begin(' P67@example.com', 'ip67c') - 'try_id', '{"email": "p-67@principal.invalid", "also": "p67@example.com"}'::jsonb, 'the website''s password opens it too');
+update public.attendance_viewers set must_change = true;
+select tests.eq(public.attendance_login_begin('p67@example.com', 'ip67c') -> 'also', null, 'not before they chose their own password');
+update public.attendance_viewers set must_change = false;
+update public.staff set active = false where user_id = '00000000-0000-0000-0000-000000000674';
+select tests.eq(public.attendance_login_begin('p67@example.com', 'ip67c') -> 'also', null, 'nor once they are off the website''s staff');
+select tests.eq((select failed_count from public.attendance_viewers), 4, 'every try counts');
+
 delete from public.attendance_viewers;
 delete from public.attendance_people where full_name ~ '^W\d$';
 delete from public.app_password_tries where ip_hash like 'ip67%';

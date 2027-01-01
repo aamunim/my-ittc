@@ -8,10 +8,10 @@
             <p>{{ __('ITTC Learn is not open yet. The college will tell you when it opens.') }}</p>
             <p><a href="{{ route('home') }}">{{ __('Go to the home page') }}</a></p>
         @else
-            <p>{{ __('Trainees: the same roll number and password as in the MY ITTC app. Teachers: your mobile number and password.') }}</p>
+            <p>{{ __('Trainees: the same roll number and password as in the MY ITTC app. Teachers: your mobile number and password.') }} {{ __('Staff who teach: your staff email and password open it too.') }}</p>
             <form class="lg" style="margin:0" method="post" action="{{ route('learn.login') }}">
                 @csrf
-                <label class="fld"><span>{{ __('Roll or mobile number') }}</span><input name="who" value="{{ old('who') }}" autocomplete="username" autocapitalize="characters" required maxlength="40" autofocus></label>
+                <label class="fld"><span>{{ __('Roll or mobile number') }}</span><input name="who" value="{{ old('who') }}" autocomplete="username" autocapitalize="characters" required maxlength="200" autofocus></label>
                 <label class="fld"><span>{{ __('Password') }}</span><input type="password" name="password" autocomplete="current-password" required maxlength="200"></label>
                 <button class="btn blue">{{ __('Sign in') }}</button>
             </form>

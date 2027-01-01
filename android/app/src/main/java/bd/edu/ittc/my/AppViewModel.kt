@@ -638,6 +638,8 @@ class AppViewModel(
             try {
                 officeLearn.staff(who, s.password)
                 if (_screen.value != busy) return
+                // Before the new sign-in: this takes the website's cookies away, and would take that one's too.
+                if (learnStore.teacher) dropTeacher()
                 val also = Beside(
                     viewModelScope.async { if (headAuth == null) null else try { api.headLogin(who, s.password) } catch (_: ApiException) { null } },
                     viewModelScope.async { try { staffLearn?.login(who, s.password, Tongue.bangla) == false } catch (_: ApiException) { false } },
@@ -748,7 +750,7 @@ class AppViewModel(
     /** It is open on this phone: [who], the name they sign in with, tells whose unsent points wait here. */
     private fun teacherIn(who: String = known(Name.Staff)) {
         staff?.forget()
-        if (learnStore.owner != who) learnStore.sweep()
+        if (!learnStore.owner.equals(who, ignoreCase = true)) learnStore.sweep()
         learnStore.owner = who
         learnStore.teacher = true
         learnStore.watch(true)

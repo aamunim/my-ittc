@@ -303,10 +303,11 @@ async function sessionOf(e: Env, email: string): Promise<Session | null> {
 
 // The principal's email, a staff member's mobile number, or the email of their staff sign-in to the
 // website that the principal linked, and the password: the same limits as for students, counted in the
-// database.
-async function checkPrincipal(e: Env, req: Request, email: string, password: string): Promise<Principal | { error: string; retry_after?: number }> {
+// database. The principal's email may be that of a website sign-in of theirs as well: then that password
+// opens it too ([byWeb]; not where their own one is changed).
+async function checkPrincipal(e: Env, req: Request, email: string, password: string, byWeb = false): Promise<Principal | { error: string; retry_after?: number }> {
   const phone = normalizePhone(email);
-  const begin = await rpc<{ email: string | null; try_id: number; locked_for?: number; person?: string; web?: string }>(e, phone ? "attendance_staff_login_begin" : "attendance_login_begin", {
+  const begin = await rpc<{ email: string | null; try_id: number; locked_for?: number; person?: string; web?: string; also?: string }>(e, phone ? "attendance_staff_login_begin" : "attendance_login_begin", {
     ...(phone ? { p_login: phone } : { p_email: email }),
     p_ip_hash: await ipHash(req.headers.get("x-forwarded-for")),
   });
@@ -319,9 +320,14 @@ async function checkPrincipal(e: Env, req: Request, email: string, password: str
   }
   if (begin.data.locked_for) return { error: "account_locked", retry_after: begin.data.locked_for };
   if (!begin.data.email) return { error: "invalid_principal_login" };
-  const { person, web } = begin.data;
+  const { person, also } = begin.data;
+  let web = begin.data.web;
   const kind: Kind = person ? "staff" : "principal";
-  const signed = await auth(e, "token?grant_type=password", { email: web ?? begin.data.email, password });
+  let signed = await auth(e, "token?grant_type=password", { email: web ?? begin.data.email, password });
+  if (byWeb && also && signed.status >= 400 && signed.status < 500 && signed.status !== 429) {
+    web = also;
+    signed = await auth(e, "token?grant_type=password", { email: also, password });
+  }
   if (signed.status === 429) return { error: "too_many_requests", retry_after: 60 };
   if (signed.status >= 500) {
     console.error("auth principal", signed.status);
@@ -352,14 +358,14 @@ async function checkPrincipal(e: Env, req: Request, email: string, password: str
     await auth(e, "logout?scope=local", {}, session.access_token).catch(() => null);
     return { error: "unavailable" };
   }
-  return { session, name: result.data.name, mustChange: result.data.must_change === true && !web, kind, web };
+  return { session, name: result.data.name, mustChange: result.data.must_change === true && !web, kind, web: web ?? also };
 }
 
 async function principalLogin(e: Env, req: Request, body: Record<string, unknown>): Promise<Response> {
   const email = typeof body.email === "string" && body.email.length <= 200 ? body.email.trim() : "";
   const password = readPassword(body.password);
   if (!email || !password) return fail("invalid_principal_login");
-  const p = await checkPrincipal(e, req, email, password);
+  const p = await checkPrincipal(e, req, email, password, true);
   return "error" in p ? failWith(p) : ok({ session: p.session, name: p.name, must_change_password: p.mustChange, kind: p.kind, web: p.web ?? null });
 }
 
