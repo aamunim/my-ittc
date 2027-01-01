@@ -179,6 +179,8 @@ fun HeadScreen(vm: AppViewModel) {
                     HeadPage.Settings -> SettingsPage(desk, vm)
                     HeadPage.OutRules -> OutRulesPage(desk)
                     HeadPage.Week -> WeekPage(desk)
+                    HeadPage.OwnWeeks -> OwnWeeksPage(desk)
+                    is HeadPage.OwnWeek -> OwnWeekPage(desk, page)
                     is HeadPage.Outs -> OutsPage(desk, page, snack)
                     HeadPage.Holidays -> HolidaysPage(desk)
                     HeadPage.People -> PeoplePage(desk)
@@ -321,7 +323,10 @@ private fun TodayPage(desk: HeadDesk, vm: AppViewModel) {
             Part {
                 day.own?.let { Me(it, day) { desk.go(HeadPage.Self) } }
                 DeviceNote(day.device)
-                if (day.offWhy == null && others.missing.isNotEmpty()) NoWord(others, open)
+                if (day.offWhy == null) others.missing.partition { others.early(it) }.let { (later, missed) ->
+                    if (missed.isNotEmpty()) NoWord(others, missed, open)
+                    if (later.isNotEmpty()) NoWord(others, later, open)
+                }
                 WaitsForYou(desk, day) { desk.load(ask) }
                 if (day.outRules != null) OutNow(others, open)
                 else if (others.out.isNotEmpty()) {
@@ -363,6 +368,7 @@ private fun Me(one: HeadDay.Row, day: HeadDay, onOpen: () -> Unit) {
             say("Came at {0}", clock(one.came)), one.lateMin?.takeIf { one.status == "late" }?.let { say("{0} min late", it) },
             one.went?.let { say("left at {0}", clock(it)) } ?: one.insideMin?.let { say("{0} inside so far", span(it)) },
         ).joinToString(", ")
+        day.early(one) -> say("Starts at {0}", clock(day.startOf(one)))
         else -> wordsOf(one).let { (word, more, _) -> listOfNotNull(word, more).joinToString(", ") }
     }
     Spacer(Modifier.height(14.dp))
@@ -427,15 +433,16 @@ private fun greeting(now: String) = if (now < "12:00") say("Good morning") else 
 @Composable
 private fun Counts(day: HeadDay) {
     fun many(status: String) = day.due.count { it.status == status }
-    val starts = (day.now ?: "24:00") >= day.hours.starts
+    val (later, missed) = day.missing.partition { day.early(it) }
     Key(
         listOf(
             Kind(HereFill, say("Inside"), day.inside.count { it.status != "late" }),
             Kind(LateFill, say("Late"), day.inside.count { it.status == "late" }),
             Kind(OutFill, say("Out now"), day.out.size),
             Kind(GoneFill, say("Left"), day.gone.size),
-            // Before the office starts nobody owes a word yet.
-            Kind(null, if (day.missing.any { it.status == "absent" }) say("Absent") else if (starts) say("No word") else say("Not here yet"), day.missing.size),
+            Kind(null, if (missed.any { it.status == "absent" }) say("Absent") else say("No word"), missed.size),
+            // Before their time starts nobody owes a word yet.
+            Kind(null, say("Not here yet"), later.size),
             Kind(LeaveFill, say("On leave"), many("leave")),
             Kind(DutyFill, say("On duty"), many("duty")),
         ).filter { it.many != 0 },
@@ -444,17 +451,17 @@ private fun Counts(day: HeadDay) {
 
 private const val FEW = 4
 
-/** Who is not here without a word, with a way to call them. */
+/** Who of the [missing] is not here without a word, or whose time has not begun, with a way to call them. */
 @Composable
-private fun NoWord(day: HeadDay, onOpen: (HeadDay.Row) -> Unit) {
+private fun NoWord(day: HeadDay, missing: List<HeadDay.Row>, onOpen: (HeadDay.Row) -> Unit) {
     val c = MaterialTheme.colorScheme
     val uri = LocalUriHandler.current
     var all by rememberSaveable { mutableStateOf(false) }
-    val waiting = day.missing.any { it.status == "waiting" }
-    Heading(if (!waiting) say("Did not come") else if ((day.now ?: "24:00") < day.hours.starts) say("Not here yet") else say("No word from"))
+    val waiting = missing.any { it.status == "waiting" }
+    Heading(if (!waiting) say("Did not come") else if (day.early(missing[0])) say("Not here yet") else say("No word from"))
     Card(padding = 0) {
         // One more is shown rather than a button for one.
-        val shown = if (all || day.missing.size <= FEW + 1) day.missing else day.missing.take(FEW)
+        val shown = if (all || missing.size <= FEW + 1) missing else missing.take(FEW)
         shown.forEachIndexed { i, one ->
             if (i > 0) Rule()
             Row(
@@ -464,14 +471,14 @@ private fun NoWord(day: HeadDay, onOpen: (HeadDay.Row) -> Unit) {
                 Face(one)
                 Column(Modifier.weight(1f)) {
                     Text(one.name, fontWeight = FontWeight.Bold, fontSize = 15.5.sp, lineHeight = 20.sp)
-                    (one.usual?.let { say("Mostly here by {0}", minuteClock(it)) } ?: one.post.takeIf { it.isNotEmpty() })?.let { Text(it, color = c.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 18.sp) }
+                    (if (day.early(one) && day.startOf(one) != day.hours.starts) say("Starts at {0}", clock(one.starts)) else one.usual?.let { say("Mostly here by {0}", minuteClock(it)) } ?: one.post.takeIf { it.isNotEmpty() })?.let { Text(it, color = c.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 18.sp) }
                 }
                 one.phone?.let { phone -> SmallButton(AppIcons.Phone, say("Call"), say("Call {0}", one.name)) { runCatching { uri.openUri("tel:$phone") } } }
             }
         }
-        if (shown.size < day.missing.size) {
+        if (shown.size < missing.size) {
             Rule()
-            LinkButton(say("{0} more", day.missing.size - shown.size), { all = true }, Modifier.align(Alignment.CenterHorizontally))
+            LinkButton(say("{0} more", missing.size - shown.size), { all = true }, Modifier.align(Alignment.CenterHorizontally))
         }
     }
 }
@@ -544,7 +551,7 @@ private fun Rows(people: List<HeadDay.Row>, words: @Composable (HeadDay.Row) -> 
 
 /** Each person with their coming and leaving, and what the day adds up to. */
 @Composable
-private fun DayRows(people: List<HeadDay.Row>, onOpen: (HeadDay.Row) -> Unit) {
+private fun DayRows(day: HeadDay, people: List<HeadDay.Row>, onOpen: (HeadDay.Row) -> Unit) {
     val c = MaterialTheme.colorScheme
     Card(padding = 0) {
         people.forEachIndexed { i, one ->
@@ -558,7 +565,7 @@ private fun DayRows(people: List<HeadDay.Row>, onOpen: (HeadDay.Row) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(one.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp)
                     val seen = one.came != null || one.went != null || one.outs > 0
-                    if (seen) FromTo(one) else wordsOf(one).let { (word, more, ink) -> Text(word + if (more == null) "" else ", $more", color = ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
+                    if (seen) FromTo(one) else if (day.early(one)) Text(say("Starts at {0}", clock(day.startOf(one))), color = c.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) else wordsOf(one).let { (word, more, ink) -> Text(word + if (more == null) "" else ", $more", color = ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
                     if (seen) Text(sumOf(one), color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp)
                 }
                 Icon(AppIcons.Next, contentDescription = null, Modifier.size(18.dp), tint = c.primary)
@@ -655,7 +662,7 @@ private fun EveryonePage(desk: HeadDesk, page: HeadPage.Everyone) {
                     "open" -> open
                     else -> day.people
                 }
-                if (people.isEmpty()) Nothing(say("Nobody.")) else DayRows(people) { desk.go(if (day.day == day.today) HeadPage.One(it.id, it.name, day.today.take(8) + "01") else HeadPage.Day(it.id, it.name, day.day)) }
+                if (people.isEmpty()) Nothing(say("Nobody.")) else DayRows(day, people) { desk.go(if (day.day == day.today) HeadPage.One(it.id, it.name, day.today.take(8) + "01") else HeadPage.Day(it.id, it.name, day.day)) }
                 Box(Modifier.padding(top = 14.dp)) { Card(padding = 0) { SettingRow(say("Everyone's leave"), icon = AppIcons.Next) { desk.go(HeadPage.Leave()) } } }
             }
         }
@@ -880,6 +887,7 @@ private fun OneDayPage(desk: HeadDesk, page: HeadPage.Day) {
                         if (day.times.isNotEmpty()) Spacer(Modifier.height(12.dp))
                     }
                     if (day.times.isNotEmpty()) DaySum(day, one.today)
+                    if (day.starts != null && day.ends != null && day.status != "off") Text(say("Office time: {0}", clock(day.starts) + " – " + clock(day.ends)), color = c.onSurfaceVariant, fontSize = 14.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
                     if (day.marked) Text(corrected(day), color = c.onSurfaceVariant, fontSize = 14.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
                 }
                 if (day.times.isNotEmpty()) {
@@ -1391,6 +1399,8 @@ private fun SettingsPage(desk: HeadDesk, vm: AppViewModel) {
                     val times = h.runs()
                     SettingRow(say("Office hours"), if (times.map { it.second }.distinct().size == 1) hoursOf(times[0].second) else say("By the day")) { desk.go(HeadPage.Week) }
                     Rule()
+                    SettingRow(say("Staff with their own time"), all.people.count { it.hours != null }.let { if (it == 0) say("None") else digits("$it") }) { desk.go(HeadPage.OwnWeeks) }
+                    Rule()
                     SettingRow(say("Late after"), minutes(h.lateAfter)) { asking = "late" }
                     Rule()
                     SettingRow(say("Weekly holiday"), h.weeklyOff.sortedBy { (it + 1) % 7 }.joinToString(", ") { weekday(it) }.ifEmpty { say("None") }) { desk.go(HeadPage.Week) }
@@ -1632,6 +1642,10 @@ private fun EditPage(desk: HeadDesk, page: HeadPage.Edit) {
                 problem = null
                 desk.send("save-person", body("id" to page.id, "name" to name.trim(), "post" to post.trim(), "phone" to latinDigits(phone).trim().ifEmpty { null }, "device_no" to latinDigits(number).trim().ifEmpty { null }), { problem = it }, desk::back)
             }, busy = busy, icon = AppIcons.Check)
+            if (page.id != null) (answer(desk, ASK_SETTINGS).data as? HeadSettings)?.people?.firstOrNull { it.id == page.id }?.let { one ->
+                val changed = listOf(name, post, phone, number).map { it.trim() } != listOf(page.name, page.post, page.phone, page.deviceNo).map { it.trim() }
+                Card(padding = 0) { SettingRow(say("Office hours"), weekOf(one.hours)) { if (changed) problem = say("Save the change first.") else if (!busy) desk.go(HeadPage.OwnWeek(one.id, one.name)) } }
+            }
             if (page.id != null) OwnSignIn(desk, page.id, page.name, page.phone, latinDigits(phone).trim() != latinDigits(page.phone).trim())
             if (page.id != null) QuietButton(say("Take off the list"), { sure = true }, enabled = !busy)
         }

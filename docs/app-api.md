@@ -282,6 +282,7 @@ Not for students or teachers, nor for the panel's staff sign-in: every route but
 | `settings` | | `hours`, `holidays`, `people`, `tell`, `device`, and `unknown`: numbers the device sent that are nobody's |
 | `save-hours` | `starts`, `late_after`, `ends`, `weekly_off` (0 Sunday to 6 Saturday) | counts from today; the days before keep theirs |
 | `save-week` | `starts`, `ends` (seven each, Sunday first), `late_after`, `weekly_off` | the office time of every day of the week, as `hours.days` gives it; counts from today. `hours.starts` and `hours.ends` are those of the day asked for. `save-hours` sets one time for all days |
+| `save-own-hours` | `person`, `starts`, `ends` (seven each, Sunday first), `weekly_off` | the office time of one of the staff alone, from today on; the three null: as the office again. `late_after` and the holidays stay everybody's |
 | `save-tell` | `absent_at`, `cut_off`, `out_min` (0: off), `early`, `no_out`, `summary` | the last four stay as they are when left out |
 | `save-phone` | `token` | Firebase's address of this phone, to be woken when there is news |
 | `test-push` | `token` | wakes this phone now; `push_off` when the server has no Firebase key or Firebase refused |
@@ -335,6 +336,7 @@ The staff's own (`day`, `month`… without the `my-` are the principal's):
 - The last time out is the leaving when Check Out was pressed, or the office has ended, or (without a button) the day is over.
 - `outings` in `day`, `my-day` and the days of `person`: each going out in office hours, `out`, `back`, `gone` (left for the day), `min`, `reason`, `note`, `until`, `not_back`, `more`, `late_min`, `late_reason`, `late_note`, `denied` (`asked`, `yes` or `no`), `denied_why`, and `needs`: what they still have to write, `why` or `late` (today only). `out_rules`: `ask`, `late_ask`, `grace`, `tell`, `reasons`.
 - `me` in `day` and `settings`: who of `people` the principal is, or null. Their own going out is asked about as anyone's (`needs`, and the wake `mine` on their phones), but no news tells them of themselves. `by_self` on a day of `person` and on each of its `times`: the correction is the principal's own, about themselves.
+- An office time of one's own: `hours` of each in `people` of `settings` (null: as the office), `starts` and `ends` on everybody's days, and `hours` in `my-day` and `profile` is the staff's own. `reach` in `day` and `settings`: as `hours`, from the first who starts to the last who ends, closed only when nobody works. `off_why` of `day` is the weekly holiday only when nobody is due.
 - `early_min`: left before the end by more than the minutes allowed for being late.
 - News at once: `attendance-in` wakes the phones with a data message, `about`: `attendance` (ask for `day` and tell what is new), `mine` (who went out: one of the staff asks for `my-day`, the principal for `day`) or `test`. It names nobody. `tell.push` says whether the last one went through; the app asks every 15 minutes besides.
 - `device.state`: `ok`, `cut_off`, `quiet` (it sends only when someone comes, so silence says nothing) or `none`.

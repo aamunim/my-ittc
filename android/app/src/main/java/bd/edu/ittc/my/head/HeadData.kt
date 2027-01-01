@@ -49,6 +49,8 @@ data class HeadDay(
     @SerialName("off_why") val offWhy: String? = null,
     val device: Device? = null,
     val hours: Hours = Hours(),
+    /** From the first who starts to the last who ends; null: an older server, where all have the office's time. */
+    val reach: Hours? = null,
     val tell: Tell? = null,
     val people: List<Row> = emptyList(),
     /** The time there now. */
@@ -73,6 +75,11 @@ data class HeadDay(
     val myOutings: List<Outing> get() = outings.filter { it.person == me }
     /** Without the principal, who knows of themselves. */
     fun others(): HeadDay = if (me == null) this else copy(people = people.filter { it.id != me }, outings = outings.filter { it.person != me })
+
+    fun startOf(one: Row): String = one.starts ?: hours.starts
+
+    /** Not here, and not due yet either: their own time begins later. */
+    fun early(one: Row): Boolean = one.status == "waiting" && now != null && now < startOf(one)
 
     /** The going out somebody is not back from. */
     fun outOf(id: String): Outing? = outings.lastOrNull { it.person == id && it.back == null }
@@ -99,6 +106,9 @@ data class HeadDay(
         val phone: String? = null,
         /** Of who has not come: when they come as a rule, in minutes after midnight. */
         val usual: Int? = null,
+        /** Their office time of this day; null: an older server. */
+        val starts: String? = null,
+        val ends: String? = null,
     ) : DayRow
 
     @Serializable
@@ -243,6 +253,9 @@ data class HeadPerson(val month: String, val today: String, val person: Person, 
         val marked: Boolean = false,
         /** The principal corrected it for themselves. */
         @SerialName("by_self") val bySelf: Boolean = false,
+        /** Their office time of this day; null: an older server. */
+        val starts: String? = null,
+        val ends: String? = null,
         val times: List<Look> = emptyList(),
         val outings: List<Outing> = emptyList(),
     ) : DayRow {
@@ -402,6 +415,8 @@ data class Person(
     @SerialName("sign_in") val signIn: SignIn? = null,
     /** The email of their staff sign-in to the website, when the principal linked it. */
     val web: String? = null,
+    /** In the settings: their own office time; null: as the office. */
+    val hours: Hours? = null,
 ) {
     @Serializable
     data class SignIn(@SerialName("must_change") val mustChange: Boolean = false, @SerialName("last_login_at") val lastLoginAt: String? = null)
@@ -651,6 +666,7 @@ data class HeadSettings(
     val today: String,
     val device: Device? = null,
     val hours: Hours = Hours(),
+    val reach: Hours? = null,
     val tell: Tell? = null,
     val holidays: List<Holiday> = emptyList(),
     val people: List<Person> = emptyList(),
@@ -799,11 +815,17 @@ fun worthAsking(rules: HeadRules?, now: LocalDateTime, told: String?, summed: Bo
     return absent != null && at >= absent && told != now.toLocalDate().toString() || rules.tell.cutOff && at >= hours.starts
 }
 
-/** Who is not there, for the notification: null when it is not the time, or a holiday, or nobody is missing. */
-fun missingNews(day: HeadDay, at: String): List<String>? {
-    val from = day.tell?.absentAt?.let { tellFrom(it, day.hours) } ?: return null
-    if (day.offWhy != null || at < from) return null
-    return day.others().missing.map { it.name }.ifEmpty { null }
+/** Who is missed at [at], for the notification: each from their own time on, nobody on a holiday. */
+fun missingNews(day: HeadDay, at: String): List<HeadDay.Row> {
+    val from = day.tell?.absentAt ?: return emptyList()
+    if (day.offWhy != null) return emptyList()
+    return day.others().missing.filter { at >= tellFrom(from, day.hours.copy(starts = day.startOf(it))) }
+}
+
+/** Nobody is left whose time is still to come; not said of a day without anyone due, which may change. */
+fun allMissed(day: HeadDay, at: String): Boolean {
+    val from = day.tell?.absentAt ?: return true
+    return day.due.isNotEmpty() && day.due.all { at >= tellFrom(from, day.hours.copy(starts = day.startOf(it))) }
 }
 
 /** A notification: told once for each [key], in the place [tag]. */
@@ -859,7 +881,7 @@ fun inOutNews(all: HeadDay, at: String): List<News> {
     if (day.offWhy != null) return emptyList()
     val news = mutableListOf<News>()
     val most = tell.outMin
-    if (most != null && at <= day.hours.ends) day.out.forEach {
+    if (most != null) day.out.filter { at <= (it.ends ?: day.hours.ends) }.forEach {
         val since = it.outSince ?: return@forEach
         val out = minutesBetween(since, at)
         val said = day.outOf(it.id)
@@ -882,9 +904,9 @@ fun inOutNews(all: HeadDay, at: String): List<News> {
 
 private const val SUMMARY_AFTER = 10
 
-/** The day in short, once the office has been closed for a little: null when it is not the time or nobody was due. */
+/** The day in short, a little after the last one's time is over: null when it is not the time or nobody was due. */
 fun summaryNews(day: HeadDay, at: String): News? {
-    if (day.tell?.summary != true || day.offWhy != null || day.due.isEmpty() || minutesBetween(day.hours.ends, at) < SUMMARY_AFTER) return null
+    if (day.tell?.summary != true || day.offWhy != null || day.due.isEmpty() || minutesBetween(day.due.maxOf { it.ends ?: day.hours.ends }, at) < SUMMARY_AFTER) return null
     fun some(people: List<HeadDay.Row>) = people.take(5).joinToString(", ") { it.name } + if (people.size > 5) " +${people.size - 5}" else ""
     // The numbers are everyone's, the names the others'.
     val others = day.others()

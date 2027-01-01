@@ -61,6 +61,10 @@ sealed interface HeadPage {
     data object OutRules : HeadPage
     /** The office time of each day of the week. */
     data object Week : HeadPage
+    /** Who has an office time of their own. */
+    data object OwnWeeks : HeadPage
+    /** The office time of one of them. */
+    data class OwnWeek(val id: String, val name: String) : HeadPage
     data object Holidays : HeadPage
     data object People : HeadPage
     /** The principal says who of the staff they are. */
@@ -209,8 +213,8 @@ class HeadDesk(
                 put(ask.key) { Got(data) }
                 when (data) {
                     is HeadWork -> _ticks.update { all -> all - data.list.map { it.id }.filter { id -> all[id]?.let { it.no <= known } == true }.toSet() }
-                    is HeadDay -> if (data.day == data.today && data.tell != null) learn(HeadRules(data.hours, data.tell, data.outRules?.tell == true, data.me != null && data.outRules?.ask == true))
-                    is HeadSettings -> if (data.tell != null) learn(HeadRules(data.hours, data.tell, data.outRules?.tell == true, data.me != null && data.outRules?.ask == true))
+                    is HeadDay -> if (data.day == data.today && data.tell != null) learn(HeadRules(data.reach ?: data.hours, data.tell, data.outRules?.tell == true, data.me != null && data.outRules?.ask == true))
+                    is HeadSettings -> if (data.tell != null) learn(HeadRules(data.reach ?: data.hours, data.tell, data.outRules?.tell == true, data.me != null && data.outRules?.ask == true))
                 }
             }
         }

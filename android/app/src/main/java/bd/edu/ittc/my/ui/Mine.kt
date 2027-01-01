@@ -94,7 +94,7 @@ private fun dayWords(mine: HeadMine): Pair<String, String?> {
         "leave" -> onLeave(day.leaveKind) to day.until?.let { say("Until {0}", briefDay(it)) }
         "duty" -> say("On duty") to day.until?.let { say("Until {0}", briefDay(it)) }
         "off" -> say("Holiday today") to day.offWhy?.let { say(it) }
-        "waiting" -> say("You have not come yet") to say("The office starts at {0}.", clock(mine.hours.starts))
+        "waiting" -> say("You have not come yet") to say("Your office time starts at {0}.", clock(mine.hours.starts))
         "on_time" -> say("Present") to null
         else -> say("Absent today") to null
     }
