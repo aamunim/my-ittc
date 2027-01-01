@@ -59,7 +59,7 @@ data class Letter(val title: String = "", val sub: String = "", val contact: Str
 interface OfficeStore {
     val on: Boolean
 
-    /** The code was right: from now on the phone remembers them. */
+    /** The code was right, or the password opened another part of theirs: from now on the phone remembers them. */
     fun keep()
 
     fun clear()

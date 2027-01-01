@@ -77,6 +77,8 @@ Route::middleware(['web', AnswerApp::class.':app'])->prefix('staff')->group(func
     Route::middleware('staff')->name('staff.')->group(function () {
         Route::get('/', [StartController::class, 'show'])->name('dashboard');
         Route::get('search', [StartController::class, 'search'])->name('search');
+        Route::post('teacher', [LoginController::class, 'teacher'])->name('teacher');
+        Route::get('app/teacher', [LearnAppController::class, 'teacherOfStaff']);
         // The same work in the MY ITTC app
         Route::controller(OfficeController::class)->prefix('app')->group(function () {
             Route::get('/', 'home');
@@ -430,6 +432,7 @@ Route::get('robots.txt', [SiteController::class, 'robots']);
 Route::controller(LearnAppController::class)->prefix('learn/app')->middleware('throttle:learn-app')->group(function () {
     Route::get('/', 'state');
     Route::post('/', 'enter');
+    Route::post('teacher', 'teacher');
 });
 
 // MY ITTC's panel asks for a batch's subjects and class attendance, for its exams: no session

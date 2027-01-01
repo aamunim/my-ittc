@@ -27,6 +27,7 @@ import bd.edu.ittc.my.R
 import bd.edu.ittc.my.api.ApiException
 import bd.edu.ittc.my.session.SignedOut
 import bd.edu.ittc.my.util.Tongue
+import bd.edu.ittc.my.util.say
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
@@ -70,12 +71,15 @@ class NewsWatch(private val context: Context) {
     fun show(news: List<News>) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "LMS", NotificationManager.IMPORTANCE_DEFAULT))
+        val app = context.applicationContext as MyIttcApp
+        // To whom has other parts too, which one it is of.
+        val of = if (app.learnFiles.teacher && (app.headAuth.signedIn || app.officeCookies.on)) say("Teacher") + ": " else ""
         for (one in news) {
             val open = Intent(context, MainActivity::class.java).setAction("learn.${one.id}").putExtra(PAGE, one.page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val note = NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_news)
                 .setColor(0xFF0F75BD.toInt())
-                .setContentTitle(one.text)
+                .setContentTitle(of + one.text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(one.text))
                 .setAutoCancel(true)
                 .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))

@@ -353,8 +353,8 @@ private fun teacherSlip(s: Screen.TeacherEntry, vm: AppViewModel) = Slip(
     } else {
         Field(
             value = s.who,
-            onChange = { who -> vm.onTeacher { it.copy(who = who.take(40)) } },
-            label = say("Mobile number"),
+            onChange = { who -> vm.onTeacher { it.copy(who = who.take(200)) } },
+            label = say("Mobile number, or staff email"),
             icon = AppIcons.Phone,
             placeholder = "01XXXXXXXXX",
             modifier = NameHere,

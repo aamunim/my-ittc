@@ -76,12 +76,12 @@ class EnsureLearner
         return $answer;
     }
 
-    /** The teacher of a sign-in, while they may come in and their password is the same. */
+    /** The teacher of a sign-in, while they may come in and what they signed in with is the same. */
     public static function teacher(array $login): ?Teacher
     {
         $me = Teacher::find($login['id']);
 
-        return $me?->is_active && hash_equals($me->stamp(), $login['stamp']) ? $me : null;
+        return $me?->is_active && hash_equals((string) $me->stamp($login['by'] ?? 'password'), (string) $login['stamp']) && $login['stamp'] ? $me : null;
     }
 
     private function student(array $login): ?Student

@@ -189,7 +189,7 @@ class HeadTest {
         assertEquals("Your leave is not allowed" to "Thu 7 Jan. Exam", news.title to news.text)
         assertEquals(listOf<HeadPage>(HeadPage.Mine), vm().head!!.open.value)
         // The principal after them on the same phone has the principal's.
-        vm.leaveStaff()
+        vm.leaveAll()
         until { session.load() == null }
         says["attendance/login"] = signed("p")
         vm.turnTo(Role.Staff)
@@ -339,7 +339,7 @@ class HeadTest {
         assertTrue(desk.got.value.isEmpty())
         session.save(kotlinx.serialization.json.Json.decodeFromString("""{"access_token":"t","refresh_token":"r","expires_at":9999999999}"""))
         val next = vm()
-        next.leaveStaff()
+        next.leaveAll()
         until { next.screen.value is Screen.OfficeEntry }
         assertNull(session.load())
         until { asked.any { it.startsWith("auth/logout") } }

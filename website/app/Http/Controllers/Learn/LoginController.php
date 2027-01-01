@@ -44,7 +44,10 @@ class LoginController extends Controller
     public function password(Request $request): RedirectResponse
     {
         $this->open();
-        $data = $request->validate(['who' => 'required|string|max:40', 'password' => 'required|string|max:200'], [], ['who' => __('Roll or mobile number'), 'password' => __('Password')]);
+        $data = $request->validate(['who' => 'required|string|max:200', 'password' => 'required|string|max:200'], [], ['who' => __('Roll or mobile number'), 'password' => __('Password')]);
+        if (str_contains($data['who'], '@')) {
+            return $this->staff($request, mb_strtolower(trim($data['who'])), $data['password']);
+        }
         $who = mb_strtoupper(preg_replace('/\s/u', '', Local::latin($data['who'])));
         // Wrong tries of one name, and of one address: a classroom behind one address may sign in together.
         $keys = ['learn:'.sha1($who) => 5, 'learn-ip:'.$request->ip() => 25];
@@ -76,7 +79,42 @@ class LoginController extends Controller
             return $this->choose($request, ['role' => 'teacher', 'id' => $teacher->id]);
         }
 
-        return $this->enter($request, ['role' => 'teacher', 'id' => $teacher->id, 'stamp' => $teacher->stamp()]);
+        return $this->enter($request, $teacher->login());
+    }
+
+    /**
+     * A teacher who is staff too, with the email and password of their staff sign-in. It opens the teacher's part
+     * only, so the code of the 2FA app is not asked for: Staff only asks for it.
+     */
+    private function staff(Request $request, string $email, string $password): RedirectResponse
+    {
+        // Counted together with the tries at Staff only.
+        $keys = ['login:'.sha1($email) => 5, 'login:'.$request->ip() => 20];
+        $this->limit($keys);
+        try {
+            $answer = app(StaffAuth::class)->password($email, $password);
+        } catch (ConnectionException $e) {
+            report($e);
+            $this->fail(__('MY ITTC cannot be reached now. Please try again in a while.'));
+        }
+        if ($answer->status() === 429 || $answer->serverError()) {
+            $this->fail(__('MY ITTC cannot be reached now. Please try again in a while.'));
+        }
+        if (! $answer->successful()) {
+            foreach ($keys as $key => $_) {
+                RateLimiter::hit($key, 900);
+            }
+            $this->fail(__('Wrong email or password.'));
+        }
+        RateLimiter::clear(array_key_first($keys));
+        // It was only to see whether the password is right.
+        app(StaffAuth::class)->signOut($answer->json('access_token'));
+        $teacher = ($answer->json('user.app_metadata.must_change_password') ?? false) ? null : Teacher::ofStaff($answer->json('user.email'));
+        if (! $teacher) {
+            $this->fail(__('No teacher is joined to this email. Sign in with your mobile number, or ask the office to join them.'));
+        }
+
+        return $this->enter($request, $teacher->login('staff'));
     }
 
     private function student(Request $request, string $roll, string $password): ?RedirectResponse
@@ -201,7 +239,7 @@ class LoginController extends Controller
             $teacher->update(['password' => $data['new'], 'must_change' => false]);
             $request->session()->forget('learn_new');
 
-            return $this->enter($request, ['role' => 'teacher', 'id' => $teacher->id, 'stamp' => $teacher->stamp()]);
+            return $this->enter($request, $teacher->login());
         }
 
         $answer = $this->ask('/auth/password/change', ['current_password' => $data['current'], 'new_password' => $data['new']], 'new', token: $of['token']);
@@ -225,6 +263,10 @@ class LoginController extends Controller
         if ($login) {
             rescue(fn () => $this->api->call('POST', '/auth/logout', token: $login->access_token), report: false);
             $login->delete();
+        }
+        // Who is in Staff only too signs out of both.
+        if ($staff = $request->session()->pull('staff')) {
+            app(StaffAuth::class)->signOut($staff['access_token']);
         }
         $request->session()->regenerate();
 

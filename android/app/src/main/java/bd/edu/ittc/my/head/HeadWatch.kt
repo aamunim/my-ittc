@@ -123,11 +123,11 @@ class HeadWatch(private val context: Context) {
     fun show(tag: String, title: String, text: String): Boolean {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "Staff attendance", NotificationManager.IMPORTANCE_DEFAULT))
-        val open = Intent(context, MainActivity::class.java).setAction("head.$tag").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val open = Intent(context, MainActivity::class.java).setAction("$OPENS$tag").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val note = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_news)
             .setColor(0xFF0F75BD.toInt())
-            .setContentTitle(title)
+            .setContentTitle(if ((context.applicationContext as MyIttcApp).learnFiles.teacher) say("Attendance") + ": " + title else title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
@@ -137,16 +137,18 @@ class HeadWatch(private val context: Context) {
         return true
     }
 
-    private companion object {
-        const val NAME = "head-watch"
-        const val CHANNEL = "attendance"
-        const val RULES = "rules"
-        const val TOLD = "told"
-        const val NEWS = "news"
-        const val MINE = "mine"
-        const val MISSED = "missed"
-        const val ABSENT = "absent"
-        const val CUT = "cut"
+    companion object {
+        /** What the action of a pressed notification begins with. */
+        const val OPENS = "head."
+        private const val NAME = "head-watch"
+        private const val CHANNEL = "attendance"
+        private const val RULES = "rules"
+        private const val TOLD = "told"
+        private const val NEWS = "news"
+        private const val MINE = "mine"
+        private const val MISSED = "missed"
+        private const val ABSENT = "absent"
+        private const val CUT = "cut"
     }
 }
 

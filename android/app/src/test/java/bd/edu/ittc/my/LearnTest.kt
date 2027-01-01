@@ -609,7 +609,7 @@ class LearnTest {
         assertEquals("01700000000", store.owner)
         assertEquals("""learn/login {"who":"01700000000","password":"office"}""", sent[1])
         assertEquals(Screen.Teacher, vm(signedIn = false, store).screen.value)
-        vm.leaveTeacher()
+        vm.leaveAll()
         // The app opens on their tab from now on, and knows their number.
         entry { it.who == "01700000000" && it.password.isEmpty() }
         assertEquals(false, store.teacher)

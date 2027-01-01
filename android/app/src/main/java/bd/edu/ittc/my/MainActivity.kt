@@ -19,7 +19,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import bd.edu.ittc.my.ui.App
+import bd.edu.ittc.my.head.HeadWatch
 import bd.edu.ittc.my.learn.NewsWatch
+import bd.edu.ittc.my.session.Part
 import bd.edu.ittc.my.learn.isDrawn
 import bd.edu.ittc.my.learn.learnPage
 import kotlinx.coroutines.delay
@@ -47,6 +49,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             paymentLink(intent)?.let(vm::onPaymentReturn)
             newsPage(intent)?.let(vm::openNews)
+            if (intent?.action?.startsWith(HeadWatch.OPENS) == true) vm.go(Part.Attendance)
         }
         setContent {
             val screen by vm.screen.collectAsStateWithLifecycle()
@@ -60,7 +63,7 @@ class MainActivity : ComponentActivity() {
             vm.screen.map { it is Screen.Home }.distinctUntilChanged().collect { home -> if (home) app.due.start() else if (!app.auth.signedIn) app.due.stop() }
         }
         lifecycleScope.launch {
-            vm.screen.map { it == Screen.Head || it == Screen.Office && app.headAuth.signedIn }.distinctUntilChanged().collect { head ->
+            vm.screen.map { it == Screen.Head || (it == Screen.Office || it == Screen.Teacher) && app.headAuth.signedIn }.distinctUntilChanged().collect { head ->
                 if (head) {
                     app.headWatch.start()
                     app.headPush.start()
@@ -90,6 +93,7 @@ class MainActivity : ComponentActivity() {
         // activity (closing the payment tab over it), not to a new copy.
         paymentLink(intent)?.let(vm::onPaymentReturn)
         newsPage(intent)?.let(vm::openNews)
+        if (intent?.action?.startsWith(HeadWatch.OPENS) == true) vm.go(Part.Attendance)
     }
 
     override fun onPause() {

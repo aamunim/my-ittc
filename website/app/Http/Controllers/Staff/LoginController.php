@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureStaff;
 use App\Http\Middleware\PageLanguage;
 use App\Models\Activity;
+use App\Models\Learn\Teacher;
+use App\Support\Learn;
 use App\Support\Local;
 use App\Support\StaffAuth;
 use Illuminate\Http\Client\ConnectionException;
@@ -73,7 +75,10 @@ class LoginController extends Controller
             'factor' => $factor['id'],
             'id' => $user['id'],
             'email' => $user['email'],
-            'until' => time() + 600,
+            'refresh_token' => $answer->json('refresh_token'),
+            'expires_at' => time() + ($answer->json('expires_in') ?? 3600),
+            // In the app somebody may go to their other parts first, and give the code when they come here.
+            'until' => time() + (Learn::inApp() ? 8 * 3600 : 600),
         ]);
 
         return redirect()->route('staff.code');
@@ -100,6 +105,17 @@ class LoginController extends Controller
         RateLimiter::hit($key, 900);
 
         try {
+            if (($login['expires_at'] ?? PHP_INT_MAX) <= time() + 60) {
+                $fresh = $login['refresh_token'] ? $this->auth->refresh($login['refresh_token']) : null;
+                if (! $fresh) {
+                    $request->session()->forget('login');
+
+                    return redirect()->route('staff.login')->with('notice', __('Time is up. Please start again.'));
+                }
+                $login = ['token' => $fresh['access_token'], 'refresh_token' => $fresh['refresh_token'], 'expires_at' => time() + $fresh['expires_in']] + $login;
+                // Kept even if the code is wrong: the old refresh token is used up.
+                $request->session()->put('login', $login);
+            }
             $new = $this->auth->verify($login['token'], $login['factor'], $code);
             if (! $new) {
                 $this->fail(__('The code did not match. Enter the one the app shows now.'), 'code');
@@ -109,7 +125,11 @@ class LoginController extends Controller
                 $this->auth->signOut($new['access_token']);
                 $request->session()->forget('login');
 
-                return redirect()->route('staff.login')->with('notice', __($state === 'ip_blocked' ? EnsureStaff::REASONS[$state] : 'This account is not an active staff account.'));
+                return redirect()->route('staff.login')->with('notice', __(match ($state) {
+                    'ip_blocked' => EnsureStaff::REASONS[$state],
+                    'expired' => 'Time is up. Please start again.',
+                    default => 'This account is not an active staff account.',
+                }));
             }
             $name = $this->auth->name($new['access_token'], $login['id']);
         } catch (ConnectionException|RequestException) {
@@ -122,6 +142,7 @@ class LoginController extends Controller
         $request->session()->put('staff', [
             'id' => $login['id'],
             'name' => $name ?: $login['email'],
+            'email' => $login['email'],
             'access_token' => $new['access_token'],
             'refresh_token' => $new['refresh_token'],
             'expires_at' => time() + $new['expires_in'],
@@ -130,6 +151,16 @@ class LoginController extends Controller
         Activity::log('signed in', 'Staff only');
 
         return redirect()->intended(route('staff.dashboard'));
+    }
+
+    /** To their own part as a teacher, when the office joined the two. */
+    public function teacher(Request $request): RedirectResponse
+    {
+        $teacher = Teacher::ofStaff($request->session()->get('staff.email'));
+        abort_unless($teacher, 404);
+        $request->session()->put('learn', $teacher->login('staff'));
+
+        return redirect()->route(Learn::state() === 'off' ? 'teachers.index' : 'learn.today');
     }
 
     public function logout(Request $request): RedirectResponse

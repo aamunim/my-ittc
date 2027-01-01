@@ -87,7 +87,7 @@ class LearnClient(
      */
     suspend fun login(who: String, password: String, bangla: Boolean): Boolean {
         val answer = knock(LOGIN, inTongue(LOGIN, bangla)!!, JsonObject(mapOf("who" to JsonPrimitive(who), "password" to JsonPrimitive(password))))
-        return answer.to.orEmpty().startsWith(LOGIN)
+        return (answer.to ?: throw ApiException("failed")).startsWith(LOGIN)
     }
 
     /** While somebody writes their name and password: what the sign-in needs is brought, so it is one request then. */
@@ -291,6 +291,13 @@ class LearnClient(
                 .post(body.toRequestBody("application/json; charset=utf-8".toMediaType())),
         )
     }
+
+    /** The teacher's part of whoever is signed in to staff attendance with [token]: open when the office joined the two. */
+    suspend fun teacher(token: String): Door =
+        call(Request.Builder().url("$site/learn/app/teacher").header("Authorization", "Bearer $token").post("{}".toRequestBody("application/json; charset=utf-8".toMediaType())))
+
+    /** The same with the sign-in to the panel, which this client has. */
+    suspend fun teacherOfStaff(): Door = page("$OFFICE/teacher").read(Door.serializer())
 
     /** A teacher's news, with the sign-in of the LMS's own pages. */
     suspend fun news(cookie: String, after: Long?, bangla: Boolean, agent: String): Door =

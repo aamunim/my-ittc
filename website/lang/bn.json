@@ -2783,5 +2783,16 @@
     "I am ill": "আমি অসুস্থ",
     "Work at college": "কলেজে কাজ আছে",
     "Trainees asked": "ছাত্ররা বলেছে",
-    "Net or power": "নেট বা বিদ্যুৎ নেই"
+    "Net or power": "নেট বা বিদ্যুৎ নেই",
+    "Website. Change the part": "ওয়েবসাইট। অংশ বদলান",
+    "Teacher. Change the part": "শিক্ষক। অংশ বদলান",
+    "Notices, news, messages, LMS office": "নোটিশ, খবর, বার্তা, LMS অফিস",
+    "Your classes, papers, quizzes, routine": "আপনার ক্লাস, খাতা, কুইজ, রুটিন",
+    "No teacher is joined to this email. Sign in with your mobile number, or ask the office to join them.": "এই ইমেইলের সাথে কোনো শিক্ষক জোড়া নেই। মোবাইল নম্বর দিয়ে ঢুকুন, অথবা অফিসকে জুড়ে দিতে বলুন।",
+    "This email is joined to another teacher already.": "এই ইমেইল আগেই আরেকজন শিক্ষকের সাথে জোড়া আছে।",
+    "Email of their staff sign-in": "তাঁর স্টাফ লগইনের ইমেইল",
+    "Only if this teacher is staff too. Whoever signs in with this email opens this teacher's part without another password, so be sure it is theirs. Empty: not joined.": "এই শিক্ষক স্টাফও হলে তবেই লিখুন। এই ইমেইল দিয়ে যিনি ঢোকেন, তিনি আর পাসওয়ার্ড ছাড়াই এই শিক্ষকের অংশ খুলতে পারবেন, তাই ইমেইলটা তাঁরই কিনা দেখে নিন। খালি রাখলে জোড়া থাকবে না।",
+    "Staff attendance with the same mobile number opens it too": "একই মোবাইল নম্বরের স্টাফ হাজিরা থেকেও এটা খুলবে",
+    "joined a staff sign-in to": "স্টাফ লগইন জুড়েছেন",
+    "parted the staff sign-in from": "স্টাফ লগইন খুলে দিয়েছেন"
 }

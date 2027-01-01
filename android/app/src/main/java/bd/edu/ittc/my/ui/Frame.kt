@@ -70,16 +70,16 @@ internal fun OnBar(title: String, sub: String? = null, action: (@Composable RowS
     DisposableEffect(put) { onDispose { put(null) } }
 }
 
-/** The bar: as high and as white on every page. [onBack] null: the logo is there instead of the arrow. */
+/** The bar: as high and as white on every page. [onBack] null: the logo is there instead of the arrow. [under]: in place of [sub]. */
 @Composable
-internal fun TopBar(title: String, sub: String? = null, onBack: (() -> Unit)? = null, line: Boolean = true, action: @Composable RowScope.() -> Unit = {}) {
+internal fun TopBar(title: String, sub: String? = null, onBack: (() -> Unit)? = null, line: Boolean = true, under: (@Composable () -> Unit)? = null, action: @Composable RowScope.() -> Unit = {}) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().background(c.surface).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (onBack != null) SoftIcon(AppIcons.Back, say("Back"), onClick = onBack) else Logo(44, round = 0.16) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                Fitting(title, TextStyle(color = c.onSurface, fontWeight = FontWeight.ExtraBold), if (sub == null) 2 else 1, 13, 19, Modifier.semantics { heading() })
-                if (sub != null) Fitting(sub, TextStyle(color = c.onSurfaceVariant), 1, 10, 13)
+                Fitting(title, TextStyle(color = c.onSurface, fontWeight = FontWeight.ExtraBold), if (sub == null && under == null) 2 else 1, 13, 19, Modifier.semantics { heading() })
+                if (under != null) under() else if (sub != null) Fitting(sub, TextStyle(color = c.onSurfaceVariant), 1, 10, 13)
             }
             action()
         }

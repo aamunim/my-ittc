@@ -73,6 +73,40 @@ class AppController extends Controller
         return response()->json(['open' => true, 'start' => $start] + $this->since($student, $request));
     }
 
+    /** The way to the teacher's part for somebody signed in to staff attendance, when the office joined the two. */
+    public function teacher(Request $request, AppApi $api): JsonResponse
+    {
+        $token = (string) $request->bearerToken();
+        abort_unless($token !== '' && strlen($token) < 5000, 422);
+        try {
+            $who = $api->call('POST', '/attendance/me', token: $token);
+        } catch (ConnectionException $e) {
+            report($e);
+            abort(503);
+        }
+        abort_if(in_array($who->status(), [401, 403]), 401);
+        abort_unless($who->successful(), 503);
+
+        return response()->json(self::door(...(Teacher::ofAttendance((array) $who->json('data')) ?? [null])));
+    }
+
+    /** The same for somebody signed in to Staff only. */
+    public function teacherOfStaff(): JsonResponse
+    {
+        return response()->json(self::door(Teacher::ofStaff(session('staff.email'))) + ['page' => 'office.teacher', 'csrf' => csrf_token()])->header('Cache-Control', 'no-store, private');
+    }
+
+    private static function door(?Teacher $teacher, string $by = 'staff'): array
+    {
+        if (! $teacher || Learn::state() === 'off' || ! StaffAuth::ready()) {
+            return ['open' => false];
+        }
+        $ticket = Str::random(48);
+        Cache::put('learn-ticket-'.hash('sha256', $ticket), ['teacher' => $teacher->login($by)], 120);
+
+        return ['open' => true, 'start' => route('learn.app.start', $ticket)];
+    }
+
     /** A teacher's news for the phone's notifications: with the sign-in of the pages themselves. */
     public function news(Request $request): JsonResponse
     {
@@ -93,6 +127,12 @@ class AppController extends Controller
     public function start(Request $request, string $ticket): RedirectResponse
     {
         $of = Learn::inApp() ? Cache::pull('learn-ticket-'.hash('sha256', $ticket)) : null;
+        if (isset($of['teacher'])) {
+            $request->session()->regenerate();
+            $request->session()->put('learn', $of['teacher']);
+
+            return redirect()->route('learn.today');
+        }
         $student = $of ? Student::find($of['student']) : null;
         if (! $student) {
             return redirect()->route('learn.login');

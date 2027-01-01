@@ -38,6 +38,7 @@ select set_config('request.jwt.claims', '{"sub": "00000000-0000-0000-0000-000000
 select tests.throws($$select public.attendance_my_day()$$, 'password_change_required', 'and so it says');
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-0000-0000-000000000672", "role": "authenticated", "aal": "aal1", "amr": [{"method": "otp", "timestamp": 1}]}', false);
 select tests.eq(public.attendance_my_day() -> 'person' ->> 'web', 'clerk67@example.com', 'by the website''s email it opens');
+select tests.eq(public.attendance_me() ->> 'web', 'clerk67@example.com', 'and the website is told it');
 select tests.throws($$select public.attendance_save_web((select id from w where n = 'W1'), '')$$, 'not_principal', 'only the principal links');
 select tests.logout();
 
