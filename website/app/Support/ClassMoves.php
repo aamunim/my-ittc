@@ -184,7 +184,7 @@ class ClassMoves
         $move = DB::transaction(function () use ($class, $day, $to, $starts, $ends, $why, $who, $by) {
             $move = $class->moves()->whereDate('day', $day)->lockForUpdate()->first() ?? $class->moves()->make(['day' => $day->toDateString()]);
             $was = $move->at();
-            $move->fill(['to_day' => $to?->toDateString(), 'starts_at' => $starts, 'ends_at' => $ends, 'why' => $why, 'who' => mb_substr($who, 0, 150), 'teacher_id' => $by?->id])->save();
+            $move->fill(['to_day' => $to?->toDateString(), 'starts_at' => $starts, 'ends_at' => $ends, 'why' => $why, 'who' => mb_substr($who, 0, 150), 'teacher_id' => $by?->id, 'updated_at' => now()])->save(); // the same again counts too: see ClassTime::days()
             self::carry($class, $was, $move->at());
             // Put there on purpose: it is held, also when it was called off before.
             $to && $class->offs()->whereDate('day', $to)->delete();
@@ -209,9 +209,9 @@ class ClassMoves
 
             return $move;
         });
-        if ($gone?->to_day?->gte(today()) && $day->lt(today())) {
-            // Its own day is over, and on the other it is not held any more.
-            self::tell($class, $day, 'off', ['day' => $gone->to_day->toDateString(), 'at' => $gone->starts_at], $gone->to_day, $by);
+        if ($gone && $day->startOfDay()->addMinutes(Calendar::minutes($class->ends_at))->isPast()) {
+            // Its own time is over, and at the other it is not held any more.
+            $gone->to_day?->gte(today()) ? self::tell($class, $day, 'off', ['day' => $gone->to_day->toDateString(), 'at' => $gone->starts_at], $gone->to_day, $by) : Notice::where('once', self::once($class, $day))->delete();
 
             return;
         }
@@ -232,10 +232,15 @@ class ClassMoves
         }
     }
 
+    private static function once(ClassTime $class, CarbonImmutable $day): string
+    {
+        return "move-$class->id-".$day->format('ymd');
+    }
+
     /** Tells the trainees, and its teachers but for the one who did it, and wakes their phones. What was said of it before is not true any more. */
     private static function tell(ClassTime $class, CarbonImmutable $day, string $kind, array $data, CarbonImmutable $at, ?Teacher $by): void
     {
-        $once = "move-$class->id-".$day->format('ymd');
+        $once = self::once($class, $day);
         Notice::where('once', $once)->delete();
         // Over by now: there is nothing to come to any more.
         if ($at->lt(today()) && $kind !== 'later') {

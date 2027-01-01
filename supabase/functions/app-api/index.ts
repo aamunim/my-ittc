@@ -328,20 +328,22 @@ async function checkPrincipal(e: Env, req: Request, email: string, password: str
     return { error: "unavailable" };
   }
   let session = signed.status < 300 ? toSession(signed.json, now()) : null;
+  const right = session !== null;
+  let first = false;
   if (session && web) {
     // It was only to see whether the password is right: the website has a sign-in of its own.
     await auth(e, "logout?scope=local", {}, session.access_token).catch(() => null);
-    const first = (signed.json as { user?: { app_metadata?: { must_change_password?: boolean } } }).user?.app_metadata?.must_change_password;
-    if (first) return { error: "invalid_principal_login" };
-    session = await sessionOf(e, begin.data.email);
-    if (!session) return { error: "unavailable" };
+    first = (signed.json as { user?: { app_metadata?: { must_change_password?: boolean } } }).user?.app_metadata?.must_change_password === true;
+    session = first ? null : await sessionOf(e, begin.data.email);
   }
   const result = await rpc<{ must_change: boolean; name: string; locked_for: number | null }>(e, person ? "attendance_staff_login_result" : "attendance_login_result", {
     p_try_id: begin.data.try_id,
-    p_ok: session !== null,
+    // A right password is no wrong try, also when it does not open attendance now.
+    p_ok: right,
     ...(person ? { p_person: person } : {}),
   });
   if (!session) {
+    if (right) return { error: first ? "invalid_principal_login" : "unavailable" };
     const locked = result.data?.locked_for;
     return locked ? { error: "account_locked", retry_after: locked } : { error: "invalid_principal_login" };
   }

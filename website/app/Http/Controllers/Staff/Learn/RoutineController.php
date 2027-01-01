@@ -131,7 +131,10 @@ class RoutineController extends Controller
         }
         $day = CarbonImmutable::parse($day);
 
-        return ['that' => ClassTime::days(ClassTime::whereKey($class->id), $day, 1)->first()->first(), 'busy' => self::busy($class, Calendar::busy($day))];
+        // With its hour of that day, when it is moved.
+        $that = ClassTime::days(ClassTime::whereKey($class->id), $day, 1)->first()->first();
+
+        return ['that' => $that, 'busy' => self::busy($that ?? $class, Calendar::busy($day))];
     }
 
     /** The ids of the teachers who have another class at the time of this one. */
