@@ -196,7 +196,7 @@ Route::middleware(['web', AnswerApp::class.':app'])->prefix('staff')->group(func
             Route::get('/', [LearnSettingController::class, 'home'])->name('home');
             Route::get('settings', [LearnSettingController::class, 'show'])->name('settings');
             Route::put('settings', [LearnSettingController::class, 'save']);
-            Route::post('settings/remind', [LearnSettingController::class, 'remind'])->name('remind');
+            Route::post('settings/remind', [LearnSettingController::class, 'remind'])->name('meet.remind');
             Route::get('trainees', [LearnPeopleController::class, 'students'])->name('students');
             Route::post('trainees/fetch', [LearnPeopleController::class, 'fetch'])->name('students.fetch');
             Route::post('trainees/bulk', [LearnPeopleController::class, 'bulk'])->name('students.bulk');

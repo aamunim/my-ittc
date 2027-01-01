@@ -45,6 +45,9 @@ jobs:
           php artisan key:generate
           php artisan test
 
+      - name: What the server does with a release
+        run: php artisan optimize
+
   publish:
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
