@@ -115,7 +115,7 @@ fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
         Text(
             text,
             fontWeight = FontWeight.SemiBold,
-            color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+            color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.4f),
         )
     }
 }

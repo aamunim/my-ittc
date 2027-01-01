@@ -65,7 +65,15 @@ data class HeadDay(
     val outings: List<Outing> = emptyList(),
     /** Null: an older server, which does not ask why. */
     @SerialName("out_rules") val outRules: OutRules? = null,
+    /** Who of them the principal is, when they said so. */
+    val me: String? = null,
 ) {
+    val own: Row? get() = people.firstOrNull { it.id == me }
+    /** The principal's own goings out. */
+    val myOutings: List<Outing> get() = outings.filter { it.person == me }
+    /** Without the principal, who knows of themselves. */
+    fun others(): HeadDay = if (me == null) this else copy(people = people.filter { it.id != me }, outings = outings.filter { it.person != me })
+
     /** The going out somebody is not back from. */
     fun outOf(id: String): Outing? = outings.lastOrNull { it.person == id && it.back == null }
 
@@ -174,7 +182,20 @@ data class Tell(
 data class Looks(@SerialName("once_min") val onceMin: Int = 2, val guess: Boolean = true)
 
 @Serializable
-data class HeadMonth(val month: String, val to: String, val today: String, val people: List<Row> = emptyList()) {
+data class HeadMonth(val month: String, val to: String, val today: String, val people: List<Row> = emptyList(), val self: List<Own> = emptyList()) {
+    /** What the principal set for themselves. [what]: leave, duty, present, time ([at], with its [button]) or not_out (the going out at [at]). */
+    @Serializable
+    data class Own(
+        val name: String,
+        val from: String,
+        val to: String,
+        val what: String,
+        @SerialName("leave_kind") val leaveKind: String? = null,
+        val at: String? = null,
+        val button: String? = null,
+        val why: String = "",
+    )
+
     @Serializable
     data class Row(
         val id: String,
@@ -220,6 +241,8 @@ data class HeadPerson(val month: String, val today: String, val person: Person, 
         @SerialName("leave_kind") override val leaveKind: String? = null,
         /** The whole day was corrected, which can be taken back. */
         val marked: Boolean = false,
+        /** The principal corrected it for themselves. */
+        @SerialName("by_self") val bySelf: Boolean = false,
         val times: List<Look> = emptyList(),
         val outings: List<Outing> = emptyList(),
     ) : DayRow {
@@ -230,10 +253,11 @@ data class HeadPerson(val month: String, val today: String, val person: Person, 
 
 /**
  * One time of a day. [kind]: came, out, back, left, seen. [button]: in, out, break_out, break_in, or
- * null. [made]: button, guess, principal; [added]: what the principal's own is taken back by.
+ * null. [made]: button, guess, principal; [added]: what the principal's own is taken back by; [bySelf]:
+ * the principal wrote it of themselves.
  */
 @Serializable
-data class Look(val at: String, val kind: String, val button: String? = null, val made: String = "", val why: String? = null, val added: Long? = null)
+data class Look(val at: String, val kind: String, val button: String? = null, val made: String = "", val why: String? = null, val added: Long? = null, @SerialName("by_self") val bySelf: Boolean = false)
 
 /**
  * One going out in office hours. [out], [back]: the device's own times; [gone]: they left for the day.
@@ -298,7 +322,7 @@ fun clockAfter(from: String, minutes: Int): String = if (minutes <= 0) from else
 @Serializable
 data class HeadTimes(val month: String, val times: List<Row> = emptyList()) {
     @Serializable
-    data class Row(val name: String, val day: String, val at: String, val kind: String, val button: String? = null, val made: String = "", val why: String? = null)
+    data class Row(val name: String, val day: String, val at: String, val kind: String, val button: String? = null, val made: String = "", val why: String? = null, @SerialName("by_self") val bySelf: Boolean = false)
 }
 
 /** Days added up. [came]: minutes after midnight on average; [inside], [outside]: minutes a day, of the [whole] days. */
@@ -634,6 +658,8 @@ data class HeadSettings(
     val looks: Looks = Looks(),
     val pressed: Pressed? = null,
     @SerialName("out_rules") val outRules: OutRules? = null,
+    /** Who of the [people] the principal is. */
+    val me: String? = null,
 ) {
     /** Of today's records: how many came with a button. */
     @Serializable
@@ -753,9 +779,9 @@ fun askTaskMonth(month: String) = HeadAsk("task-month:$month", "task-month", bod
 
 val ASK_SETTINGS = HeadAsk("settings", "settings", JsonObject(emptyMap()), HeadSettings.serializer())
 
-/** What the phone knows of the office's day without asking, to ask only when there may be something to tell. */
+/** What the phone knows of the office's day without asking, to ask only when there may be something to tell. [self]: the principal is asked why they went out. */
 @Serializable
-data class HeadRules(val hours: Hours, val tell: Tell, @SerialName("late_back") val lateBack: Boolean = false)
+data class HeadRules(val hours: Hours, val tell: Tell, @SerialName("late_back") val lateBack: Boolean = false, val self: Boolean = false)
 
 /** Is it worth asking the server at [now]? [told]: the day whose absent ones were told of; [summed]: today was told of in short. */
 fun worthAsking(rules: HeadRules?, now: LocalDateTime, told: String?, summed: Boolean = false): Boolean {
@@ -767,7 +793,7 @@ fun worthAsking(rules: HeadRules?, now: LocalDateTime, told: String?, summed: Bo
     if (rules.tell.summary && !summed && minutesBetween(hours.ends, at) in SUMMARY_AFTER..180) return true
     // A little after the end too, to hear of who left just before it.
     if (at > LocalTime.parse(hours.ends).let { if (it > LocalTime.of(23, 39)) it else it.plusMinutes(20) }.toString()) return false
-    if (at >= hours.starts && (rules.tell.outMin != null || rules.tell.early || rules.tell.noOut || rules.lateBack)) return true
+    if (at >= hours.starts && (rules.tell.outMin != null || rules.tell.early || rules.tell.noOut || rules.lateBack || rules.self)) return true
     if (at > hours.ends) return false
     val absent = rules.tell.absentAt?.let { tellFrom(it, hours) }
     return absent != null && at >= absent && told != now.toLocalDate().toString() || rules.tell.cutOff && at >= hours.starts
@@ -777,7 +803,7 @@ fun worthAsking(rules: HeadRules?, now: LocalDateTime, told: String?, summed: Bo
 fun missingNews(day: HeadDay, at: String): List<String>? {
     val from = day.tell?.absentAt?.let { tellFrom(it, day.hours) } ?: return null
     if (day.offWhy != null || at < from) return null
-    return day.missing.map { it.name }.ifEmpty { null }
+    return day.others().missing.map { it.name }.ifEmpty { null }
 }
 
 /** A notification: told once for each [key], in the place [tag]. */
@@ -797,14 +823,17 @@ fun timeNews(day: HeadDay): List<News> = day.times.map { News("time ${it.id} ${i
 /** Who says they did not go out: the principal answers. */
 fun deniedNews(day: HeadDay): List<News> = day.outings.filter { it.denied == "asked" }.map { News("denied ${it.person} ${it.out}", "denied ${it.person}", say("{0} did not go out, they say", it.name), listOf(say("The device: out at {0}", clock(it.out)), it.deniedWhy).filter { t -> t.isNotEmpty() }.joinToString(". ")) }
 
-/** What is new for one of the staff: once each. */
-fun mineNews(mine: HeadMine): List<News> = mine.outings.mapNotNull {
+/** What one is still to write of their own goings out. */
+fun outingNews(today: String, outings: List<Outing>): List<News> = outings.mapNotNull {
     when (it.needs) {
-        "why" -> News("out ${mine.today} ${it.out}", "outing", if (it.gone) say("You left at {0}", clock(it.out)) else say("You went out at {0}", clock(it.out)), if (it.back == null && !it.gone) say("Write why, and when you will be back.") else say("Write why."))
-        "late" -> News("late ${mine.today} ${it.out}", "outing", say("You are {0} late", span(it.lateMin ?: 0)), say("Write why it took longer."))
+        "why" -> News("out $today ${it.out}", "outing", if (it.gone) say("You left at {0}", clock(it.out)) else say("You went out at {0}", clock(it.out)), if (it.back == null && !it.gone) say("Write why, and when you will be back.") else say("Write why."))
+        "late" -> News("late $today ${it.out}", "outing", say("You are {0} late", span(it.lateMin ?: 0)), say("Write why it took longer."))
         else -> null
     }
-} + mine.tasks.mapNotNull {
+}
+
+/** What is new for one of the staff: once each. */
+fun mineNews(mine: HeadMine): List<News> = outingNews(mine.today, mine.outings) + mine.tasks.mapNotNull {
     val more = it.more?.takeIf { m -> m.state != "asked" && it.state in listOf("open", "back") } ?: return@mapNotNull null
     val title = if (more.state == "given") say("You have more time") else say("No more time for this task")
     News("time ${it.id} ${more.at} ${more.state}", "time ${it.id}", title, listOf(say("{0}, due {1}", it.title, briefDay(it.due)), more.answer).filter { t -> t.isNotEmpty() }.joinToString(". "))
@@ -823,8 +852,9 @@ fun mineNews(mine: HeadMine): List<News> = mine.outings.mapNotNull {
 /** Minutes from [from] to [to], both "09:24". */
 fun minutesBetween(from: String, to: String): Int = (LocalTime.parse(to).toSecondOfDay() - LocalTime.parse(from).toSecondOfDay()) / 60
 
-/** Who is out too long, who left early, and who had no time of leaving the day before. */
-fun inOutNews(day: HeadDay, at: String): List<News> {
+/** Who is out too long, who left early, and who had no time of leaving the day before. Of the others: the principal knows of themselves. */
+fun inOutNews(all: HeadDay, at: String): List<News> {
+    val day = all.others()
     val tell = day.tell ?: return emptyList()
     if (day.offWhy != null) return emptyList()
     val news = mutableListOf<News>()
@@ -856,12 +886,14 @@ private const val SUMMARY_AFTER = 10
 fun summaryNews(day: HeadDay, at: String): News? {
     if (day.tell?.summary != true || day.offWhy != null || day.due.isEmpty() || minutesBetween(day.hours.ends, at) < SUMMARY_AFTER) return null
     fun some(people: List<HeadDay.Row>) = people.take(5).joinToString(", ") { it.name } + if (people.size > 5) " +${people.size - 5}" else ""
+    // The numbers are everyone's, the names the others'.
+    val others = day.others()
     val parts = listOf(
-        say("Late: {0}") to day.here.filter { it.status == "late" },
-        say("Not here: {0}") to day.missing,
-        say("Left early: {0}") to day.gone.filter { it.earlyMin != null },
-        say("On leave: {0}") to day.away.filter { it.status == "leave" },
-        say("Not left yet: {0}") to (day.inside + day.out),
+        say("Late: {0}") to others.here.filter { it.status == "late" },
+        say("Not here: {0}") to others.missing,
+        say("Left early: {0}") to others.gone.filter { it.earlyMin != null },
+        say("On leave: {0}") to others.away.filter { it.status == "leave" },
+        say("Not left yet: {0}") to (others.inside + others.out),
     ).filter { it.second.isNotEmpty() }
     return News("summary", "summary", say("{0} of {1} came today", day.here.size, day.due.size), parts.joinToString("\n") { (name, people) -> name.replace("{0}", some(people)) }.ifEmpty { say("Everyone came and left on time.") })
 }

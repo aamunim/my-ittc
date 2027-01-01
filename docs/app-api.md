@@ -254,7 +254,7 @@ Not for students or teachers, nor for the panel's staff sign-in: every route but
 | Route | Body | Data |
 |---|---|---|
 | `day` | `day` (today when left out) | `day`, `today`, `off_why`, `hours`, `device`, `tell`, `now`, `no_out` (who had no time of leaving on the last day before today), `people` with `status`, `came`, `went`, `late_min`, `corrected`, `why`, `until`, `marked`, `inside_min`, `outside_min`, `outs`, `early_min`, `state`, `out_since`, `no_out`, `leave_kind`, `phone`, `usual` (of those not seen today: when they come as a rule, in minutes after midnight, by at least five days of the last thirty; else null) |
-| `month` | `month` (any day in it) | each person's `days`, `on_time`, `late`, `absent`, `leave`, `duty`, `late_min`, `inside_min`, `outside_min`, `outs`, `early`, `no_out`, up to today, and `line`: a letter for each day from the first on (`o` on time, `l` late, `a` absent, `v` leave, `d` duty, `w` not come yet, `-` a holiday or not on the list) |
+| `month` | `month` (any day in it) | each person's `days`, `on_time`, `late`, `absent`, `leave`, `duty`, `late_min`, `inside_min`, `outside_min`, `outs`, `early`, `no_out`, up to today, and `line`: a letter for each day from the first on (`o` on time, `l` late, `a` absent, `v` leave, `d` duty, `w` not come yet, `-` a holiday or not on the list). And `self`: what the principal set for themselves, `name`, `from`, `to`, `what` (`leave`, `duty`, `present`, `time` or `not_out`), `leave_kind`, `at`, `button`, `why` |
 | `insight` | `month` | the month against the one before (`now`, `before`), `weekdays`, and `people` with `finds`: what stands out ([kinds in the migration](../supabase/migrations/20270208090000_attendance_insight.sql)) |
 | `trend` | `person`, `month` | the last six months of one person: `days`, `on_time`, `late`, `absent`, `came` (minutes after midnight), `inside`, `outside` (minutes a day), `whole` (the days those are of) |
 | `times` | `month` | every time in and out of everyone, with `name` and `day` |
@@ -272,6 +272,7 @@ Not for students or teachers, nor for the panel's staff sign-in: every route but
 | `give-sign-in` | `person` | `login` (their mobile number) and a first `password`, told once; the one before stops at once. `phone_needed`, `phone_taken` |
 | `take-sign-in` | `person` | |
 | `save-web` | `person`, `email` (empty: taken off) | links the email of their staff sign-in to the website, which then opens their attendance too. `web_unknown`: no active staff account has it; `web_taken` |
+| `save-me` | `person` | the principal says who of `people` they are. Then the `my-…` of going out, the day, the month and the leave answer for them too; until then `not_found`. What they set for themselves is marked `by_self` |
 | `tasks` | | `today`, `people` (`signs_in`: has a sign-in), `tasks`: those not finished, and those finished in the last 30 days: `id`, `person`, `name`, `title`, `due`, `state` (`open`, `sent`, `back`: sent back, `done`), `things`, `ticked`, `photos`, `photo` (needed), `weekly`, `late` (days), `backs`, `sent_at`, `has_comment` |
 | `task` | `id` | the same with `list` (`id`, `text`, `done`), `pictures`, `comment`, `answer` |
 | `give-task` | `people`, `title`, `things` (up to 20), `due`, `photo`, `weekly` | each of them gets one; their phones are woken |
@@ -303,7 +304,7 @@ The staff's own (`day`, `month`… without the `my-` are the principal's):
 | `my-ask` | `from`, `to`, `leave_kind`, `why` | the principal's phone is woken. `already_asked`, `asks_closed`, `no_working_day` |
 | `my-out` | `out` (the time the device has), `reason`, `note`, `until`, `not_back` | why they went out and until when; sent again it changes that, a later `until` is counted in `more`. `reason_needed`, `until_needed`, `until_passed`, `out_late` (the time and the minutes allowed are over) |
 | `my-out-late` | `out`, `reason`, `note` | why it took longer |
-| `my-not-out` | `out`, `why` | says they did not go out; the principal's phone is woken |
+| `my-not-out` | `out`, `why` | says they did not go out; the principal's phone is woken. From the principal it counts at once, and `why` is needed (`reason_needed`) |
 | `my-ask-back` | `id` | takes back what is not answered yet |
 | `my-phone` | `token` | as `save-phone` |
 | `my-tasks`, `my-task` | , `id` | as `tasks` and `task` |
@@ -333,8 +334,9 @@ The staff's own (`day`, `month`… without the `my-` are the principal's):
 - `inside_min` and `outside_min` are null when a day has no time of coming or leaving; today they count until now. `state`, today only: `in`, `out` or `left`.
 - The last time out is the leaving when Check Out was pressed, or the office has ended, or (without a button) the day is over.
 - `outings` in `day`, `my-day` and the days of `person`: each going out in office hours, `out`, `back`, `gone` (left for the day), `min`, `reason`, `note`, `until`, `not_back`, `more`, `late_min`, `late_reason`, `late_note`, `denied` (`asked`, `yes` or `no`), `denied_why`, and `needs`: what they still have to write, `why` or `late` (today only). `out_rules`: `ask`, `late_ask`, `grace`, `tell`, `reasons`.
+- `me` in `day` and `settings`: who of `people` the principal is, or null. Their own going out is asked about as anyone's (`needs`, and the wake `mine` on their phones), but no news tells them of themselves. `by_self` on a day of `person` and on each of its `times`: the correction is the principal's own, about themselves.
 - `early_min`: left before the end by more than the minutes allowed for being late.
-- News at once: `attendance-in` wakes the phones with a data message, `about`: `attendance` (ask for `day` and tell what is new), `mine` (one of the staff: ask for `my-day`) or `test`. It names nobody. `tell.push` says whether the last one went through; the app asks every 15 minutes besides.
+- News at once: `attendance-in` wakes the phones with a data message, `about`: `attendance` (ask for `day` and tell what is new), `mine` (who went out: one of the staff asks for `my-day`, the principal for `day`) or `test`. It names nobody. `tell.push` says whether the last one went through; the app asks every 15 minutes besides.
 - `device.state`: `ok`, `cut_off`, `quiet` (it sends only when someone comes, so silence says nothing) or `none`.
 
 ## The LMS's pages as data

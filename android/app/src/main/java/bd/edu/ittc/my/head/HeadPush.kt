@@ -92,7 +92,7 @@ class HeadPushService : FirebaseMessagingService() {
         val app = application as MyIttcApp
         if (!app.headAuth.signedIn) return
         when (message.data["about"]) {
-            // "mine" is for one of the staff; whoever is signed in asks for their own.
+            // "mine" is for who went out themselves; whoever is signed in asks for their own.
             "attendance", "mine" -> runBlocking { withTimeoutOrNull(15_000) { app.headWatch.ask(app) } }
             "test" -> app.headWatch.show("test", say("News at once works"), say("Staff attendance"))
         }

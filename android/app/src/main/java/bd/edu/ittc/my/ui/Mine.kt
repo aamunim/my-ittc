@@ -18,6 +18,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -122,16 +126,7 @@ internal fun MinePage(desk: HeadDesk, vm: AppViewModel) {
             if (mine == null) return@HeadBody
             Part {
                 Spacer(Modifier.height(18.dp))
-                val today = { desk.go(HeadPage.Day(mine.person.id, mine.person.name, mine.today)) }
-                val (first, second) = dayWords(mine)
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ink).clickable(role = Role.Button, onClick = today).padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Text(first, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 29.sp)
-                    if (second != null) Text(second, color = Color(0xFFC9DDED), fontSize = 15.sp, lineHeight = 21.sp)
-                    mine.day?.let { DayBar(it.times, mine.now, mine.hours.starts, mine.hours.ends) }
-                }
+                DayCard(desk, mine)
                 MyOutings(desk, mine)
                 val open = { it: HeadTask -> desk.turnTo(HeadPage.MyTasks); desk.go(HeadPage.MyTask(it.id, it.title)) }
                 // What came back is waited for the longest.
@@ -153,6 +148,100 @@ internal fun MinePage(desk: HeadDesk, vm: AppViewModel) {
                     Spacer(Modifier.height(20.dp))
                     Meter(mine.leave.medical, "medical")
                 }
+            }
+        }
+    }
+}
+
+/** Today, large; pressed, every time of it. */
+@Composable
+private fun DayCard(desk: HeadDesk, mine: HeadMine) {
+    val (first, second) = dayWords(mine)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ink).clickable(role = Role.Button) { desk.go(HeadPage.Day(mine.person.id, mine.person.name, mine.today)) }.padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(first, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 29.sp)
+        if (second != null) Text(second, color = Color(0xFFC9DDED), fontSize = 15.sp, lineHeight = 21.sp)
+        mine.day?.let { DayBar(it.times, mine.now, mine.hours.starts, mine.hours.ends) }
+    }
+}
+
+/** The principal as one of the staff: nobody allows their leave, and the reports say that it was them. */
+@Composable
+internal fun SelfPage(desk: HeadDesk) {
+    val got = answer(desk, ASK_MINE)
+    val mine = got.data as? HeadMine
+    Column(Modifier.fillMaxSize()) {
+        TopBar(say("My attendance"), mine?.person?.name, onBack = desk::back)
+        HeadBody(got, { desk.load(ASK_MINE) }) {
+            if (mine == null) return@HeadBody
+            Part {
+                val (id, name) = mine.person.id to mine.person.name
+                Spacer(Modifier.height(18.dp))
+                DayCard(desk, mine)
+                MyOutings(desk, mine)
+                Heading(say("My leave in {0}", mine.today.take(4).toInt()))
+                Card(onClick = { desk.go(HeadPage.OneLeave(id, name, mine.today.take(4).toInt())) }) {
+                    Meter(mine.leave.casual, "casual")
+                    Spacer(Modifier.height(20.dp))
+                    Meter(mine.leave.medical, "medical")
+                }
+                Spacer(Modifier.height(14.dp))
+                SoftButton(say("Give myself leave"), Modifier.fillMaxWidth(), strong = true) { desk.go(HeadPage.Correct(id, name, mine.today, self = true)) }
+                Spacer(Modifier.height(10.dp))
+                SoftButton(say("Put a time right"), Modifier.fillMaxWidth()) { desk.go(HeadPage.Day(id, name, mine.today)) }
+                Text(say("Leave and times you set yourself count at once. The month's report says: by themselves."), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
+                Spacer(Modifier.height(14.dp))
+                Card(padding = 0) { SettingRow(say("My whole month")) { desk.go(HeadPage.One(id, name, mine.today.take(8) + "01")) } }
+            }
+        }
+    }
+}
+
+/** The principal says who of the staff they are. */
+@Composable
+internal fun MePage(desk: HeadDesk) {
+    val got = answer(desk, ASK_SETTINGS)
+    val all = got.data as? HeadSettings
+    val busy by desk.busy.collectAsStateWithLifecycle()
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val c = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize()) {
+        TopBar(say("Which one is me"), onBack = { if (!busy) desk.back() })
+        HeadBody(got, { desk.load(ASK_SETTINGS) }, form = true) {
+            if (all == null) return@HeadBody
+            Part {
+                Spacer(Modifier.height(18.dp))
+                Text(say("Choose your own name in the list. Your times, your reasons and your leave then open from this sign-in too."), fontSize = 15.sp, lineHeight = 21.sp)
+                Spacer(Modifier.height(14.dp))
+                if (all.people.isEmpty()) return@Part Nothing(say("Nobody is on the list yet. Add the staff with their numbers on the device."), AppIcons.Person)
+                val on = picked ?: all.me
+                Card(Modifier.selectableGroup(), padding = 0) {
+                    all.people.forEachIndexed { i, one ->
+                        if (i > 0) Rule()
+                        Row(
+                            Modifier.fillMaxWidth().background(if (one.id == on) c.primary.copy(alpha = 0.10f) else Color.Transparent).selectable(one.id == on, enabled = !busy, role = Role.RadioButton) { picked = one.id }.heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(one.name, fontWeight = FontWeight.Bold, fontSize = 15.5.sp, lineHeight = 20.sp)
+                                Text(listOfNotNull(one.post.ifEmpty { null }, one.deviceNo?.let { say("No. {0}", it) } ?: say("No number")).joinToString(", "), color = c.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 18.sp)
+                            }
+                            if (one.id == on) Icon(AppIcons.Check, contentDescription = null, Modifier.size(20.dp), tint = c.primary)
+                        }
+                    }
+                }
+                all.people.firstOrNull { it.id == on }?.takeIf { it.deviceNo == null }?.let {
+                    Text(say("The employee number the device has for this person. Without it nobody is seen."), color = c.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
+                }
+                Spacer(Modifier.height(14.dp))
+                ErrorText(problem)
+                MainButton(say("Save: this is me"), {
+                    problem = null
+                    desk.send("save-me", body("person" to on), { problem = it }, desk::back)
+                }, busy = busy, icon = AppIcons.Check, enabled = on != null && on != all.me)
             }
         }
     }
@@ -342,7 +431,7 @@ private fun AskCard(ask: LeaveAsk, busy: Boolean, onOpen: () -> Unit, onNo: () -
 
 /** A few words, and a button. */
 @Composable
-internal fun WhyDialog(title: String, label: String, press: String, onClose: () -> Unit, onYes: (String) -> Unit) {
+internal fun WhyDialog(title: String, label: String, press: String, onClose: () -> Unit, needed: Boolean = false, onYes: (String) -> Unit) {
     var why by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onClose,
@@ -352,7 +441,7 @@ internal fun WhyDialog(title: String, label: String, press: String, onClose: () 
             LinkButton(press, {
                 onClose()
                 onYes(why.trim())
-            })
+            }, enabled = !needed || why.isNotBlank())
         },
         dismissButton = { LinkButton(say("Cancel"), onClose, muted = true) },
     )

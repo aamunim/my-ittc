@@ -30,7 +30,7 @@ select tests.eq((v -> 0 ->> 'name') || (v -> 0 ->> 'title') || (v -> 0 ->> 'thin
 create temp table t as select (v -> 0 ->> 'id')::bigint as one, (v -> 1 ->> 'id')::bigint as two from l;
 grant select on t to public;
 select tests.throws((select format('select public.attendance_answer_task(%s, true, null)', one) from t), 'already_answered', 'nothing sent yet');
-select tests.throws($$select public.attendance_my_tasks()$$, 'not_principal', 'the principal has none');
+select tests.throws($$select public.attendance_my_tasks()$$, 'not_found', 'the principal has none');
 select tests.logout();
 
 select tests.login('00000000-0000-0000-0000-000000000572', 'aal1');

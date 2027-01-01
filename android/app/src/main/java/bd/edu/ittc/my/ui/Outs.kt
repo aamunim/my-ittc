@@ -148,21 +148,26 @@ private fun Note(desk: HeadDesk, value: String, onChange: (String) -> Unit, onPr
 
 // One's own.
 
-/** What is asked of who went out, whoever is out now, and the day's goings out. */
 @Composable
-internal fun MyOutings(desk: HeadDesk, mine: HeadMine) {
-    val rules = mine.outRules ?: return
-    val now = ticking(mine, mine.now ?: return)
-    val again = { desk.load(ASK_MINE) }
+internal fun MyOutings(desk: HeadDesk, mine: HeadMine) = MyOutings(desk, mine, mine.now, mine.outRules, mine.outings, !desk.mine) { desk.load(ASK_MINE) }
+
+/**
+ * What is asked of who went out, whoever is out now, and ([listed]) the day's goings out. All of it came with [answer],
+ * at [clock]. [self]: the principal, who asks nobody.
+ */
+@Composable
+internal fun MyOutings(desk: HeadDesk, answer: Any, clock: String?, rules: OutRules?, outings: List<Outing>, self: Boolean, listed: Boolean = true, again: () -> Unit) {
+    if (rules == null || clock == null) return
+    val now = ticking(answer, clock)
     var changing by rememberSaveable { mutableStateOf("") }
     // The last one first: that is where they are now.
-    val open = mine.outings.lastOrNull { it.needs != null } ?: mine.outings.lastOrNull { it.out == changing && it.reason != null }
-    val waits = mine.outings.lastOrNull()?.takeIf { it != open && it.back == null && !it.gone && it.reason != null && it.denied != "asked" }
+    val open = outings.lastOrNull { it.needs != null } ?: outings.lastOrNull { it.out == changing && it.reason != null }
+    val waits = outings.lastOrNull()?.takeIf { it != open && it.back == null && !it.gone && it.reason != null && it.denied != "asked" }
     if (open != null) {
         Spacer(Modifier.height(14.dp))
         // Of its own for each: what was written for one is not taken for the next.
         key(open.out, open.needs) {
-            if (open.needs == "late") LateCard(desk, open, again) else WhyCard(desk, open, rules, now) {
+            if (open.needs == "late") LateCard(desk, open, again) else WhyCard(desk, open, rules, now, self) {
                 changing = ""
                 again()
             }
@@ -170,17 +175,17 @@ internal fun MyOutings(desk: HeadDesk, mine: HeadMine) {
     }
     if (waits != null) {
         Spacer(Modifier.height(14.dp))
-        WaitCard(desk, waits, rules, now, { changing = waits.out }, again)
+        WaitCard(desk, waits, rules, now, self, { changing = waits.out }, again)
     }
-    val told = mine.outings.filter { it != open && it != waits }
-    if (told.isNotEmpty()) {
+    val told = outings.filter { it != open && it != waits }
+    if (listed && told.isNotEmpty()) {
         Heading(say("Out today"))
         OutingRows(told)
     }
 }
 
 @Composable
-private fun WhyCard(desk: HeadDesk, one: Outing, rules: OutRules, now: String, onDone: () -> Unit) = Card {
+private fun WhyCard(desk: HeadDesk, one: Outing, rules: OutRules, now: String, self: Boolean, onDone: () -> Unit) = Card {
     val c = MaterialTheme.colorScheme
     val busy by desk.busy.collectAsStateWithLifecycle()
     // Until when is asked only the first time, of who is still out.
@@ -243,14 +248,14 @@ private fun WhyCard(desk: HeadDesk, one: Outing, rules: OutRules, now: String, o
             span = "set"
             asking = ""
         }
-        "not" -> WhyDialog(say("I did not go out"), say("What happened (if you like)"), say("Tell the principal"), { asking = "" }) { desk.send("my-not-out", json("out" to one.out, "why" to it), { wrong -> problem = wrong }, onDone) }
+        "not" -> WhyDialog(say("I did not go out"), if (self) say("What happened") else say("What happened (if you like)"), if (self) say("Save") else say("Tell the principal"), { asking = "" }, needed = self) { desk.send("my-not-out", json("out" to one.out, "why" to it), { wrong -> problem = wrong }, onDone) }
     }
 }
 
 private fun lengthName(minutes: Int) = if (minutes < 60) say("{0} min", minutes) else if (minutes == 60) say("1 hour") else say("{0} hours", minutes / 60)
 
 @Composable
-private fun WaitCard(desk: HeadDesk, one: Outing, rules: OutRules, now: String, onChange: () -> Unit, onDone: () -> Unit) = Card {
+private fun WaitCard(desk: HeadDesk, one: Outing, rules: OutRules, now: String, self: Boolean, onChange: () -> Unit, onDone: () -> Unit) = Card {
     val c = MaterialTheme.colorScheme
     val busy by desk.busy.collectAsStateWithLifecycle()
     var asking by rememberSaveable { mutableStateOf("") }
@@ -292,7 +297,7 @@ private fun WaitCard(desk: HeadDesk, one: Outing, rules: OutRules, now: String, 
         ErrorText(problem)
         SoftButton(say("Change"), Modifier.padding(top = 12.dp).fillMaxWidth(), enabled = !busy, onClick = onChange)
     }
-    Text(say("The principal can see why you are out."), color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 12.dp))
+    if (!self) Text(say("The principal can see why you are out."), color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 12.dp))
 }
 
 @Composable
