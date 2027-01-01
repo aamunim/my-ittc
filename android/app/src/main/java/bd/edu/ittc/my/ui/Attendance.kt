@@ -116,6 +116,7 @@ import bd.edu.ittc.my.head.ownWhat
 import bd.edu.ittc.my.head.shownDays
 import bd.edu.ittc.my.head.usualOf
 import bd.edu.ittc.my.head.whyOf
+import bd.edu.ittc.my.session.Part
 import bd.edu.ittc.my.util.Tongue
 import bd.edu.ittc.my.util.briefDay
 import bd.edu.ittc.my.util.clock
@@ -152,7 +153,7 @@ internal fun lateInk() = if (isSystemInDarkTheme()) Color(0xFFF5B86B) else Color
 fun HeadScreen(vm: AppViewModel) {
     val desk = vm.head ?: return
     val locked by desk.locked.collectAsStateWithLifecycle()
-    if (locked) return HeadLock(desk::unlock, vm::leaveStaff)
+    if (locked) return HeadLock(desk::unlock, partPill(vm, Part.Attendance), vm::leaveAll)
     val open by desk.open.collectAsStateWithLifecycle()
     val page = open.last()
     val snack = remember { SnackbarHostState() }
@@ -275,8 +276,7 @@ private fun TodayPage(desk: HeadDesk, vm: AppViewModel) {
     val day = got.data as? HeadDay
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
-        TopBar(day?.now?.let { greeting(it) } ?: say("Staff attendance"), day?.let { listOfNotNull(longDay(it.day), it.now?.let(::clock)).joinToString(", ") }, line = false) {
-            PartSwitch(vm, website = false)
+        TopBar(day?.now?.let { greeting(it) } ?: say("Staff attendance"), day?.let { listOfNotNull(longDay(it.day), it.now?.let(::clock)).joinToString(", ") }, line = false, under = partPill(vm, Part.Attendance)) {
             SoftIcon(AppIcons.Person, say("My profile")) { desk.go(HeadPage.Profile) }
             SoftIcon(AppIcons.Settings, say("Settings")) { desk.go(HeadPage.Settings) }
         }
@@ -1475,7 +1475,7 @@ private fun SettingsPage(desk: HeadDesk, vm: AppViewModel) {
                     "once" -> ListOf(say("The same face again counts once within"), (listOf(1, 2, 3, 5, 10) + all.looks.onceMin).distinct().sorted().map { listOf("$it", say("{0} minutes", it)) }, "${all.looks.onceMin}", close) { looks(all.looks.copy(onceMin = it.toInt())) }
                     "out-min" -> ListOf(say("Someone is out too long"), listOf(listOf("0", say("Off"))) + (listOf(15, 30, 45, 60, 90, 120) + listOfNotNull(t.outMin)).distinct().sorted().map { listOf("$it", span(it)) }, "${t.outMin ?: 0}", close) { tell(t.copy(outMin = it.toInt().takeIf { m -> m > 0 })) }
                     "absent" -> ClockDialog(timeOf(t.absentAt ?: "10:15"), close, none = say("Off")) { tell(t.copy(absentAt = it.ifEmpty { null })) }
-                    "out" -> Certain(signOutAsk(vm), say("Sign out"), close, vm::leaveStaff)
+                    "out" -> Certain(signOutAsk(vm), say("Sign out"), close, vm::leaveAll)
                 }
             }
         }

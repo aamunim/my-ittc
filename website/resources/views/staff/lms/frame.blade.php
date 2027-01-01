@@ -24,6 +24,7 @@
     <button type="button" class="ib lines" aria-expanded="false" aria-controls="menu" aria-label="{{ __('LMS menu') }}"><x-icon name="menu"/></button>
     <a class="seek" href="{{ route('staff.lms.search') }}" data-seek><x-icon name="search"/>{{ __('Search the LMS') }}<kbd>Ctrl K</kbd></a>
     <button type="button" class="ib" data-theme-flip aria-pressed="false" aria-label="{{ __('Dark colours') }}"><x-icon name="moon"/></button>
+    @include('staff.roles')
     @include('staff.tongue')
     <button type="button" class="btn blue" aria-expanded="false" aria-controls="new"><x-icon name="plus"/>{{ __('New') }}</button>
     <button type="button" class="who" aria-expanded="false" aria-controls="me" aria-label="{{ __('Your account') }}"><span class="face-of">{{ mb_strtoupper(mb_substr(session('staff.name'), 0, 1)) }}</span></button>

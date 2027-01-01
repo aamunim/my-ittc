@@ -15,6 +15,7 @@ import bd.edu.ittc.my.session.Entry
 import bd.edu.ittc.my.session.MemoryEntryStore
 import bd.edu.ittc.my.session.MemorySessionStore
 import bd.edu.ittc.my.session.Name
+import bd.edu.ittc.my.session.Part
 import bd.edu.ittc.my.session.Role
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -238,26 +239,37 @@ class EntryTest {
         val entries = MemoryEntryStore(Entry(login = both))
         val vm = bothParts(entries)
         vm.signIn("clerk@example.com", "good")
-        withTimeout(5000) { vm.screen.first { (it as? Screen.OfficeEntry)?.codeToo == true } }
-        // Without the code neither is open.
-        assertEquals(null, head.load())
-        vm.onOffice { it.copy(code = "123456") }
-        vm.officeLogin()
+        // The code is the website's alone: attendance opens without it.
+        withTimeout(5000) { vm.screen.first { it == Screen.Head } }
+        assertEquals(listOf(Part.Website, Part.Attendance), vm.parts.value)
+        assertEquals(0, asked.count { it == "POST staff/login/code" })
+        vm.go(Part.Website)
+        assertEquals(Screen.OpenWebsite(email = "clerk@example.com", codeOnly = true), vm.screen.value)
+        vm.notWebsite()
+        assertEquals(Screen.Head, vm.screen.value)
+        vm.go(Part.Website)
+        vm.onWebsite { it.copy(code = "000000") }
+        vm.openWebsite()
+        withTimeout(5000) { vm.screen.first { (it as? Screen.OpenWebsite)?.error == "Wrong code." } }
+        assertEquals(true, (vm.screen.value as Screen.OpenWebsite).codeOnly)
+        vm.onWebsite { it.copy(code = "123456") }
+        vm.openWebsite()
         withTimeout(5000) { vm.screen.first { it == Screen.Office } }
-        assertEquals("clerk@example.com", vm.web.value)
-        vm.toAttendance()
+        // The password was sent once.
+        assertEquals(1, asked.count { it == "POST staff/login" })
+        vm.go(Part.Attendance)
         assertEquals(Screen.Head, vm.screen.value)
         assertEquals(true, vm.head!!.mine)
         assertEquals(false, vm.head!!.locked.value)
-        vm.toWebsite()
+        vm.go(Part.Website)
         assertEquals(Screen.Office, vm.screen.value)
         // The next time it opens where they were, with the other still a press away and behind the phone's lock.
         val next = bothParts(entries)
         next.start()
         assertEquals(Screen.Office, next.screen.value)
-        next.toAttendance()
+        next.go(Part.Attendance)
         assertEquals(true, next.head!!.locked.value)
-        next.leaveStaff()
+        next.leaveAll()
         withTimeout(5000) { next.screen.first { it is Screen.OfficeEntry } }
         assertEquals(null, head.load())
         assertEquals(false, office.on)
@@ -277,15 +289,15 @@ class EntryTest {
         vm.onOffice { it.copy(code = "123456") }
         vm.officeLogin()
         withTimeout(5000) { vm.screen.first { it == Screen.Office } }
-        assertEquals(null, vm.web.value)
+        assertEquals(listOf(Part.Website), vm.parts.value)
         assertEquals(null, head.load())
-        vm.leaveStaff()
+        vm.leaveAll()
         withTimeout(5000) { vm.screen.first { it is Screen.OfficeEntry } }
         // The principal's email, which the website does not know.
         vm.signIn("p@example.com", "good")
         withTimeout(5000) { vm.screen.first { it == Screen.Head } }
         assertEquals(false, vm.head!!.mine)
-        vm.leaveStaff()
+        vm.leaveAll()
         // A mobile number never goes to the website.
         val before = asked.count { it == "POST staff/login" }
         vm.signIn("01700000001", "good")
@@ -299,10 +311,10 @@ class EntryTest {
         val vm = bothParts(MemoryEntryStore(Entry(login = both)))
         vm.signIn("01700000001", "own")
         withTimeout(5000) { vm.screen.first { it == Screen.Head } }
-        vm.toWebsite()
+        assertEquals(false, vm.go(Part.Website))
         assertEquals(Screen.Head, vm.screen.value)
         vm.linked("clerk@example.com")
-        vm.toWebsite()
+        vm.go(Part.Website)
         assertEquals(Screen.OpenWebsite(email = "clerk@example.com"), vm.screen.value)
         vm.onWebsite { it.copy(password = "good", code = "000000") }
         vm.openWebsite()
@@ -311,9 +323,153 @@ class EntryTest {
         vm.onWebsite { it.copy(code = "123456") }
         vm.openWebsite()
         withTimeout(5000) { vm.screen.first { it == Screen.Office } }
-        vm.toAttendance()
-        vm.toWebsite()
+        vm.go(Part.Attendance)
+        vm.go(Part.Website)
         assertEquals(Screen.Office, vm.screen.value)
+    }
+
+    // Three parts.
+
+    /** The website knows a teacher by who is signed in to attendance ([joined]), or by an email of staff ([teaches]). */
+    private var joined = true
+    private var teaches = false
+    private var learnAnswers = 200
+    private var timeUp = false
+
+    private fun serveThree(known: (String) -> String?) {
+        serveBoth(known)
+        val two = server.dispatcher
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.url.encodedPath.removePrefix("/")
+                val body = request.body?.utf8().orEmpty()
+                val mine = when {
+                    path == "learn/login" && request.method == "POST" -> if (teaches && "good" in body) MockResponse(body = """{"to":"learn"}""") else MockResponse(code = 422, body = """{"errors":{"who":["Nobody."]}}""")
+                    path == "learn/app/teacher" -> if (joined) MockResponse(body = """{"open":true,"start":"${server.url("/learn/app/ticket")}"}""") else MockResponse(body = """{"open":false}""")
+                    path == "learn/app/ticket" -> MockResponse(code = 302, headers = headersOf("Location", "/learn"))
+                    path == "learn" -> if (learnAnswers == 200) MockResponse(body = """{"page":"teacher.today","csrf":"c"}""") else MockResponse(code = learnAnswers, body = "{}")
+                    path == "staff/login/code" && timeUp -> MockResponse(body = """{"to":"staff/login","notice":"Time is up."}""")
+                    path == "learn/logout" -> MockResponse(body = """{"to":"learn/login"}""")
+                    else -> null
+                } ?: return two.dispatch(request)
+                asked += "${request.method} $path"
+                return mine
+            }
+        }
+    }
+
+    private fun threeParts(entries: MemoryEntryStore) = ApiClient(server.url("/api").toString()).let {
+        AppViewModel(it, Auth(it, MemorySessionStore(null)), 1, learnStore = lms, now = { time }, staffLearn = site(), officeLearn = site(), officeStore = office, entries = entries, headAuth = Auth(it, head), canLock = { true }).also { started += it }
+    }
+
+    private val all = Part.entries.toList()
+
+    @Test fun `one sign-in opens all three, and the code is asked only for the website`() = runBlocking {
+        teaches = true
+        serveThree { if ("clerk@example.com" in it) """"kind":"principal"""" else null }
+        val entries = MemoryEntryStore(Entry(login = both))
+        val vm = threeParts(entries)
+        vm.signIn("clerk@example.com", "good")
+        withTimeout(5000) { vm.screen.first { it == Screen.Head } }
+        until { vm.parts.value == all }
+        assertEquals(true, vm.go(Part.Teacher))
+        assertEquals(Screen.Teacher, vm.screen.value)
+        assertEquals(0, asked.count { it == "POST staff/login/code" })
+        // From the teacher's part to the website, and Back is to the teacher's part.
+        vm.go(Part.Website)
+        vm.notWebsite()
+        assertEquals(Screen.Teacher, vm.screen.value)
+        // The next time the app opens there, and the code is still enough.
+        val next = threeParts(entries)
+        assertEquals(Screen.Teacher, next.screen.value)
+        assertEquals(all, next.parts.value)
+        next.go(Part.Website)
+        assertEquals(Screen.OpenWebsite(email = "clerk@example.com", codeOnly = true, from = Part.Teacher), next.screen.value)
+        // The website waited no longer: the password is asked too.
+        timeUp = true
+        next.onWebsite { it.copy(code = "123456") }
+        next.openWebsite()
+        withTimeout(5000) { next.screen.first { it is Screen.OpenWebsite && !it.codeOnly && !it.busy && it.error != null } }
+        next.notWebsite()
+        next.go(Part.Website)
+        assertEquals(false, (next.screen.value as Screen.OpenWebsite).codeOnly)
+        next.notWebsite()
+        next.leaveAll()
+        withTimeout(5000) { next.screen.first { it is Screen.OfficeEntry } }
+        assertEquals("clerk@example.com", (next.screen.value as Screen.OfficeEntry).email)
+        assertEquals(emptyList<Part>(), next.parts.value)
+        assertEquals(null, head.load())
+        assertEquals(false, lms.teacher)
+        assertEquals(false, office.on)
+        assertTrue("POST learn/logout" in asked)
+    }
+
+    @Test fun `hours later the website asks for the password again`() = runBlocking {
+        serveThree { if ("clerk@example.com" in it) """"kind":"staff"""" else null }
+        val vm = threeParts(MemoryEntryStore(Entry(login = both)))
+        vm.signIn("clerk@example.com", "good")
+        withTimeout(5000) { vm.screen.first { it == Screen.Head } }
+        time += 9 * 3600_000L
+        vm.go(Part.Website)
+        assertEquals(false, (vm.screen.value as Screen.OpenWebsite).codeOnly)
+    }
+
+    @Test fun `a mobile number opens attendance, and the teacher's part that was joined to it`() = runBlocking {
+        serveThree { if ("01700000001" in it) """"kind":"staff"""" else null }
+        val vm = threeParts(MemoryEntryStore(Entry(login = both)))
+        vm.signIn("01700000001", "own")
+        withTimeout(5000) { vm.screen.first { it == Screen.Head } }
+        until { vm.parts.value == listOf(Part.Attendance, Part.Teacher) }
+        assertEquals("01700000001", lms.owner)
+        assertEquals(0, asked.count { it == "POST learn/login" })
+        // A notification of the LMS opens its own part.
+        vm.openNews("learn/notices")
+        assertEquals(Screen.Teacher, vm.screen.value)
+        assertEquals("learn/notices", vm.staff!!.open.value.last())
+        // The office parted them: what stays is attendance.
+        joined = false
+        learnAnswers = 401
+        time += 120_000
+        vm.staff!!.begin()
+        withTimeout(5000) { vm.screen.first { it == Screen.Head } }
+        assertEquals(listOf(Part.Attendance), vm.parts.value)
+        assertEquals(false, lms.teacher)
+    }
+
+    @Test fun `without a joined teacher nothing is different`() = runBlocking {
+        joined = false
+        serveThree { if ("01700000001" in it) """"kind":"staff"""" else null }
+        val vm = threeParts(MemoryEntryStore(Entry(login = both)))
+        vm.signIn("01700000001", "own")
+        withTimeout(5000) { vm.screen.first { it == Screen.Head } }
+        until { "POST learn/app/teacher" in asked }
+        delay(200)
+        assertEquals(listOf(Part.Attendance), vm.parts.value)
+        vm.leaveAll()
+        withTimeout(5000) { vm.screen.first { it is Screen.OfficeEntry } }
+        // Only the website's: its code at the sign-in, as ever.
+        vm.signIn("clerk@example.com", "good")
+        withTimeout(5000) { vm.screen.first { (it as? Screen.OfficeEntry)?.codeToo == true } }
+        assertEquals(false, office.on)
+    }
+
+    @Test fun `a website's teacher without attendance goes in without the code too`() = runBlocking {
+        teaches = true
+        serveThree { null }
+        val vm = threeParts(MemoryEntryStore(Entry(login = both)))
+        vm.signIn("clerk@example.com", "good")
+        withTimeout(5000) { vm.screen.first { it == Screen.Teacher } }
+        assertEquals(listOf(Part.Website, Part.Teacher), vm.parts.value)
+    }
+
+    @Test fun `attendance ends by itself, and the teacher's part stays`() = runBlocking {
+        serveThree { if ("01700000001" in it) """"kind":"staff"""" else null }
+        val vm = threeParts(MemoryEntryStore(Entry(login = both)))
+        vm.signIn("01700000001", "own")
+        until { vm.parts.value == listOf(Part.Attendance, Part.Teacher) }
+        vm.headOut("Ended.")
+        withTimeout(5000) { vm.screen.first { it == Screen.Teacher } }
+        assertEquals(listOf(Part.Teacher), vm.parts.value)
     }
 
     @Test fun `somebody else can take the phone`() = runBlocking {

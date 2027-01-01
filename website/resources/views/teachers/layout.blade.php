@@ -17,6 +17,7 @@
 <header class="top">
     <a class="brand" href="{{ route('teachers.index') }}"><img src="{{ asset('img/logo.png') }}" alt="" width="44" height="41"><span>{{ __("Teachers' repository") }}<small>{{ $site->get('name') }}</small></span></a>
     <span class="grow"></span>
+    @isset($me)@include('learn.parts.roles')@endisset
     <a class="lang" href="{{ $site->otherLanguage() }}" lang="{{ $bangla ? 'en' : 'bn' }}">{{ $bangla ? 'English' : 'বাংলা' }}</a>
     @isset($me)
         @if ($lms ?? false)<a class="bell" href="{{ route('learn.notices') }}" aria-label="{{ __('What is new') }}{{ $unread ? ' ('.App\Support\Local::digits($unread).')' : '' }}"><x-icon name="bell"/>@if ($unread)<b>{{ App\Support\Local::digits(min($unread, 99)) }}</b>@endif</a>@endif

@@ -26,9 +26,11 @@ class Auth(
     fun start(session: Session) = synchronized(store) { store.save(session) }
 
     suspend fun signOut() {
-        val s = synchronized(store) { store.load().also { store.save(null) } }
-        if (s != null) api.logout(s.accessToken)
+        forget()?.let { api.logout(it.accessToken) }
     }
+
+    /** The phone forgets the sign-in at once; what it was is given back, to tell the server. */
+    fun forget(): Session? = synchronized(store) { store.load().also { store.save(null) } }
 
     suspend fun <T> call(block: suspend (token: String) -> T): T {
         val first = token(forceRefresh = false)

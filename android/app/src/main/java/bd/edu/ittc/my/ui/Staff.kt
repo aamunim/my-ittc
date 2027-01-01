@@ -213,6 +213,9 @@ internal fun AccountPlace(s: Place) {
     val leaf = s.leaf(first)
     val name = if (office) read(leaf.sheet, OfficeHome.serializer())?.name else read(leaf.sheet, Desk.serializer())?.name
     val later by s.lms.later.collectAsStateWithLifecycle()
+    val parts by s.vm.parts.collectAsStateWithLifecycle()
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    if (leaving) Certain(signOutAsk(s.vm), say("Sign out"), { leaving = false }, s.vm::leaveAll)
     var shelf by rememberSaveable { mutableStateOf(false) }
     PageBody(first, leaf, s.lms, top = { OnBar(say("Account")) }) {
         Row(Modifier.padding(top = 18.dp, bottom = 16.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -230,7 +233,7 @@ internal fun AccountPlace(s: Place) {
                 AccountRow(AppIcons.Download, say("Files on this phone")) { shelf = true }
             }
             AccountRow(AppIcons.Language, if (Tongue.bangla) "English" else "বাংলা") { Tongue.turn(!Tongue.bangla) }
-            AccountRow(AppIcons.Exit, say("Sign out"), if (office) s.vm::leaveStaff else s.vm::leaveTeacher)
+            AccountRow(AppIcons.Exit, if (parts.size > 1) say("Sign out of all") else say("Sign out")) { if (parts.size > 1) leaving = true else s.vm.leaveAll() }
         }
         if (!later.isNullOrEmpty()) Text(say("Points of a class still wait for the internet on this phone. Signing out loses them."), color = c.error, fontSize = 13.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 12.dp))
     }

@@ -172,7 +172,7 @@ fun LearnPage(vm: AppViewModel, lms: Academic, page: String) {
         when (to) {
             LinkTo.Fees -> vm.showFees()
             LinkTo.Files -> showFiles = true
-            LinkTo.Leave -> vm.leaveTeacher()
+            LinkTo.Leave -> vm.leaveAll()
             LinkTo.Print -> web?.let { shown ->
                 val name = shown.title?.takeIf { it.isNotBlank() } ?: "ITTC Learn"
                 runCatching { activity?.getSystemService(PrintManager::class.java)?.print(name, shown.createPrintDocumentAdapter(name), PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build()) }

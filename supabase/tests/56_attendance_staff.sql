@@ -45,7 +45,7 @@ select tests.throws($$select public.attendance_staff_login_begin('01700000002', 
 reset role;
 
 select tests.login('00000000-0000-0000-0000-000000000562', 'aal1');
-select tests.eq((public.attendance_me() - 'name')::text, '{"kind": "staff", "email": "01700000009", "must_change": true}', 'who it is');
+select tests.eq((public.attendance_me() - 'name')::text, '{"web": null, "kind": "staff", "email": "01700000009", "must_change": true}', 'who it is');
 select tests.throws($$select public.attendance_my_day()$$, 'password_change_required', 'their own password first');
 select tests.logout();
 select public.attendance_password_changed('00000000-0000-0000-0000-000000000562'), public.attendance_password_changed('00000000-0000-0000-0000-000000000563');

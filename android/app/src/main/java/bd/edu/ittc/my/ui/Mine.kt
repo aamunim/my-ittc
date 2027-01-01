@@ -66,6 +66,7 @@ import bd.edu.ittc.my.head.askMyMonth
 import bd.edu.ittc.my.head.body
 import bd.edu.ittc.my.head.leaveName
 import bd.edu.ittc.my.head.onLeave
+import bd.edu.ittc.my.session.Part
 import bd.edu.ittc.my.util.Tongue
 import bd.edu.ittc.my.util.briefDay
 import bd.edu.ittc.my.util.clock
@@ -116,8 +117,7 @@ internal fun MinePage(desk: HeadDesk, vm: AppViewModel) {
     val mine = got.data as? HeadMine
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
-        TopBar(mine?.person?.name ?: say("My day"), mine?.let { longDay(it.today) }) {
-            PartSwitch(vm, website = false)
+        TopBar(mine?.person?.name ?: say("My day"), mine?.let { longDay(it.today) }, under = partPill(vm, Part.Attendance)) {
             SoftIcon(AppIcons.Person, say("My profile")) { desk.go(HeadPage.Profile) }
             SoftIcon(AppIcons.Settings, say("Settings")) { desk.go(HeadPage.Account) }
         }
@@ -360,7 +360,7 @@ internal fun AccountPage(desk: HeadDesk, vm: AppViewModel) {
             }
         }
     }
-    if (asking) Certain(signOutAsk(vm), say("Sign out"), { asking = false }, vm::leaveStaff)
+    if (asking) Certain(signOutAsk(vm), say("Sign out"), { asking = false }, vm::leaveAll)
 }
 
 // The principal's part.

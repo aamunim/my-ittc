@@ -64,8 +64,11 @@ class EnsureStaff
     {
         // Without a login there is nothing to end, and a login waiting for its code goes on.
         if ($state) {
+            // Their part as a teacher has a login of its own.
+            $learn = $request->session()->get('learn');
             $request->session()->invalidate();
             $request->session()->regenerateToken();
+            $learn && $request->session()->put('learn', $learn);
         }
         if ($request->expectsJson()) {
             return response()->json(['message' => __('Please sign in again.')], 401);

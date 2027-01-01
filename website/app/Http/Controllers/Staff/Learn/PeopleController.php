@@ -211,6 +211,10 @@ class PeopleController extends Controller
     public function saveTeacher(Request $request, Teacher $teacher): RedirectResponse
     {
         $teacher->update($this->teacher($request, $teacher) + ['is_active' => $request->boolean('is_active')]);
+        // Who opens whose part is told on its own.
+        if ($teacher->wasChanged(['staff_email', 'with_attendance'])) {
+            Activity::log($teacher->staff_email || $teacher->with_attendance ? 'joined a staff sign-in to' : 'parted the staff sign-in from', __('LMS teacher: :name', ['name' => $teacher->name]));
+        }
         $request->has('teaches') && $teacher->subjects()->sync($this->subjects($request));
         ClassCover::tidy();
         Activity::often('changed', __('LMS teacher: :name', ['name' => $teacher->name]));
@@ -236,12 +240,16 @@ class PeopleController extends Controller
     private function teacher(Request $request, ?Teacher $teacher = null): array
     {
         $request->merge(['phone' => LoginController::phone((string) $request->input('phone'))]);
+        // A form from before these fields leaves them as they are.
+        $joined = $request->has('joins') ? ['staff_email' => mb_strtolower(trim((string) $request->input('staff_email'))) ?: null, 'with_attendance' => $request->boolean('with_attendance')] : [];
+        $request->merge($joined);
         $data = $request->validate([
             'name' => 'required|string|max:200', 'name_en' => 'nullable|string|max:200',
             'phone' => ['required', Rule::unique('learn_teachers')->ignore($teacher?->id)],
-        ], ['phone.required' => __('The mobile number is not right. For example 01XXXXXXXXX.'), 'phone.unique' => __('There is already a teacher with this number.')], ['name' => __('Name'), 'name_en' => __('Name (English)'), 'phone' => __('Mobile number')]);
+            'staff_email' => ['nullable', 'email', 'max:200', Rule::unique('learn_teachers')->ignore($teacher?->id)],
+        ], ['staff_email.unique' => __('This email is joined to another teacher already.'), 'phone.required' => __('The mobile number is not right. For example 01XXXXXXXXX.'), 'phone.unique' => __('There is already a teacher with this number.')], ['name' => __('Name'), 'name_en' => __('Name (English)'), 'phone' => __('Mobile number'), 'staff_email' => __('Email of their staff sign-in')]);
 
-        return $data;
+        return $joined + $data;
     }
 
     /** Easy to read out on the phone: no 0, O, 1, l or I. */

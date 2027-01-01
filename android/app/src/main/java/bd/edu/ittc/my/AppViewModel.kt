@@ -41,6 +41,7 @@ import bd.edu.ittc.my.session.EntryStore
 import bd.edu.ittc.my.session.MemoryEntryStore
 import bd.edu.ittc.my.session.MemorySnapshotStore
 import bd.edu.ittc.my.session.Name
+import bd.edu.ittc.my.session.Part
 import bd.edu.ittc.my.session.Role
 import bd.edu.ittc.my.session.SignedOut
 import bd.edu.ittc.my.session.Snapshot
@@ -73,6 +74,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
+
+/** How long a sign-in waits for the other parts of the same one. */
+private const val BESIDE = 8000L
+
+/** How long the password given at the sign-in is good for the website's code: a little less than the website waits. */
+private const val HALF = (8 * 60 - 5) * 60_000L
 
 /** Which screen, and what it shows. */
 enum class Page { Dashboard, Learn, Fees, Profile, IdCard, Statement, Exam, ExamCard }
@@ -158,11 +165,16 @@ sealed interface Screen {
         val busy: Boolean = false,
         val error: String? = null,
     ) : Screen
-    /** The website's part, for whoever is in their attendance already: once on this phone, and again when its time ran out. */
+    /**
+     * The website's part, for whoever is in another of theirs already. Only the code of their 2FA app while the
+     * password is done ([codeOnly]), else that too. [from]: where Back goes.
+     */
     data class OpenWebsite(
         val email: String = "",
         val password: String = "",
         val code: String = "",
+        val codeOnly: Boolean = false,
+        val from: Part = Part.Attendance,
         val busy: Boolean = false,
         val error: String? = null,
     ) : Screen
@@ -321,9 +333,7 @@ class AppViewModel(
 
     /** The LMS's pages of the teacher who signed in on this phone. */
     val staff: Academic? = staffLearn?.let {
-        Academic(viewModelScope, it, learnStore, { "teacher" }, null, {
-            if (_screen.value == Screen.Teacher) _screen.value = Screen.TeacherEntry(learnStore.owner, error = say("Please sign in again."))
-        }, now)
+        Academic(viewModelScope, it, learnStore, { "teacher" }, null, ::teacherOut, now)
     }
 
     /** Who signed in as staff last: what they were writing waits when the time ran out. */
@@ -333,8 +343,12 @@ class AppViewModel(
     val office: Academic? = officeLearn?.let {
         Academic(viewModelScope, it, MemoryLearnStore(), { "office" }, null, {
             officeStore.clear()
+            entries.entry = entries.entry.copy(half = 0)
             val why = say("You were signed out after a long time without work. Please sign in again.")
-            if (_screen.value == Screen.Office) _screen.value = _web.value?.takeIf { headAuth?.signedIn == true }?.let { Screen.OpenWebsite(email = it, error = why) } ?: Screen.OfficeEntry(email = officeWho, error = why)
+            val other = other()
+            // The next time it is asked for with this email.
+            linkTo(if (other == null) null else _web.value ?: officeWho.ifEmpty { known(Name.Staff) })
+            if (_screen.value == Screen.Office) _screen.value = if (other == null) Screen.OfficeEntry(email = officeWho, error = why) else Screen.OpenWebsite(email = _web.value.orEmpty(), from = other, error = why)
         }, now, OFFICE)
     }
 
@@ -346,11 +360,35 @@ class AppViewModel(
 
     private val _web = MutableStateFlow(entries.entry.web)
 
-    /** The email of the website's part, when whoever is in their attendance has that too: they go from one to the other. */
-    val web: StateFlow<String?> = _web.asStateFlow()
+    /** The website's part is open: the code was given, and its time has not run out. */
+    private val webOpen: Boolean get() = officeLearn != null && officeStore.on && entries.entry.half == 0L
 
-    /** The attendance that the same email and password open, while the website asks for the code. */
-    private var beside: Deferred<HeadSignedIn?>? = null
+    private val _parts = MutableStateFlow<List<Part>>(emptyList())
+
+    /** The parts of whoever is signed in: with more than one they go from one to the other. */
+    val parts: StateFlow<List<Part>> = _parts.asStateFlow()
+
+    private fun recount() {
+        _parts.value = Part.entries.filter {
+            when (it) {
+                Part.Website -> webOpen || officeLearn != null && _web.value != null
+                Part.Attendance -> headAuth?.signedIn == true
+                Part.Teacher -> staffLearn != null && learnStore.teacher
+            }
+        }
+    }
+
+    /** Another part than the website's, which is open at once: the one used last before the others. */
+    private fun other(): Part? = listOfNotNull(Part.Attendance.takeIf { headAuth?.signedIn == true }, Part.Teacher.takeIf { staffLearn != null && learnStore.teacher }).let { all -> all.firstOrNull { it.role == entries.entry.role } ?: all.firstOrNull() }
+
+    /** What else the same email and password open: attendance, and the teacher's part. */
+    private class Beside(val head: Deferred<HeadSignedIn?>, val teacher: Deferred<Boolean>)
+
+    private var beside: Beside? = null
+
+    /** The teacher's part is being asked for. */
+    private var joining: Job? = null
+    private var joinedAt = 0L
 
     private fun homeId(): String? = when (val s = _screen.value) {
         is Screen.Home -> s
@@ -426,6 +464,10 @@ class AppViewModel(
             _screen.update { if (it is Screen.Home) it.copy(page = Page.Learn, notice = null) else it }
         } else if (s == Screen.Teacher) {
             staff?.begin(page.removePrefix("bn/"))
+        } else if (learnStore.teacher) {
+            // Comes back here once it is open.
+            go(Part.Teacher)
+            return
         } else {
             return
         }
@@ -516,24 +558,26 @@ class AppViewModel(
         val client = when {
             // Not in the middle of a sign-in: it would be lost.
             s is Screen.TeacherEntry && !s.first -> staffLearn
-            s is Screen.OfficeEntry && !s.codeToo && !s.first || s is Screen.OpenWebsite -> officeLearn
+            s is Screen.OfficeEntry && !s.codeToo && !s.first || s is Screen.OpenWebsite && !s.codeOnly -> officeLearn
             else -> null
         } ?: return
         viewModelScope.launch { client.warm(if (s is Screen.TeacherEntry) Role.Teacher else Role.Staff) }
     }
 
-    /** Someone is in: they are remembered, and nothing of the other two stays. */
-    private fun entered(role: Role, name: Name, text: String) {
+    /** Someone is in: they are remembered, and nothing of who was in before stays. [website]: it is theirs, with the code or still without. */
+    private fun entered(role: Role, name: Name, text: String, website: Boolean = false) {
         entries.entry = entries.entry.let { it.copy(role = role, names = it.names - Name.Principal + (name to text)) }
         left.clear()
+        joining?.cancel()
         if (role != Role.Teacher && learnStore.teacher) dropTeacher()
-        if (role != Role.Staff) dropOffice()
+        if (!website) dropOffice()
     }
 
     private fun dropOffice() {
         office?.forget()
         officeWho = ""
         officeStore.clear()
+        entries.entry = entries.entry.copy(half = 0)
     }
 
     private fun dropTeacher() {
@@ -546,8 +590,9 @@ class AppViewModel(
     fun onOffice(change: (Screen.OfficeEntry) -> Screen.OfficeEntry) = _screen.update { if (it is Screen.OfficeEntry && !it.busy) change(it).copy(error = null) else it }
 
     /**
-     * Signs staff in. An email is the website's first, and then its code; the attendance that goes with it opens
-     * beside it. A mobile number, or an email the website does not know, opens staff attendance.
+     * Signs staff in. An email is the website's first. With attendance or the teacher's part beside it they are in at
+     * once, and the code is asked when they open the website; else now. A mobile number, or an email the website does
+     * not know, opens staff attendance.
      */
     fun officeLogin() {
         val s = _screen.value as? Screen.OfficeEntry ?: return
@@ -593,7 +638,16 @@ class AppViewModel(
             try {
                 officeLearn.staff(who, s.password)
                 if (_screen.value != busy) return
-                if (headAuth != null) beside = viewModelScope.async { try { api.headLogin(who, s.password) } catch (_: ApiException) { null } }
+                val also = Beside(
+                    viewModelScope.async { if (headAuth == null) null else try { api.headLogin(who, s.password) } catch (_: ApiException) { null } },
+                    viewModelScope.async { try { staffLearn?.login(who, s.password, Tongue.bangla) == false } catch (_: ApiException) { false } },
+                )
+                beside = also
+                val came = withTimeoutOrNull(BESIDE) { also.head.await()?.takeIf { !it.mustChange } }
+                // Who was in the teacher's part last goes there again.
+                val teaches = if (came != null && entries.entry.role != Role.Teacher) also.teacher.isCompleted && also.teacher.await() else withTimeoutOrNull(BESIDE) { also.teacher.await() } == true
+                if (_screen.value != busy) return
+                if (came != null || teaches) return insideWith(who, came, teaches, also)
                 // The password has done its work.
                 _screen.value = s.copy(password = "", codeToo = true, code = "", error = null)
                 return
@@ -611,6 +665,34 @@ class AppViewModel(
         if (_screen.value == busy) attendanceIn(signed, s, who)
     }
 
+    /** In, without the website's code: it is asked when they open that. */
+    private fun insideWith(who: String, came: HeadSignedIn?, teaches: Boolean, also: Beside) {
+        val last = entries.entry.role
+        beside = null
+        headPending = null
+        if (came != null) headAuth?.start(came.session)
+        entered(if (came != null) Role.Principal else Role.Teacher, Name.Staff, who, website = true)
+        if (!who.equals(officeWho, ignoreCase = true)) office?.forget()
+        officeWho = who
+        entries.entry = entries.entry.copy(mine = came?.kind == "staff", half = now() + HALF)
+        officeStore.keep()
+        linkTo(who)
+        if (came != null) head?.begin(true, entries.entry.mine)
+        if (teaches) teacherIn()
+        if (came == null || teaches && last == Role.Teacher) go(Part.Teacher, true) else go(Part.Attendance, true)
+        // What took longer comes behind the page.
+        joining = viewModelScope.launch {
+            if (came == null) also.head.await()?.let { late ->
+                if (late.mustChange) return@let logOut(late)
+                headAuth?.start(late.session)
+                entries.entry = entries.entry.copy(mine = late.kind == "staff")
+                head?.begin(true, entries.entry.mine)
+                recount()
+            }
+            if (!teaches) if (also.teacher.await()) teacherIn() else join()
+        }
+    }
+
     private fun attendanceIn(signed: HeadSignedIn, s: Screen.OfficeEntry, who: String) {
         if (signed.mustChange) {
             headPending = signed.session
@@ -624,42 +706,115 @@ class AppViewModel(
         linkTo(signed.web)
         head?.begin(true, entries.entry.mine)
         _screen.value = Screen.Head
+        askTeacher()
     }
 
     private suspend fun websiteIn(who: String) {
         if (!who.equals(officeWho, ignoreCase = true)) office?.forget()
         officeWho = who
+        entries.entry = entries.entry.copy(half = 0)
         officeStore.keep()
-        val signed = withTimeoutOrNull(6000) { beside?.await() }?.takeIf { !it.mustChange }
+        val also = beside
+        val signed = withTimeoutOrNull(6000) { also?.head?.await() }?.takeIf { !it.mustChange }
+        val teaches = also?.teacher?.let { it.isCompleted && it.await() } == true
         if (signed == null) dropBeside() else headAuth?.start(signed.session)
         beside = null
-        entered(Role.Staff, Name.Staff, who)
+        entered(Role.Staff, Name.Staff, who, website = true)
         entries.entry = entries.entry.copy(mine = signed?.kind == "staff")
-        linkTo(who.takeIf { signed != null })
+        linkTo(who)
         if (signed != null) head?.begin(true, entries.entry.mine)
+        if (teaches) teacherIn() else askTeacher()
         showOffice()
     }
 
     /** A sign-in to attendance that came, but the code did not: it is ended. */
     private fun dropBeside() {
-        val one = beside ?: return
+        val one = beside?.head ?: return
         beside = null
         viewModelScope.launch {
-            try {
-                one.await()?.let { api.logout(it.session.accessToken) }
-            } catch (_: ApiException) {
+            one.await()?.let { logOut(it) }
+        }
+    }
+
+    private suspend fun logOut(one: HeadSignedIn) {
+        try {
+            api.logout(one.session.accessToken)
+        } catch (_: ApiException) {
+        }
+    }
+
+    // The teacher's part of staff who teach too.
+
+    /** It is open on this phone: [who], the name they sign in with, tells whose unsent points wait here. */
+    private fun teacherIn(who: String = known(Name.Staff)) {
+        staff?.forget()
+        if (learnStore.owner != who) learnStore.sweep()
+        learnStore.owner = who
+        learnStore.teacher = true
+        learnStore.watch(true)
+        joinedAt = now()
+        recount()
+        turnToNews()
+    }
+
+    /** Asks behind the page whether the office joined a teacher to this sign-in. */
+    private fun askTeacher() {
+        if (staffLearn == null || learnStore.teacher) return
+        joining?.cancel()
+        joining = viewModelScope.launch { join() }
+    }
+
+    private suspend fun join(): Boolean {
+        val client = staffLearn ?: return false
+        val door = doorOf { if (headAuth?.signedIn == true) headAuth.call { client.teacher(it) } else null } ?: doorOf { if (webOpen) officeLearn?.teacherOfStaff() else null } ?: return false
+        try {
+            client.start(door.start.orEmpty())
+        } catch (_: ApiException) {
+            return false
+        }
+        teacherIn()
+        return true
+    }
+
+    private suspend fun doorOf(ask: suspend () -> Door?): Door? = try {
+        ask()?.takeIf { it.open && it.start != null }
+    } catch (_: SignedOut) {
+        null
+    } catch (_: ApiException) {
+        null
+    }
+
+    /** The website does not know the teacher any more. Joined to another part of theirs, they come in again by it; if not, that part is what stays. */
+    private fun teacherOut() {
+        if (!learnStore.teacher) return
+        val seen = _screen.value == Screen.Teacher
+        if (headAuth?.signedIn != true && !webOpen) {
+            val why = say("Please sign in again.")
+            if (seen) _screen.value = _web.value?.let { Screen.OfficeEntry(email = it, error = why) } ?: Screen.TeacherEntry(learnStore.owner, error = why)
+            return
+        }
+        joining?.cancel()
+        joining = viewModelScope.launch {
+            // Once: a sign-in that ends at once will end again.
+            if (now() - joinedAt > 60_000 && join()) {
+                if (_screen.value == Screen.Teacher) staff?.begin()
+                return@launch
             }
+            dropTeacher()
+            recount()
+            if (_screen.value == Screen.Teacher) open()
         }
     }
 
     private fun linkTo(email: String?) {
         entries.entry = entries.entry.copy(web = email)
         _web.value = email
+        recount()
     }
 
     /** What the server says now: the principal links the two, or takes it back, at any time. */
     fun linked(email: String?) {
-        if (officeLearn == null || headAuth?.signedIn != true || email == null && officeStore.on) return
+        if (officeLearn == null || headAuth?.signedIn != true || email == null && webOpen) return
         if (email != _web.value) linkTo(email)
     }
 
@@ -668,24 +823,41 @@ class AppViewModel(
         office?.begin()
     }
 
-    /** From one's attendance to the website's part. */
-    fun toWebsite() {
-        val email = _web.value ?: return
-        if (_screen.value != Screen.Head) return
-        if (officeStore.on) {
-            entries.entry = entries.entry.copy(role = Role.Staff)
-            return showOffice()
+    /** Goes to another part of theirs; false: not now. The website asks for its code first. */
+    fun go(part: Part): Boolean = go(part, false)
+
+    private fun go(part: Part, entering: Boolean): Boolean {
+        val s = _screen.value
+        if (!entering && !(s == Screen.Head || s == Screen.Office || s == Screen.Teacher || s is Screen.OpenWebsite && !s.busy)) return false
+        recount()
+        if (part !in _parts.value) return false
+        if (part == Part.Website && !webOpen) {
+            if (s is Screen.OpenWebsite) return true
+            _screen.value = Screen.OpenWebsite(email = _web.value.orEmpty(), codeOnly = entries.entry.half > now(), from = if (s == Screen.Teacher) Part.Teacher else Part.Attendance)
+            warm()
+            return true
         }
-        _screen.value = Screen.OpenWebsite(email = email)
-        warm()
+        entries.entry = entries.entry.copy(role = part.role)
+        when (part) {
+            Part.Website -> if (s != Screen.Office) showOffice()
+            Part.Attendance -> _screen.value = Screen.Head
+            Part.Teacher -> if (s != Screen.Teacher) showTeacher()
+        }
+        return true
     }
 
-    /** And back. */
-    fun toAttendance() {
-        val s = _screen.value
-        if (s != Screen.Office && (s as? Screen.OpenWebsite)?.busy != false || headAuth?.signedIn != true) return
-        entries.entry = entries.entry.copy(role = Role.Principal)
-        _screen.value = Screen.Head
+    /** Away from the website's code, to where they were. */
+    fun notWebsite() {
+        val s = _screen.value as? Screen.OpenWebsite ?: return
+        if (!go(s.from)) other()?.let(::go)
+    }
+
+    /** The part used last, of those that open without asking; false: none does. */
+    private fun open(): Boolean {
+        recount()
+        val last = entries.entry.role
+        val part = if (webOpen && (last == Role.Staff || other() == null)) Part.Website else other() ?: return false
+        return go(part, true)
     }
 
     fun onWebsite(change: (Screen.OpenWebsite) -> Screen.OpenWebsite) = _screen.update { if (it is Screen.OpenWebsite && !it.busy) change(it).copy(error = null) else it }
@@ -697,59 +869,89 @@ class AppViewModel(
         if (s.busy) return
         val email = s.email.trim()
         val code = latinDigits(s.code).filter(Char::isDigit)
-        val wrong = if (email.isEmpty() || s.password.isEmpty()) say("Write your email and password.") else if (code.length != 6) say("Enter the 6-digit code.") else null
+        val wrong = if (!s.codeOnly && (email.isEmpty() || s.password.isEmpty())) say("Write your email and password.") else if (code.length != 6) say("Enter the 6-digit code.") else null
         if (wrong != null) return _screen.update { if (it == s) s.copy(error = wrong) else it }
         val busy = s.copy(busy = true, error = null)
         _screen.value = busy
         viewModelScope.launch {
             try {
-                client.staff(email, s.password)
+                if (!s.codeOnly) client.staff(email, s.password)
                 client.staffCode(code)
                 if (_screen.value != busy) return@launch
+                entries.entry = entries.entry.copy(half = 0)
                 if (!email.equals(officeWho, ignoreCase = true)) office?.forget()
                 officeWho = email
                 officeStore.keep()
                 linkTo(email)
                 entries.entry = entries.entry.copy(role = Role.Staff)
                 showOffice()
+                askTeacher()
             } catch (e: ApiException) {
-                _screen.update { if (it == busy) s.copy(code = "", error = e.message) else it }
+                // The time for the code ran out: the password again, too.
+                val over = s.codeOnly && e.code == "unauthorized"
+                if (over) {
+                    officeStore.clear()
+                    entries.entry = entries.entry.copy(half = 0)
+                }
+                _screen.update { if (it == busy) s.copy(code = "", codeOnly = s.codeOnly && !over, error = e.message) else it }
             }
         }
     }
 
-    /** Attendance's sign-in is over: the server says so. The website's part, where it is open, stays. */
-    private fun headOut(why: String) {
+    /** Attendance's sign-in is over: the server says so. Their other parts, where they are open, stay. */
+    internal fun headOut(why: String) {
+        val seen = _screen.value == Screen.Head || _screen.value is Screen.OpenWebsite
         head?.forget()
-        viewModelScope.launch { headAuth?.signOut() }
+        endHead()
+        recount()
+        if (!seen || open()) return
         linkTo(null)
-        if (_screen.value is Screen.OpenWebsite || _screen.value == Screen.Head && !officeStore.on) _screen.value = Screen.OfficeEntry(email = known(Name.Staff).ifEmpty { known(Name.Principal) }, error = why)
-        else if (_screen.value == Screen.Head) showOffice()
+        dropOffice()
+        _screen.value = Screen.OfficeEntry(email = known(Name.Staff).ifEmpty { known(Name.Principal) }, error = why)
     }
 
-    /** Signs staff out, of both parts. */
-    fun leaveStaff() {
-        if (_screen.value != Screen.Office && _screen.value != Screen.Head) return
+    /** The phone forgets attendance's sign-in at once, before the server is told. */
+    private fun endHead() {
+        val was = headAuth?.forget() ?: return
+        viewModelScope.launch { api.logout(was.accessToken) }
+    }
+
+    /** Signs out of every part that is open. */
+    fun leaveAll() {
+        if (_screen.value != Screen.Office && _screen.value != Screen.Head && _screen.value != Screen.Teacher) return
+        joining?.cancel()
+        val several = _parts.value.size > 1
+        val (office, teacher) = webOpen to learnStore.teacher
         _screen.value = Screen.Starting
         head?.forget()
         linkTo(null)
-        // The phone forgets it at once, before the server is told.
-        viewModelScope.launch { headAuth?.signOut() }
-        if (!officeStore.on) {
+        // They signed in with one name for all.
+        if (several && entries.entry.role == Role.Teacher && known(Name.Staff).isNotEmpty()) entries.entry = entries.entry.copy(role = Role.Staff)
+        endHead()
+        if (!office && !teacher) {
             dropOffice()
             return start()
         }
         viewModelScope.launch {
-            officeLearn?.let { client ->
-                withTimeoutOrNull(4000) {
-                    try {
-                        client.send("POST", "staff/logout", client.page("$OFFICE/door").frame.csrf.orEmpty(), JsonObject(emptyMap()))
-                    } catch (_: ApiException) {
-                    }
-                }
+            // The website forgets the sign-ins too. Without internet only the phone does.
+            coroutineScope {
+                if (office) launch { officeLearn?.let { end(it, "staff/logout", "$OFFICE/door") } }
+                if (teacher) launch { staffLearn?.let { end(it, "learn/logout", TODAY) } }
             }
             dropOffice()
+            if (teacher) {
+                staff?.forget()
+                learnStore.clear()
+            }
+            recount()
             start()
+        }
+    }
+
+    private suspend fun end(client: LearnClient, out: String, page: String) = withTimeoutOrNull(4000) {
+        try {
+            client.send("POST", out, client.page(page).frame.csrf.orEmpty(), JsonObject(emptyMap()))
+        } catch (_: ApiException) {
         }
     }
 
@@ -779,12 +981,9 @@ class AppViewModel(
                     return@launch
                 }
                 if (_screen.value != busy) return@launch
-                staff?.forget()
-                if (learnStore.owner != who) learnStore.sweep()
-                learnStore.owner = who
-                learnStore.teacher = true
-                learnStore.watch(true)
                 entered(Role.Teacher, Name.Teacher, who)
+                linkTo(null)
+                teacherIn(who)
                 showTeacher()
             } catch (e: ApiException) {
                 // The first sign-in ran out while the new password was typed.
@@ -800,48 +999,20 @@ class AppViewModel(
         turnToNews()
     }
 
-    /** Signs the teacher out. */
-    fun leaveTeacher() {
-        if (_screen.value != Screen.Teacher) return
-        _screen.value = Screen.Starting
-        viewModelScope.launch {
-            staffLearn?.let { client ->
-                // The website forgets the sign-in too. Without internet only the phone does.
-                withTimeoutOrNull(4000) {
-                    try {
-                        client.send("POST", "learn/logout", client.page(TODAY).frame.csrf.orEmpty(), JsonObject(emptyMap()))
-                    } catch (_: ApiException) {
-                    }
-                }
-            }
-            staff?.forget()
-            learnStore.clear()
-            start()
-        }
-    }
-
     /**
      * Signed in with a copy on the phone: show it at once and ask the server behind it. Signed out:
      * the same with the sign-in screen, as it was last time. Else ask the server first.
      */
     fun start() {
         syncing?.cancel()
-        if (headAuth?.signedIn == true) {
-            head?.begin(false, entries.entry.mine)
-            if (entries.entry.role == Role.Staff && officeStore.on && _web.value != null) showOffice() else _screen.value = Screen.Head
+        if (headAuth?.signedIn == true || !auth.signedIn && (webOpen || learnStore.teacher && staffLearn != null)) {
+            if (headAuth?.signedIn == true) head?.begin(false, entries.entry.mine)
+            open()
+            askTeacher()
             viewModelScope.launch { askVersion() }
             return
         }
-        if (!auth.signedIn && officeStore.on && officeLearn != null) {
-            showOffice()
-            viewModelScope.launch { askVersion() }
-            return
-        }
-        if (!auth.signedIn && learnStore.teacher) {
-            showTeacher()
-            viewModelScope.launch { askVersion() }
-            return
-        }
+        recount()
         val kept = if (auth.signedIn) offline.load() else null
         if (kept != null && kept.students.isNotEmpty()) {
             login = kept.login

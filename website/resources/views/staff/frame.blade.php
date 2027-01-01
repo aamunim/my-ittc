@@ -28,6 +28,7 @@
 <div class="top">
     <a class="seek" href="{{ route('staff.search') }}" data-seek><x-icon name="search"/>{{ __('Search everywhere') }}<kbd>Ctrl K</kbd></a>
     <a class="btn line" href="{{ route('home') }}" target="_blank" rel="noopener">{{ __('View site') }}</a>
+    @include('staff.roles')
     @include('staff.tongue')
     <button type="button" class="btn blue" aria-expanded="false" aria-controls="new"><x-icon name="plus"/>{{ __('New') }}</button>
 </div>

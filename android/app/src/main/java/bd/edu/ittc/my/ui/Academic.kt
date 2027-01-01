@@ -95,6 +95,7 @@ import bd.edu.ittc.my.learn.Sheet
 import bd.edu.ittc.my.learn.TODAY
 import bd.edu.ittc.my.learn.isDrawn
 import bd.edu.ittc.my.learn.wholeOf
+import bd.edu.ittc.my.session.Part
 import bd.edu.ittc.my.util.Tongue
 import bd.edu.ittc.my.util.dateTime
 import bd.edu.ittc.my.util.say
@@ -162,8 +163,8 @@ internal fun Pages(s: Screen.Home?, vm: AppViewModel, lms: Academic) {
     val first = path.substringBefore('?').let { p -> if (s != null) open.size == 1 else menu.any { it.path == p } || p in WORK }
     Column(Modifier.fillMaxSize().background(pale)) {
         val top = tops[path] ?: Top(nameOf(path))
-        TopBar(top.title, top.sub, if (first) null else here.back, line = s == null) {
-            if (path == OFFICE) PartSwitch(vm, website = true)
+        val part = if (path == OFFICE) Part.Website else if (s == null && path == TODAY) Part.Teacher else null
+        TopBar(top.title, top.sub, if (first) null else here.back, line = s == null, under = part?.let { partPill(vm, it) }) {
             top.action?.invoke(this) ?: if (!lms.office && !path.startsWith("learn/notices")) Bell(unread) { lms.go("learn/notices") } else Unit
         }
         if (s != null) TabRow(studentTabs(), place, lms::begin)
@@ -202,7 +203,7 @@ private fun Drawn(path: String, leaf: Leaf, s: Screen.Home?, vm: AppViewModel, l
     val one = Place(vm, lms, leaves)
     val sheet = leaf.sheet
     if (sheet == null) {
-        if (leaf.loading || leaf.error == null) Coming(path) else DidNotCome(leaf.error, path, lms, onLeave = if (path == OFFICE) vm::leaveStaff else if (lms.teacher && path == TODAY) vm::leaveTeacher else null)
+        if (leaf.loading || leaf.error == null) Coming(path) else DidNotCome(leaf.error, path, lms, onLeave = if (path == OFFICE || lms.teacher && path == TODAY) vm::leaveAll else null)
         return
     }
     if (sheet.frame.shut) return Closed(path, sheet.frame, leaf, vm, lms)
