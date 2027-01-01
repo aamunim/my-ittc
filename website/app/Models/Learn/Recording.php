@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-/** The recording of a class that was held, on YouTube, with its parts by the minute. */
+/** The recording of a class that was held, on YouTube or in a teacher's Google Drive, with its parts by the minute. */
 class Recording extends Model
 {
     public const WAITS = 14; // For so many days a class without its recording is asked about.
@@ -92,6 +92,11 @@ class Recording extends Model
     public function video(): ?string
     {
         return Video::id($this->link);
+    }
+
+    public function drive(): ?string
+    {
+        return Video::drive($this->link);
     }
 
     /** What the class was about, or of which day it is. */

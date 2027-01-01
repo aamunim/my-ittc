@@ -172,7 +172,7 @@ class LearnJson
         $one = $d['one'];
 
         return static::recording($one) + ['subject' => ['id' => $one->subject_id, 'name' => $one->subject->t('name'), 'colour' => static::colour($one->subject)],
-            'video' => $one->video(), 'parts' => array_map(fn ($p) => ['at' => $p[0], 'clock' => Local::digits(Recording::clock($p[0])), 'name' => $p[1]], $one->parts ?? []), 'others' => static::list($d['others'], static::recording(...))];
+            'video' => $one->video(), 'drive' => $one->drive(), 'parts' => array_map(fn ($p) => ['at' => $p[0], 'clock' => Local::digits(Recording::clock($p[0])), 'name' => $p[1]], $one->parts ?? []), 'others' => static::list($d['others'], static::recording(...))];
     }
 
     protected static function recording(Recording $r): array

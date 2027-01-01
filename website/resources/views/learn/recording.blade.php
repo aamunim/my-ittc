@@ -6,7 +6,8 @@
     @unless ($me->isTeacher())@include('learn.fee')@endunless
     <div class="two {{ $s->colour() }}">
         <div>
-            <iframe class="vid" id="film" src="https://www.youtube-nocookie.com/embed/{{ $one->video() }}?rel=0{{ $at ? "&start=$at&autoplay=1" : '' }}" title="{{ $one->title() }}" allow="fullscreen; encrypted-media; picture-in-picture; autoplay" allowfullscreen></iframe>
+            @if ($file = $one->drive())<iframe class="vid" id="film" src="https://drive.google.com/file/d/{{ $file }}/preview" title="{{ $one->title() }}" allow="fullscreen; autoplay" allowfullscreen></iframe>
+            @else<iframe class="vid" id="film" src="https://www.youtube-nocookie.com/embed/{{ $one->video() }}?rel=0{{ $at ? "&start=$at&autoplay=1" : '' }}" title="{{ $one->title() }}" allow="fullscreen; encrypted-media; picture-in-picture; autoplay" allowfullscreen></iframe>@endif
             <h1 class="under">{{ $one->title() }}</h1>
             <p class="sub">{{ collect([$s->t('name'), $one->when(), $me->isTeacher() ? $one->batch?->label() : null, $me->isTeacher() ? trans_choice(':n trainee opened it|:n trainees opened it', $one->opened, ['n' => Local::digits($one->opened)]) : null])->filter()->join(', ') }}</p>
             <div class="row acts">

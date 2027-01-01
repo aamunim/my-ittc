@@ -26,6 +26,7 @@ use App\Models\Learn\Teacher;
 use App\Support\AppApi;
 use App\Support\Calendar;
 use App\Support\Google;
+use App\Support\GoogleEnded;
 use App\Support\Learn;
 use App\Support\Local;
 use Illuminate\Http\Client\ConnectionException;
@@ -135,7 +136,14 @@ class TodayController extends Controller
                     return $meet;
                 }
             }
-            $meet->update(['is_auto' => $request->boolean('auto')]);
+            $records = $request->boolean('record');
+            if ($records !== (bool) $meet->is_recorded) {
+                // The room is there in any case; only its teacher's account can change it.
+                $alone = Google::try(fn () => Google::record($meet->account() ?? throw new GoogleEnded, $meet->space, $records), fn (string $why) => $why);
+                $said = is_string($alone) ? $alone : ($records && ! $alone ? __('Google does not start the recording by itself with this account. Press Record in Google Meet; it is still brought here.') : null);
+                is_string($alone) || $meet->is_recorded = $records;
+            }
+            $meet->fill(['is_auto' => $request->boolean('auto')])->save();
             $request->merge(['link' => $meet->link, 'for' => $for]);
         }
         // What Meet and Zoom copy is a whole invitation, or an address without its https://.
@@ -153,7 +161,7 @@ class TodayController extends Controller
             ($class->links()->whereDate('day', $day)->first() ?? $class->links()->make(['day' => $day]))->fill(['link' => $link])->save();
         }
 
-        return redirect()->route('learn.routine', ['from' => $day->toDateString()])->with('ok', $how ? __('The Meet link is ready.') : ($link ? __('The link is saved.') : __('The class is not online now.')));
+        return redirect()->route('learn.routine', ['from' => $day->toDateString()])->with(isset($said) ? ['notice' => $said] : [])->with('ok', $how ? __('The Meet link is ready.') : ($link ? __('The link is saved.') : __('The class is not online now.')));
     }
 
     /** Where to go on: the lesson last opened and not finished, or the first that is not. */

@@ -53,6 +53,13 @@ class MeetController extends Controller
             $row(__('Your Google name and ID'), __('To know it is you in the class')), $row(__('Leave to make Meet links'), __('Only for the classes you choose')), $row(__('Who joined and when'), __('Only in classes whose link was made here')),
         ] : [$row(__('Your Google name and ID'), __('To know it is you in the class')), $row(__('When you join and leave'), __('Only in classes of the college'))]];
         $blocks[] = ['kind' => 'rows', 'title' => __('What it never gets'), 'rows' => [$row(__('Your password, mail and photos'), __('Google does not give them to us'))]];
+        if ($me->isTeacher()) {
+            $blocks[] = ['kind' => 'rows', 'title' => __('To give recordings by themselves'), 'rows' => [
+                $row(__('1. An account that may record'), __('Google Meet does not record with free Gmail. It needs a plan of Google One or Workspace that has recording.')),
+                $row(__('2. Share the folder once'), __('In Google Drive: My Drive, Meet Recordings, Share, Anyone with the link, Viewer. The folder is there after your first recording.')),
+                $row(__('3. Turn it on for the class'), __('Class routine, the link of the class: “Record it by itself”.')),
+            ]];
+        }
         if ($mine) {
             $blocks[] = ['kind' => 'press', 'text' => __('Disconnect'), 'send' => 'learn/online/drop', 'quiet' => true,
                 'sure' => $me->isTeacher() ? __('The links you made stay, but no attendance comes from them any more.') : __('Your attendance in online classes cannot be filled in any more.')];

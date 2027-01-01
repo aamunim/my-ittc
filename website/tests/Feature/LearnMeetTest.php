@@ -10,6 +10,7 @@ use App\Models\Learn\Meet;
 use App\Models\Learn\MeetDay;
 use App\Models\Learn\MeetGuest;
 use App\Models\Learn\Notice;
+use App\Models\Learn\Recording;
 use App\Models\Learn\RollCall;
 use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
@@ -203,8 +204,8 @@ class LearnMeetTest extends LearnTestCase
         $this->get($url.'/live')->assertNotFound();
 
         $form = $this->getJson($url)->assertOk()->json('fields');
-        $this->assertSame(['how', 'auto', 'link'], array_slice(array_column($form, 'name'), 0, 3));
-        $this->assertSame([['how', 'meet'], ['how', 'own']], [$form[1]['on'], $form[2]['on']]);
+        $this->assertSame(['how', 'auto', 'record', 'link'], array_slice(array_column($form, 'name'), 0, 4));
+        $this->assertSame([['how', 'meet'], ['how', 'own']], [$form[2]['on'], $form[3]['on']]);
     }
 
     public function test_google_says_no(): void
@@ -401,5 +402,77 @@ class LearnMeetTest extends LearnTestCase
         $this->getJson('/staff/app/lms/meet/remind')->assertOk()->assertJsonPath('page', 'office.form');
         $this->postJson('/staff/app/lms/meet/remind');
         $this->assertSame(2, Notice::where('kind', 'connect')->count());
+    }
+
+    public function test_a_room_records_by_itself_when_asked(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-02-01 09:00'));
+        $this->account($this->teacher, 't1');
+        $let = true;
+        $this->google(['https://meet.googleapis.com/v2/spaces/one?*' => function () use (&$let) {
+            return Http::response([], $let ? 200 : 403);
+        }]);
+        $url = "/learn/routine/{$this->class->id}/2027-02-01";
+        $this->as($this->teacher)->post($url, ['how' => 'meet', 'for' => 'week', 'auto' => 1])->assertSessionHas('ok')->assertSessionMissing('notice');
+        Http::assertNotSent(fn (Request $r) => $r->method() === 'PATCH');
+        $this->post($url, ['how' => 'meet', 'for' => 'week', 'auto' => 1, 'record' => 1])->assertSessionHas('ok')->assertSessionMissing('notice');
+        Http::assertSent(fn (Request $r) => $r->method() === 'PATCH' && str_ends_with($r->url(), '?updateMask=config.artifactConfig.recordingConfig.autoRecordingGeneration')
+            && $r->data() === ['config' => ['artifactConfig' => ['recordingConfig' => ['autoRecordingGeneration' => 'ON']]]]);
+        $this->assertTrue(Meet::sole()->is_recorded);
+        $this->assertContains('record', array_column($this->getJson($url)->json('fields'), 'name'));
+        $this->post($url, ['how' => 'meet', 'for' => 'week'])->assertSessionHas('ok');
+        $this->assertFalse(Meet::sole()->is_recorded);
+
+        // An account that may not: the teacher records by hand, and it is looked for all the same.
+        $let = false;
+        $this->post($url, ['how' => 'meet', 'for' => 'week', 'record' => 1])->assertSessionHas('ok')->assertSessionHas('notice');
+        $this->assertTrue(Meet::sole()->is_recorded);
+    }
+
+    public function test_the_recording_is_brought_when_everyone_may_open_it(): void
+    {
+        $this->room(['is_auto' => false, 'is_recorded' => true]);
+        $this->people = [['t1', 'T', [['10:00', '11:00']]]];
+        [$long, $short] = [str_repeat('a', 30), str_repeat('b', 30)];
+        $film = fn ($from, $till, $file) => ['startTime' => "2027-02-01T$from:00Z", 'endTime' => "2027-02-01T$till:00Z", 'state' => $file ? 'FILE_GENERATED' : 'ENDED'] + ($file ? ['driveDestination' => ['file' => $file]] : []);
+        $films = [$film('04:00', '04:10', $short), $film('04:12', '05:00', null)];
+        $open = false;
+        $this->google([
+            'https://meet.googleapis.com/v2/conferenceRecords/r/recordings?*' => function () use (&$films) {
+                return Http::response(['recordings' => $films]);
+            },
+            'https://drive.google.com/*' => function () use (&$open) {
+                return $open ? Http::response('film') : Http::response('', 302, ['Location' => 'https://accounts.google.com/']);
+            },
+        ]);
+        // Google is still making the longer part.
+        $this->artisan('learn:read-meets')->assertSuccessful();
+        $this->assertSame([0, 0], [Recording::count(), Notice::count()]);
+
+        // It is there, but only its teacher can see it: told once.
+        $films[1] = $film('04:12', '05:00', $long);
+        foreach ([15, 15] as $minutes) {
+            $this->travel($minutes)->minutes();
+            $this->artisan('learn:read-meets')->assertSuccessful();
+        }
+        $this->assertSame([0, 'shut', $this->teacher->id], [Recording::count(), Notice::sole()->kind, Notice::sole()->teacher_id]);
+        $this->as($this->teacher)->get('/learn/notices')->assertOk()->assertSee('share the folder');
+        $this->get('/learn/online')->assertOk()->assertSee('Meet Recordings');
+
+        $open = true;
+        $this->travel(15)->minutes();
+        $this->artisan('learn:read-meets')->assertSuccessful();
+        $one = Recording::sole();
+        $this->assertSame([$long, $this->class->id, '2027-02-01'], [$one->drive(), $one->class_id, $one->day->toDateString()]);
+        $this->assertSame(2, Notice::where('kind', 'recording')->count());
+        $page = $this->as($this->me)->get("/learn/recordings/$one->id")->assertOk()->assertSee("https://drive.google.com/file/d/$long/preview")->assertDontSee('youtube-nocookie.com/embed');
+        $this->assertStringContainsString('frame-src https://www.youtube-nocookie.com https://drive.google.com;', $page->headers->get('Content-Security-Policy'));
+        $this->getJson("/learn/recordings/$one->id")->assertJson(['video' => null, 'drive' => $long]);
+
+        // Once it is here Google is not asked again.
+        $sent = count(Http::recorded());
+        $this->travel(2)->hours();
+        $this->artisan('learn:read-meets')->assertSuccessful();
+        $this->assertCount($sent, Http::recorded());
     }
 }

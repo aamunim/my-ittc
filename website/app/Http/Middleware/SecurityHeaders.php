@@ -22,7 +22,8 @@ class SecurityHeaders
             ...$google ? ["script-src 'self' https://*.googletagmanager.com", "connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com"] : [],
             "style-src 'self' 'unsafe-inline'",
             "media-src 'self' blob:",
-            'frame-src https://www.youtube-nocookie.com',
+            // A class's recording may be in its teacher's Google Drive.
+            'frame-src https://www.youtube-nocookie.com'.($request->is('learn/recordings/*', 'bn/learn/recordings/*') ? ' https://drive.google.com' : ''),
             "frame-ancestors 'none'",
             "form-action 'self'",
             "base-uri 'none'",
