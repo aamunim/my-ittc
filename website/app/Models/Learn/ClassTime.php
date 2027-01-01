@@ -2,6 +2,7 @@
 
 namespace App\Models\Learn;
 
+use App\Support\Google;
 use App\Support\Local;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -174,6 +175,12 @@ class ClassTime extends Model
     public function takesLink(string $date): bool
     {
         return ! $this->off && ! $this->stands($date)->past;
+    }
+
+    /** Whether its teacher can see on this day (Y-m-d) who is in it: it is held in a room made here, and has begun or soon will. */
+    public function hasLive(string $date): bool
+    {
+        return $date === today()->toDateString() && ! $this->off && $this->link && Google::ready() && now()->addMinutes(30)->format('H:i') >= $this->starts_at && Meet::at($this->link);
     }
 
     public static function time(string $at): string

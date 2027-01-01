@@ -97,6 +97,8 @@ data class Lecture(
     val past: Boolean = false,
     /** Its online room, while it can be joined. */
     val join: String? = null,
+    /** For its teacher: the page of who is in it now, on Google Meet. */
+    val live: String? = null,
     /** For its teacher: the page of its roll. */
     val call: String? = null,
     /** For its teacher: the form of its online link, and whether it has one. */
@@ -112,6 +114,8 @@ data class Few(val count: Int = 0, val rows: List<Line> = emptyList())
 @Serializable
 data class Today(
     val name: String = "",
+    /** Something to do first, over the page: to connect Google. */
+    val ask: Block? = null,
     val week: List<Day> = emptyList(),
     val next: Next? = null,
     val lessonsShut: Boolean = false,
@@ -385,9 +389,43 @@ data class ResultSheet(
     data class Sum(val name: String = "", val text: String = "", val bad: Boolean = false)
 }
 
-/** The attendance. [low]: under what the college asks for. */
+/**
+ * A page that is drawn as the website gives it (website/app/Http/Controllers/Learn/MeetController.php).
+ * [again]: it is asked for again after so many seconds.
+ */
 @Serializable
-data class Presence(val part: Int = 0, val percent: String = "", val low: Boolean = false, val words: String = "", val subjects: List<Of> = emptyList(), val missed: List<Of> = emptyList()) {
+data class Blocks(val title: String = "", val sub: String? = null, val again: Int? = null, val blocks: List<Block> = emptyList())
+
+/**
+ * [kind]: say (words, with a button that sends to [send] or opens [to]), sum (how much of something, with its [parts] in
+ * percents of the whole, [[begins, long], ...]), counts, rows, or press (a button: [send] after asking [sure], or [open] in the browser).
+ */
+@Serializable
+data class Block(
+    val kind: String = "",
+    val tone: String = "",
+    val title: String = "",
+    val text: String? = null,
+    val press: String? = null,
+    val to: String? = null,
+    val send: String? = null,
+    val sure: String? = null,
+    val open: String? = null,
+    val quiet: Boolean = false,
+    val tag: String? = null,
+    val parts: List<List<Double>> = emptyList(),
+    val from: String = "",
+    val till: String = "",
+    val items: List<Count> = emptyList(),
+    val rows: List<Line> = emptyList(),
+) {
+    @Serializable
+    data class Count(val n: String = "", val name: String = "")
+}
+
+/** The attendance. [low]: under what the college asks for. [online]: the classes on Google Meet. [google]: these are set up. */
+@Serializable
+data class Presence(val part: Int = 0, val percent: String = "", val low: Boolean = false, val words: String = "", val subjects: List<Of> = emptyList(), val missed: List<Of> = emptyList(), val online: List<Line> = emptyList(), val google: Boolean = false) {
     @Serializable
     data class Of(val name: String = "", val sub: String = "", val colour: Int? = null, val part: Int = 0, val percent: String = "", val low: Boolean = false)
 }
@@ -452,9 +490,9 @@ class Sheet(val text: String) {
     }
 }
 
-/** What a form is answered with: words to show, and the page it leads to. */
+/** What a form is answered with: words to show, and the page it leads to. [open]: one outside the app. */
 @Serializable
-data class Done(val ok: String? = null, val notice: String? = null, val to: String? = null, val left: Int? = null)
+data class Done(val ok: String? = null, val notice: String? = null, val to: String? = null, val left: Int? = null, val open: String? = null)
 
 /** What the website found wrong in a form (422). */
 @Serializable

@@ -207,10 +207,11 @@ private fun Drawn(path: String, leaf: Leaf, s: Screen.Home?, vm: AppViewModel, l
     }
     if (sheet.frame.shut) return Closed(path, sheet.frame, leaf, vm, lms)
     if (sheet.frame.page.startsWith("office.")) return OfficePage(path, leaf, one)
+    if (sheet.frame.page == "blocks") return BlocksPage(path, leaf, one)
     if (sheet.frame.page == "portfolio") return PortfolioPage(path, leaf, one)
     if (s == null && staffPage(path, leaf, one)) return
     when (path.substringBefore('?')) {
-        TODAY -> if (s != null) TodayPage(path, leaf, vm, lms)
+        TODAY -> if (s != null) TodayPage(path, leaf, one)
         "learn/routine" -> RoutinePage(path, one)
         "learn/subjects" -> SubjectsPage(path, leaf, one)
         "learn/materials" -> MaterialsPage(path, leaf, one)

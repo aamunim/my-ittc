@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Learn;
 use App\Http\Controllers\Controller;
 use App\Models\Learn\ClassTime;
 use App\Models\Learn\Leave;
+use App\Models\Learn\MeetDay;
 use App\Models\Learn\RollCall;
 use App\Models\Learn\Subject;
 use App\Support\Calendar;
 use App\Support\Learn;
+use App\Support\MeetRoll;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +25,8 @@ class AttendanceController extends Controller
         $mine = fn ($q) => $q->where('x.student_id', $me->id);
         $sums = RollCall::sums('subject_id', $mine);
 
-        return view('learn.attendance', ['sums' => $sums, 'subjects' => Subject::whereKey($sums->keys())->orderBy('position')->get(),
+        return view('learn.attendance', ['online' => MeetDay::whereHas('call.students', $own = fn ($q) => $q->whereKey($me->id))->with(['subject', 'guests', 'call.students' => $own])->orderByDesc('day')->orderByDesc('from')->limit(20)->get(),
+            'sums' => $sums, 'subjects' => Subject::whereKey($sums->keys())->orderBy('position')->get(),
             'missed' => RollCall::whereIn('id', RollCall::marks($mine)->where('state', 'a')->select('call_id'))->with('subject')->orderByDesc('day')->limit(30)->get()]);
     }
 
@@ -36,12 +39,13 @@ class AttendanceController extends Controller
         abort_if(! $class || $class->off || $day->isFuture(), 404);
         $students = $class->subject->studying()->when($class->batch_id, fn ($q) => $q->where('batch_id', $class->batch_id))->orderBy('code')->get();
         $call = RollCall::where('class_id', $class->id)->whereDate('day', $day)->first();
+        $held = MeetDay::at($class, $day->toDateString());
         if ($request->isMethod('GET')) {
             $leaves = Leave::between($day, $day)->whereIn('student_id', $students->modelKeys())->pluck('student_id');
 
-            return view('learn.teacher.call', ['class' => $class, 'day' => $day, 'students' => $students, 'call' => $call, 'leaves' => $leaves,
+            return view('learn.teacher.call', ['class' => $class, 'day' => $day, 'students' => $students, 'call' => $call, 'leaves' => $leaves, 'held' => $held, 'filled' => $held && (! $call || $held->roll_call_id === $call->id), 'unknown' => $held?->unknown() ?? collect(),
                 // Those with leave are taken to be away until the teacher says otherwise.
-                'was' => ($call ? $call->students()->pluck('state', 'learn_students.id') : collect())->union($leaves->mapWithKeys(fn ($id) => [$id => 'a']))]);
+                'was' => ($call ? $call->students()->pluck('state', 'learn_students.id') : collect())->union($leaves->mapWithKeys(fn ($id) => [$id => 'a']))->union($held ? $students->mapWithKeys(fn ($s) => [$s->id => MeetRoll::state($held, $s->id)]) : [])]);
         }
         $given = (array) $request->input('state');
         $states = $students->mapWithKeys(fn ($s) => [$s->id => ['state' => is_string($given[$s->id] ?? null) && isset(RollCall::states()[$given[$s->id]]) ? $given[$s->id] : null]]);

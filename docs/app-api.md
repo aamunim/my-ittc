@@ -349,6 +349,7 @@ The LMS is on the college's website (`<site>/learn`, Bangla under `<site>/bn/lea
 - `page: "closed"` or `shut: true`: closed until the fee is paid.
 - 401: sign in again from step 1.
 - A quiz under way (`page: "answer"`) does not say which option is right.
+- `page: "blocks"` (classes on Google Meet, [google-meet.md](google-meet.md)) is drawn as it comes: `blocks` of the kinds `say`, `sum`, `counts`, `rows` and `press`; `again`: ask once more after so many seconds. `POST learn/online` answers `{ "open" }`, Google's own page, which goes to the phone's browser and never to a WebView.
 - New fields may be added at any time. A field is not taken away or given another meaning while an app that reads it is in use.
 
 A teacher has no sign-in to the app, only to the LMS:

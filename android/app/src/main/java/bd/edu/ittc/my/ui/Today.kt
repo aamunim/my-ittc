@@ -69,11 +69,16 @@ internal fun dayName(day: LocalDate): String = when (day.dayOfWeek.value) {
 
 /** The LMS's first page: the lesson to go on with, its parts without a tab of their own, and what waits. */
 @Composable
-internal fun TodayPage(path: String, leaf: Leaf, vm: AppViewModel, lms: Academic) {
+internal fun TodayPage(path: String, leaf: Leaf, s: Place) {
+    val (vm, lms) = s.vm to s.lms
     val today = read(leaf.sheet, Today.serializer()) ?: return Unreadable(path, lms)
     val frame = leaf.sheet!!.frame
     PageBody(path, leaf, lms, top = { OnBar(say("Academic")) }) {
         Spacer(Modifier.height(16.dp))
+        today.ask?.let {
+            Told(it, path, s)
+            Spacer(Modifier.height(12.dp))
+        }
         Continue(today) { lms.go(it) }
         frame.fee?.let { FeeCard(it, vm::showFees) }
         Parts(studentParts(), lms::go)
@@ -191,12 +196,8 @@ internal fun Classes(classes: List<Lecture>, onJoin: (String) -> Unit, onOpen: (
                 Column(Modifier.weight(1f).then(dim)) {
                     Text(one.title, color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp, textDecoration = if (one.off) TextDecoration.LineThrough else null)
                     if (one.sub.isNotEmpty()) Text(one.sub, color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp)
-                    if (one.link != null) {
-                        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onOpen(one.link) }.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(AppIcons.Link, contentDescription = null, Modifier.size(16.dp), tint = c.primary)
-                            Text(if (one.linked) say("Change the class link") else say("Add a class link"), color = c.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
-                        }
-                    }
+                    if (one.link != null) ClassLine(AppIcons.Link, if (one.linked) say("Change the class link") else say("Add a class link")) { onOpen(one.link) }
+                    if (one.live != null) ClassLine(AppIcons.Person, say("Who is in")) { onOpen(one.live) }
                 }
                 // One over the other: beside them the name keeps its room.
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
@@ -216,6 +217,14 @@ internal fun Classes(classes: List<Lecture>, onJoin: (String) -> Unit, onOpen: (
             }
         }
     }
+}
+
+@Composable
+private fun ClassLine(icon: ImageVector, name: String, onOpen: () -> Unit) = Row(
+    Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onOpen).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+) {
+    Icon(icon, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+    Text(name, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
 }
 
 /** A subject and how far the trainee is in it. */

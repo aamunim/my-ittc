@@ -5,6 +5,9 @@ import bd.edu.ittc.my.api.Installment
 import bd.edu.ittc.my.api.Totals
 import bd.edu.ittc.my.api.errorText
 import bd.edu.ittc.my.learn.Academic
+import bd.edu.ittc.my.learn.Blocks
+import bd.edu.ittc.my.learn.Done
+import bd.edu.ittc.my.learn.LearnJson
 import bd.edu.ittc.my.api.ApiException
 import bd.edu.ittc.my.learn.Few
 import bd.edu.ittc.my.learn.Leaf
@@ -429,6 +432,16 @@ class LearnTest {
         assertTrue("&start=750&autoplay=1" in filmPage("abc", 750))
         assertTrue(isDrawn(pathOf(listOf(JsonPrimitive("recording"), JsonPrimitive(7)))!!))
         assertTrue(isDrawn("learn/subjects/3/edit-recording?class=5&day=2027-01-05"))
+    }
+
+    @Test fun `classes on Google Meet`() {
+        listOf("learn/online", "learn/attendance/online/3", "learn/attendance/guest/7", "learn/routine/2/2027-02-01/live").forEach { assertTrue(it, isDrawn(it)) }
+        listOf("learn/online/go", "learn/google").forEach { assertTrue(it, !isDrawn(it)) }
+        val page = LearnJson.decodeFromString(Blocks.serializer(), """{"page":"blocks","title":"Who is in","sub":null,"again":60,"blocks":[
+            {"kind":"counts","items":[{"n":"4","name":"In now"}]},{"kind":"sum","title":"40 of 50 min","tag":"Here","tone":"g","parts":[[0,50.5],[60,40]],"from":"10:05 AM","till":"10:55 AM"},
+            {"kind":"press","text":"End the class","send":"learn/routine/2/2027-02-01/live","sure":"Everyone leaves."},{"kind":"new one"}]}""")
+        assertEquals(listOf(60, "4", 50.5, "Everyone leaves."), listOf(page.again, page.blocks[0].items[0].n, page.blocks[1].parts[0][1], page.blocks[2].sure))
+        assertEquals("https://accounts.google.com/x", LearnJson.decodeFromString(Done.serializer(), """{"open":"https://accounts.google.com/x"}""").open)
     }
 
     @Test fun `a long list grows, and names lead to pages`() {
