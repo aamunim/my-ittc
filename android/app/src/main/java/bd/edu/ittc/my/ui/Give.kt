@@ -304,7 +304,10 @@ private fun Clash(one: Draft, ahead: HeadAhead, people: List<HeadTasks.Whom>, on
 internal fun ProposedPage(desk: HeadDesk, page: HeadPage.Proposed) {
     val got = answer(desk, askVoice(page.id))
     val voice = got.data as? HeadVoice
-    val all = answer(desk, ASK_TASKS).data as? HeadTasks
+    val list = answer(desk, ASK_TASKS)
+    val all = list.data as? HeadTasks
+    // What could not be brought: both are needed here.
+    val lost = (if (voice == null) got.error else null) ?: if (all == null) list.error else null
     val ahead = answer(desk, ASK_AHEAD).data as? HeadAhead
     val busy by desk.busy.collectAsStateWithLifecycle()
     var drafts by rememberSaveable(stateSaver = draftsSaver) { mutableStateOf(null) }
@@ -357,7 +360,7 @@ internal fun ProposedPage(desk: HeadDesk, page: HeadPage.Proposed) {
             return@Column
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Edge, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (asking || ((voice == null || all == null) && got.error == null)) {
+            if (asking || ((voice == null || all == null) && lost == null)) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp)
                     if (asking) Text(say("Making tasks out of your words"), fontWeight = FontWeight.Bold, fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -365,9 +368,18 @@ internal fun ProposedPage(desk: HeadDesk, page: HeadPage.Proposed) {
                 return@Column
             }
             if (voice?.given == true) return@Column Nothing(say("These tasks were given already."))
+            if (lost != null) {
+                ErrorText(lost)
+                MainButton(say("Try again"), {
+                    if (voice == null) desk.load(askVoice(page.id))
+                    if (all == null) desk.load(ASK_TASKS)
+                })
+                if (all != null && drafts == null) QuietButton(say("Write the task myself"), { open = 0 }, Modifier.fillMaxWidth())
+                return@Column
+            }
             if (drafts == null) {
-                ErrorText(problem ?: got.error)
-                if (voice != null) MainButton(say("Try again"), { propose() }, busy = busy, icon = AppIcons.Tasks)
+                ErrorText(problem)
+                MainButton(say("Try again"), { propose() }, busy = busy, icon = AppIcons.Tasks)
                 if (all != null) QuietButton(say("Write the task myself"), { open = 0 }, Modifier.fillMaxWidth())
                 return@Column
             }
