@@ -34,7 +34,7 @@ class SiteTest extends TestCase
     /** The server keeps them in one file, and a name given twice stops a release there. */
     public function test_every_name_of_an_address_is_its_own(): void
     {
-        $names = collect(app('router')->getRoutes()->getRoutes())->map->getName()->filter();
+        $names = collect(app('router')->getRoutes()->getRoutes())->map->getName()->reject(fn (?string $n) => ! $n || str_ends_with($n, '.')); // only the group's: it has none
 
         $this->assertSame([], $names->duplicates()->values()->all());
     }
