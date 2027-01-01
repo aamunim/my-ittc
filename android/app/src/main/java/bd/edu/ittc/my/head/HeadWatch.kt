@@ -91,16 +91,21 @@ class HeadWatch(private val context: Context) {
     /** One at a time: woken while it asks by itself, it would tell twice. */
     @Synchronized
     fun tell(day: HeadDay, at: String) {
-        day.tell?.let { learn(HeadRules(day.hours, it, day.outRules?.tell == true, day.me != null && day.outRules?.ask == true)) }
-        val from = day.tell?.absentAt?.let { tellFrom(it, day.hours) }
-        if (from != null && at >= from && told != day.today) {
-            val names = missingNews(day, at)
-            val shown = names == null || show(
+        day.tell?.let { learn(HeadRules(day.reach ?: day.hours, it, day.outRules?.tell == true, day.me != null && day.outRules?.ask == true)) }
+        if (day.tell?.absentAt != null && told != day.today) {
+            // Each once: some have a later time than the others.
+            val known = prefs.getStringSet(MISSED, null).orEmpty().filter { it.startsWith(day.today) }.toSet()
+            val missed = missingNews(day, at).filter { "${day.today} ${it.id}" !in known }
+            val names = missed.map { it.name }
+            val shown = names.isEmpty() || show(
                 ABSENT,
                 if (names.size == 1) say("{0} is not here yet", names[0]) else say("{0} are not here yet", names.size),
                 if (names.size == 1) say("Staff attendance") else names.take(12).joinToString(", ") + if (names.size > 12) " +${names.size - 12}" else "",
             )
-            if (shown) prefs.edit { putString(TOLD, day.today) }
+            if (shown) prefs.edit {
+                putStringSet(MISSED, known + missed.map { "${day.today} ${it.id}" })
+                if (allMissed(day, at)) putString(TOLD, day.today)
+            }
         }
         // Once each; what was told of earlier days is forgotten.
         val before = prefs.getStringSet(NEWS, null).orEmpty().filter { it.startsWith(day.today) }.toSet()
@@ -139,6 +144,7 @@ class HeadWatch(private val context: Context) {
         const val TOLD = "told"
         const val NEWS = "news"
         const val MINE = "mine"
+        const val MISSED = "missed"
         const val ABSENT = "absent"
         const val CUT = "cut"
     }

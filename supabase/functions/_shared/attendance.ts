@@ -138,6 +138,7 @@ export const ACTIONS: Record<string, Record<string, (v: unknown) => boolean>> = 
   "settings": {},
   "save-hours": { starts: text, late_after: whole, ends: text, weekly_off: days },
   "save-week": { starts: texts(7), ends: texts(7), late_after: whole, weekly_off: days },
+  "save-own-hours": { person: text, starts: texts(7), ends: texts(7), weekly_off: days },
   "save-looks": { once_min: whole, guess: flag },
   "save-tell": { absent_at: text, cut_off: flag, out_min: whole, early: flag, no_out: flag, summary: flag },
   "save-holiday": { from: text, to: text, title: text },

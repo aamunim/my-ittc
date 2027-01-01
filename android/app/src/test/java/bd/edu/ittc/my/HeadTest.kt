@@ -44,6 +44,7 @@ import bd.edu.ittc.my.head.outsSheet
 import bd.edu.ittc.my.head.whyOf
 import bd.edu.ittc.my.head.body
 import bd.edu.ittc.my.head.excel
+import bd.edu.ittc.my.head.allMissed
 import bd.edu.ittc.my.head.missingNews
 import bd.edu.ittc.my.head.ASK_MINE
 import bd.edu.ittc.my.head.HeadMine
@@ -391,17 +392,32 @@ class HeadTest {
         assertEquals(listOf(false, false, true, false, true), listOf("10:30", "14:09", "14:10", "17:30", "18:10").map { worthAsking(rules, LocalDateTime.parse("2027-01-01T$it"), if (it > "17") "2027-01-01" else null) })
         assertTrue(worthAsking(rules, LocalDateTime.parse("2026-12-30T10:15"), null))
         val day = HeadDay("2027-01-01", "2027-01-01", hours = short.on(5), tell = Tell("10:15"), people = listOf(HeadDay.Row("a", "Sample One", status = "waiting")))
-        assertNull(missingNews(day, "14:09"))
-        assertEquals(listOf("Sample One"), missingNews(day, "14:10"))
+        assertTrue(missingNews(day, "14:09").isEmpty())
+        assertEquals(listOf("Sample One"), missingNews(day, "14:10").map { it.name })
     }
 
     @Test fun `who is missing is told by name, but not early nor on a holiday`() {
         val all = HeadDay("2026-12-29", "2026-12-29", tell = Tell("10:15"), people = listOf(HeadDay.Row("a", "Sample One", status = "waiting"), HeadDay.Row("b", "Sample Two", status = "on_time")))
-        assertEquals(listOf("Sample One"), missingNews(all, "10:20"))
-        assertNull(missingNews(all, "10:00"))
-        assertNull(missingNews(all.copy(offWhy = "Weekly holiday"), "10:20"))
-        assertNull(missingNews(all.copy(tell = Tell(null)), "10:20"))
-        assertNull(missingNews(all.copy(people = all.people.drop(1)), "10:20"))
+        assertEquals(listOf("Sample One"), missingNews(all, "10:20").map { it.name })
+        assertTrue(missingNews(all, "10:00").isEmpty())
+        assertTrue(missingNews(all.copy(offWhy = "Weekly holiday"), "10:20").isEmpty())
+        assertTrue(missingNews(all.copy(tell = Tell(null)), "10:20").isEmpty())
+        assertTrue(missingNews(all.copy(people = all.people.drop(1)), "10:20").isEmpty())
+    }
+
+    @Test fun `who has a time of their own is missed by it`() {
+        val json = Json { ignoreUnknownKeys = true }
+        val all = json.decodeFromString(HeadDay.serializer(), """{"day":"2026-12-29","today":"2026-12-29","now":"10:30","hours":{"starts":"09:00","late_after":10,"ends":"17:00"},"reach":{"starts":"07:00","late_after":10,"ends":"20:00","weekly_off":[]},"tell":{"absent_at":"10:15","out_min":30,"summary":true},
+            "people":[{"id":"a","name":"Sample One","status":"waiting","starts":"09:00","ends":"17:00"},{"id":"b","name":"Sample Two","status":"waiting","starts":"14:00","ends":"20:00"},{"id":"c","name":"Sample Three","status":"on_time","came":"06:58","state":"out","out_since":"14:00","starts":"07:00","ends":"15:00"}]}""")
+        assertEquals(listOf(listOf("a"), listOf("a"), listOf("a", "b")), listOf("10:15", "14:09", "14:10").map { at -> missingNews(all, at).map { it.id } })
+        assertEquals(listOf(false, true), listOf(allMissed(all, "14:09"), allMissed(all, "14:10")))
+        assertEquals(listOf(false, true, false), all.people.map { all.early(it) })
+        assertEquals(listOf("out c 14:00"), inOutNews(all, "14:40").map { it.key })
+        assertTrue(inOutNews(all, "15:10").isEmpty())
+        assertNull(summaryNews(all, "17:30"))
+        assertEquals("1 of 3 came today", summaryNews(all, "20:10")!!.title)
+        val rules = HeadRules(all.reach!!, all.tell!!)
+        assertEquals(listOf(false, true, true), listOf("06:50", "10:20", "19:50").map { worthAsking(rules, LocalDateTime.parse("2026-12-29T$it"), null) })
     }
 
     @Test fun `who is out too long, who left early and who had no leaving are told`() {
@@ -434,9 +450,9 @@ class HeadTest {
         assertEquals(listOf("out b 11:00"), inOutNews(all, "12:00").map { it.key })
         assertEquals(listOf("out 2026-12-29 11:00", "late 2026-12-29 10:00"), outingNews(all.today, all.myOutings).map { it.key })
         assertEquals("You went out at 11:00 AM", outingNews(all.today, all.myOutings).first().title)
-        assertEquals(listOf("Sample Three"), missingNews(all, "12:00"))
+        assertEquals(listOf("Sample Three"), missingNews(all, "12:00").map { it.name })
         val waiting = all.copy(people = all.people.map { it.copy(status = "waiting", state = null, came = null) })
-        assertNull(missingNews(waiting.copy(people = waiting.people.take(1)), "12:00"))
+        assertTrue(missingNews(waiting.copy(people = waiting.people.take(1)), "12:00").isEmpty())
         assertEquals("2 of 3 came today" to "Not here: Sample Three\nNot left yet: Sample Two", summaryNews(all, "17:10")!!.let { it.title to it.text })
         assertEquals(all.copy(me = null), all.copy(me = null).others())
         val rules = HeadRules(Hours("09:00", 10, "17:00", listOf(5)), Tell(), self = true)

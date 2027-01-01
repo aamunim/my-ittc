@@ -1,13 +1,16 @@
 // A question of the principal, answered from the records (attendance_facts). The model puts them into
 // words; the people it speaks of come back with their own numbers beside it. Tested in asking_test.ts.
 
+type Day = { starts: string; ends: string };
 type Sum = { days: number; on_time: number; late: number; absent: number; leave: number; duty: number; late_min: number; inside_min: number; outs: number };
 export type Facts = {
   now: string; off_why: string | null; month: string; before: string;
-  hours: { starts: string; late_after: number; ends: string; days?: { starts: string; ends: string }[] };
+  hours: Day & { late_after: number; days?: Day[] };
   ahead: { off: { day: string; title: string }[]; away: { person: string; day: string; kind: string }[] };
   people: {
     id: string; name: string; post: string; casual_left: number | null;
+    // Only of whoever has an office time of their own.
+    hours?: Day & { weekly_off: number[]; days?: Day[] } | null;
     today: { status: string; came: string | null; went: string | null; late_min: number | null; out_since: string | null } | null;
     month: Sum | null; before: Sum | null; days: Record<string, string>;
     tasks: { title: string; due: string; state: string; sent: string | null }[];
@@ -17,7 +20,7 @@ export type Answer = { answer: string; people: { id: string; name: string; month
 
 // Said only when the days differ.
 const NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const week = (days: { starts: string; ends: string }[] = []) =>
+const week = (days: Day[] = []) =>
   new Set(days.map((d) => `${d.starts} ${d.ends}`)).size > 1 ? ` (by weekday: ${days.map((d, i) => `${NAMES[i]} ${d.starts} to ${d.ends}`).join(", ")})` : "";
 
 export const ASK_SCHEMA = {
@@ -51,6 +54,7 @@ export function askText(f: Facts, question: string): string {
     return [
       `${i + 1}. ${p.name}${p.post ? `, ${p.post}` : ""}`,
       `   today: ${t === null ? "not on the list" : [t.status, t.came && `came ${t.came}`, t.late_min && `${t.late_min} min late`, t.out_since && `out since ${t.out_since}`, t.went && `left ${t.went}`].filter((x) => x).join(", ")}`,
+      ...(p.hours ? [`   own office hours today ${p.hours.starts} to ${p.hours.ends}${week(p.hours.days)}; weekly days off: ${p.hours.weekly_off.map((d) => NAMES[d]).join(", ") || "none"}`] : []),
       `   this month: ${sum(p.month)}`,
       `   last month: ${sum(p.before)}`,
       ...(Object.keys(p.days).length > 0 ? [`   days before today: ${Object.keys(p.days).sort().map((d) => `${d.slice(5)} ${p.days[d]}`).join(", ")}`] : []),

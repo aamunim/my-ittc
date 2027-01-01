@@ -69,6 +69,8 @@ Deno.test("what the app may ask", () => {
   assertEquals(actionArgs("save-week", { starts: seven, ends: seven, late_after: 10, weekly_off: [5] }),
     { p_starts: seven, p_ends: seven, p_late_after: 10, p_weekly_off: [5] });
   assertEquals(actionArgs("save-week", { starts: [...seven, "09:00"] }), null);
+  assertEquals(actionArgs("save-own-hours", { person: "a", starts: seven, ends: seven, weekly_off: [] }), { p_person: "a", p_starts: seven, p_ends: seven, p_weekly_off: [] });
+  assertEquals(actionArgs("save-own-hours", { person: "a", starts: null, ends: null, weekly_off: null }), { p_person: "a", p_starts: null, p_ends: null, p_weekly_off: null });
   assertEquals(actionArgs("save-tell", { cut_off: "yes" }), null);
   assertEquals(actionArgs("save-tell", { absent_at: "10:15", cut_off: true }),
     { p_absent_at: "10:15", p_cut_off: true, p_out_min: null, p_early: null, p_no_out: null, p_summary: null });
