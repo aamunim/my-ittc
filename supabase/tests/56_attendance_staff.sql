@@ -25,7 +25,7 @@ select tests.throws($$select public.attendance_save_person(pg_temp.id('S1'), 'S1
 select tests.throws($$select public.attendance_save_person(pg_temp.id('S1'), 'S1', '', null, 's1')$$, 'phone_needed', 'the sign-in needs its number');
 select public.attendance_save_person(pg_temp.id('S1'), 'S1', '', '01700000009', 's1');
 select tests.eq((select x -> 'sign_in' ->> 'must_change' from jsonb_array_elements(public.attendance_settings() -> 'people') x where x ->> 'name' = 'S1'), 'true', 'the list says who has one');
-select tests.throws($$select public.attendance_my_day()$$, 'not_principal', 'the principal is not one of the staff');
+select tests.throws($$select public.attendance_my_day()$$, 'not_found', 'the principal has not said who of the staff they are');
 select tests.logout();
 
 -- Signing in: five wrong ones lock it.

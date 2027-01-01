@@ -30,6 +30,9 @@ import bd.edu.ittc.my.head.askDay
 import bd.edu.ittc.my.head.askLeave
 import bd.edu.ittc.my.head.askMyTask
 import bd.edu.ittc.my.head.monthSheet
+import bd.edu.ittc.my.head.outingNews
+import bd.edu.ittc.my.head.madeName
+import bd.edu.ittc.my.head.ownWhat
 import bd.edu.ittc.my.head.onLeave
 import bd.edu.ittc.my.head.HeadOutMonth
 import bd.edu.ittc.my.head.OutRules
@@ -420,6 +423,38 @@ class HeadTest {
         assertTrue(worthAsking(rules, LocalDateTime.parse("2026-12-29T17:15"), null))
         assertFalse(worthAsking(rules, LocalDateTime.parse("2026-12-29T17:21"), null))
         assertFalse(worthAsking(rules, LocalDateTime.parse("2026-12-29T08:59"), null))
+    }
+
+    @Test fun `the principal is asked why they went out, and not told of themselves`() {
+        val json = Json { ignoreUnknownKeys = true }
+        val all = json.decodeFromString(HeadDay.serializer(), """{"day":"2026-12-29","today":"2026-12-29","me":"a","now":"12:00","tell":{"absent_at":"10:15","out_min":45,"early":true,"summary":true},"out_rules":{"ask":true,"tell":true},
+            "people":[{"id":"a","name":"Sample Principal","status":"on_time","came":"08:50","state":"out","out_since":"11:00"},{"id":"b","name":"Sample Two","status":"on_time","came":"08:55","state":"out","out_since":"11:00"},{"id":"c","name":"Sample Three","status":"waiting"}],
+            "outings":[{"person":"a","out":"11:00","min":60,"needs":"why"},{"person":"a","out":"10:00","back":"10:40","until":"10:20","reason":"Bank","late_min":20,"needs":"late"},{"person":"b","out":"11:00","min":60,"needs":"why"}]}""")
+        assertEquals("Sample Principal", all.own?.name)
+        assertEquals(listOf("out b 11:00"), inOutNews(all, "12:00").map { it.key })
+        assertEquals(listOf("out 2026-12-29 11:00", "late 2026-12-29 10:00"), outingNews(all.today, all.myOutings).map { it.key })
+        assertEquals("You went out at 11:00 AM", outingNews(all.today, all.myOutings).first().title)
+        assertEquals(listOf("Sample Three"), missingNews(all, "12:00"))
+        val waiting = all.copy(people = all.people.map { it.copy(status = "waiting", state = null, came = null) })
+        assertNull(missingNews(waiting.copy(people = waiting.people.take(1)), "12:00"))
+        assertEquals("2 of 3 came today" to "Not here: Sample Three\nNot left yet: Sample Two", summaryNews(all, "17:10")!!.let { it.title to it.text })
+        assertEquals(all.copy(me = null), all.copy(me = null).others())
+        val rules = HeadRules(Hours("09:00", 10, "17:00", listOf(5)), Tell(), self = true)
+        assertTrue(worthAsking(rules, LocalDateTime.parse("2026-12-29T12:00"), null))
+        assertFalse(worthAsking(rules, LocalDateTime.parse("2026-12-29T18:00"), null))
+        assertFalse(worthAsking(rules.copy(self = false), LocalDateTime.parse("2026-12-29T12:00"), null))
+    }
+
+    @Test fun `what the principal set for themselves is in the report`() {
+        val json = Json { ignoreUnknownKeys = true }
+        val month = json.decodeFromString(HeadMonth.serializer(), """{"month":"2026-12-01","to":"2026-12-29","today":"2026-12-29","people":[{"id":"a","name":"Sample Principal"}],"self":[
+            {"name":"Sample Principal","from":"2026-12-07","to":"2026-12-09","what":"leave","leave_kind":"medical","at":null,"button":null,"why":"Fever"},{"name":"Sample Principal","from":"2026-12-10","to":"2026-12-10","what":"time","at":"17:10","button":"out","why":"Forgot"},
+            {"name":"Sample Principal","from":"2026-12-11","to":"2026-12-11","what":"not_out","at":"11:20","why":"Only looked"},{"name":"Sample Principal","from":"2026-12-12","to":"2026-12-12","what":"present","why":"Device off"}]}""")
+        assertEquals(listOf("Medical leave", "A time added: 5:10 PM, Check Out", "Did not go out at 11:20 AM", "The times of the day"), month.self.map { ownWhat(it) })
+        assertEquals("By themselves", madeName("principal", "out", self = true))
+        fun texts(of: HeadMonth) = ZipInputStream(monthSheet(of, HeadTimes("2026-12-01"), HeadLeaves(2026, "2026-12-29")).inputStream()).use { zip -> generateSequence { zip.nextEntry }.map { zip.readBytes().decodeToString() }.toList().joinToString("") }
+        assertTrue("By themselves" in texts(month) && "2026-12-07 to 2026-12-09" in texts(month) && "Only looked" in texts(month))
+        assertFalse("By themselves" in texts(month.copy(self = emptyList())))
     }
 
     @Test fun `the day in short, once and only after the office`() {

@@ -29,8 +29,8 @@ sealed interface HeadPage {
     data class Day(val id: String, val name: String, val day: String) : HeadPage
     /** A time that was missed, or ([at] given) what a record was. */
     data class Time(val id: String, val name: String, val day: String, val at: String? = null, val button: String? = null, val added: Long? = null) : HeadPage
-    /** Days of leave or outside duty, from [day]. */
-    data class Correct(val id: String, val name: String, val day: String, val leaveOnly: Boolean = false) : HeadPage
+    /** Days of leave or outside duty, from [day]. [self]: the principal's own. */
+    data class Correct(val id: String, val name: String, val day: String, val leaveOnly: Boolean = false, val self: Boolean = false) : HeadPage
     /** What is left of everyone's leave; [year] null: this one. */
     data class Leave(val year: Int? = null) : HeadPage
     data class OneLeave(val id: String, val name: String, val year: Int) : HeadPage
@@ -63,6 +63,10 @@ sealed interface HeadPage {
     data object Week : HeadPage
     data object Holidays : HeadPage
     data object People : HeadPage
+    /** The principal says who of the staff they are. */
+    data object Me : HeadPage
+    /** The principal's own day, going out and leave. */
+    data object Self : HeadPage
     /** Someone on the list, or a new one ([id] null). */
     data class Edit(val id: String? = null, val name: String = "", val post: String = "", val phone: String = "", val deviceNo: String = "") : HeadPage
     data object Password : HeadPage
@@ -205,8 +209,8 @@ class HeadDesk(
                 put(ask.key) { Got(data) }
                 when (data) {
                     is HeadWork -> _ticks.update { all -> all - data.list.map { it.id }.filter { id -> all[id]?.let { it.no <= known } == true }.toSet() }
-                    is HeadDay -> if (data.day == data.today && data.tell != null) learn(HeadRules(data.hours, data.tell, data.outRules?.tell == true))
-                    is HeadSettings -> if (data.tell != null) learn(HeadRules(data.hours, data.tell, data.outRules?.tell == true))
+                    is HeadDay -> if (data.day == data.today && data.tell != null) learn(HeadRules(data.hours, data.tell, data.outRules?.tell == true, data.me != null && data.outRules?.ask == true))
+                    is HeadSettings -> if (data.tell != null) learn(HeadRules(data.hours, data.tell, data.outRules?.tell == true, data.me != null && data.outRules?.ask == true))
                 }
             }
         }

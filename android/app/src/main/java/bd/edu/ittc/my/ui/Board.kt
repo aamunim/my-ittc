@@ -133,12 +133,13 @@ internal fun Board(day: HeadDay, about: (HeadDay.Row) -> String, onOpen: (HeadDa
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     line.forEach { one ->
                         val fill = fillOf(one)
-                        Box(Modifier.size(11.dp).clip(RoundedCornerShape(3.dp)).then(if (fill == null) Modifier.border(1.5.dp, c.error, RoundedCornerShape(3.dp)) else Modifier.background(fill.ground)))
+                        Box(Modifier.size(11.dp).clip(RoundedCornerShape(3.dp)).then(if (fill == null) Modifier.border(1.5.dp, c.error, RoundedCornerShape(3.dp)) else Modifier.background(fill.ground)).then(if (one.id == day.me) Modifier.border(2.dp, c.onSurface, RoundedCornerShape(3.dp)) else Modifier))
                     }
                 }
             }
         } else {
-            people.asReversed().forEach { one -> Face(one, Modifier.widthIn(max = 38.dp).fillMaxWidth().aspectRatio(1f).clickable(role = Role.Button) { onOpen(one) }.semantics { contentDescription = about(one) }, 13) }
+            // The principal's own has an edge.
+            people.asReversed().forEach { one -> Face(one, Modifier.widthIn(max = 38.dp).fillMaxWidth().aspectRatio(1f).then(if (one.id == day.me) Modifier.border(3.dp, c.onSurface, RoundedCornerShape(13.dp)) else Modifier).clickable(role = Role.Button) { onOpen(one) }.semantics { contentDescription = about(one) }, 13) }
         }
     }
     val dash = c.outline

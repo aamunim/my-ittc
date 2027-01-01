@@ -145,6 +145,7 @@ export const ACTIONS: Record<string, Record<string, (v: unknown) => boolean>> = 
   "remove-person": { id: text },
   "take-sign-in": { person: text },
   "save-web": { person: text, email: text },
+  "save-me": { person: text },
   "tasks": {},
   "task": { id: whole },
   "give-task": { people: texts(200), title: text, things: texts(20), due: text, photo: flag, weekly: flag },

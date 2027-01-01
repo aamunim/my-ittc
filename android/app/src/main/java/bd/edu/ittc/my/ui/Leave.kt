@@ -275,7 +275,7 @@ internal fun Meter(quota: Quota, kind: String) {
 // Leave, or outside duty.
 
 @Composable
-internal fun CorrectPage(desk: HeadDesk, page: HeadPage.Correct) = DaysPage(desk, if (page.leaveOnly) say("Give leave") else say("Leave or duty"), page.name, page.id, page.day, !page.leaveOnly)
+internal fun CorrectPage(desk: HeadDesk, page: HeadPage.Correct) = DaysPage(desk, if (page.self) say("Give myself leave") else if (page.leaveOnly) say("Give leave") else say("Leave or duty"), page.name, page.id, page.day, !page.leaveOnly, page.self)
 
 /** One of the staff asks for leave. */
 @Composable
@@ -283,7 +283,7 @@ internal fun AskLeavePage(desk: HeadDesk, page: HeadPage.AskLeave) = DaysPage(de
 
 /** Days, their kind and why. [id] null: one's own, to be asked for. */
 @Composable
-private fun DaysPage(desk: HeadDesk, title: String, name: String?, id: String?, day: String, dutyToo: Boolean) {
+private fun DaysPage(desk: HeadDesk, title: String, name: String?, id: String?, day: String, dutyToo: Boolean, self: Boolean = false) {
     val busy by desk.busy.collectAsStateWithLifecycle()
     var kind by rememberSaveable { mutableStateOf("casual") }
     var from by rememberSaveable { mutableStateOf(day) }
@@ -316,13 +316,14 @@ private fun DaysPage(desk: HeadDesk, title: String, name: String?, id: String?, 
             }
             if (!duty) Counted(desk, id, from, to, kind)
             Words(say("Why"), why, { why = it }, most = 200, single = true)
+            if (self) Text(say("It counts at once, nobody has to allow it. The month's report says: by themselves."), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, lineHeight = 19.sp)
             ErrorText(problem)
             if (id == null) MainButton(say("Send to the principal"), {
                 problem = if (why.isBlank()) say("Write why.") else null
                 if (problem == null) desk.send("my-ask", body("from" to from, "to" to to, "leave_kind" to kind, "why" to why.trim()), { problem = it }, desk::back)
             }, busy = busy, icon = AppIcons.Check) else MainButton(say("Save"), {
-                problem = null
-                desk.send(
+                problem = if (why.isBlank()) say("Write why.") else null
+                if (problem == null) desk.send(
                     "mark",
                     body("person" to id, "from" to from, "to" to to, "kind" to if (duty) "duty" else "leave", "came" to null, "went" to null, "why" to why.trim(), "leave_kind" to kind.takeIf { !duty }),
                     { problem = it }, desk::back,
