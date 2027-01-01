@@ -436,7 +436,7 @@ class LearnTest {
     }
 
     @Test fun `classes on Google Meet`() {
-        listOf("learn/online", "learn/attendance/online/3", "learn/attendance/guest/7", "learn/routine/2/2027-02-01/live").forEach { assertTrue(it, isDrawn(it)) }
+        listOf("learn/online", "learn/attendance/online/3", "learn/attendance/guest/7", "learn/routine/2/2027-02-01/live", "learn/move/5/2027-02-01", "learn/held/3").forEach { assertTrue(it, isDrawn(it)) }
         listOf("learn/online/go", "learn/google").forEach { assertTrue(it, !isDrawn(it)) }
         val page = LearnJson.decodeFromString(Blocks.serializer(), """{"page":"blocks","title":"Who is in","sub":null,"again":60,"blocks":[
             {"kind":"counts","items":[{"n":"4","name":"In now"}]},{"kind":"sum","title":"40 of 50 min","tag":"Here","tone":"g","parts":[[0,50.5],[60,40]],"from":"10:05 AM","till":"10:55 AM"},
@@ -524,6 +524,23 @@ class LearnTest {
         vm.showPage(Page.Learn)
         vm.showFees()
         assertEquals(Page.Fees, (vm.screen.value as Screen.Home).page)
+    }
+
+    @Test fun `the website is told where to wake this phone, once it is known`() = runBlocking {
+        val told = java.util.concurrent.CopyOnWriteArrayList<String?>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                told += request.headers["X-Phone"]
+                return MockResponse(body = """{"open":false}""")
+            }
+        }
+        var phone: String? = null
+        val client = LearnClient(server.url("/web").toString(), phone = { phone })
+        client.enter("t", "s1")
+        phone = "token"
+        client.enter("t", "s1")
+        client.news("s=1", null, false, "MyIttcApp/0")
+        assertEquals(listOf(null, "token", "token"), told.toList())
     }
 
     @Test fun `a closed LMS is not in the menu`() = runBlocking {

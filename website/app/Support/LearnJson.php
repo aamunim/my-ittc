@@ -362,11 +362,13 @@ class LearnJson
         $to = match ($n->data['go'][0]) {
             'notice' => ['to' => 'learn/notices/'.$n->data['go'][1]],
             'call' => ['to' => 'learn/attendance/'.$n->data['go'][1].'/'.$n->data['go'][2]],
+            'routine' => isset($n->data['go']['from']) ? ['to' => 'learn/routine?from='.$n->data['go']['from']] : [],
+            'held' => ['to' => 'learn/held/'.$n->data['go'][1]],
             'teaching', 'questions', 'online' => ['to' => 'learn/'.$n->data['go'][0]],
             default => [],
         };
 
-        return $to + ['icon' => $n->icon(), 'new' => ! $n->read_at] + static::row($n->data['go'] + [null, null], $n->words(), Local::shortDate($n->created_at).', '.Local::digits($n->created_at->format('g:i A')));
+        return $to + ['icon' => $n->icon(), 'new' => ! $n->read_at] + static::row([$n->data['go'][0], $n->data['go'][1] ?? null], $n->words(), Local::shortDate($n->created_at).', '.Local::digits($n->created_at->format('g:i A')));
     }
 
     protected static function pageAttendance(array $d): array
@@ -509,8 +511,15 @@ class LearnJson
             $state = $came[$c->id] ?? null;
 
             return ['title' => $c->subject->t('name'), 'colour' => static::colour($c->subject), 'from' => ClassTime::time($c->starts_at), 'to' => ClassTime::time($c->ends_at),
-                'sub' => collect([$c->takenBy(), $c->place(), $c->off?->why, $at->in])->filter()->join(', '), 'off' => (bool) $c->off, 'now' => $at->now, 'past' => $at->past, 'join' => $at->join,
-                'tag' => $c->off ? __('Cancelled') : ($at->now ? __('Now') : ($state ? RollCall::names()[$state] : null)), 'tone' => $c->off || $state === 'a' ? 'r' : ($at->now ? 'y' : 'g')];
+                'sub' => collect([$c->cameFrom(), $c->takenBy(), $c->place(), $c->off?->why, $at->in])->filter()->join(', '), 'off' => (bool) $c->off, 'now' => $at->now, 'past' => $at->past, 'join' => $at->join, 'was' => $c->wasAt(),
+                ...array_combine(['tag', 'tone'], match (true) {
+                    $c->isGone() => [$c->move->to_day ? __('Moved') : __('Waits'), 'y'],
+                    (bool) $c->off => [__('Cancelled'), 'r'],
+                    $at->now => [__('Now'), 'y'],
+                    (bool) $state => [RollCall::names()[$state], $state === 'a' ? 'r' : 'g'],
+                    (bool) $c->move => [__('Moved'), 'b'],
+                    default => [null, 'g'],
+                })];
         });
     }
 

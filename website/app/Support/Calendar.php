@@ -74,7 +74,8 @@ class Calendar
         return $found;
     }
 
-    private static function shared(ClassTime $one, ClassTime $two): ?string
+    /** What both need: a teacher, a batch or a room; null: nothing. */
+    public static function shared(ClassTime $one, ClassTime $two): ?string
     {
         // A subject with two teachers may send either.
         $teacher = fn (ClassTime $c) => $c->takers()->count() === 1 ? $c->takers()->first() : null;

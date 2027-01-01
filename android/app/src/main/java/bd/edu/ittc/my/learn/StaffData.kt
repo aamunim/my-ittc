@@ -11,6 +11,8 @@ data class Desk(
     val name: String = "",
     /** Something to do first: to connect Google. */
     val ask: Block? = null,
+    /** All there is to ask: also which class it was that was held on another day. From an older website only [ask]. */
+    val asks: List<Block> = emptyList(),
     /** Classes can be held on Google Meet with links made here. */
     val google: Boolean = false,
     val papers: Few = Few(),
@@ -19,6 +21,8 @@ data class Desk(
     /** Classes whose recording this one can add. */
     val recordings: List<Line> = emptyList(),
     val classes: List<Lecture> = emptyList(),
+    /** The next ones after today. */
+    val ahead: List<Lecture> = emptyList(),
     val subjects: List<Course> = emptyList(),
 ) {
     @Serializable

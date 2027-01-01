@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Learn;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Staff\Learn\RoutineController;
 use App\Models\Learn\Attempt;
+use App\Models\Learn\ClassMove;
 use App\Models\Learn\ClassTime;
 use App\Models\Learn\GoogleAccount;
 use App\Models\Learn\Holiday;
@@ -12,6 +13,7 @@ use App\Models\Learn\Lesson;
 use App\Models\Learn\Login;
 use App\Models\Learn\Material;
 use App\Models\Learn\Meet;
+use App\Models\Learn\MeetFind;
 use App\Models\Learn\Notice;
 use App\Models\Learn\Paper;
 use App\Models\Learn\Progress;
@@ -25,6 +27,7 @@ use App\Models\Learn\Task;
 use App\Models\Learn\Teacher;
 use App\Support\AppApi;
 use App\Support\Calendar;
+use App\Support\ClassMoves;
 use App\Support\Google;
 use App\Support\GoogleEnded;
 use App\Support\Learn;
@@ -43,8 +46,10 @@ class TodayController extends Controller
     {
         $me = Learn::me();
         $subjects = Subject::of($me)->with('teachers')->withCount(['lessons' => fn ($q) => $q->open()])->get();
-        $classes = ClassTime::days($me->isTeacher() ? $me : ClassTime::of($me), today(), 1)->first();
+        $days = ClassTime::days($me->isTeacher() ? $me : ClassTime::of($me), today(), $me->isTeacher() ? 8 : 1);
+        $classes = $days->first();
         if ($me->isTeacher()) {
+            ClassMoves::mark($days);
             $open = Question::of($me)->doesntHave('answers')->latest('id');
             $papers = Paper::seenBy($me)->where('state', 'sent')->orderBy('sent_at')->orderBy('id');
             // The classes of today that have begun and whose roll is not called.
@@ -54,7 +59,8 @@ class TodayController extends Controller
             $waits = fn ($c) => ($rooms[$c->link] ?? null)?->is_auto && now()->subMinutes(15)->format('H:i') < $c->ends_at;
             $rolls = $classes->filter(fn ($c) => ! $c->off && $c->starts_at <= now()->format('H:i') && ! $called->contains($c->id) && ! $waits($c))->values();
 
-            return view('learn.teacher.today', ['ask' => $this->askGoogle($me, $classes), 'missing' => Learn::teachersAdd() ? Recording::missing($me)->whereIn('subject_id', $subjects->modelKeys())->values() : collect(), 'subjects' => $subjects, 'classes' => $classes, 'rolls' => $rolls, 'count' => $papers->count(), 'papers' => $papers->with('student', 'task')->limit(4)->get(),
+            return view('learn.teacher.today', ['later' => $this->undecided($me), 'finds' => MeetFind::of($me)->whereNull('answer')->with('meet')->get(),
+                'ahead' => $days->skip(1)->flatMap(fn ($of, $date) => $of->reject(fn ($c) => $c->off)->each(fn ($c) => $c->on = $date))->take(3)->values(), 'ask' => $this->askGoogle($me, $classes), 'missing' => Learn::teachersAdd() ? Recording::missing($me)->whereIn('subject_id', $subjects->modelKeys())->values() : collect(), 'subjects' => $subjects, 'classes' => $classes, 'rolls' => $rolls, 'count' => $papers->count(), 'papers' => $papers->with('student', 'task')->limit(4)->get(),
                 'questions' => $open->limit(3)->get(), 'asked' => $open->toBase()->getCountForPagination()]);
         }
 
@@ -96,13 +102,21 @@ class TodayController extends Controller
         return array_map(fn ($i) => [$day = $from->addDays($i), $days->has($day->toDateString())], range(0, 6));
     }
 
+    /** The teacher's classes that are put off and have no new day yet. */
+    private function undecided(Teacher $me): Collection
+    {
+        return ClassMove::whereNull('to_day')->whereDate('day', '>=', today()->subDays(ClassMoves::BACK))->orderBy('day')->get()
+            ->map(fn ($m) => ($c = ClassMoves::find($m->class_id, $m->day->toDateString(), $me)) && ClassMoves::canMove($c, $m->day->toDateString()) ? $c : null)->filter()->values();
+    }
+
     public function routine(Request $request): View
     {
         $from = RoutineController::week($request->query('from'));
 
         $me = Learn::me();
+        $days = ClassTime::days($me->isTeacher() ? $me : ClassTime::of($me), $from, 7);
 
-        return view('learn.routine', ['from' => $from, 'days' => ClassTime::days($me->isTeacher() ? $me : ClassTime::of($me), $from, 7), 'holidays' => Holiday::between(today(), today()->addDays(60))->get()]);
+        return view('learn.routine', ['from' => $from, 'days' => $me->isTeacher() ? ClassMoves::mark($days) : $days, 'holidays' => Holiday::between(today(), today()->addDays(60))->get()]);
     }
 
     /** A teacher's own link for a class of the routine: of every week, or of this day only. */

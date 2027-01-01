@@ -271,7 +271,7 @@ class Panel
             $page('done', __('Attendance'), 'attendance', ['call', 'leave'], __('Classroom')),
             $page('page', __('Attendance register'), 'register'),
             $page('pulse', __('Practice Teaching'), 'schools', ['school', 'schools.give', 'folios']),
-            $page('calendar', __('Routine'), 'routine', ['class', 'holiday', 'routine.print']),
+            $page('calendar', __('Routine'), 'routine', ['class', 'holiday', 'routine.print', 'moves']),
             $page('tune', __('LMS settings'), 'settings', [], __('Settings')),
             $page('clock', __('Who changed what'), 'log'),
             $page('bin', __('Trash'), 'bin'),

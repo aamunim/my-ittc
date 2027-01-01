@@ -67,6 +67,14 @@ class Local
         return collect($parts)->filter()->map(fn ($n, $of) => __($of, ['n' => self::digits($n)]))->join(' ') ?: __(':n s', ['n' => self::digits($s)]);
     }
 
+    /** "Sun" */
+    public static function weekday(CarbonInterface $day): string
+    {
+        $name = Learn::day($day);
+
+        return self::bangla() ? str_replace('বার', '', $name) : mb_substr($name, 0, 3);
+    }
+
     public static function shortDate(CarbonInterface $date): string
     {
         return self::digits($date->day).' '.(self::bangla() ? self::MONTHS[$date->month - 1] : $date->format('F'));

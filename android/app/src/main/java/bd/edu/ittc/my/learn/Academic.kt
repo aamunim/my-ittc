@@ -67,6 +67,8 @@ private val DRAWN = listOf(
     Regex("learn/attendance/\\d+/[\\d-]+"),
     Regex("learn/attendance/guest/\\d+"),
     Regex("learn/routine/\\d+/[\\d-]+(/live)?"),
+    Regex("learn/move/\\d+/[\\d-]+"),
+    Regex("learn/held/\\d+"),
     Regex("learn/teaching/observe/\\d+(/\\d+)?"),
     // The teachers' repository, beside the LMS.
     Regex("teachers"),

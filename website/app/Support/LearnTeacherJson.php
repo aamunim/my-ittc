@@ -3,11 +3,13 @@
 namespace App\Support;
 
 use App\Models\Learn\BankQuestion;
+use App\Models\Learn\ClassMove;
 use App\Models\Learn\ClassTime;
 use App\Models\Learn\File;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Material;
 use App\Models\Learn\MeetDay;
+use App\Models\Learn\MeetFind;
 use App\Models\Learn\Paper;
 use App\Models\Learn\Quiz;
 use App\Models\Learn\Recording;
@@ -16,6 +18,7 @@ use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Task;
 use App\Models\Learn\Taught;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -30,9 +33,11 @@ class LearnTeacherJson extends LearnJson
     protected static function pageToday(array $d): array
     {
         $roll = $d['rolls']->first();
+        $asks = self::asks($d);
 
         return [
-            'name' => Learn::me()->called(), 'ask' => $d['ask'], 'google' => Google::ready(),
+            // "ask" is the first of them, for apps that know only one.
+            'name' => Learn::me()->called(), 'ask' => $asks[0] ?? null, 'asks' => $asks, 'google' => Google::ready(),
             'papers' => ['count' => $d['count'], 'rows' => self::list($d['papers'], function (Paper $p) {
                 $days = (int) $p->sent_at->startOfDay()->diffInDays(today());
 
@@ -45,7 +50,43 @@ class LearnTeacherJson extends LearnJson
             ] : null],
             'recordings' => self::list($d['missing']->take(4), fn ($c) => self::missing($c, true, true)),
             'classes' => self::classes($d['classes'], today()->toDateString()),
+            'ahead' => self::list($d['ahead'], fn ($c) => ['sub' => collect([ClassMove::dayName(CarbonImmutable::parse($c->on)), ($one = self::classes(collect([$c]), $c->on)[0])['sub']])->filter()->join(', ')] + $one),
             'subjects' => self::list($d['subjects'], fn ($s) => self::subject($s, null)),
+        ];
+    }
+
+    /** What the teacher is asked on the first page: to connect Google, which class it was that was held on another day, and the day of those without one. */
+    private static function asks(array $d): array
+    {
+        return [...$d['ask'] ? [$d['ask']] : [], ...self::list($d['finds'], fn ($f) => self::found($f, MeetFinds::choices($f))), ...self::list($d['later'], fn ($c) => ClassMoves::reminder($c))];
+    }
+
+    /** A class held on a day without one. An app that does not know "choices" opens the page "to". */
+    private static function found(MeetFind $find, Collection $choices): array
+    {
+        return ['kind' => 'say', 'tone' => 'y', 'title' => __('You held a class on :day. Which one was it?', ['day' => Learn::day($find->day)]), 'text' => $find->about(), 'press' => __('Say which one'), 'to' => "learn/held/$find->id",
+            'choices' => [
+                ...self::list($choices, fn ($x) => ['pick' => "{$x->class->id}/$x->day", 'title' => $x->title, 'sub' => $x->sub]),
+                ['pick' => 'extra', 'title' => __('An extra class'), 'sub' => __('It is counted too')], ['pick' => 'none', 'title' => __('Not a class'), 'sub' => __('Nothing is counted')],
+            ]];
+    }
+
+    protected static function pageHeld(array $d): array
+    {
+        return ['title' => __('Which class was it?'), 'blocks' => [self::found($d['find'], $d['choices'])]];
+    }
+
+    protected static function pageMove(array $d): array
+    {
+        $c = $d['class'];
+
+        return [
+            'title' => $c->subject->t('name'), 'sub' => $d['about'], 'send' => "learn/move/$c->id/".$d['day']->toDateString(), 'moved' => $d['move']?->words(),
+            'quick' => array_map(fn ($q) => ['title' => $q[0], 'sub' => ClassMove::dayName($q[1]).', '.ClassTime::time(ClassMoves::clock($q[2])), 'day' => $q[1]->toDateString(), 'at' => $q[2]], $d['quick']),
+            'days' => array_map(fn ($x) => ['day' => $x->day->toDateString(), 'name' => Local::weekday($x->day), 'n' => Local::digits($x->day->day), 'words' => ClassMove::dayName($x->day), 'note' => $x->note, 'taken' => $x->taken], $d['days']),
+            'day' => $d['to']->toDateString(), 'at' => $d['at'], 'none' => $d['none'], 'why' => $d['why'], 'reasons' => array_map(fn ($w) => __($w), ClassMoves::WHY),
+            'length' => $d['length'], 'usual' => ['day' => $d['day']->toDateString(), 'at' => $d['usual']], 'busy' => (object) array_map(fn ($of) => array_map(fn ($b) => array_combine(['from', 'to', 'words'], $b), $of), array_filter($d['busy'])),
+            'told' => trans_choice(':n trainee is told at once.|:n trainees are told at once.', $d['told'], ['n' => Local::digits($d['told'])]),
         ];
     }
 
@@ -405,10 +446,11 @@ class LearnTeacherJson extends LearnJson
     protected static function classes(Collection $classes, string $date, ?Collection $came = null): array
     {
         return array_map(fn ($line, $c) => [
-            'sub' => collect([$c->batch?->label(), $c->place(), $c->insteadOf(), $c->off?->why, $c->stands($date)->in])->filter()->join(', '),
+            'sub' => collect([$c->cameFrom(), $c->batch?->label(), $c->place(), $c->insteadOf(), $c->off?->why, $c->stands($date)->in])->filter()->join(', '),
             'link' => $c->takesLink($date) ? "learn/routine/$c->id/$date" : null, 'linked' => (bool) $c->link,
             'live' => $c->hasLive($date) ? "learn/routine/$c->id/$date/live" : null,
             'call' => ! $c->off && $date <= today()->toDateString() ? self::call($c, $date) : null,
+            'move' => $c->movable ? ['to' => $to = "learn/move/$c->id/".ClassMoves::dayOf($c, $date), 'title' => ClassMoves::verb($c, $date), 'back' => $c->move ? $to : null] : null,
         ] + $line, parent::classes($classes, $date), $classes->values()->all());
     }
 

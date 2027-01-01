@@ -23,6 +23,8 @@
 @endsection
 @section('content')
     @if ($ask)@include('learn.parts.block', ['b' => $ask])@endif
+    @foreach ($finds as $f)@include('learn.parts.found', ['choices' => App\Support\MeetFinds::choices($f)])@endforeach
+    @foreach ($later as $c)@include('learn.parts.block', ['b' => App\Support\ClassMoves::reminder($c)])@endforeach
     @include('learn.parts.on-top')
     @include('learn.parts.tiles', ['badges' => ['learn.work' => $count, 'learn.questions' => $asked]])
     <div class="two">
@@ -39,7 +41,8 @@
             </section>
         </div>
         <section><h2>{{ __("Today's classes") }}</h2>
-            @if ($classes->isEmpty())<p class="none"><x-icon name="calendar"/>{{ __('No classes today.') }}</p>@else @include('learn.parts.classes', ['date' => today()->toDateString()])@endif
+            @if ($classes->isEmpty())<p class="none"><x-icon name="calendar"/><span>{{ __('No classes today.') }}@if ($ahead->contains('movable', true)) {{ __('You can take one of the next ones today.') }}@endif</span></p>@else @include('learn.parts.classes', ['date' => today()->toDateString()])@endif
+            @if ($ahead->isNotEmpty())<h2>{{ __('Next classes') }}</h2>@include('learn.parts.classes', ['classes' => $ahead, 'date' => null])@endif
             <p class="row"><a class="btn line sm" href="{{ route('learn.routine') }}">{{ __('Whole week') }}</a></p>
         </section>
     </div>

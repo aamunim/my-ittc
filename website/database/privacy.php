@@ -9,7 +9,8 @@ $english = <<<'H'
 <li><strong>Trainees:</strong> name, roll number, batch, mobile number, photo, fees and payments, attendance, classwork, marks and practice teaching, as the college needs them to teach and to keep its accounts.</li>
 <li><strong>Teachers and staff:</strong> name, mobile number or email, and the work they do in the system.</li>
 <li><strong>Signed-in trainees and teachers:</strong> how much time was spent in the LMS and the app, so that the college can help those who fall behind.</li>
-<li><strong>Online classes on Google Meet:</strong> those who connect their Google account give us their Google name and ID, and we see when they join and leave the classes of the college, for the attendance. Teachers also let us make the Meet links of their classes. We get no password, mail, contacts or photos from Google, give this to nobody else, and delete the connection when it is ended on the page Google account; the attendance already counted stays.</li></ul>
+<li><strong>Online classes on Google Meet:</strong> those who connect their Google account give us their Google name and ID, and we see when they join and leave the classes of the college, for the attendance. Teachers also let us make the Meet links of their classes. We get no password, mail, contacts or photos from Google, give this to nobody else, and delete the connection when it is ended on the page Google account; the attendance already counted stays.</li>
+<li><strong>News on the phone at once:</strong> when a class is moved or cancelled, the MY ITTC app is woken through Firebase, a service of Google. For this the app keeps an address of the phone with us while you are signed in. The message through Google says only that there is news; the app then asks us what it is.</li></ul>
 <h2>What we use it for</h2>
 <p>To teach, to take fees and give receipts, to send notices and SMS about the course, to answer questions, and to make the website and app better. We do not sell anyone's information and do not use it for advertising.</p>
 <h2>Who else handles it</h2>
@@ -37,7 +38,8 @@ $bangla = <<<'H'
 <li><strong>প্রশিক্ষণার্থী:</strong> নাম, রোল, ব্যাচ, মোবাইল নম্বর, ছবি, ফি ও পেমেন্ট, হাজিরা, ক্লাসের কাজ, নম্বর ও পাঠদান; পড়ানো ও হিসাব রাখার জন্য যতটুকু লাগে।</li>
 <li><strong>শিক্ষক ও স্টাফ:</strong> নাম, মোবাইল নম্বর বা ইমেইল, আর সিস্টেমে তাঁদের কাজ।</li>
 <li><strong>লগইন করা প্রশিক্ষণার্থী ও শিক্ষক:</strong> LMS ও অ্যাপে কতক্ষণ ছিলেন, যাতে কেউ পিছিয়ে পড়লে কলেজ সাহায্য করতে পারে।</li>
-<li><strong>Google Meet-এর অনলাইন ক্লাস:</strong> যাঁরা Google অ্যাকাউন্ট যুক্ত করেন, তাঁদের Google নাম ও আইডি, আর হাজিরার জন্য কলেজের ক্লাসে কখন ঢুকলেন ও বের হলেন। শিক্ষকেরা তাঁদের ক্লাসের Meet লিংক তৈরির অনুমতিও দেন। Google থেকে পাসওয়ার্ড, মেইল, কন্টাক্ট বা ছবি আমরা পাই না, এই তথ্য আর কাউকে দিই না, আর “Google অ্যাকাউন্ট” পাতায় সংযোগ খুলে দিলে সংযোগের তথ্য মুছে যায়; আগে গোনা হাজিরা থেকে যায়।</li></ul>
+<li><strong>Google Meet-এর অনলাইন ক্লাস:</strong> যাঁরা Google অ্যাকাউন্ট যুক্ত করেন, তাঁদের Google নাম ও আইডি, আর হাজিরার জন্য কলেজের ক্লাসে কখন ঢুকলেন ও বের হলেন। শিক্ষকেরা তাঁদের ক্লাসের Meet লিংক তৈরির অনুমতিও দেন। Google থেকে পাসওয়ার্ড, মেইল, কন্টাক্ট বা ছবি আমরা পাই না, এই তথ্য আর কাউকে দিই না, আর “Google অ্যাকাউন্ট” পাতায় সংযোগ খুলে দিলে সংযোগের তথ্য মুছে যায়; আগে গোনা হাজিরা থেকে যায়।</li>
+<li><strong>ফোনে সাথে সাথে খবর:</strong> ক্লাস সরলে বা বাতিল হলে Google-এর সেবা Firebase দিয়ে MY ITTC অ্যাপকে জাগানো হয়। এজন্য আপনি সাইন ইন থাকা পর্যন্ত আপনার ফোনের একটা ঠিকানা আমাদের কাছে থাকে। Google-এর মধ্য দিয়ে যাওয়া বার্তায় শুধু থাকে যে নতুন খবর আছে; কী খবর, অ্যাপ তা আমাদের কাছে জেনে নেয়।</li></ul>
 <h2>কী কাজে লাগে</h2>
 <p>পড়ানো, ফি নেওয়া ও রসিদ দেওয়া, কোর্সের নোটিশ ও SMS পাঠানো, প্রশ্নের উত্তর দেওয়া, আর ওয়েবসাইট ও অ্যাপ আরও ভালো করা। কারও তথ্য আমরা বিক্রি করি না, বিজ্ঞাপনেও ব্যবহার করি না।</p>
 <h2>আর কারা এই তথ্য পায়</h2>

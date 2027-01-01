@@ -60,6 +60,8 @@ class LearnClient(
     private val jar: () -> CookieJar = ::Cookies,
     /** Takes away what [jar] kept, before another sign-in. */
     private val clean: suspend () -> Unit = {},
+    /** Where the website can have this phone woken, once Firebase has said it. */
+    private val phone: () -> String? = { null },
 ) {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val json = Json { ignoreUnknownKeys = true }
@@ -285,14 +287,17 @@ class LearnClient(
     suspend fun enter(token: String, studentId: String, after: Long? = null, bangla: Boolean = false): Door {
         val body = JsonObject(mapOf("student" to JsonPrimitive(studentId), "after" to JsonPrimitive(after ?: 0), "bangla" to JsonPrimitive(bangla))).toString()
         return call(
-            Request.Builder().url("$site/learn/app").header("Authorization", "Bearer $token")
+            Request.Builder().url("$site/learn/app").header("Authorization", "Bearer $token").known()
                 .post(body.toRequestBody("application/json; charset=utf-8".toMediaType())),
         )
     }
 
     /** A teacher's news, with the sign-in of the LMS's own pages. */
     suspend fun news(cookie: String, after: Long?, bangla: Boolean, agent: String): Door =
-        call(Request.Builder().url("$site/${if (bangla) "bn/" else ""}learn/news?after=${after ?: 0}").header("Cookie", cookie).header("User-Agent", agent).get())
+        call(Request.Builder().url("$site/${if (bangla) "bn/" else ""}learn/news?after=${after ?: 0}").header("Cookie", cookie).header("User-Agent", agent).known().get())
+
+    /** The website is told where to wake this phone. */
+    private fun Request.Builder.known() = apply { phone()?.let { header("X-Phone", it) } }
 
     private suspend fun call(request: Request.Builder): Door = withContext(Dispatchers.IO) {
         val (status, text) = try {

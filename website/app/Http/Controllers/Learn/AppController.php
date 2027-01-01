@@ -7,6 +7,7 @@ use App\Http\Middleware\PageLanguage;
 use App\Models\Learn\Holiday;
 use App\Models\Learn\Login;
 use App\Models\Learn\Notice;
+use App\Models\Learn\Phone;
 use App\Models\Learn\Post;
 use App\Models\Learn\Student;
 use App\Models\Learn\Teacher;
@@ -64,6 +65,7 @@ class AppController extends Controller
 
         $start = route('learn.app.start', $ticket);
         PageLanguage::set($request->boolean('bangla'));
+        Phone::keep($request, $student);
         Post::sendDue();
         Holiday::tellDue();
         Notice::remind($student);
@@ -74,6 +76,8 @@ class AppController extends Controller
     /** A teacher's news for the phone's notifications: with the sign-in of the pages themselves. */
     public function news(Request $request): JsonResponse
     {
+        Phone::keep($request, Learn::me());
+
         return response()->json(['open' => true] + $this->since(Learn::me(), $request));
     }
 

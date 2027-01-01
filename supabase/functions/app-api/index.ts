@@ -50,7 +50,7 @@
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase; the
 // anon key stays here, on the server. verify_jwt is off in config.toml: sign-in has no token yet,
 // and the routes that need one check it through the database.
-import { push, readAccount } from "../_shared/push.ts";
+import { phonesOf, push, readAccount } from "../_shared/push.ts";
 import {
   API_VERSION,
   ERRORS,
@@ -879,6 +879,15 @@ Deno.serve(async (req) => {
       const r = await userData(e, token, "app_helplines", {});
       if ("fail" in r) return r.fail;
       return Array.isArray(r.data) ? ok({ helplines: r.data }) : fail("unavailable");
+    }
+    if (route === "/v1/learn/wake") {
+      // The website has news of the LMS for these phones. They then ask the website, which knows whose they are.
+      if (method !== "POST") return fail("method_not_allowed");
+      const text = await req.text();
+      const phones = text.length <= 500_000 ? phonesOf(readJson(text)) : null;
+      if (!phones) return fail("invalid_request");
+      const firebase = readAccount(Deno.env.get("FIREBASE_SERVICE_ACCOUNT"));
+      return ok({ gone: firebase && phones.length ? (await push(firebase, phones, "learn")).gone : [] });
     }
     if (route.startsWith("/v1/attendance/")) return await attendance(e, req, route.slice("/v1/attendance/".length));
     if (route === "/v1/auth/logout") {

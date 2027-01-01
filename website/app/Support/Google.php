@@ -122,6 +122,12 @@ class Google
         return $films;
     }
 
+    /** When the room was in use between two moments: [[second it began, second it ended or null], ...]. */
+    public static function meetings(GoogleAccount $account, string $space, CarbonImmutable $from, CarbonImmutable $till): array
+    {
+        return array_map(fn ($one) => [self::second($one['startTime']), isset($one['endTime']) ? self::second($one['endTime']) : null], self::held($account, $space, $from, $till));
+    }
+
     /** Everyone leaves it. Nobody in it is no mistake. */
     public static function end(GoogleAccount $account, string $space): void
     {

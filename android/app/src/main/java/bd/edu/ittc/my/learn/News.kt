@@ -32,8 +32,8 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 /**
- * News of the LMS as notifications of the phone. There is no push service: while the LMS is open to
- * this student or teacher, the phone asks the website about every half hour, except at night.
+ * News of the LMS as notifications of the phone. While the LMS is open to this student or teacher, the phone asks
+ * the website about every half hour, except at night; what cannot wait, as a class that is moved, wakes it ([bd.edu.ittc.my.head.HeadPush]).
  */
 class NewsWatch(private val context: Context) {
     private val prefs = context.getSharedPreferences("news", Context.MODE_PRIVATE)
@@ -43,7 +43,10 @@ class NewsWatch(private val context: Context) {
         get() = prefs.getLong("last", -1).takeIf { it >= 0 }
         set(value) = prefs.edit { putLong("last", value ?: -1) }
 
+    private val push get() = (context.applicationContext as MyIttcApp).headPush
+
     fun start() {
+        push.learn(true)
         val work = PeriodicWorkRequestBuilder<NewsWorker>(30, TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setInitialDelay(15, TimeUnit.MINUTES)
@@ -55,6 +58,7 @@ class NewsWatch(private val context: Context) {
 
     /** The LMS closed, or signed out: nothing more is asked, and what was shown goes. */
     fun stop() {
+        push.learn(false)
         WorkManager.getInstance(context).cancelUniqueWork(NAME)
         WorkManager.getInstance(context).cancelUniqueWork("learn-news")
         // Those of the fees stay.
@@ -80,6 +84,27 @@ class NewsWatch(private val context: Context) {
         }
     }
 
+    /** Asks the website, and tells what is new. */
+    suspend fun ask(app: MyIttcApp) {
+        val door = try {
+            if (app.auth.signedIn) {
+                val id = app.offline.load()?.studentId ?: return
+                app.auth.call { app.learn.enter(it, id, last, Tongue.bangla) }
+            } else if (app.learnFiles.teacher) {
+                app.learn.news(CookieManager.getInstance().getCookie("${app.learn.site}/learn").orEmpty(), last, Tongue.bangla, "MyIttcApp/${BuildConfig.VERSION_NAME}")
+            } else {
+                return stop()
+            }
+        } catch (_: SignedOut) {
+            return stop()
+        } catch (_: ApiException) {
+            // The next time asks again.
+            return
+        }
+        show(toTell(last, door.news).mapNotNull { one -> (one.page.takeIf(::isDrawn) ?: learnPage(one.url, app.learn.site))?.let { one.copy(page = it) } })
+        door.newest?.let { last = maxOf(it, last ?: 0) }
+    }
+
     companion object {
         private const val NAME = "learn-news-30"
         private const val CHANNEL = "learn"
@@ -100,26 +125,7 @@ class NewsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         app.usage.tell()
         app.crash.tell(app.learn::crashed)
         if (isNight(LocalTime.now(ZoneId.of("Asia/Dhaka")).hour)) return Result.success()
-        val watch = app.news
-        val door = try {
-            if (app.auth.signedIn) {
-                val id = app.offline.load()?.studentId ?: return Result.success()
-                app.auth.call { app.learn.enter(it, id, watch.last, Tongue.bangla) }
-            } else if (app.learnFiles.teacher) {
-                app.learn.news(CookieManager.getInstance().getCookie("${app.learn.site}/learn").orEmpty(), watch.last, Tongue.bangla, "MyIttcApp/${BuildConfig.VERSION_NAME}")
-            } else {
-                watch.stop()
-                return Result.success()
-            }
-        } catch (_: SignedOut) {
-            watch.stop()
-            return Result.success()
-        } catch (_: ApiException) {
-            // The next time asks again.
-            return Result.success()
-        }
-        watch.show(toTell(watch.last, door.news).mapNotNull { one -> (one.page.takeIf(::isDrawn) ?: learnPage(one.url, app.learn.site))?.let { one.copy(page = it) } })
-        door.newest?.let { watch.last = maxOf(it, watch.last ?: 0) }
+        app.news.ask(app)
         return Result.success()
     }
 }

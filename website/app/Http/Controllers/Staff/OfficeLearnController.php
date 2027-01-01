@@ -9,6 +9,7 @@ use App\Http\Controllers\Staff\Learn\RoutineController;
 use App\Http\Controllers\Staff\Learn\SettingController;
 use App\Models\Activity;
 use App\Models\Learn\Batch;
+use App\Models\Learn\ClassMove;
 use App\Models\Learn\ClassTime;
 use App\Models\Learn\File;
 use App\Models\Learn\Holiday;
@@ -17,6 +18,7 @@ use App\Models\Learn\Post;
 use App\Models\Learn\Recording;
 use App\Models\Learn\Subject;
 use App\Support\Calendar;
+use App\Support\ClassMoves;
 use App\Support\Google;
 use App\Support\Learn;
 use App\Support\LearnTeacherJson;
@@ -34,7 +36,7 @@ class OfficeLearnController extends OfficeController
     public static function tiles(): array
     {
         return array_map(fn ($t) => ['icon' => $t[0], 'name' => $t[1], 'to' => "staff/app/lms/$t[2]"], [
-            ['play', __('Recordings'), 'recordings'], ['link', __('Class link'), 'classes'], ['calendar', __('Holidays'), 'holidays'], ['bell', __('To everyone'), 'posts'], ['folder', __('Materials'), 'materials'],
+            ['play', __('Recordings'), 'recordings'], ['link', __('Class link'), 'classes'], ['clock', __('Moved classes'), 'moves'], ['calendar', __('Holidays'), 'holidays'], ['bell', __('To everyone'), 'posts'], ['folder', __('Materials'), 'materials'],
             ...Google::ready() ? [['people', __('Online classes'), 'meet']] : [],
         ]);
     }
@@ -125,12 +127,12 @@ class OfficeLearnController extends OfficeController
         $rows = ClassTime::days(ClassTime::query(), today(), 7)->flatMap(fn ($classes, $date) => $classes->map(function (ClassTime $c) use ($date) {
             $past = $c->stands($date)->past;
             [$tag, $tone] = match (true) {
-                (bool) $c->holiday => [__('Holiday'), ''], (bool) $c->off => [__('Cancelled'), 'r'], $past => [__('Over'), ''],
+                $c->isGone() => [__('Moved'), 'y'], (bool) $c->holiday => [__('Holiday'), ''], (bool) $c->off => [__('Cancelled'), 'r'], $past => [__('Over'), ''],
                 (bool) $c->link => [__('Link is set'), 'g'], ! $c->room => [__('No link'), 'y'], default => [null, ''],
             };
 
-            return ['id' => crc32("$c->id $date"), 'icon' => 'calendar', 'title' => $c->subject->t('name'), 'sub' => collect([ClassTime::time($c->starts_at), $c->place(), $c->batch?->label(), $c->takenBy()])->filter()->join(', '),
-                'tag' => $tag, 'tone' => $tone, 'to' => $past || $c->holiday ? null : "staff/app/lms/classes/$c->id/$date", 'group' => self::day($date)];
+            return ['id' => crc32("$c->id $date"), 'icon' => 'calendar', 'title' => $c->subject->t('name'), 'sub' => collect([ClassTime::time($c->starts_at), $c->isGone() ? $c->move->words() : $c->cameFrom(), $c->place(), $c->batch?->label(), $c->takenBy()])->filter()->join(', '),
+                'tag' => $tag, 'tone' => $tone, 'to' => $past || $c->holiday || $c->isGone() ? null : "staff/app/lms/classes/$c->id/$date", 'group' => self::day($date)];
         }));
 
         return $this->say('board', ['title' => __('Classes'), 'sub' => __('Today and the next six days'), 'none' => __('No classes in these days.'), 'rows' => $rows->values()->all()]);
@@ -138,7 +140,7 @@ class OfficeLearnController extends OfficeController
 
     public function class(ClassTime $class, string $day): JsonResponse
     {
-        self::falling($class, $day);
+        $at = ClassTime::days(ClassTime::whereKey($class->id), self::falling($class, $day), 1)->first()->first()->starts_at;
         $off = $class->offs()->whereDate('day', $day)->first();
         $own = $class->links()->whereDate('day', $day)->first();
 
@@ -146,7 +148,7 @@ class OfficeLearnController extends OfficeController
             self::field('text', 'link', __('Link of the online class'), $own ? $own->link : $class->link, $class->on_day ? null : __('It stays for every week, until it is changed. Empty: the class is not online.'), 500),
             self::field('choice', 'held', __('On this day'), $off ? '0' : '1', options: [['1', __('The class is held')], ['0', __('The class is cancelled')]]),
             self::field('text', 'why', __('Why, if you like'), $off?->why, __('Its trainees and teacher are told.'), 200, on: ['held', '0']),
-        ], sub: collect([self::day($day), ClassTime::time($class->starts_at), $class->batch?->label()])->filter()->join(', '));
+        ], sub: collect([self::day($day), ClassTime::time($at), $class->batch?->label()])->filter()->join(', '));
     }
 
     public function saveClass(Request $request, ClassTime $class, string $day): RedirectResponse
@@ -171,6 +173,35 @@ class OfficeLearnController extends OfficeController
         }
 
         return $this->to('classes', $held ? __('Saved.') : __('The class is cancelled.'));
+    }
+
+    // ---- classes moved by their teachers
+
+    public function moves(): JsonResponse
+    {
+        $month = CarbonImmutable::today()->startOfMonth();
+        // Of next month too, as far as they are moved already.
+        $moves = ClassMoves::month($month->addMonth())->concat($now = ClassMoves::month($month));
+        $rows = $moves->map(fn (ClassMove $m) => ['id' => $m->id, 'icon' => 'clock', 'title' => $m->lesson->subject->t('name'), 'sub' => collect([ClassMove::dayName($m->day).', '.ClassTime::time($m->lesson->starts_at).' → '.$m->newTime(), $m->by, $m->lesson->batch?->label(), $m->why])->filter()->join(', '),
+            'tag' => $m->to_day ? __('Moved') : __('Waits'), 'tone' => $m->to_day ? 'b' : 'y', 'to' => "staff/app/lms/moves/$m->id", 'group' => __('Classes')]);
+        $counts = ClassMoves::counts($month, $now)->map(fn ($x) => ['id' => -$x->teacher->id, 'icon' => 'people', 'title' => $x->teacher->t('name'), 'sub' => trans_choice(':n class in the routine|:n classes in the routine', $x->classes, ['n' => Local::digits($x->classes)]), 'tag' => __(':n moved', ['n' => Local::digits($x->moved)]), 'tone' => $x->moved ? 'y' : '', 'group' => __('This month by teacher')]);
+
+        return $this->say('board', ['title' => __('Moved classes'), 'sub' => __('The routine stays as it is; only that one class has another time.'), 'none' => __('No class is moved.'), 'rows' => $rows->isEmpty() ? [] : [...$rows->all(), ...$counts->all()]]);
+    }
+
+    public function move(ClassMove $move): JsonResponse
+    {
+        $one = ClassMoves::find($move->class_id, $move->day->toDateString());
+        $open = $one && ClassMoves::canMove($one, $move->at()->toDateString());
+
+        return $this->form($move->lesson->subject->t('name'), null, [], sub: ClassMove::dayName($move->day).', '.ClassTime::time($move->lesson->starts_at).' → '.$move->newTime(),
+            note: collect([$move->why ?? __('No reason given'), __('Moved by :name, :at', ['name' => $move->who, 'at' => Post::at($move->updated_at)])])->join('. ').($open ? '' : '. '.__('This class has been held already.')),
+            drop: $open ? [__('Put it back'), "moves/$move->id"] : null, ask: __('Hold it at its usual time after all? The trainees are told.'));
+    }
+
+    public function putBack(ClassMove $move): RedirectResponse
+    {
+        return ClassMoves::undo($move) ? $this->to('moves', __('As in the routine again. The trainees are told.')) : redirect('staff/app/lms/moves')->with('notice', __('This class has been held already.'));
     }
 
     // ---- holidays
@@ -389,7 +420,7 @@ class OfficeLearnController extends OfficeController
     private static function falling(ClassTime $class, string $day): CarbonImmutable
     {
         $on = Calendar::day($day);
-        abort_unless($on && $class->falls($on), 404);
+        abort_unless($on && $class->comesOn($on), 404);
 
         return $on;
     }

@@ -106,7 +106,15 @@ data class Lecture(
     val linked: Boolean = false,
     val tag: String? = null,
     val tone: String = "",
-)
+    /** Its hour in the routine, when it has another one on this day. */
+    val was: String? = null,
+    /** For its teacher: where it is moved, for this one day. */
+    val move: Move? = null,
+) {
+    /** [title] names the button that opens [to]; [back]: what puts it back where it was. */
+    @Serializable
+    data class Move(val to: String = "", val title: String = "", val back: String? = null)
+}
 
 @Serializable
 data class Few(val count: Int = 0, val rows: List<Line> = emptyList())
@@ -419,7 +427,12 @@ data class Block(
     val till: String = "",
     val items: List<Count> = emptyList(),
     val rows: List<Line> = emptyList(),
+    /** Answers to choose from with one press, in place of the button: each is sent to [to]. */
+    val choices: List<Pick> = emptyList(),
 ) {
+    @Serializable
+    data class Pick(val pick: String = "", val title: String = "", val sub: String = "")
+
     @Serializable
     data class Count(val n: String = "", val name: String = "")
 }

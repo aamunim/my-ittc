@@ -50,7 +50,7 @@ class MyIttcApp : Application() {
     val headPush by lazy { HeadPush(this) }
     val entry by lazy { KeystoreEntryStore(this) }
     val offline by lazy { KeystoreSnapshotStore(this) }
-    val learn by lazy { LearnClient(BuildConfig.SITE_URL, "MyIttcApp/${BuildConfig.VERSION_NAME}") }
+    val learn by lazy { LearnClient(BuildConfig.SITE_URL, "MyIttcApp/${BuildConfig.VERSION_NAME}", phone = { headPush.learnToken }) }
     val staffLearn by lazy {
         val phone = PhoneCookies()
         LearnClient(BuildConfig.SITE_URL, "MyIttcApp/${BuildConfig.VERSION_NAME}", jar = { phone }, clean = phone::clear)
