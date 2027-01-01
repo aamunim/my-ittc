@@ -426,6 +426,8 @@ class EntryTest {
         vm.openNews("learn/notices")
         assertEquals(Screen.Teacher, vm.screen.value)
         assertEquals("learn/notices", vm.staff!!.open.value.last())
+        // A page still on its way would be taken for the next question's answer.
+        until { vm.staff!!.leaves.value["learn"]?.loading == false }
         // The office parted them: what stays is attendance.
         joined = false
         learnAnswers = 401
@@ -460,6 +462,47 @@ class EntryTest {
         vm.signIn("clerk@example.com", "good")
         withTimeout(5000) { vm.screen.first { it == Screen.Teacher } }
         assertEquals(listOf(Part.Website, Part.Teacher), vm.parts.value)
+    }
+
+    @Test fun `the principal's own attendance password leads to the website too`() = runBlocking {
+        serveThree { if ("clerk@example.com" in it) """"kind":"principal","web":"clerk@example.com"""" else null }
+        val vm = threeParts(MemoryEntryStore(Entry(login = both)))
+        // The website does not know this password.
+        vm.signIn("clerk@example.com", "own")
+        withTimeout(5000) { vm.screen.first { it == Screen.Head } }
+        until { vm.parts.value == all }
+        vm.go(Part.Website)
+        val s = vm.screen.value as Screen.OpenWebsite
+        assertEquals("clerk@example.com", s.email)
+        assertEquals(false, s.codeOnly)
+        vm.onWebsite { it.copy(password = "good", code = "123456") }
+        vm.openWebsite()
+        withTimeout(5000) { vm.screen.first { it == Screen.Office } }
+        assertEquals(all, vm.parts.value)
+    }
+
+    @Test fun `a teacher's sign-in that ended is cleared before the new one, not after it`() = runBlocking {
+        teaches = true
+        serveThree { null }
+        lms.teacher = true
+        lms.owner = "Clerk@example.com"
+        learnAnswers = 401
+        val vm = threeParts(MemoryEntryStore(Entry(Role.Teacher, mapOf(Name.Staff to "clerk@example.com"), both)))
+        withTimeout(5000) { vm.screen.first { it is Screen.TeacherEntry } }
+        learnAnswers = 200
+        val two = server.dispatcher
+        val cleared = CopyOnWriteArrayList<Int>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.method == "POST" && request.url.encodedPath == "/learn/login") cleared += lms.cleared
+                return two.dispatch(request)
+            }
+        }
+        vm.signIn("clerk@example.com", "good")
+        withTimeout(5000) { vm.screen.first { it == Screen.Teacher } }
+        assertEquals(listOf(1), cleared.toList())
+        assertEquals(1, lms.cleared)
+        assertEquals(true, lms.teacher)
     }
 
     @Test fun `attendance ends by itself, and the teacher's part stays`() = runBlocking {

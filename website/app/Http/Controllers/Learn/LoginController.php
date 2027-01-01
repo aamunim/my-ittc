@@ -259,13 +259,16 @@ class LoginController extends Controller
 
     public function logout(Request $request): RedirectResponse
     {
-        $login = Login::find($request->session()->pull('learn')['login'] ?? null);
+        $of = $request->session()->pull('learn');
+        $login = Login::find($of['login'] ?? null);
         if ($login) {
             rescue(fn () => $this->api->call('POST', '/auth/logout', token: $login->access_token), report: false);
             $login->delete();
         }
-        // Who is in Staff only too signs out of both.
-        if ($staff = $request->session()->pull('staff')) {
+        // Who is in Staff only too signs out of both. Somebody else's sign-in there, in the same browser, goes on.
+        $staff = $request->session()->get('staff');
+        if ($staff && ($of['role'] ?? null) === 'teacher' && Teacher::ofStaff($staff['email'] ?? null)?->id === $of['id']) {
+            $request->session()->forget('staff');
             app(StaffAuth::class)->signOut($staff['access_token']);
         }
         $request->session()->regenerate();

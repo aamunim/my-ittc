@@ -83,6 +83,26 @@ class LearnRolesTest extends LearnTestCase
         Http::assertSent(fn ($r) => str_contains($r->url(), 'logout') && $r->hasHeader('Authorization', 'Bearer staff-token'));
     }
 
+    public function test_signing_out_of_somebody_elses_part_leaves_staff_only(): void
+    {
+        $this->accounts();
+        $one = $this->teacher();
+        $this->inStaff()->withSession(['learn' => $one->login()])->post('/learn/logout')->assertRedirect('/learn/login');
+        $this->assertNull(session('learn'));
+        $this->assertSame(self::EMAIL, session('staff.email'));
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), 'logout'));
+    }
+
+    public function test_the_sign_in_pages_take_an_email(): void
+    {
+        foreach (['/learn/login', '/teachers/login'] as $page) {
+            $this->get($page)->assertOk()->assertSee('maxlength="200" autofocus', false)->assertSee('staff email');
+        }
+        $this->accounts();
+        $this->teacher(['staff_email' => self::EMAIL]);
+        $this->post('/teachers/login', ['who' => self::EMAIL, 'password' => 'good'])->assertRedirect('/teachers');
+    }
+
     public function test_the_staff_password_opens_the_teachers_part_without_a_code(): void
     {
         $this->accounts();

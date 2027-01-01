@@ -7,7 +7,7 @@
         @if ($open)
             <p>{{ __('Your mobile number and password, the same as in the LMS.') }}</p>
             <form class="lg" style="margin:0" method="post" action="{{ route('teachers.login') }}">@csrf
-                <label class="fld"><span>{{ __('Mobile number') }}</span><input name="who" value="{{ old('who') }}" inputmode="tel" autocomplete="username" required maxlength="40" autofocus></label>
+                <label class="fld"><span>{{ __('Mobile number, or staff email') }}</span><input name="who" value="{{ old('who') }}" autocomplete="username" autocapitalize="none" required maxlength="200" autofocus></label>
                 <label class="fld"><span>{{ __('Password') }}</span><input type="password" name="password" autocomplete="current-password" required maxlength="200"></label>
                 <button class="btn blue">{{ __('Sign in') }}</button>
             </form>

@@ -46,7 +46,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // Opened by the pay page's link while the app was not running: check that payment once
         // signed in.
-        if (savedInstanceState == null) {
+        // From the phone's list of recent apps the same intent comes again: it was answered already.
+        if (savedInstanceState == null && (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             paymentLink(intent)?.let(vm::onPaymentReturn)
             newsPage(intent)?.let(vm::openNews)
             if (intent?.action?.startsWith(HeadWatch.OPENS) == true) vm.go(Part.Attendance)

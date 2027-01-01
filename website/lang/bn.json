@@ -2794,5 +2794,7 @@
     "Only if this teacher is staff too. Whoever signs in with this email opens this teacher's part without another password, so be sure it is theirs. Empty: not joined.": "এই শিক্ষক স্টাফও হলে তবেই লিখুন। এই ইমেইল দিয়ে যিনি ঢোকেন, তিনি আর পাসওয়ার্ড ছাড়াই এই শিক্ষকের অংশ খুলতে পারবেন, তাই ইমেইলটা তাঁরই কিনা দেখে নিন। খালি রাখলে জোড়া থাকবে না।",
     "Staff attendance with the same mobile number opens it too": "একই মোবাইল নম্বরের স্টাফ হাজিরা থেকেও এটা খুলবে",
     "joined a staff sign-in to": "স্টাফ লগইন জুড়েছেন",
-    "parted the staff sign-in from": "স্টাফ লগইন খুলে দিয়েছেন"
+    "parted the staff sign-in from": "স্টাফ লগইন খুলে দিয়েছেন",
+    "Mobile number, or staff email": "মোবাইল নম্বর, অথবা স্টাফ ইমেইল",
+    "Staff who teach: your staff email and password open it too.": "যে স্টাফ ক্লাসও নেন: আপনার স্টাফ ইমেইল ও পাসওয়ার্ড দিয়েও খুলবে।"
 }
