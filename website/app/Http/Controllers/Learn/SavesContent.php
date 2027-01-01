@@ -12,8 +12,10 @@ use App\Models\Learn\Subject;
 use App\Support\Calendar;
 use App\Support\Video;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -134,10 +136,17 @@ trait SavesContent
     protected function recordingOf(Request $request): Recording
     {
         $day = Calendar::day($request->input('day'));
-        $class = $request->integer('class') ? ClassTime::with('subject', 'batch')->findOrFail($request->integer('class')) : null;
-        abort_if($class && ! ($day && $class->falls($day)), 404);
+        $id = $request->integer('class');
+        $class = $id && $day ? self::heldOn(ClassTime::whereKey($id), $day)->first() : null;
+        abort_if($id && ! $class, 404);
 
         return $class ? Recording::for($class, $day) : new Recording(['day' => $day ?? today()]);
+    }
+
+    /** These classes as they stand on this day: with their hour when one is moved there, and without those moved away. */
+    private static function heldOn(Builder $of, CarbonImmutable $day): Collection
+    {
+        return ClassTime::days($of, $day, 1)->first()->reject(fn ($c) => $c->isGone());
     }
 
     /** Whose recording it is stands when it is of a class of the routine; otherwise the form says it. */
@@ -153,7 +162,7 @@ trait SavesContent
         if ($free) {
             $one->fill(['subject_id' => $subject->id ?? $data['subject_id'], 'batch_id' => $data['batch_id'] ?? null, 'day' => $day = CarbonImmutable::parse($data['day'])]);
             // The class of the routine it must be of, when there is only one.
-            $classes = ClassTime::where('subject_id', $one->subject_id)->where('batch_id', $one->batch_id)->get()->filter(fn ($c) => $c->falls($day) && ! Recording::for($c, $day)->exists);
+            $classes = self::heldOn(ClassTime::where('subject_id', $one->subject_id)->where('batch_id', $one->batch_id), $day)->reject(fn ($c) => Recording::for($c, $day)->exists);
             if ($classes->count() === 1) {
                 $one->fill(['class_id' => $classes->first()->id, 'starts_at' => $classes->first()->starts_at]);
             }

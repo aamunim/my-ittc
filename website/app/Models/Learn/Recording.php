@@ -68,7 +68,9 @@ class Recording extends Model
     public static function for(ClassTime $class, CarbonImmutable $day): self
     {
         return static::where('class_id', $class->id)->whereDate('day', $day)->first()
-            ?? new self(['class_id' => $class->id, 'subject_id' => $class->subject_id, 'batch_id' => $class->batch_id, 'day' => $day, 'starts_at' => $class->starts_at]);
+            ?? new self(['class_id' => $class->id, 'subject_id' => $class->subject_id, 'batch_id' => $class->batch_id, 'day' => $day,
+                // It may have been held at another hour on that day.
+                'starts_at' => ClassTime::days(ClassTime::whereKey($class->id), $day, 1)->first()->first()->starts_at ?? $class->starts_at]);
     }
 
     /** The class was not recorded: nobody is asked for it any more. */

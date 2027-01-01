@@ -12,6 +12,7 @@ use App\Models\Learn\Meet;
 use App\Models\Learn\MeetFind;
 use App\Models\Learn\Notice;
 use App\Models\Learn\Phone;
+use App\Models\Learn\Recording;
 use App\Models\Learn\RollCall;
 use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
@@ -208,6 +209,54 @@ class LearnMoveTest extends LearnTestCase
         $this->as($this->teacher)->delete($this->url())->assertSessionHas('ok');
         $this->assertSame([['2027-01-03', '15:00', true]], $this->places());
         $this->assertSame(['off'], Notice::where('once', 'like', 'move-%')->pluck('kind')->all());
+    }
+
+    public function test_a_holiday_entered_later_calls_off_what_was_moved_to_it(): void
+    {
+        $this->move(['to' => '2027-01-04', 'at' => '20:00']);
+        $this->travel(1)->minutes();
+        Holiday::create(['name' => 'ছুটি', 'name_en' => 'Foundation day', 'from_day' => '2027-01-04', 'to_day' => '2027-01-04']);
+        $this->assertSame([['2027-01-03', '15:00', true], ['2027-01-04', '20:00', true]], $this->places());
+        $this->as($this->me)->get('/learn/routine')->assertOk()->assertSee('Foundation day');
+        // Said again, it is held all the same.
+        $this->travel(1)->minutes();
+        $this->move(['to' => '2027-01-04', 'at' => '20:00'])->assertSessionHas('ok');
+        $this->assertSame([['2027-01-03', '15:00', true], ['2027-01-04', '20:00', false]], $this->places());
+    }
+
+    public function test_put_back_when_its_usual_hour_is_over(): void
+    {
+        $this->move(['to' => '2027-01-03', 'at' => '21:00']);
+        $this->travelTo(CarbonImmutable::parse('2027-01-03 17:00'));
+        $this->as($this->teacher)->delete($this->url())->assertSessionHas('ok');
+        $this->assertSame('off', Notice::sole()->kind);
+        $this->assertSame(['Class cancelled: Psychology, Sunday, 3 January'], $this->words());
+    }
+
+    public function test_the_recording_is_added_where_it_was_held(): void
+    {
+        $this->move(['to' => '2027-01-05', 'at' => '10:00']);
+        $this->travelTo(CarbonImmutable::parse('2027-01-05 12:00'));
+        [$form, $of] = ["/learn/subjects/{$this->subject->id}/edit-recording?class={$this->class->id}&day=", ['link' => 'https://youtu.be/dQw4w9WgXcQ']];
+        $this->setting('teachers_add', '1');
+        $this->app()->as($this->teacher)->get('/learn')->assertOk()->assertJsonPath('recordings.0.to', ltrim($form, '/').'2027-01-05');
+        $this->flushHeaders()->get($form.'2027-01-05')->assertOk()->assertSee('10:00 AM');
+        $this->get($form.'2027-01-03')->assertNotFound();
+        // One added without saying of which class finds it too.
+        $this->staff()->post('/staff/lms/recordings/form', $of + ['subject_id' => $this->subject->id, 'batch_id' => $this->batch->id, 'day' => '2027-01-05'])->assertSessionHasNoErrors();
+        $this->assertSame([$this->class->id, '10:00'], [Recording::sole()->class_id, Recording::sole()->starts_at]);
+    }
+
+    public function test_who_is_busy_goes_by_the_new_hour(): void
+    {
+        $two = $this->teacher(['phone' => '01700000001', 'name_en' => 'Second Teacher']);
+        $maths = Subject::create(['name' => 'গণিত', 'name_en' => 'Maths']);
+        $this->lesson(0, '21:00', '22:00', ['subject_id' => $maths->id, 'teacher_id' => $two->id, 'batch_id' => null]);
+        $this->withUnencryptedCookie('staff_language', 'en');
+        $form = "/staff/lms/routine/class/{$this->class->id}?day=2027-01-03";
+        $this->staff()->get($form)->assertOk()->assertDontSee('has a class then');
+        $this->move(['to' => '2027-01-03', 'at' => '21:00', 'sure' => 1])->assertSessionHas('ok');
+        $this->staff()->get($form)->assertOk()->assertSee('has a class then');
     }
 
     public function test_the_roll_is_called_where_it_is_held(): void

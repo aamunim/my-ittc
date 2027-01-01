@@ -109,8 +109,8 @@ class ClassTime extends Model
                 if ($own = $c->links->first(fn ($o) => $o->day->isSameDay($day))) {
                     $one->setAttribute('link', $own->link)->syncOriginalAttribute('link');
                 }
-                // An extra class of that day, or one moved to it, was put there on purpose.
-                if ($holiday && ! $c->on_day && ! $to) {
+                // An extra class of that day was put there on purpose, and so was one moved to it when the holiday was known.
+                if ($holiday && ! $c->on_day && ! $to?->updated_at->gte($holiday->created_at)) {
                     $one->holiday = $holiday;
                     $one->off ??= new ClassOff(['class_id' => $c->id, 'day' => $day, 'why' => $holiday->t('name')]);
                 }
