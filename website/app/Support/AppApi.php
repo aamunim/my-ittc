@@ -26,6 +26,17 @@ class AppApi
         return $answer;
     }
 
+    /**
+     * Has these phones ask for their news.
+     *
+     * @param  array<string>  $phones  as Firebase knows them
+     * @return array<string> those the app is no longer on
+     */
+    public function wake(array $phones): array
+    {
+        return (array) $this->call('POST', '/learn/wake', ['phones' => $phones])->throw()->json('gone');
+    }
+
     /** Can trainees sign in with a code by SMS? */
     public function sendsCodes(): bool
     {

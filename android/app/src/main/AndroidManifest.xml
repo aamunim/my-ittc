@@ -45,8 +45,8 @@
             </intent-filter>
         </activity>
 
-        <!-- News of staff attendance at once, for the principal. Firebase starts by hand, only once they
-             sign in (HeadPush.kt), so not on a student's phone. -->
+        <!-- News at once: of staff attendance, and of the LMS. Firebase starts by hand, only once one of them
+             is open on this phone (HeadPush.kt). -->
         <service
             android:name=".head.HeadPushService"
             android:exported="false">

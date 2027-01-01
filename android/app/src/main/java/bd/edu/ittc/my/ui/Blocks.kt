@@ -1,18 +1,22 @@
 package bd.edu.ittc.my.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -28,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,6 +48,8 @@ import bd.edu.ittc.my.learn.Blocks
 import bd.edu.ittc.my.learn.Leaf
 import bd.edu.ittc.my.util.say
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 // The pages of the classes on Google Meet, made of parts as the website gives them.
 
@@ -89,11 +96,30 @@ internal fun Told(one: Block, page: String, s: Place) {
     val busy by s.lms.busy.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background((if (one.tone.isEmpty()) c.primary else toneInk(one.tone)).copy(alpha = 0.12f)).padding(16.dp)) {
         Text(one.title, color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 21.sp)
-        one.text?.let { Text(it, color = c.onSurfaceVariant, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 3.dp)) }
-        one.press?.let { name ->
+        one.text?.takeIf { it.isNotEmpty() }?.let { Text(it, color = c.onSurfaceVariant, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 3.dp)) }
+        val form = one.to
+        if (one.choices.isNotEmpty() && form != null) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            one.choices.forEach { pick ->
+                PickRow(pick.title, pick.sub, false, enabled = form !in busy) { s.lms.send(form, JsonObject(mapOf("pick" to JsonPrimitive(pick.pick)))) { done -> if (done.to == null || done.to == page) s.lms.load(page) else s.lms.follow(done.to, page) } }
+            }
+        } else one.press?.let { name ->
             Spacer(Modifier.height(12.dp))
             MainButton(name, { one.send?.let { sent(it, page, s) } ?: one.to?.let(s.lms::go) }, busy = one.send in busy)
         }
+    }
+}
+
+/** Something to choose with one press: what it is, and a little more beside it or, when there is no room, below. */
+@Composable
+internal fun PickRow(title: String, sub: String, on: Boolean, enabled: Boolean = true, onPick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    FlowRow(
+        Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(Soft).background(if (on) c.primaryContainer else c.surface).border(if (on) 2.dp else 1.dp, if (on) c.primary else c.outlineVariant, Soft)
+            .selectable(on, enabled = enabled, role = Role.Button, onClick = onPick).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, color = if (on) c.onPrimaryContainer else c.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(end = 12.dp))
+        Text(sub, color = if (on) c.onPrimaryContainer else c.onSurfaceVariant, fontSize = 13.5.sp, lineHeight = 18.sp)
     }
 }
 

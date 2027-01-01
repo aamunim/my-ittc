@@ -83,6 +83,10 @@ class Notice extends Model
             'question' => __('A new question in :name', ['name' => $name]),
             'off' => __('Class cancelled: :name, :day', ['name' => $name, 'day' => $this->day()]),
             'held' => __('The class will be held after all: :name, :day', ['name' => $name, 'day' => $this->day()]),
+            'moved' => $this->moved($name),
+            'later' => __('Class postponed, the new day will be told: :name, :day', ['name' => $name, 'day' => $this->day()]),
+            'unmoved' => __('The class is at its usual time again: :name, :day, :time', ['name' => $name, 'day' => $this->day(), 'time' => ClassTime::time($this->data['at'])]),
+            'found' => __('You held a class on another day. Which one was it? :name, :day', ['name' => $name, 'day' => $this->day()]),
             'cover' => __('You take this class in place of another teacher: :name, :day', ['name' => $name, 'day' => $this->day()]),
             'uncover' => __('You need not take this class any more: :name, :day', ['name' => $name, 'day' => $this->day()]),
             'covered' => __('Another teacher takes your class: :name, :day', ['name' => $name, 'day' => $this->day()]),
@@ -112,7 +116,7 @@ class Notice extends Model
 
     public function icon(): string
     {
-        return ['task' => 'pen', 'quiz' => 'quiz', 'result' => 'mark', 'observed' => 'school', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar', 'held' => 'calendar', 'workday' => 'calendar', 'cover' => 'calendar', 'uncover' => 'calendar', 'covered' => 'calendar', 'yours' => 'calendar', 'holiday' => 'calendar', 'given' => 'book', 'observe' => 'school', 'undone' => 'pen', 'more' => 'clock', 'again' => 'quiz', 'untaken' => 'quiz', 'diary' => 'school', 'unmarked' => 'pen', 'unanswered' => 'chat', 'slides' => 'stack', 'recording' => 'film', 'google' => 'link', 'connect' => 'link', 'rolled' => 'done', 'guests' => 'people', 'doubt' => 'calendar', 'shut' => 'film'][$this->kind] ?? 'bell';
+        return ['task' => 'pen', 'quiz' => 'quiz', 'result' => 'mark', 'observed' => 'school', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar', 'held' => 'calendar', 'moved' => 'clock', 'later' => 'clock', 'unmoved' => 'clock', 'found' => 'calendar', 'workday' => 'calendar', 'cover' => 'calendar', 'uncover' => 'calendar', 'covered' => 'calendar', 'yours' => 'calendar', 'holiday' => 'calendar', 'given' => 'book', 'observe' => 'school', 'undone' => 'pen', 'more' => 'clock', 'again' => 'quiz', 'untaken' => 'quiz', 'diary' => 'school', 'unmarked' => 'pen', 'unanswered' => 'chat', 'slides' => 'stack', 'recording' => 'film', 'google' => 'link', 'connect' => 'link', 'rolled' => 'done', 'guests' => 'people', 'doubt' => 'calendar', 'shut' => 'film'][$this->kind] ?? 'bell';
     }
 
     public function url(): string
@@ -134,6 +138,14 @@ class Notice extends Model
     private function until(): string
     {
         return $this->data['go'][0] === 'quiz' ? Quiz::at(now()->parse($this->data['day'])) : $this->day();
+    }
+
+    /** "Class moved: Psychology, Sunday, 4 Jan, 3:00 PM → 9:00 PM" */
+    private function moved(?string $name): string
+    {
+        $new = ($this->data['to'] === $this->data['day'] ? '' : $this->day('to').', ').ClassTime::time($this->data['at']);
+
+        return __('Class moved: :name, :old → :new', ['name' => $name, 'old' => $this->day().', '.ClassTime::time($this->data['was']), 'new' => $new]);
     }
 
     private function day(string $which = 'day'): string

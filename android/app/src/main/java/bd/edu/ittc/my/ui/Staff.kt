@@ -106,6 +106,7 @@ internal fun staffPage(path: String, leaf: Leaf, s: Place): Boolean {
         "bank" -> BankPage(path, leaf, s)
         "marks" -> GradesPage(path, leaf, s)
         "call" -> CallPage(path, leaf, s)
+        "move" -> MovePage(path, leaf, s)
         "teaching" -> TraineesPage(path, leaf, s)
         "observe" -> ObservePage(path, leaf, s)
         "edit-task", "edit-quiz", "edit-bank", "edit-lesson", "edit-material", "edit-recording", "edit-link", "edit-guest" -> FormPage(path, leaf, s)
@@ -127,7 +128,7 @@ private fun DeskPage(path: String, leaf: Leaf, s: Place) {
     }
     PageBody(path, leaf, s.lms, top = { OnBar(desk.name, say("Teacher") + ", " + classes) }) {
         val roll = desk.rolls.next
-        desk.ask?.let {
+        desk.asks.ifEmpty { listOfNotNull(desk.ask) }.forEach {
             Spacer(Modifier.height(16.dp))
             Told(it, path, s)
         }
@@ -153,7 +154,12 @@ private fun DeskPage(path: String, leaf: Leaf, s: Place) {
             s.lms::go,
         )
         Heading(say("Today's classes"), say("Whole week")) { s.lms.begin("learn/routine") }
-        if (desk.classes.isEmpty()) Nothing(say("No classes today."), AppIcons.Calendar) else Classes(desk.classes, s.vm::openLink, s.lms::go)
+        val putBack = { form: String -> s.lms.send(form, method = "DELETE") { s.lms.load(path) } }
+        if (desk.classes.isEmpty()) Nothing(say("No classes today.") + if (desk.ahead.any { it.move != null }) " " + say("You can take one of the next ones today.") else "", AppIcons.Calendar) else Classes(desk.classes, s.vm::openLink, s.lms::go, putBack)
+        if (desk.ahead.isNotEmpty()) {
+            Heading(say("Next classes"))
+            Classes(desk.ahead, s.vm::openLink, s.lms::go, putBack)
+        }
         if (desk.papers.rows.isNotEmpty()) {
             Heading(say("Papers to mark"), say("See all")) { s.lms.begin("learn/work") }
             Lines(desk.papers.rows, null, s.lms::go)

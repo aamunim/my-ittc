@@ -24,6 +24,59 @@
     count();
   });
 
+  // Moving a class: the likely times for one press, what is in the way, and the new time beside the button.
+  document.querySelectorAll('[data-mv]').forEach((form) => {
+    const of = JSON.parse(form.dataset.mv);
+    const { at, none } = form.elements;
+    const box = form.querySelector('[data-clash]');
+    const [said, free, sure] = [box.querySelector('p'), box.querySelector('button'), box.querySelector('input')];
+    const says = form.querySelector('[data-new]');
+    const send = form.querySelector('.steps button');
+    const local = (text) => (document.documentElement.lang === 'bn' ? text.replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : text);
+    const clock = (m) => local(`${((Math.floor(m / 60) + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'AM' : 'PM'}`);
+    const input = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const opened = Date.now();
+    const show = () => {
+      const day = form.querySelector('[name=to]:checked');
+      const [h, m] = at.value.split(':').map(Number);
+      const start = h * 60 + m;
+      const ready = day && at.value !== '';
+      form.querySelectorAll('.quick button').forEach((b) => b.setAttribute('aria-pressed', !none.checked && ready && b.dataset.to === day.value && b.dataset.at === at.value));
+      const busy = (!none.checked && ready && of.busy[day.value]) || [];
+      const way = (t) => busy.find((b) => b[0] < t + of.length && t < b[1]);
+      const first = ready && way(start);
+      let next = start;
+      for (let b; (b = way(next)); ) next = b[1];
+      box.hidden = !first;
+      sure.checked = Boolean(first);
+      sure.parentElement.hidden = true;
+      said.textContent = first ? first[2] : '';
+      free.hidden = !first || next + of.length >= 1440;
+      free.textContent = of.free.replace(':time', clock(next));
+      free.onclick = () => { at.value = input(next); show(); };
+      const now = of.now + (Date.now() - opened) / 60000;
+      const over = ready && !none.checked && (day.value < of.today || (day.value === of.today && start + 5 < now));
+      const same = ready && !none.checked && day.value === of.day && start === of.usual;
+      says.textContent = none.checked ? of.later : !ready ? '' : over ? of.over : same ? of.same : `${day.dataset.words}, ${of.span.replace(':from', clock(start)).replace(':to', clock(Math.min(start + of.length, 1439)))}`;
+      send.disabled = !none.checked && (!ready || over || (same && !document.querySelector('.say [name=_method]')));
+      send.textContent = first ? of.anyway : of.go;
+    };
+    form.querySelectorAll('.quick button').forEach((b) => (b.onclick = () => {
+      none.checked = false;
+      form.querySelector(`[name=to][value="${b.dataset.to}"]`).checked = true;
+      at.value = b.dataset.at;
+      show();
+    }));
+    form.addEventListener('input', (e) => {
+      if (e.target.matches('[name=to], [name=at]')) none.checked = false;
+      show();
+    });
+    addEventListener('pageshow', show);
+    show();
+    form.querySelector('[name=to]:checked')?.parentElement.scrollIntoView({ block: 'nearest', inline: 'center' });
+    scrollTo(0, 0);
+  });
+
   // The names of the files chosen or dropped.
   document.addEventListener('change', ({ target }) => {
     const names = target.matches('.drop input[type=file]') && target.closest('.drop').querySelector('[data-names]');

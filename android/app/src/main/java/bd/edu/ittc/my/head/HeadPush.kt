@@ -17,9 +17,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Being woken when there is news, through Firebase. It is started only once the principal or one of
- * the staff has signed in: on a student's phone Firebase never runs. A message names nobody; the app then asks the server
- * itself. A build without google-services.json goes without, and asks every 15 minutes.
+ * Being woken when there is news, through Firebase: of staff attendance ([start]) and of the LMS ([learn]). It runs
+ * only while one of them is open on this phone. A message names nobody; the app then asks the server itself. A build
+ * without google-services.json goes without, and asks from time to time.
  */
 class HeadPush(private val context: Context) {
     private val prefs = context.getSharedPreferences("head-push", Context.MODE_PRIVATE)
@@ -27,14 +27,22 @@ class HeadPush(private val context: Context) {
     /** Firebase's address of the app on this phone, once the server has it. */
     val token: String? get() = prefs.getString(TOKEN, null)
 
+    /** The same for the LMS: the website is told it with each question for news. */
+    val learnToken: String? get() = prefs.getString(LEARN_TOKEN, null)
+
     /** The process begins: a message may be what began it. */
     fun wake() {
-        if (prefs.contains(ON)) open()
+        if (prefs.contains(ON) || prefs.contains(LEARN)) open()
     }
 
-    fun start() {
+    fun start() = begin(ON)
+
+    /** The LMS is open to who uses this phone, or not any more. */
+    fun learn(open: Boolean) = if (open) begin(LEARN) else end(LEARN, LEARN_TOKEN)
+
+    private fun begin(which: String) {
         if (!open()) return
-        prefs.edit { putBoolean(ON, true) }
+        prefs.edit { putBoolean(which, true) }
         FirebaseMessaging.getInstance().run {
             isAutoInitEnabled = true
             getToken().addOnSuccessListener(::save)
@@ -42,17 +50,25 @@ class HeadPush(private val context: Context) {
     }
 
     /** Signed out: the address is given up, so messages to it stop. */
-    fun stop() {
-        if (!prefs.contains(ON)) return
-        if (open()) FirebaseMessaging.getInstance().run {
+    fun stop() = end(ON, TOKEN)
+
+    private fun end(which: String, token: String) {
+        if (!prefs.contains(which)) return
+        prefs.edit { remove(which).remove(token) }
+        if (!open()) return
+        FirebaseMessaging.getInstance().run {
             isAutoInitEnabled = false
-            deleteToken()
+            // The other goes on, with an address of its own.
+            deleteToken().addOnCompleteListener { listOf(ON, LEARN).filter(prefs::contains).forEach(::begin) }
         }
-        prefs.edit { clear() }
     }
 
     fun save(token: String) {
         val app = context.applicationContext as MyIttcApp
+        if (prefs.contains(LEARN) && learnToken != token) {
+            prefs.edit { putString(LEARN_TOKEN, token) }
+            app.background.launch { app.news.ask(app) }
+        }
         app.background.launch {
             if (!app.headAuth.signedIn) return@launch
             try {
@@ -81,6 +97,8 @@ class HeadPush(private val context: Context) {
     private companion object {
         const val ON = "on"
         const val TOKEN = "token"
+        const val LEARN = "learn"
+        const val LEARN_TOKEN = "learn-token"
     }
 }
 
@@ -90,6 +108,7 @@ class HeadPushService : FirebaseMessagingService() {
     /** The phone gives this about 20 seconds. */
     override fun onMessageReceived(message: RemoteMessage) {
         val app = application as MyIttcApp
+        if (message.data["about"] == "learn") return runBlocking { withTimeoutOrNull(15_000) { app.news.ask(app) } ?: Unit }
         if (!app.headAuth.signedIn) return
         when (message.data["about"]) {
             // "mine" is for who went out themselves; whoever is signed in asks for their own.

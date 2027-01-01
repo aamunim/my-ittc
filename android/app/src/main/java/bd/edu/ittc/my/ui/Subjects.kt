@@ -125,7 +125,7 @@ internal fun RoutinePage(path: String, s: Place) {
                     Text(day.sub, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     if (day.today) Tag(say("Today"), "b")
                 }
-                Classes(day.classes, s.vm::openLink, s.lms::go)
+                Classes(day.classes, s.vm::openLink, s.lms::go) { s.lms.send(it, method = "DELETE") { s.lms.load(key) } }
             }
         }
     }

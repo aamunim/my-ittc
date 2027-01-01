@@ -244,6 +244,10 @@ The photo itself (`image/jpeg`, about 300 x 360), or `not_found` when there is n
 - `paid`: show the receipt number.
 - `failed` or `cancelled`: no money was taken.
 
+### `POST /v1/learn/wake`
+
+Called by the website, not by the app: `{ "phones": [<Firebase token>] }`, at most 400. Each is sent a message with nothing in it but "ask for the news". Answers `{ "gone": [...] }`, the tokens that are no longer in use. It needs no secret: whoever holds a token can do no more than wake that phone.
+
 ### Staff attendance (the principal, and the staff's own)
 
 Not for students or teachers, nor for the panel's staff sign-in: every route but `login` answers `not_principal` to anyone else. The principal has all but the `my-` routes; one of the staff, with the sign-in the principal gave, only the `my-` ones, which are always about themselves. It has nothing to do with the website or the LMS. All are `POST` with a JSON body; times are `HH:MM` and days `YYYY-MM-DD`, by the clock in Dhaka.
@@ -353,7 +357,9 @@ The LMS is on the college's website (`<site>/learn`, Bangla under `<site>/bn/lea
 - `page: "closed"` or `shut: true`: closed until the fee is paid.
 - 401: sign in again from step 1.
 - A quiz under way (`page: "answer"`) does not say which option is right.
-- `page: "blocks"` (classes on Google Meet, [google-meet.md](google-meet.md)) is drawn as it comes: `blocks` of the kinds `say`, `sum`, `counts`, `rows` and `press`; `again`: ask once more after so many seconds. `POST learn/online` answers `{ "open" }`, Google's own page, which goes to the phone's browser and never to a WebView.
+- `page: "blocks"` (classes on Google Meet, [google-meet.md](google-meet.md)) is drawn as it comes: `blocks` of the kinds `say`, `sum`, `counts`, `rows` and `press`; `again`: ask once more after so many seconds. A `say` may have `choices`: each `pick` is one press, sent to its `to`. `POST learn/online` answers `{ "open" }`, Google's own page, which goes to the phone's browser and never to a WebView.
+- `page: "move"` (`learn/move/<class>/<day>`, a teacher): one class of one day is moved. Times of day are minutes after midnight; `busy` is what is in the way. `POST` to `send`: `to` (day), `at` (`HH:MM`), or `none: 1` when the new day is not decided; `why`; `sure: 1` after a warning. `DELETE` puts it back. `page: "held"`: which class it was that was held on another day, answered with `pick`.
+- The header `X-Phone` on `POST learn/app` and `GET learn/app/news` is this phone's Firebase token. When a class is moved the website wakes those phones, and the app asks for the news itself.
 - New fields may be added at any time. A field is not taken away or given another meaning while an app that reads it is in use.
 
 A teacher has no sign-in to the app, only to the LMS:

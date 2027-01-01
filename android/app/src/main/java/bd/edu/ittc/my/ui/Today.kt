@@ -19,10 +19,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -177,7 +182,8 @@ internal fun Parts(parts: List<Part>, onOpen: (String) -> Unit) {
 
 /** The classes of one day, by the clock. */
 @Composable
-internal fun Classes(classes: List<Lecture>, onJoin: (String) -> Unit, onOpen: (String) -> Unit) {
+internal fun Classes(classes: List<Lecture>, onJoin: (String) -> Unit, onOpen: (String) -> Unit, onBack: (String) -> Unit = {}) {
+    var back by rememberSaveable { mutableStateOf<String?>(null) }
     val c = MaterialTheme.colorScheme
     Card(padding = 0) {
         classes.forEachIndexed { i, one ->
@@ -189,6 +195,7 @@ internal fun Classes(classes: List<Lecture>, onJoin: (String) -> Unit, onOpen: (
             ) {
                 val dim = Modifier.alpha(if (one.past && !one.now) 0.62f else 1f)
                 Column(Modifier.widthIn(min = 64.dp).then(dim), horizontalAlignment = Alignment.End) {
+                    one.was?.let { Text(it, color = c.onSurfaceVariant, fontSize = 12.5.sp, maxLines = 1, textDecoration = TextDecoration.LineThrough) }
                     Text(one.from, color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
                     Text(one.to, color = c.onSurfaceVariant, fontSize = 12.5.sp, maxLines = 1)
                 }
@@ -198,6 +205,10 @@ internal fun Classes(classes: List<Lecture>, onJoin: (String) -> Unit, onOpen: (
                     if (one.sub.isNotEmpty()) Text(one.sub, color = c.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp)
                     if (one.link != null) ClassLine(AppIcons.Link, if (one.linked) say("Change the class link") else say("Add a class link")) { onOpen(one.link) }
                     if (one.live != null) ClassLine(AppIcons.Person, say("Who is in")) { onOpen(one.live) }
+                    one.move?.let { move ->
+                        ClassLine(AppIcons.Clock, move.title) { onOpen(move.to) }
+                        if (move.back != null) ClassLine(AppIcons.Back, say("Put it back")) { back = move.back }
+                    }
                 }
                 // One over the other: beside them the name keeps its room.
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
@@ -217,7 +228,22 @@ internal fun Classes(classes: List<Lecture>, onJoin: (String) -> Unit, onOpen: (
             }
         }
     }
+    back?.let { form ->
+        PutBack({ back = null }) {
+            back = null
+            onBack(form)
+        }
+    }
 }
+
+/** Asks before a moved class goes back to its time in the routine. */
+@Composable
+internal fun PutBack(onClose: () -> Unit, onYes: () -> Unit) = AlertDialog(
+    onDismissRequest = onClose,
+    text = { Text(say("Hold it at its usual time after all? The trainees are told."), fontSize = 16.sp) },
+    confirmButton = { LinkButton(say("Put it back"), onYes) },
+    dismissButton = { LinkButton(say("Cancel"), onClose, muted = true) },
+)
 
 @Composable
 private fun ClassLine(icon: ImageVector, name: String, onOpen: () -> Unit) = Row(

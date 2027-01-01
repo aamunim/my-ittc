@@ -1,4 +1,4 @@
-// Wakes the principal's phone through Firebase Cloud Messaging. The message says only what to ask
+// Wakes phones through Firebase Cloud Messaging. The message says only what to ask
 // the API about: nobody's name or time goes through Google.
 // Secret FIREBASE_SERVICE_ACCOUNT (Supabase -> Edge Functions -> Secrets): the service account's
 // JSON file, whole. Without it nothing is sent, and the app asks every 15 minutes as before.
@@ -32,6 +32,8 @@ export async function assertion(a: Account, now: number): Promise<string> {
   return `${text}.${url64(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(text))))}`;
 }
 
+const AT_ONCE = 50;
+
 let held: { token: string; until: number } | null = null;
 
 async function access(a: Account, get: typeof fetch): Promise<string | null> {
@@ -57,19 +59,32 @@ export async function push(a: Account, tokens: string[], about: string, get: typ
   if (!token) return { ok: false, sent: 0, gone: [] };
   const gone: string[] = [];
   let sent = 0;
-  await Promise.all(tokens.map(async (to) => {
+  // News of the LMS can wait for a phone that is off; the office's is of this hour.
+  const ttl = about === "learn" ? "21600s" : "900s";
+  const wake = async (to: string) => {
     const res = await get(`https://fcm.googleapis.com/v1/projects/${a.project}/messages:send`, {
       method: "POST",
       headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ message: { token: to, data: { about }, android: { priority: "HIGH", ttl: "900s", collapse_key: about } } }),
+      body: JSON.stringify({ message: { token: to, data: { about }, android: { priority: "HIGH", ttl, collapse_key: about } } }),
       signal: AbortSignal.timeout(10_000),
     });
     const text = await res.text();
     if (res.ok) sent++;
     else if (res.status === 404 && text.includes("UNREGISTERED")) gone.push(to);
     else console.error("push", res.status);
-  }));
+  };
+  // So many at a time; one that hangs does not hold up the others.
+  for (let i = 0; i < tokens.length; i += AT_ONCE) {
+    await Promise.all(tokens.slice(i, i + AT_ONCE).map((to) => wake(to).catch(() => console.error("push", "no answer"))));
+  }
   return { ok: sent + gone.length === tokens.length, sent, gone };
+}
+
+// The phones the website names, as the app gave them to it: whoever has such an address may wake that phone, and learns nothing by it.
+export function phonesOf(body: Record<string, unknown> | null): string[] | null {
+  const all = body?.phones;
+  if (!Array.isArray(all) || all.length === 0 || all.length > 400) return null;
+  return [...new Set(all.filter((t): t is string => typeof t === "string" && /^[\w:.\/+=-]{60,1000}$/.test(t)))];
 }
 
 // Something was heard from the device: wakes the phones when there is news. Never throws.

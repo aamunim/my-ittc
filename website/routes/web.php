@@ -8,6 +8,7 @@ use App\Http\Controllers\Learn\GradeController;
 use App\Http\Controllers\Learn\LoginController as LearnLoginController;
 use App\Http\Controllers\Learn\MarkController;
 use App\Http\Controllers\Learn\MeetController;
+use App\Http\Controllers\Learn\MoveController;
 use App\Http\Controllers\Learn\NoticeController;
 use App\Http\Controllers\Learn\PanelController as LearnPanelController;
 use App\Http\Controllers\Learn\QuestionController;
@@ -99,6 +100,9 @@ Route::middleware(['web', AnswerApp::class.':app'])->prefix('staff')->group(func
                 Route::get('classes', 'classes');
                 Route::get('classes/{class}/{day}', 'class');
                 Route::post('classes/{class}/{day}', 'saveClass');
+                Route::get('moves', 'moves');
+                Route::get('moves/{move}', 'move')->whereNumber('move');
+                Route::delete('moves/{move}', 'putBack')->whereNumber('move');
                 Route::get('meet', 'meet');
                 Route::get('meet/rules', 'meetRules');
                 Route::post('meet/rules', 'saveMeetRules');
@@ -332,6 +336,8 @@ Route::middleware(['web', AnswerApp::class.':app'])->prefix('staff')->group(func
                 Route::get('routine/holiday', 'holidays')->name('holiday');
                 Route::post('routine/holiday', 'holiday');
                 Route::delete('routine/holiday/{holiday}', 'deleteHoliday')->name('holiday.delete');
+                Route::get('routine/moves', 'moves')->name('moves');
+                Route::delete('routine/moves/{move}', 'putBack')->name('moves.back');
                 Route::get('routine/print', 'paper')->name('routine.print');
                 Route::get('routine/class/{class?}', 'edit')->name('class');
                 Route::post('routine/class/{class?}', 'save');
@@ -519,6 +525,13 @@ $learn = function () {
     Route::middleware('learn:teacher')->group(function () {
         Route::match(['get', 'post'], 'attendance/{class}/{date}', [AttendanceController::class, 'call'])->whereNumber('class')->where('date', '20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])')->name('call');
         Route::match(['get', 'post'], 'routine/{class}/{date}', [TodayController::class, 'link'])->whereNumber('class')->where('date', '20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])')->name('class.link');
+        Route::controller(MoveController::class)->whereNumber(['class', 'id'])->where(['date' => '20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])'])->group(function () {
+            Route::get('move/{class}/{date}', 'edit')->name('move');
+            Route::post('move/{class}/{date}', 'save')->middleware('throttle:learn');
+            Route::delete('move/{class}/{date}', 'back')->middleware('throttle:learn');
+            Route::get('held/{id}', 'held')->name('held');
+            Route::post('held/{id}', 'answer')->middleware('throttle:learn');
+        });
         Route::controller(MeetController::class)->whereNumber(['class', 'id'])->where(['date' => '20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])'])->group(function () {
             Route::get('routine/{class}/{date}/live', 'live')->name('live');
             Route::post('routine/{class}/{date}/live', 'end')->middleware('throttle:learn');

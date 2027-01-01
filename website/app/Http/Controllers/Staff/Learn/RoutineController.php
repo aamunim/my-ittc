@@ -6,14 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Models\Activity;
 use App\Models\Learn\Batch;
 use App\Models\Learn\ClassCover;
+use App\Models\Learn\ClassMove;
 use App\Models\Learn\ClassOff;
 use App\Models\Learn\ClassTime;
 use App\Models\Learn\Holiday;
 use App\Models\Learn\Notice;
+use App\Models\Learn\Phone;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Teacher;
 use App\Support\Bin;
 use App\Support\Calendar;
+use App\Support\ClassMoves;
 use App\Support\Learn;
 use App\Support\Local;
 use App\Support\Panel;
@@ -142,7 +145,7 @@ class RoutineController extends Controller
     {
         $data = $request->validate(['day' => 'required|date_format:Y-m-d', 'teacher_id' => ['nullable', Rule::exists('learn_teachers', 'id')->where('is_active', true)]], [], ['teacher_id' => __('Teacher')]);
         $day = CarbonImmutable::parse($data['day']);
-        if (! $class->falls($day)) {
+        if (! $class->comesOn($day)) {
             return back()->with('notice', __('This class is not held on that day.'));
         }
         $to = Teacher::find($data['teacher_id'] ?? null);
@@ -159,7 +162,7 @@ class RoutineController extends Controller
         if (! $class?->exists) {
             return null;
         }
-        if (($asked = Calendar::day($day)) && $class->falls($asked)) {
+        if (($asked = Calendar::day($day)) && ($class->falls($asked) || $class->comesOn($asked))) {
             return $day;
         }
 
@@ -182,7 +185,7 @@ class RoutineController extends Controller
             $class->putLink($class->link);
         }
         // Days off that no longer fall on it.
-        $class->offs()->get()->concat($class->covers()->get())->concat($class->links()->get())->reject(fn ($off) => $class->falls($off->day))->each->delete();
+        $class->dropStray(true);
         ClassCover::tidy();
         Activity::log($new ? 'added' : 'changed', __('LMS routine: :name', ['name' => $class->subject->t('name')]));
 
@@ -200,6 +203,7 @@ class RoutineController extends Controller
         }
         // The days off stay: when it is dragged back, they are its own again.
         $class->update(($class->on_day ? ['on_day' => $day] : ['weekday' => $day->dayOfWeek]) + ['starts_at' => $data['starts_at'], 'ends_at' => sprintf('%02d:%02d', intdiv($ends, 60), $ends % 60)]);
+        $class->dropStray(false);
         Activity::often('changed', __('LMS routine: :name', ['name' => $class->subject->t('name')]));
         $where = ['name' => $class->subject->t('name'), 'day' => $class->on_day ? Local::shortDate($day) : Learn::day($day), 'time' => ClassTime::time($class->starts_at)];
 
@@ -219,7 +223,7 @@ class RoutineController extends Controller
     {
         $data = $request->validate(['day' => 'required|date_format:Y-m-d', 'why' => 'nullable|string|max:200']);
         $day = CarbonImmutable::parse($data['day']);
-        if (! $class->falls($day)) {
+        if (! $class->comesOn($day)) {
             return back()->with('notice', __('This class is not held on that day.'));
         }
         $on = $request->boolean('back');
@@ -257,8 +261,24 @@ class RoutineController extends Controller
         $of = "$class->id-".$day->format('ymd');
         Notice::whereIn('once', ["$kind-$of", "$not-$of"])->delete();
         $data = ['name' => $class->subject->names(), 'day' => $day->toDateString(), 'go' => ['routine']];
-        Notice::tell('student', $class->subject->studying()->when($class->batch_id, fn ($q, $id) => $q->where('batch_id', $id))->pluck('id'), $kind, $data, "$kind-$of");
-        Notice::tell('teacher', ($by = $class->covers()->whereDate('day', $day)->value('teacher_id')) ? [$by] : $class->ownTeachers()->modelKeys(), $kind, $data, "$kind-$of");
+        $teachers = ($by = $class->covers()->whereDate('day', $day)->value('teacher_id')) ? [$by] : $class->ownTeachers()->modelKeys();
+        Notice::tell('student', $students = ClassMoves::trainees($class), $kind, $data, "$kind-$of");
+        Notice::tell('teacher', $teachers, $kind, $data, "$kind-$of");
+        Phone::wake($students, $teachers);
+    }
+
+    /** Which classes of a month were moved, by whom and why. */
+    public function moves(Request $request): View
+    {
+        $month = Calendar::day($request->query('month').'-01') ?? CarbonImmutable::today()->startOfMonth();
+        $moves = ClassMoves::month($month);
+
+        return view('staff.lms.moves', ['month' => $month, 'moves' => $moves, 'counts' => ClassMoves::counts($month, $moves)]);
+    }
+
+    public function putBack(ClassMove $move): RedirectResponse
+    {
+        return ClassMoves::undo($move) ? back()->with('ok', __('As in the routine again. The trainees are told.')) : back()->with('notice', __('This class has been held already.'));
     }
 
     /** The holidays of the year, and a form for more. */
