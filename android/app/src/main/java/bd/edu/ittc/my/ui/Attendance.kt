@@ -694,7 +694,7 @@ private fun OnePage(desk: HeadDesk, page: HeadPage.One) {
                         Tile(AppIcons.Sun, say("Leave"), Modifier.weight(1f)) { desk.go(HeadPage.Correct(page.id, page.name, maxOf(one.today, page.month))) }
                     }
                 }
-                Turner(monthName(page.month), say("The month before"), say("The next month"), { turn(first.minusMonths(1)) }, if (page.month < one.today) ({ turn(first.plusMonths(1)) }) else null)
+                Turner(monthName(page.month), say("The month before"), say("The next month"), { turn(first.minusMonths(1)) }, if (page.month <= one.today) ({ turn(first.plusMonths(1)) }) else null)
                 Spacer(Modifier.height(14.dp))
                 MonthOf(one) { desk.go(if (it.day > one.today && !it.marked && !desk.mine) HeadPage.Correct(page.id, page.name, it.day) else HeadPage.Day(page.id, page.name, it.day)) }
                 if (!desk.mine) {
