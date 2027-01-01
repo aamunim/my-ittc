@@ -715,6 +715,7 @@ internal val BANGLA = mapOf(
     "Your recording" to "আপনার রেকর্ড",
     "Write it down" to "লেখায় আনুন",
     "Your words" to "আপনার কথা",
+    "The yellow words were not heard clearly. Press one to hear it again." to "হলুদ শব্দগুলো পরিষ্কার শোনা যায়নি। চাপলে আবার শুনতে পারবেন।",
     "The yellow words were not heard clearly. Press one to hear it again or to write it yourself. Nothing you said is changed or left out here." to "হলুদ শব্দগুলো পরিষ্কার শোনা যায়নি। চাপলে আবার শুনতে বা নিজে লিখে দিতে পারবেন। আপনি যা বলেছেন তার কিছুই এখানে বদলানো বা বাদ দেওয়া হয়নি।",
     "Every word as you said it. Nothing is changed or left out here." to "আপনি যা বলেছেন, প্রতিটা শব্দ হুবহু। কিছু বদলানো বা বাদ দেওয়া হয়নি।",
     "Write it myself" to "নিজে লিখি",

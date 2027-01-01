@@ -557,6 +557,49 @@ data class HeadVoice(val id: String, @SerialName("made_at") val madeAt: String =
     data class Word(val t: String, val s: Double = 0.0, val e: Double = 0.0, val sure: Boolean = true)
 }
 
+/**
+ * The words that were not heard clearly and were written anew, by their place, found again in the [own] text that was
+ * saved with them. Null when [own] is another text: then it was written by hand.
+ */
+internal fun fixesIn(heard: List<HeadVoice.Word>, own: String): Map<Int, String>? {
+    val there = own.trim().split(SPACES)
+    // What stands between two spaces: a word, often with its full stop beside it.
+    val parts = mutableListOf(mutableListOf<Int>())
+    heard.forEachIndexed { i, w ->
+        parts.last() += i
+        if (w.t.lastOrNull()?.isWhitespace() == true && i < heard.lastIndex) parts += mutableListOf<Int>()
+    }
+    fun text(places: List<Int>) = places.joinToString("") { heard[it].t }.trim()
+    /** What was written for the unclear word of [part], when the [n] words of [there] from [at] are that part. */
+    fun new(part: List<Int>, at: Int, n: Int): Pair<Int, String>? {
+        val one = part.singleOrNull { !heard[it].sure } ?: return null
+        val before = text(part.takeWhile { it != one })
+        val after = text(part.takeLastWhile { it != one })
+        val all = there.subList(at, at + n).joinToString(" ")
+        return if (all.length > before.length + after.length && all.startsWith(before) && all.endsWith(after)) one to all.substring(before.length, all.length - after.length) else null
+    }
+    // From the end: how many of the words each part takes when all after it fit too, 0 when they do not.
+    val takes = Array(parts.size) { IntArray(there.size + 1) }
+    for (p in parts.indices.reversed()) for (at in there.indices) {
+        takes[p][at] = (1..minOf(MOST_FOR_ONE, there.size - at)).firstOrNull { n ->
+            val rest = if (p == parts.lastIndex) at + n == there.size else takes[p + 1][at + n] > 0
+            rest && (n == 1 && there[at] == text(parts[p]) || new(parts[p], at, n) != null)
+        } ?: 0
+    }
+    var at = 0
+    return buildMap {
+        parts.forEachIndexed { p, part ->
+            val n = takes[p][at]
+            if (n == 0) return null
+            if (n > 1 || there[at] != text(part)) new(part, at, n)?.let { (i, new) -> put(i, new + heard[i].t.drop(heard[i].t.trimEnd().length)) }
+            at += n
+        }
+    }
+}
+
+private val SPACES = Regex("\\s+")
+private const val MOST_FOR_ONE = 8
+
 /** A task before it is given. [people]: ids. Empty [people] or [due]: it was not said. [who]: whom was named, when nobody fits. [at]: "12:00" or empty. [said]: the principal's own words. */
 @Serializable
 data class Draft(

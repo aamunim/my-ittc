@@ -26,6 +26,8 @@ import bd.edu.ittc.my.head.HeadLeaves
 import bd.edu.ittc.my.head.HeadMonth
 import bd.edu.ittc.my.head.HeadTimes
 import bd.edu.ittc.my.head.askCount
+import bd.edu.ittc.my.head.fixesIn
+import bd.edu.ittc.my.head.HeadVoice
 import bd.edu.ittc.my.head.askDay
 import bd.edu.ittc.my.head.askLeave
 import bd.edu.ittc.my.head.askMyTask
@@ -616,5 +618,26 @@ class HeadTest {
         assertEquals(listOf("A new task for you"), told("asked"))
         assertTrue("You have more time" in told("given"))
         assertTrue("No more time for this task" in told("refused"))
+    }
+
+    @Test
+    fun theWordsWrittenAnewAreFoundAgain() {
+        fun w(t: String, sure: Boolean = true) = HeadVoice.Word(t, sure = sure)
+        val heard = listOf(w("The "), w("hal ", false), w("must "), w("be "), w("redy", false), w(". "), w("Tel ", false), w("him"))
+        assertEquals(emptyMap<Int, String>(), fixesIn(heard, "The hal must be redy. Tel him"))
+        assertEquals(mapOf(1 to "hall "), fixesIn(heard, "The hall must be redy. Tel him"))
+        // One word may have become more, and a full stop stays out of it.
+        assertEquals(mapOf(1 to "exam hall ", 4 to "ready"), fixesIn(heard, "The exam hall must be ready. Tel him"))
+        // Saved again with one more, the others are still there.
+        val fixed = fixesIn(heard, "The hall must be ready. Tel him")!! + (6 to "Tell ")
+        assertEquals("The hall must be ready. Tell him", heard.mapIndexed { i, one -> fixed[i] ?: one.t }.joinToString("").trim())
+        // Written by hand: a clear word is another, or something is gone.
+        assertNull(fixesIn(heard, "The hall should be ready. Tell him"))
+        assertNull(fixesIn(heard, "Hall ready"))
+        assertNull(fixesIn(heard, "The hall must be ready. Tell him today"))
+        assertEquals(mapOf(0 to "Yes"), fixesIn(listOf(w("Yas", false)), "Yes"))
+        // Five minutes of it do not keep the phone waiting.
+        val long = List(900) { w("so$it ", it % 2 == 0) }
+        assertEquals(450, fixesIn(long, long.joinToString("") { if (it.sure) it.t else "a b " })?.size)
     }
 }
