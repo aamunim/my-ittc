@@ -91,7 +91,7 @@ class OfficeLearnController extends OfficeController
 
         return $this->form($one->subject?->t('name') ?? __('New recording'), "recordings/$to", [...$free, ...LearnTeacherJson::recordingFields($one)], sub: $one->class_id ? collect([$one->when(), $one->batch?->label()])->filter()->join(', ') : null,
             drop: $one->exists ? [__('Delete the recording'), "recordings/$one->id"] : ($one->class_id ? [__('It was not recorded'), "recordings/$to"] : null),
-            ask: $one->exists ? __('Delete the recording? The video stays on YouTube.') : __('Was this class not recorded? Then it is not asked for any more.'));
+            ask: $one->exists ? __('Delete the recording? The video itself stays where it is.') : __('Was this class not recorded? Then it is not asked for any more.'));
     }
 
     public function saveRecording(Request $request, RecordingController $recordings, ?Recording $recording = null): RedirectResponse

@@ -14,7 +14,7 @@ class Meet extends Model
 
     protected function casts(): array
     {
-        return ['is_auto' => 'boolean'];
+        return ['is_auto' => 'boolean', 'is_recorded' => 'boolean'];
     }
 
     public static function at(?string $link): ?self

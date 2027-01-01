@@ -104,6 +104,7 @@ class Notice extends Model
             'connect' => __('Connect your Google account, so that your attendance in online classes is filled in.'),
             'rolled' => __('The attendance is filled in from Google Meet: :name, :day', ['name' => $name, 'day' => $this->day()]).(($n = $this->data['unknown'] ?? 0) ? '. '.trans_choice(':n person is not known|:n people are not known', $n, ['n' => Local::digits($n)]) : ''),
             'guests' => __('Nobody in the class on Google Meet is known yet. Please say who they are: :name, :day', ['name' => $name, 'day' => $this->day()]),
+            'shut' => __('The recording of :name, :day is ready, but the trainees cannot open it. Please share the folder in Google Drive.', ['name' => $name, 'day' => $this->day()]),
             'doubt' => __(':name asks you to look at their attendance of :day', ['name' => $name, 'day' => $this->day()]),
             default => (string) $name,
         };
@@ -111,7 +112,7 @@ class Notice extends Model
 
     public function icon(): string
     {
-        return ['task' => 'pen', 'quiz' => 'quiz', 'result' => 'mark', 'observed' => 'school', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar', 'held' => 'calendar', 'workday' => 'calendar', 'cover' => 'calendar', 'uncover' => 'calendar', 'covered' => 'calendar', 'yours' => 'calendar', 'holiday' => 'calendar', 'given' => 'book', 'observe' => 'school', 'undone' => 'pen', 'more' => 'clock', 'again' => 'quiz', 'untaken' => 'quiz', 'diary' => 'school', 'unmarked' => 'pen', 'unanswered' => 'chat', 'slides' => 'stack', 'recording' => 'film', 'google' => 'link', 'connect' => 'link', 'rolled' => 'done', 'guests' => 'people', 'doubt' => 'calendar'][$this->kind] ?? 'bell';
+        return ['task' => 'pen', 'quiz' => 'quiz', 'result' => 'mark', 'observed' => 'school', 'due' => 'clock', 'marks' => 'mark', 'back' => 'back', 'answer' => 'chat', 'question' => 'chat', 'off' => 'calendar', 'held' => 'calendar', 'workday' => 'calendar', 'cover' => 'calendar', 'uncover' => 'calendar', 'covered' => 'calendar', 'yours' => 'calendar', 'holiday' => 'calendar', 'given' => 'book', 'observe' => 'school', 'undone' => 'pen', 'more' => 'clock', 'again' => 'quiz', 'untaken' => 'quiz', 'diary' => 'school', 'unmarked' => 'pen', 'unanswered' => 'chat', 'slides' => 'stack', 'recording' => 'film', 'google' => 'link', 'connect' => 'link', 'rolled' => 'done', 'guests' => 'people', 'doubt' => 'calendar', 'shut' => 'film'][$this->kind] ?? 'bell';
     }
 
     public function url(): string

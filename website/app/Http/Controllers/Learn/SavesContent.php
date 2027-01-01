@@ -147,8 +147,8 @@ trait SavesContent
         $data = $request->validate([
             'link' => 'required|string|max:500', 'about' => 'nullable|string|max:200', 'parts' => 'nullable|string|max:10000',
         ] + ($free ? ['day' => 'required|date_format:Y-m-d|before_or_equal:today', 'batch_id' => ['nullable', Rule::exists('learn_batches', 'id')]] + ($subject ? [] : ['subject_id' => ['required', Rule::exists('learn_subjects', 'id')]]) : []),
-            ['link.required' => __('Please give the YouTube link of the video.'), 'day.before_or_equal' => __('The class has not been held yet.')], ['subject_id' => __('Subject'), 'day' => __('Day'), 'batch_id' => __('Batch')]);
-        Video::id($data['link']) ?? $this->refuse('link', __('This is not a link of a YouTube video. For example https://youtu.be/…'));
+            ['link.required' => __('Please give the link of the video.'), 'day.before_or_equal' => __('The class has not been held yet.')], ['subject_id' => __('Subject'), 'day' => __('Day'), 'batch_id' => __('Batch')]);
+        Video::id($data['link']) ?? Video::drive($data['link']) ?? $this->refuse('link', __('This is not a link of a video on YouTube or Google Drive. For example https://youtu.be/…'));
         $parts = Recording::read($data['parts'] ?? null) ?? $this->refuse('parts', __('Write each part on its own line: the minute and its name, for example 12:30 Kinds of question.'));
         if ($free) {
             $one->fill(['subject_id' => $subject->id ?? $data['subject_id'], 'batch_id' => $data['batch_id'] ?? null, 'day' => $day = CarbonImmutable::parse($data['day'])]);

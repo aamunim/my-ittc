@@ -377,6 +377,7 @@ internal fun RecordingPage(path: String, leaf: Leaf, s: Place) {
     PageBody(path, leaf, s.lms, top = { Hero(one.title, listOf(one.subject.name, one.sub).joinToString(", "), subjectColour(one.subject.colour), action = { one.edit?.let { edit -> SoftIcon(AppIcons.Pen, say("Change")) { s.lms.go(edit) } } }) }) {
         Spacer(Modifier.height(18.dp))
         one.video?.let { key(pressed) { Film(it, one.title, s.vm.learnSite, s.vm::openLink, from = one.parts.getOrNull(part)?.at) } }
+        one.drive?.let { Film(it, one.title, s.vm.learnSite, s.vm::openLink, drive = true) }
         if (one.parts.isNotEmpty()) {
             Heading(say("Parts of the class"))
             Card(padding = 0) {

@@ -75,6 +75,6 @@ class RecordingController extends Controller
         Notice::where('once', "recording-$recording->id")->delete();
         Activity::log('deleted', __('LMS class recording: :title', ['title' => $recording->subject->t('name').', '.$recording->when()]));
 
-        return redirect()->route('staff.lms.recordings')->with('ok', __('The recording is deleted. The video stays on YouTube.'));
+        return redirect()->route('staff.lms.recordings')->with('ok', __('The recording is deleted. The video itself stays where it is.'));
     }
 }

@@ -430,6 +430,7 @@ class LearnTest {
         assertTrue("embed/abc?" in filmPage("a\"b<c"))
         assertTrue("autoplay=1" !in filmPage("abc"))
         assertTrue("&start=750&autoplay=1" in filmPage("abc", 750))
+        assertTrue("drive.google.com/file/d/abc/preview\"" in filmPage("a\"bc", drive = true))
         assertTrue(isDrawn(pathOf(listOf(JsonPrimitive("recording"), JsonPrimitive(7)))!!))
         assertTrue(isDrawn("learn/subjects/3/edit-recording?class=5&day=2027-01-05"))
     }

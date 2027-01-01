@@ -99,6 +99,7 @@ class LearnTeacherJson extends LearnJson
         $meet = $d['google'] ? [
             self::field('choice', 'how', __('How it is held'), $d['how'], $d['can'] || $d['meet'] ? null : __('For Google Meet connect your Google account first: Account, Google account.'), options: [['meet', $d['meet'] ? __('Google Meet, with the link made here') : __('Google Meet: make the link for me')], ['own', __('With a link of my own, or not online')]]),
             self::field('check', 'auto', __('Fill in the attendance by itself when the class is over'), $d['meet']->is_auto ?? true, __('Free Gmail stops Meet after 1 hour. For a longer class everyone joins again with the same link, and both parts are counted.'), on: ['how', 'meet']),
+            self::field('check', 'record', __('Record it by itself and give the recording to the trainees'), $d['meet']->is_recorded ?? false, __('For accounts that may record in Google Meet; free Gmail cannot. What to do once in Google Drive: Account, Google account.'), on: ['how', 'meet']),
         ] : [];
 
         return self::form(__('Link of the online class'), "learn/routine/{$d['class']->id}/".$d['day']->toDateString(), __('Save'), [
@@ -117,7 +118,7 @@ class LearnTeacherJson extends LearnJson
     public static function recordingFields(Recording $r): array
     {
         return [
-            self::field('text', 'link', __('YouTube link'), $r->link, __('Upload the video to YouTube as Unlisted: only those who have the link see it.'), 500),
+            self::field('text', 'link', __('YouTube or Google Drive link'), $r->link, __('Upload the video to YouTube as Unlisted: only those who have the link see it.'), 500),
             self::field('text', 'about', __('What the class was about'), $r->about, most: 200),
             self::field('area', 'parts', __('Parts of it, if you like'), $r->partsText(), __('On each line the minute and a name, for example 12:30 Kinds of question. Pressed, the video goes there.'), 10000),
             ...($r->isTold() ? [] : [self::field('check', 'tell', __('Tell the trainees'), ! $r->exists)]),

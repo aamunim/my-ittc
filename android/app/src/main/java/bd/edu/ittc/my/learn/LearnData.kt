@@ -215,13 +215,14 @@ data class Lesson(
     data class Go(val go: List<JsonPrimitive> = emptyList(), val title: String = "")
 }
 
-/** The recording of a class. [video]: YouTube's id of it. [edit]: for its teacher, the form that changes it. */
+/** The recording of a class. [video]: YouTube's id of it, or [drive]: Google Drive's. [edit]: for its teacher, the form that changes it. */
 @Serializable
 data class Recorded(
     val title: String = "",
     val sub: String = "",
     val subject: Course = Course(),
     val video: String? = null,
+    val drive: String? = null,
     val parts: List<Part> = emptyList(),
     val others: List<Line> = emptyList(),
     val edit: String? = null,

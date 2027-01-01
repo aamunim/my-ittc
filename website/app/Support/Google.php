@@ -97,6 +97,31 @@ class Google
         return ['space' => (string) $room->json('name'), 'link' => (string) $room->json('meetingUri')];
     }
 
+    /** Meet records what is held in it from when one comes who may record, or does not. False: Google does not let this account. */
+    public static function record(GoogleAccount $account, string $space, bool $on): bool
+    {
+        $field = 'config.artifactConfig.recordingConfig.autoRecordingGeneration';
+        $body = [];
+        data_set($body, $field, $on ? 'ON' : 'OFF');
+
+        return self::with($account, fn ($http) => $http->patch(self::MEET."/$space?updateMask=$field", $body), [400, 403])->successful();
+    }
+
+    /** What was recorded in the room between two moments: from, till (seconds) and file, its ID in Google Drive, or null while it is being made. */
+    public static function films(GoogleAccount $account, string $space, CarbonImmutable $from, CarbonImmutable $till): array
+    {
+        $films = [];
+        foreach (self::held($account, $space, $from, $till) as $one) {
+            foreach (self::all($account, "/$one[name]/recordings", 'recordings') as $r) {
+                $begins = self::second($r['startTime'] ?? $one['startTime']);
+                $films[] = ['from' => $begins, 'till' => isset($r['endTime']) ? self::second($r['endTime']) : max($begins, now()->getTimestamp()),
+                    'file' => ($r['state'] ?? '') === 'FILE_GENERATED' ? $r['driveDestination']['file'] ?? null : null];
+            }
+        }
+
+        return $films;
+    }
+
     /** Everyone leaves it. Nobody in it is no mistake. */
     public static function end(GoogleAccount $account, string $space): void
     {
@@ -110,10 +135,8 @@ class Google
      */
     public static function guests(GoogleAccount $account, string $space, CarbonImmutable $from, CarbonImmutable $till, bool $whole): array
     {
-        $utc = fn (CarbonImmutable $at) => $at->utc()->format('Y-m-d\TH:i:s\Z');
-        $held = self::all($account, '/conferenceRecords', 'conferenceRecords', ['filter' => sprintf('space.name = "%s" AND start_time >= "%s" AND start_time < "%s"', $space, $utc($from), $utc($till))]);
         $people = [];
-        foreach ($held as $one) {
+        foreach (self::held($account, $space, $from, $till) as $one) {
             array_push($people, ...self::all($account, "/$one[name]/participants", 'participants'));
         }
         $times = [];
@@ -144,6 +167,14 @@ class Google
     }
 
     // ----
+
+    /** The meetings held in the room that began between two moments. */
+    private static function held(GoogleAccount $account, string $space, CarbonImmutable $from, CarbonImmutable $till): array
+    {
+        $utc = fn (CarbonImmutable $at) => $at->utc()->format('Y-m-d\TH:i:s\Z');
+
+        return self::all($account, '/conferenceRecords', 'conferenceRecords', ['filter' => sprintf('space.name = "%s" AND start_time >= "%s" AND start_time < "%s"', $space, $utc($from), $utc($till))]);
+    }
 
     private static function second(string $at): int
     {
