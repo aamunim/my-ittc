@@ -32,7 +32,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,6 +63,7 @@ import bd.edu.ittc.my.head.HeadPage
 import bd.edu.ittc.my.head.HeadVoice
 import bd.edu.ittc.my.head.askVoice
 import bd.edu.ittc.my.head.body
+import bd.edu.ittc.my.head.fixesIn
 import bd.edu.ittc.my.util.briefDay
 import bd.edu.ittc.my.util.clock
 import bd.edu.ittc.my.util.say
@@ -214,8 +214,8 @@ internal fun SaidPage(desk: HeadDesk, page: HeadPage.Said) {
     val busy by desk.busy.collectAsStateWithLifecycle()
     val files = phoneFiles()
     val cue = remember { Cue() }
-    // Words written anew here, by their place.
-    val fixed = remember { mutableStateMapOf<Int, String>() }
+    // What was saved here last: what the page brought may be older.
+    var saved by remember { mutableStateOf<String?>(null) }
     var word by remember { mutableStateOf<Int?>(null) }
     var typing by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf(false) }
@@ -225,6 +225,7 @@ internal fun SaidPage(desk: HeadDesk, page: HeadPage.Said) {
 
     fun save(text: String, done: () -> Unit) = desk.send("save-voice", body("id" to page.id, "own" to text), { problem = it }) {
         problem = null
+        saved = text
         desk.load(askVoice(page.id))
         done()
     }
@@ -251,28 +252,30 @@ internal fun SaidPage(desk: HeadDesk, page: HeadPage.Said) {
                 Words(say("Your own version"), text, { typing = it }, lines = 8, most = 8000)
                 ErrorText(problem)
                 MainButton(say("Save"), {
-                    save(text) {
-                        fixed.clear()
-                        typing = null
-                    }
+                    save(text) { typing = null }
                 }, busy = busy, icon = AppIcons.Check)
                 return@Column
             }
             val heard = voice.heard
             val words = heard.orEmpty()
+            val own = (saved ?: voice.own)?.ifBlank { null }
+            // Null: the whole was written by hand, so a single word of what was heard has no place in it.
+            val fixes = remember(heard, own) { if (own == null) emptyMap() else fixesIn(words, own) }
+            val fixed = fixes.orEmpty()
             val plain = words.mapIndexed { i, w -> fixed[i] ?: w.t }.joinToString("").trim()
-            if (voice.own != null && fixed.isEmpty()) {
+            if (own != null && fixed.isEmpty()) {
                 Named(say("Your own version"))
-                Card { Text(voice.own, fontSize = 18.sp, lineHeight = 31.sp) }
+                Card { Text(own, fontSize = 18.sp, lineHeight = 31.sp) }
                 if (words.isNotEmpty()) Named(say("What was heard"))
             }
             when {
-                heard == null -> if (voice.own == null) Card { Text(say("It is not written down yet. The recording is kept."), fontSize = 16.sp, lineHeight = 23.sp) }
-                words.isEmpty() -> if (voice.own == null) Card { Text(say("Nothing was heard. Speak again, a little closer to the phone."), fontSize = 16.sp, lineHeight = 23.sp) }
+                heard == null -> if (own == null) Card { Text(say("It is not written down yet. The recording is kept."), fontSize = 16.sp, lineHeight = 23.sp) }
+                words.isEmpty() -> if (own == null) Card { Text(say("Nothing was heard. Speak again, a little closer to the phone."), fontSize = 16.sp, lineHeight = 23.sp) }
                 else -> {
                     Card { AsHeard(words, fixed, cue.at) { word = it } }
                     Text(
-                        if (words.withIndex().any { (i, w) -> !w.sure && i !in fixed }) say("The yellow words were not heard clearly. Press one to hear it again or to write it yourself. Nothing you said is changed or left out here.")
+                        if (fixes == null && words.any { !it.sure }) say("The yellow words were not heard clearly. Press one to hear it again.")
+                        else if (words.withIndex().any { (i, w) -> !w.sure && i !in fixed }) say("The yellow words were not heard clearly. Press one to hear it again or to write it yourself. Nothing you said is changed or left out here.")
                         else say("Every word as you said it. Nothing is changed or left out here."),
                         color = c.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp,
                     )
@@ -284,28 +287,19 @@ internal fun SaidPage(desk: HeadDesk, page: HeadPage.Said) {
                 desk.speakAgain(voice.id, { problem = it }) { problem = it.problem?.let(::errorText) }
             }, busy = busy, icon = AppIcons.Pen)
             if (voice.given) Text(say("These tasks were given already."), color = c.onSurfaceVariant, fontSize = 14.5.sp)
-            else if (plain.isNotEmpty() || voice.own != null) MainButton(say("See the tasks"), { desk.go(HeadPage.Proposed(voice.id)) }, enabled = !busy && !got.loading, icon = AppIcons.Tasks)
+            else if (plain.isNotEmpty() || own != null) MainButton(say("See the tasks"), { desk.go(HeadPage.Proposed(voice.id)) }, enabled = !busy && !got.loading, icon = AppIcons.Tasks)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuietButton(say("Write it myself"), { typing = if (fixed.isEmpty()) voice.own ?: plain else plain }, Modifier.weight(1f), enabled = !busy)
+                QuietButton(say("Write it myself"), { typing = own ?: plain }, Modifier.weight(1f), enabled = !busy)
                 QuietButton(say("Speak again"), { desk.swap(HeadPage.Speak) }, Modifier.weight(1f), enabled = !busy)
             }
-            if (voice.own != null && words.isNotEmpty()) LinkButton(say("Go back to what was heard"), { save("") { fixed.clear() } }, enabled = !busy)
+            if (own != null && words.isNotEmpty()) LinkButton(say("Go back to what was heard"), { save("") {} }, enabled = !busy)
             LinkButton(say("Remove the recording"), { removing = true }, enabled = !busy, muted = true)
             word?.let { i ->
                 val one = words.getOrNull(i) ?: return@let
-                OneWord(fixed[i] ?: one.t.trim(), busy, { word = null }, { cue.play(((one.s - 0.5) * 1000).toInt(), ((one.e + 0.5) * 1000).toInt()) }) { new ->
-                    val before = fixed[i]
-                    fixed[i] = new.trim() + if (one.t.endsWith(" ")) " " else ""
-                    val all = words.mapIndexed { n, w -> fixed[n] ?: w.t }.joinToString("").trim()
-                    desk.send("save-voice", body("id" to page.id, "own" to all), {
-                        if (before == null) fixed.remove(i) else fixed[i] = before
-                        problem = it
-                    }) {
-                        problem = null
-                        desk.load(askVoice(page.id))
-                    }
+                OneWord(fixed[i]?.trim() ?: one.t.trim(), busy, { word = null }, { cue.play(((one.s - 0.5) * 1000).toInt(), ((one.e + 0.5) * 1000).toInt()) }, if (fixes == null) null else { new ->
+                    save(words.mapIndexed { n, w -> if (n == i) new.trim() + w.t.drop(w.t.trimEnd().length) else fixed[n] ?: w.t }.joinToString("").trim()) {}
                     word = null
-                }
+                })
             }
         }
     }
@@ -345,7 +339,7 @@ private fun AsHeard(words: List<HeadVoice.Word>, fixed: Map<Int, String>, at: In
 }
 
 @Composable
-private fun OneWord(text: String, busy: Boolean, onClose: () -> Unit, onHear: () -> Unit, onSave: (String) -> Unit) {
+private fun OneWord(text: String, busy: Boolean, onClose: () -> Unit, onHear: () -> Unit, onSave: ((String) -> Unit)?) {
     var new by remember { mutableStateOf(text) }
     AlertDialog(
         onDismissRequest = onClose,
@@ -353,10 +347,10 @@ private fun OneWord(text: String, busy: Boolean, onClose: () -> Unit, onHear: ()
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 QuietButton(say("Hear it again"), onHear, Modifier.fillMaxWidth())
-                Words(say("Write it myself"), new, { new = it }, most = 100, single = true)
+                if (onSave != null) Words(say("Write it myself"), new, { new = it }, most = 100, single = true)
             }
         },
-        confirmButton = { LinkButton(say("Save"), { if (new.isNotBlank()) onSave(new) }, enabled = !busy && new.isNotBlank()) },
+        confirmButton = { if (onSave != null) LinkButton(say("Save"), { if (new.isNotBlank()) onSave(new) }, enabled = !busy && new.isNotBlank()) },
         dismissButton = { LinkButton(say("Cancel"), onClose, muted = true) },
     )
 }
