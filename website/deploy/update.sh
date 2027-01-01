@@ -136,6 +136,11 @@ if [[ -n "$current" && -n "$root" ]]; then
   [[ -f "$rules" ]] || to_root "$root" "$current" || true
 fi
 
+# The attendance of classes on Google Meet that are over (docs/google-meet.md); nothing until it is set up.
+if [[ -n "$current" && -n "$php" ]] && grep -q '^GOOGLE_CLIENT_ID=.' "$path/.env" 2> /dev/null; then
+  "$php" "$current/artisan" learn:read-meets >> "$log" 2>&1 < /dev/null || true
+fi
+
 # Once a day: new videos of the reviews' playlist, for staff to turn on; the trash of a month ago goes; and links are looked at.
 if [[ -n "$current" && -n "$php" && -z "$(find "$path/daily" -mmin -1435 2> /dev/null)" ]]; then
   touch "$path/daily"

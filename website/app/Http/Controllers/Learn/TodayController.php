@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Staff\Learn\RoutineController;
 use App\Models\Learn\Attempt;
 use App\Models\Learn\ClassTime;
+use App\Models\Learn\GoogleAccount;
 use App\Models\Learn\Holiday;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Login;
 use App\Models\Learn\Material;
+use App\Models\Learn\Meet;
 use App\Models\Learn\Notice;
 use App\Models\Learn\Paper;
 use App\Models\Learn\Progress;
@@ -20,14 +22,17 @@ use App\Models\Learn\RollCall;
 use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Task;
+use App\Models\Learn\Teacher;
 use App\Support\AppApi;
 use App\Support\Calendar;
+use App\Support\Google;
 use App\Support\Learn;
 use App\Support\Local;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -43,9 +48,12 @@ class TodayController extends Controller
             $papers = Paper::seenBy($me)->where('state', 'sent')->orderBy('sent_at')->orderBy('id');
             // The classes of today that have begun and whose roll is not called.
             $called = RollCall::whereIn('class_id', $classes->pluck('id'))->whereDate('day', today())->pluck('class_id');
-            $rolls = $classes->filter(fn ($c) => ! $c->off && $c->starts_at <= now()->format('H:i') && ! $called->contains($c->id))->values();
+            // One on Google Meet fills its own in, a while after it is over.
+            $rooms = Google::ready() ? Meet::among($classes) : collect();
+            $waits = fn ($c) => ($rooms[$c->link] ?? null)?->is_auto && now()->subMinutes(15)->format('H:i') < $c->ends_at;
+            $rolls = $classes->filter(fn ($c) => ! $c->off && $c->starts_at <= now()->format('H:i') && ! $called->contains($c->id) && ! $waits($c))->values();
 
-            return view('learn.teacher.today', ['missing' => Learn::teachersAdd() ? Recording::missing($me)->whereIn('subject_id', $subjects->modelKeys())->values() : collect(), 'subjects' => $subjects, 'classes' => $classes, 'rolls' => $rolls, 'count' => $papers->count(), 'papers' => $papers->with('student', 'task')->limit(4)->get(),
+            return view('learn.teacher.today', ['ask' => $this->askGoogle($me, $classes), 'missing' => Learn::teachersAdd() ? Recording::missing($me)->whereIn('subject_id', $subjects->modelKeys())->values() : collect(), 'subjects' => $subjects, 'classes' => $classes, 'rolls' => $rolls, 'count' => $papers->count(), 'papers' => $papers->with('student', 'task')->limit(4)->get(),
                 'questions' => $open->limit(3)->get(), 'asked' => $open->toBase()->getCountForPagination()]);
         }
 
@@ -53,12 +61,28 @@ class TodayController extends Controller
         $quizzes = $me->shut('quiz') ? collect() : Quiz::waiting($me)->get();
         $tasks = Task::waiting($me)->get();
 
-        return view('learn.today', ['classes' => $classes, 'quizzes' => $quizzes, 'tasks' => $tasks, 'next' => $me->shut('lesson') ? null : $this->next($me, $subjects), 'subjects' => $subjects,
+        return view('learn.today', ['ask' => $me->feeAct() === 'lock' ? null : $this->askGoogle($me, $classes), 'classes' => $classes, 'quizzes' => $quizzes, 'tasks' => $tasks, 'next' => $me->shut('lesson') ? null : $this->next($me, $subjects), 'subjects' => $subjects,
             'done' => Subject::progress($me, $subjects), 'week' => $this->week($me), 'materials' => Material::of($me)->latest('id')->limit(3)->get(),
             'came' => RollCall::marks(fn ($q) => $q->where('x.student_id', $me->id)->whereDate('day', today()))->pluck('state', 'class_id'),
             // For the app's home.
             'here' => request()->expectsJson() ? RollCall::share($me) : null,
             'news' => request()->expectsJson() ? Notice::of($me)->whereNull('read_at')->latest('id')->first() : null]);
+    }
+
+    /** What to say over the page to one whose Google account is to be connected, for those with classes online. */
+    private function askGoogle(Student|Teacher $me, Collection $classes): ?array
+    {
+        if (! Google::ready()) {
+            return null;
+        }
+        $mine = GoogleAccount::of($me);
+        $online = $me->isTeacher() ? $classes->contains(fn ($c) => ! $c->off && ($c->link || ! $c->room)) : Meet::whereIn('class_id', ClassTime::of($me)->select('id'))->exists();
+        if ($mine ? ! $mine->hasEnded() : ! $online) {
+            return null;
+        }
+
+        return ['kind' => 'say', 'tone' => 'y', 'title' => $mine ? __('Google has ended the connection') : __('Google is not connected'),
+            'text' => $me->isTeacher() ? __('With it the link of a class is made here, and its attendance is filled in by itself.') : __('Connect it once, and your attendance is filled in by itself.'), 'press' => __('Connect Google'), 'to' => 'learn/online'];
     }
 
     /** The days of this week, and on which of them the trainee did something: [[day, bool], ...]. */
@@ -89,11 +113,30 @@ class TodayController extends Controller
         $class = ClassTime::findOrFail($class);
         // One who stands in has the class on this day only.
         $free = ! $class->on_day && ! $one->cover;
+        $mine = Google::ready() ? GoogleAccount::of(Learn::me()) : null;
+        $can = $mine && ! $mine->hasEnded();
+        $meet = Google::ready() ? Meet::at($one->link) : null;
         if ($request->isMethod('GET')) {
-            return view('learn.teacher.edit-link', ['class' => $one, 'day' => $day, 'for' => $class->links()->whereDate('day', $day)->exists() ? 'day' : 'week',
+            return view('learn.teacher.edit-link', ['class' => $one, 'google' => Google::ready(), 'can' => $can, 'meet' => $meet, 'how' => $meet || ($can && ! $one->link) ? 'meet' : 'own', 'day' => $day, 'for' => $class->links()->whereDate('day', $day)->exists() ? 'day' : 'week',
                 'about' => collect([$one->subject->t('name'), $one->batch?->label(), Learn::day($day).' '.Local::shortDate($day), ClassTime::time($one->starts_at)])->filter()->join(', '),
                 'choices' => $free ? [['week', __('Every week, until it is changed')], ['day', __('Only :day', ['day' => Local::shortDate($day)])]] : [],
                 'note' => $free ? null : __('It is for this day only.')]);
+        }
+        $how = Google::ready() && $request->input('how') === 'meet';
+        if ($how) {
+            $for = $request->validate(['for' => [$free ? 'required' : 'nullable', Rule::in(['week', 'day'])]], [], ['for' => __('For which days')])['for'] ?? 'day';
+            if (! $meet) {
+                if (! $can) {
+                    return back()->withInput()->withErrors(['how' => __('Please connect your Google account first.')]);
+                }
+                // Pressed twice, one room is made.
+                $meet = Google::try(fn () => Cache::lock("learn-meet-make-$class->id", 60)->block(30, fn () => Meet::at($class->fresh()->link) ?? Meet::create(Google::room($mine) + ['class_id' => $class->id, 'teacher_id' => $mine->teacher_id])));
+                if (! $meet instanceof Meet) {
+                    return $meet;
+                }
+            }
+            $meet->update(['is_auto' => $request->boolean('auto')]);
+            $request->merge(['link' => $meet->link, 'for' => $for]);
         }
         // What Meet and Zoom copy is a whole invitation, or an address without its https://.
         $given = is_string($given = $request->input('link')) ? trim($given) : '';
@@ -110,7 +153,7 @@ class TodayController extends Controller
             ($class->links()->whereDate('day', $day)->first() ?? $class->links()->make(['day' => $day]))->fill(['link' => $link])->save();
         }
 
-        return redirect()->route('learn.routine', ['from' => $day->toDateString()])->with('ok', $link ? __('The link is saved.') : __('The class is not online now.'));
+        return redirect()->route('learn.routine', ['from' => $day->toDateString()])->with('ok', $how ? __('The Meet link is ready.') : ($link ? __('The link is saved.') : __('The class is not online now.')));
     }
 
     /** Where to go on: the lesson last opened and not finished, or the first that is not. */

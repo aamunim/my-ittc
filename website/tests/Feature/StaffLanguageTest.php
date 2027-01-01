@@ -19,6 +19,8 @@ class StaffLanguageTest extends LearnTestCase
     {
         parent::setUp();
         $this->withUnencryptedCookie(PageLanguage::STAFF, '');
+        // Else the pages of the classes on Google Meet are not there.
+        config(['services.google' => ['id' => 'client', 'secret' => 'hush']]);
     }
 
     public function test_every_page_is_in_english(): void

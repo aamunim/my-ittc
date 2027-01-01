@@ -418,6 +418,14 @@ internal fun AttendancePage(path: String, leaf: Leaf, s: Place) {
                 }
             }
         }
+        if (all.online.isNotEmpty()) {
+            Heading(say("Online classes"))
+            Lines(all.online, AppIcons.Video, s.lms::go)
+        }
+        if (all.google) {
+            Spacer(Modifier.height(12.dp))
+            QuietButton(say("Google account"), { s.lms.go("learn/online") })
+        }
         if (all.missed.isNotEmpty()) {
             Heading(say("Classes missed"))
             Card {

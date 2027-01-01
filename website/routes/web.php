@@ -7,6 +7,7 @@ use App\Http\Controllers\Learn\AttendanceController;
 use App\Http\Controllers\Learn\GradeController;
 use App\Http\Controllers\Learn\LoginController as LearnLoginController;
 use App\Http\Controllers\Learn\MarkController;
+use App\Http\Controllers\Learn\MeetController;
 use App\Http\Controllers\Learn\NoticeController;
 use App\Http\Controllers\Learn\PanelController as LearnPanelController;
 use App\Http\Controllers\Learn\QuestionController;
@@ -98,6 +99,11 @@ Route::middleware(['web', AnswerApp::class.':app'])->prefix('staff')->group(func
                 Route::get('classes', 'classes');
                 Route::get('classes/{class}/{day}', 'class');
                 Route::post('classes/{class}/{day}', 'saveClass');
+                Route::get('meet', 'meet');
+                Route::get('meet/rules', 'meetRules');
+                Route::post('meet/rules', 'saveMeetRules');
+                Route::get('meet/remind', 'meetRemind');
+                Route::post('meet/remind', 'sendMeetRemind');
                 Route::get('holidays', 'holidays');
                 Route::get('holidays/new', 'newHoliday');
                 Route::post('holidays/new', 'saveHoliday');
@@ -190,6 +196,7 @@ Route::middleware(['web', AnswerApp::class.':app'])->prefix('staff')->group(func
             Route::get('/', [LearnSettingController::class, 'home'])->name('home');
             Route::get('settings', [LearnSettingController::class, 'show'])->name('settings');
             Route::put('settings', [LearnSettingController::class, 'save']);
+            Route::post('settings/remind', [LearnSettingController::class, 'remind'])->name('remind');
             Route::get('trainees', [LearnPeopleController::class, 'students'])->name('students');
             Route::post('trainees/fetch', [LearnPeopleController::class, 'fetch'])->name('students.fetch');
             Route::post('trainees/bulk', [LearnPeopleController::class, 'bulk'])->name('students.bulk');
@@ -475,10 +482,18 @@ $learn = function () {
             Route::get('work/{id}/file', 'file')->name('task.file');
             Route::get('work/paper/{id}/{file}', 'page')->name('paper.page');
         });
+        Route::controller(MeetController::class)->prefix('online')->group(function () {
+            Route::get('/', 'online')->name('online');
+            Route::post('/', 'connect')->middleware('throttle:learn');
+            Route::get('go', 'go')->middleware('throttle:learn')->name('online.go');
+            Route::post('drop', 'drop')->name('online.drop');
+        });
         Route::get('work/paper/{id}/voice', [MarkController::class, 'voice'])->whereNumber('id')->name('paper.voice');
     });
     Route::middleware('learn:student')->group(function () {
         Route::get('attendance', [AttendanceController::class, 'index'])->name('attendance');
+        Route::get('attendance/online/{id}', [MeetController::class, 'came'])->whereNumber('id')->name('came');
+        Route::post('attendance/online/{id}', [MeetController::class, 'doubt'])->whereNumber('id')->middleware('throttle:learn');
         Route::match(['get', 'post'], 'teaching/edit/{id?}', [TeachingController::class, 'edit'])->whereNumber('id')->name('taught.edit');
         Route::delete('teaching/{id}', [TeachingController::class, 'delete'])->whereNumber('id')->name('taught.delete');
         Route::controller(QuizController::class)->prefix('quizzes')->whereNumber(['id', 'subject'])->group(function () {
@@ -504,6 +519,11 @@ $learn = function () {
     Route::middleware('learn:teacher')->group(function () {
         Route::match(['get', 'post'], 'attendance/{class}/{date}', [AttendanceController::class, 'call'])->whereNumber('class')->where('date', '20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])')->name('call');
         Route::match(['get', 'post'], 'routine/{class}/{date}', [TodayController::class, 'link'])->whereNumber('class')->where('date', '20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])')->name('class.link');
+        Route::controller(MeetController::class)->whereNumber(['class', 'id'])->where(['date' => '20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])'])->group(function () {
+            Route::get('routine/{class}/{date}/live', 'live')->name('live');
+            Route::post('routine/{class}/{date}/live', 'end')->middleware('throttle:learn');
+            Route::match(['get', 'post'], 'attendance/guest/{id}', 'guest')->name('guest');
+        });
         Route::match(['get', 'post'], 'teaching/observe/{student}/{id?}', [TeachingController::class, 'observe'])->whereNumber(['student', 'id'])->name('observe');
         Route::put('marks/{subject}/{batch}', [GradeController::class, 'save'])->whereNumber(['subject', 'batch'])->name('marks.save');
         Route::controller(QuizController::class)->prefix('quizzes')->whereNumber(['id', 'subject'])->group(function () {
@@ -563,6 +583,9 @@ Route::middleware('web')->group(function () use ($learn, $teachers) {
     Route::prefix('teachers')->name('teachers.')->middleware(AnswerApp::class)->group($teachers);
     Route::prefix('bn/learn')->name('bn.learn.')->middleware(AnswerApp::class)->group($learn);
     Route::prefix('learn')->name('learn.')->middleware(AnswerApp::class)->group($learn);
+    // Google sends them back here, in whichever browser they signed in
+    Route::get('learn/google', [MeetController::class, 'back'])->middleware('throttle:learn-app')->name('learn.google');
+    Route::post('learn/google', [MeetController::class, 'join'])->middleware('throttle:learn-app');
     Route::get('learn/app/{ticket}', [LearnAppController::class, 'start'])->where('ticket', '[A-Za-z0-9]{48}')->name('learn.app.start');
 });
 

@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Activity;
 use App\Models\Learn\ClassTime;
 use App\Models\Learn\Contact;
+use App\Models\Learn\GoogleAccount;
 use App\Models\Learn\Lesson;
+use App\Models\Learn\Notice;
 use App\Models\Learn\Paper;
 use App\Models\Learn\Question;
 use App\Models\Learn\Recording;
@@ -14,6 +16,7 @@ use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Teacher;
 use App\Support\AtRisk;
+use App\Support\Google;
 use App\Support\Gradebook;
 use App\Support\Learn;
 use App\Support\Local;
@@ -105,13 +108,14 @@ class SettingController extends Controller
 
     public function show(Request $request): View
     {
-        $pages = ['enter' => __('Who can enter'), 'fees' => __('When fees are overdue'), 'marks' => __('Parts of the marks'), 'people' => __('Trainees and teachers')];
+        $pages = ['enter' => __('Who can enter'), 'fees' => __('When fees are overdue'), 'marks' => __('Parts of the marks'), 'people' => __('Trainees and teachers')] + (Google::ready() ? ['online' => __('Online classes')] : []);
         $page = $request->query('page');
         $page = is_string($page) && isset($pages[$page]) ? $page : 'enter';
 
         return view('staff.lms.settings', ['pages' => $pages, 'page' => $page] + match ($page) {
             'enter' => $this->enter(),
             'fees' => $this->fees(),
+            'online' => self::online(),
             default => [],
         });
     }
@@ -134,6 +138,32 @@ class SettingController extends Controller
             'owing' => $students->filter(fn ($s) => ! $s->is_exempt && $s->overdue > 0)->map(fn ($s) => [$s->lateDays(), $s->overdue])->values()];
     }
 
+    /** Who has connected Google and who has not: trainees of the batches with a class, and their teachers. */
+    public static function online(): array
+    {
+        $classes = ClassTime::where(fn ($q) => $q->whereNull('on_day')->orWhere('on_day', '>=', today()->subDays(14)->toDateString()))->with('subject.batches', 'subject.teachers', 'teacher')->get();
+        $batches = $classes->flatMap(fn ($c) => $c->batch_id ? [$c->batch_id] : $c->subject->batches->modelKeys())->unique();
+        $teachers = $classes->flatMap(fn ($c) => $c->ownTeachers())->unique('id')->where('is_active', true)->sortBy('name')->values();
+        $students = Student::studying()->whereIn('batch_id', $batches)->with('batch')->orderBy('code')->get();
+        $ok = GoogleAccount::where(fn ($q) => $q->whereNull('teacher_id')->orWhereNotNull('refresh_token'))->get(['teacher_id', 'student_id']);
+
+        return ['teachers' => $teachers, 'students' => $students, 'noTeachers' => $teachers->whereNotIn('id', $ok->pluck('teacher_id')->filter())->values(), 'noStudents' => $students->whereNotIn('id', $ok->pluck('student_id')->filter())->values()];
+    }
+
+    /** Asks those who have not connected Google to do it, by a notice of the LMS and the app. Not twice on a day. */
+    public function remind(): RedirectResponse
+    {
+        abort_unless(Google::ready(), 404);
+        $all = self::online();
+        foreach (['student' => $all['noStudents'], 'teacher' => $all['noTeachers']] as $to => $who) {
+            Notice::nudge($to, $who->pluck('id'), 'connect', ['go' => ['online']], 'connect-'.today()->toDateString());
+        }
+        $n = $all['noStudents']->count() + $all['noTeachers']->count();
+        Activity::log('changed', __('Asked to connect Google: :n', ['n' => Local::digits($n)]));
+
+        return back()->with('ok', trans_choice(':n person is told.|:n people are told.', $n, ['n' => Local::digits($n)]));
+    }
+
     /** Each page of the settings sends its own, and only what was sent is saved. */
     public function save(Request $request): RedirectResponse
     {
@@ -149,7 +179,9 @@ class SettingController extends Controller
             'cap' => 'sometimes|required|integer|between:1,'.Learn::MOST,
             'anonymous' => 'boolean',
             'teachers_add' => 'boolean',
-        ], ['days.required_with' => __('Write the number of days.'), 'min.required_with' => __('Write the amount.')], ['days' => __('Number of days'), 'min' => __('Amount'), 'testers' => __('Roll'), 'cap' => __('Most MB')]);
+            'meet_need' => 'sometimes|required|integer|between:1,100',
+            'meet_late' => 'sometimes|required|integer|between:0,120',
+        ], ['days.required_with' => __('Write the number of days.'), 'min.required_with' => __('Write the amount.')], ['days' => __('Number of days'), 'min' => __('Amount'), 'testers' => __('Roll'), 'cap' => __('Most MB'), 'meet_need' => __('Per cent of the class'), 'meet_late' => __('Minutes')]);
         if ($request->has('split')) {
             $split = Gradebook::readSplit($request->input('split'));
             if (is_string($split) || Gradebook::tooMuch($split)) {
@@ -158,7 +190,7 @@ class SettingController extends Controller
             Learn::save('split', json_encode($split));
         }
         $was = Learn::state();
-        foreach (['state', 'testers', 'late', 'cap'] as $key) {
+        foreach (['state', 'testers', 'late', 'cap', 'meet_need', 'meet_late'] as $key) {
             if (array_key_exists($key, $data)) {
                 Learn::save($key, $data[$key]);
             }

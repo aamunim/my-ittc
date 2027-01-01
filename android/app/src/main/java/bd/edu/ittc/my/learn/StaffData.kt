@@ -9,6 +9,10 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class Desk(
     val name: String = "",
+    /** Something to do first: to connect Google. */
+    val ask: Block? = null,
+    /** Classes can be held on Google Meet with links made here. */
+    val google: Boolean = false,
     val papers: Few = Few(),
     val asked: Waiting = Waiting(),
     val rolls: Rolls = Rolls(),
@@ -149,9 +153,9 @@ data class Form(
     data class Group(val title: String = "", val rows: List<Named> = emptyList())
 }
 
-/** The roll of a class. [states]: [["p", "Here"], ...]. */
+/** The roll of a class. [states]: [["p", "Here"], ...]. [unknown]: who was in it on Google Meet, and nobody knows who that is. */
 @Serializable
-data class Call(val title: String = "", val colour: Int? = null, val sub: String = "", val note: String = "", val states: List<List<String>> = emptyList(), val students: List<One> = emptyList()) {
+data class Call(val title: String = "", val colour: Int? = null, val sub: String = "", val note: String = "", val states: List<List<String>> = emptyList(), val unknown: List<Line> = emptyList(), val students: List<One> = emptyList()) {
     @Serializable
     data class One(val id: Long = 0, val state: String = "p", val title: String = "", val sub: String = "", val badge: String = "", val colour: Int? = null)
 }

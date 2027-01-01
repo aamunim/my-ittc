@@ -7,6 +7,7 @@ use App\Models\Learn\ClassTime;
 use App\Models\Learn\File;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Material;
+use App\Models\Learn\MeetDay;
 use App\Models\Learn\Paper;
 use App\Models\Learn\Quiz;
 use App\Models\Learn\Recording;
@@ -31,7 +32,7 @@ class LearnTeacherJson extends LearnJson
         $roll = $d['rolls']->first();
 
         return [
-            'name' => Learn::me()->called(),
+            'name' => Learn::me()->called(), 'ask' => $d['ask'], 'google' => Google::ready(),
             'papers' => ['count' => $d['count'], 'rows' => self::list($d['papers'], function (Paper $p) {
                 $days = (int) $p->sent_at->startOfDay()->diffInDays(today());
 
@@ -95,10 +96,21 @@ class LearnTeacherJson extends LearnJson
 
     protected static function pageEditLink(array $d): array
     {
+        $meet = $d['google'] ? [
+            self::field('choice', 'how', __('How it is held'), $d['how'], $d['can'] || $d['meet'] ? null : __('For Google Meet connect your Google account first: Account, Google account.'), options: [['meet', $d['meet'] ? __('Google Meet, with the link made here') : __('Google Meet: make the link for me')], ['own', __('With a link of my own, or not online')]]),
+            self::field('check', 'auto', __('Fill in the attendance by itself when the class is over'), $d['meet']->is_auto ?? true, __('Free Gmail stops Meet after 1 hour. For a longer class everyone joins again with the same link, and both parts are counted.'), on: ['how', 'meet']),
+        ] : [];
+
         return self::form(__('Link of the online class'), "learn/routine/{$d['class']->id}/".$d['day']->toDateString(), __('Save'), [
-            self::field('text', 'link', __('Link'), $d['class']->link, __('From Google Meet, Zoom or another. Empty: the class is not online.'), 2000),
+            ...$meet,
+            self::field('text', 'link', __('Link'), $d['class']->link, __('From Google Meet, Zoom or another. Empty: the class is not online.'), 2000, on: $meet ? ['how', 'own'] : []),
             ...($d['choices'] ? [self::field('choice', 'for', __('For which days'), $d['for'], options: $d['choices'])] : []),
         ], note: $d['note'], sub: $d['about']);
+    }
+
+    protected static function pageEditGuest(array $d): array
+    {
+        return self::form(__('Who is “:name”?', ['name' => $d['guest']->name ?: __('No name')]), 'learn/attendance/guest/'.$d['guest']->id, __('Save'), [self::field('choice', 'is', __('This is'), $d['is'], options: $d['choices'])], sub: $d['about']);
     }
 
     /** What the office's form in the app has too. */
@@ -313,9 +325,10 @@ class LearnTeacherJson extends LearnJson
 
         return [
             'title' => $c->subject->t('name'), 'colour' => self::colour($c->subject), 'sub' => collect([$c->batch?->label(), Local::date($d['day']), ClassTime::time($c->starts_at)])->filter()->join(', '),
-            'note' => $d['students']->isEmpty() ? __('Nobody is in it yet.') : __('Everyone is marked here. Change those who are not.').($call ? ' '.__('Saved by :name.', ['name' => $call->who]) : ''),
+            'note' => $d['students']->isEmpty() ? __('Nobody is in it yet.') : ($d['filled'] ? __('Filled in from Google Meet. Change what is not right.') : __('Everyone is marked here. Change those who are not.')).($call ? ' '.__('Saved by :name.', ['name' => $call->who]) : ''),
             'states' => array_map(fn ($key, $name) => [$key, $name], array_keys(RollCall::states()), RollCall::states()),
-            'students' => self::list($d['students'], fn ($s) => ['id' => $s->id, 'state' => $d['was'][$s->id] ?? 'p'] + self::person($s, Local::digits($s->code).($d['leaves']->contains($s->id) ? ', '.__('On leave') : ''))),
+            'unknown' => self::list($d['unknown'], fn ($g) => ['to' => "learn/attendance/guest/$g->id"] + self::row([], '“'.($g->name ?: __('No name')).'”', MeetDay::about($g->within()), [__('Who is this?'), 'y'])),
+            'students' => self::list($d['students'], fn ($s) => ['id' => $s->id, 'state' => $d['was'][$s->id] ?? 'p'] + self::person($s, Local::digits($s->code).($d['leaves']->contains($s->id) ? ', '.__('On leave') : '').($d['held'] ? ', '.MeetDay::about($d['held']->partsOf($s->id)) : ''))),
         ];
     }
 
@@ -393,6 +406,7 @@ class LearnTeacherJson extends LearnJson
         return array_map(fn ($line, $c) => [
             'sub' => collect([$c->batch?->label(), $c->place(), $c->insteadOf(), $c->off?->why, $c->stands($date)->in])->filter()->join(', '),
             'link' => $c->takesLink($date) ? "learn/routine/$c->id/$date" : null, 'linked' => (bool) $c->link,
+            'live' => $c->hasLive($date) ? "learn/routine/$c->id/$date/live" : null,
             'call' => ! $c->off && $date <= today()->toDateString() ? self::call($c, $date) : null,
         ] + $line, parent::classes($classes, $date), $classes->values()->all());
     }

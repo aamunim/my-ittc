@@ -22,6 +22,7 @@
     </div></section>
 @endsection
 @section('content')
+    @if ($ask)@include('learn.parts.block', ['b' => $ask])@endif
     @include('learn.parts.on-top')
     @include('learn.parts.tiles', ['badges' => ['learn.work' => $count, 'learn.questions' => $asked]])
     <div class="two">

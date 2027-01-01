@@ -6,6 +6,7 @@ use App\Http\Controllers\Staff\Learn\ContentController;
 use App\Http\Controllers\Staff\Learn\NoticeController;
 use App\Http\Controllers\Staff\Learn\RecordingController;
 use App\Http\Controllers\Staff\Learn\RoutineController;
+use App\Http\Controllers\Staff\Learn\SettingController;
 use App\Models\Activity;
 use App\Models\Learn\Batch;
 use App\Models\Learn\ClassTime;
@@ -16,9 +17,11 @@ use App\Models\Learn\Post;
 use App\Models\Learn\Recording;
 use App\Models\Learn\Subject;
 use App\Support\Calendar;
+use App\Support\Google;
 use App\Support\Learn;
 use App\Support\LearnTeacherJson;
 use App\Support\Local;
+use App\Support\MeetRoll;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -32,6 +35,7 @@ class OfficeLearnController extends OfficeController
     {
         return array_map(fn ($t) => ['icon' => $t[0], 'name' => $t[1], 'to' => "staff/app/lms/$t[2]"], [
             ['play', __('Recordings'), 'recordings'], ['link', __('Class link'), 'classes'], ['calendar', __('Holidays'), 'holidays'], ['bell', __('To everyone'), 'posts'], ['folder', __('Materials'), 'materials'],
+            ...Google::ready() ? [['people', __('Online classes'), 'meet']] : [],
         ]);
     }
 
@@ -203,6 +207,53 @@ class OfficeLearnController extends OfficeController
     public function deleteHoliday(RoutineController $routine, Holiday $holiday): RedirectResponse
     {
         return $this->to('holidays', $routine->deleteHoliday($holiday));
+    }
+
+    // ---- classes on Google Meet
+
+    public function meet(): JsonResponse
+    {
+        abort_unless(Google::ready(), 404);
+        $all = SettingController::online();
+        $n = $all['noStudents']->count() + $all['noTeachers']->count();
+        $of = fn ($in, $no) => __(':n of :all connected', ['n' => Local::digits($in->count() - $no->count()), 'all' => Local::digits($in->count())]);
+
+        return $this->say('board', ['title' => __('Online classes'), 'sub' => __('Trainees: :a. Teachers: :b', ['a' => $of($all['students'], $all['noStudents']), 'b' => $of($all['teachers'], $all['noTeachers'])]), 'none' => '',
+            'add' => $n ? ['title' => __('Remind those who have not connected'), 'to' => 'staff/app/lms/meet/remind'] : null,
+            'rows' => [
+                ['id' => -1, 'icon' => 'calendar', 'title' => __('Rules of the attendance'), 'sub' => __('Here from :n% of the class, late after :m min', ['n' => Local::digits(MeetRoll::need()), 'm' => Local::digits(MeetRoll::late())]), 'to' => 'staff/app/lms/meet/rules', 'tag' => null, 'tone' => '', 'group' => null],
+                ...$all['noTeachers']->map(fn ($t) => ['id' => -1000 - $t->id, 'icon' => 'people', 'title' => $t->t('name'), 'sub' => __('Google is not connected'), 'to' => null, 'tag' => null, 'tone' => '', 'group' => __('Teachers')])->all(),
+                ...$all['noStudents']->map(fn ($s) => ['id' => $s->id, 'icon' => 'people', 'title' => $s->name, 'sub' => Local::digits($s->code).', '.__('Google is not connected'), 'to' => null, 'tag' => null, 'tone' => '', 'group' => __('Trainees')])->all(),
+            ]]);
+    }
+
+    public function meetRules(): JsonResponse
+    {
+        abort_unless(Google::ready(), 404);
+
+        return $this->form(__('Rules of the attendance'), 'meet/rules', [
+            self::field('number', 'meet_need', __('Here: in the class for at least so many per cent'), MeetRoll::need(), required: true),
+            self::field('number', 'meet_late', __('Late: joined more than so many minutes after it began'), MeetRoll::late(), required: true),
+        ], note: __('For all classes on Google Meet from now on. Attendance that is already filled in does not change.'));
+    }
+
+    public function saveMeetRules(Request $request, SettingController $settings): RedirectResponse
+    {
+        $request->replace($request->only('meet_need', 'meet_late'));
+
+        return $this->to('meet', $settings->save($request));
+    }
+
+    public function meetRemind(): JsonResponse
+    {
+        abort_unless(Google::ready(), 404);
+
+        return $this->form(__('Remind those who have not connected'), 'meet/remind', [], __('Send'), note: __('Everyone who has not connected Google gets a notice in the app and the LMS. It costs nothing.'));
+    }
+
+    public function sendMeetRemind(SettingController $settings): RedirectResponse
+    {
+        return $this->to('meet', $settings->remind());
     }
 
     // ---- notices of the LMS

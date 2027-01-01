@@ -9,6 +9,7 @@ use App\Models\Learn\ClassTime;
 use App\Models\Learn\File;
 use App\Models\Learn\Lesson;
 use App\Models\Learn\Material;
+use App\Models\Learn\MeetDay;
 use App\Models\Learn\Notice;
 use App\Models\Learn\Post;
 use App\Models\Learn\Question;
@@ -91,7 +92,7 @@ class LearnJson
         $next = $d['next'];
 
         return [
-            'name' => $me->called(),
+            'name' => $me->called(), 'ask' => $d['ask'],
             'week' => array_map(fn ($day) => ['day' => $day[0]->toDateString(), 'did' => $day[1]], $d['week']),
             'next' => $next ? ['go' => ['lesson', $next->id], 'title' => $next->t('title'), 'sub' => $next->about(), 'subject' => static::subject($next->chapter->subject, $d['done'])] : null,
             'lessons_shut' => $me->shut('lesson'),
@@ -104,6 +105,12 @@ class LearnJson
             'finished' => ['done' => $d['done']->sum('done'), 'all' => $d['done']->sum('lessons')],
             'news' => $d['news'] ? static::news($d['news']) : null,
         ];
+    }
+
+    /** What is drawn as it comes: the kinds are say, sum, counts, rows and press. */
+    protected static function pageBlocks(array $d): array
+    {
+        return ['title' => $d['title'], 'sub' => $d['sub'], 'again' => $d['again'], 'blocks' => array_map(fn ($b) => array_diff_key($b, ['web' => 1]), $d['blocks'])];
     }
 
     protected static function pageClosed(array $d): array
@@ -354,7 +361,8 @@ class LearnJson
         // "to" for the pages the app does not know by their name.
         $to = match ($n->data['go'][0]) {
             'notice' => ['to' => 'learn/notices/'.$n->data['go'][1]],
-            'teaching', 'questions' => ['to' => 'learn/'.$n->data['go'][0]],
+            'call' => ['to' => 'learn/attendance/'.$n->data['go'][1].'/'.$n->data['go'][2]],
+            'teaching', 'questions', 'online' => ['to' => 'learn/'.$n->data['go'][0]],
             default => [],
         };
 
@@ -375,6 +383,12 @@ class LearnJson
 
                 return ['name' => $s->t('name'), 'colour' => static::colour($s), 'part' => $x->percent, 'percent' => Local::digits($x->percent), 'low' => $x->percent < RollCall::LOW,
                     'sub' => __('Here in :n of :all classes', ['n' => Local::digits($x->all - $x->absent), 'all' => Local::digits($x->all)]).($x->late ? ', '.trans_choice('late once|late :n times', $x->late, ['n' => Local::digits($x->late)]) : '').($x->leave ? ', '.trans_choice('on leave once|on leave :n times', $x->leave, ['n' => Local::digits($x->leave)]) : '')];
+            }),
+            'google' => Google::ready(),
+            'online' => static::list($d['online'], function (MeetDay $o) {
+                $state = $o->call->students->first()->pivot->state;
+
+                return ['to' => "learn/attendance/online/$o->id"] + static::row([], $o->subject->t('name'), Local::shortDate($o->day).', '.MeetDay::about($o->partsOf(Learn::me()->id)), [RollCall::states()[$state], ['p' => 'g', 'l' => 'y', 'a' => 'r'][$state]], $o->subject);
             }),
             'missed' => static::list($d['missed'], fn ($c) => ['name' => $c->subject->t('name'), 'sub' => Local::date($c->day).', '.ClassTime::time($c->starts_at)]),
         ];

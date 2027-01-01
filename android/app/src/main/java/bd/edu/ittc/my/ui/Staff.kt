@@ -108,7 +108,7 @@ internal fun staffPage(path: String, leaf: Leaf, s: Place): Boolean {
         "call" -> CallPage(path, leaf, s)
         "teaching" -> TraineesPage(path, leaf, s)
         "observe" -> ObservePage(path, leaf, s)
-        "edit-task", "edit-quiz", "edit-bank", "edit-lesson", "edit-material", "edit-recording", "edit-link" -> FormPage(path, leaf, s)
+        "edit-task", "edit-quiz", "edit-bank", "edit-lesson", "edit-material", "edit-recording", "edit-link", "edit-guest" -> FormPage(path, leaf, s)
         "repo.index" -> RepoPage(path, leaf, s)
         "repo.subject" -> RepoSubjectPage(path, leaf, s)
         "repo.edit" -> FormPage(path, leaf, s)
@@ -127,6 +127,10 @@ private fun DeskPage(path: String, leaf: Leaf, s: Place) {
     }
     PageBody(path, leaf, s.lms, top = { OnBar(desk.name, say("Teacher") + ", " + classes) }) {
         val roll = desk.rolls.next
+        desk.ask?.let {
+            Spacer(Modifier.height(16.dp))
+            Told(it, path, s)
+        }
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(top = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Todo(desk.papers.count, say("Papers to mark"), Modifier.weight(1f)) { s.lms.go("learn/work") }
             Todo(desk.asked.count, say("Questions waiting"), Modifier.weight(1f)) { s.lms.go("learn/questions") }
@@ -216,6 +220,7 @@ internal fun AccountPlace(s: Place) {
             if (!office) {
                 AccountRow(AppIcons.Stack, say("Teachers' repository")) { s.lms.go("teachers") }
                 AccountRow(AppIcons.School, say("Practice teaching")) { s.lms.go("learn/teaching") }
+                if (read(leaf.sheet, Desk.serializer())?.google == true) AccountRow(AppIcons.Link, say("Google account")) { s.lms.go("learn/online") }
                 AccountRow(AppIcons.Download, say("Files on this phone")) { shelf = true }
             }
             AccountRow(AppIcons.Language, if (Tongue.bangla) "English" else "বাংলা") { Tongue.turn(!Tongue.bangla) }
@@ -370,6 +375,10 @@ private fun CallPage(path: String, leaf: Leaf, s: Place) {
         }
     })) {
         Text(call.note, color = c.onSurfaceVariant, fontSize = 14.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 16.dp))
+        if (call.unknown.isNotEmpty()) {
+            Lines(call.unknown, AppIcons.Person, s.lms::go)
+            Spacer(Modifier.height(16.dp))
+        }
         if (call.students.isEmpty()) return@PageBody
         Card(padding = 0) {
             call.students.forEachIndexed { i, one ->
