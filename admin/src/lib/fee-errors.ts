@@ -223,8 +223,8 @@ export function feeActionError(
   if (isReferenceUsed(error)) {
     const no = /receipt=(\S+)/.exec(error.details ?? "")?.[1];
     return say(
-      `This transaction number is already on receipt ${no ?? ""}. If it is another payment with the same number, write the bank's name with it.`,
-      `এই লেনদেন নম্বরে আগেই রসিদ আছে: ${no ?? ""}। আলাদা পেমেন্টের নম্বর একই হলে সাথে ব্যাংকের নামও লিখুন।`,
+      `This transaction number is already on receipt ${no ?? ""}. If it is another payment with the same number, write the bank's name with it. If one payment was for both receipts, add -2 after the number.`,
+      `এই লেনদেন নম্বরে আগেই রসিদ আছে: ${no ?? ""}। আলাদা পেমেন্টের নম্বর একই হলে সাথে ব্যাংকের নামও লিখুন। একই পেমেন্টে দুই রসিদের টাকা এলে নম্বরের শেষে -2 লিখুন।`,
     );
   }
   const known = error.message ? MESSAGES[error.message] : undefined;

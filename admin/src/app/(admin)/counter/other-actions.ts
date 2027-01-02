@@ -127,23 +127,22 @@ export async function takeOldDue(studentId: string, _prev: OtherState, formData:
   redirect(href);
 }
 
-// Somebody who left before MY ITTC.
-export async function saveFormer(_prev: OtherState, formData: FormData): Promise<OtherState> {
-  await requireRole(CAN.takePayment);
-  const { values, get } = read(formData);
-  const requestId = get("request_id");
-  if (!UUID.test(requestId)) return { message: again(), values };
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("save_former_student", {
-    p_name: get("name"),
-    p_phone: get("phone"),
-    p_roll: get("roll") || undefined,
-    p_course: get("course") || undefined,
-    p_session: get("session") || undefined,
-    p_another: get("another") === "on",
-    p_client_request_id: requestId,
-  });
-  if (error?.message === "phone_known") {
+const formerFields = (get: (k: string) => string) => ({
+  p_name: get("name"),
+  p_phone: toAsciiDigits(get("phone")),
+  p_roll: get("roll") || undefined,
+  p_course: get("course") || undefined,
+  p_session: get("session") || undefined,
+  p_another: get("another") === "on",
+});
+
+async function formerError(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  error: { message: string; code?: string; details?: string },
+  { values, get }: ReturnType<typeof read>,
+  self?: string,
+): Promise<OtherState> {
+  if (error.message === "phone_known") {
     const phone = toAsciiDigits(get("phone")).replace(/\D/g, "").slice(-11);
     const { data: known } = await supabase
       .from("students")
@@ -154,15 +153,36 @@ export async function saveFormer(_prev: OtherState, formData: FormData): Promise
     return {
       errors: { phone: feeActionError(error) },
       values,
-      known: (known ?? []).map((k) => ({ id: k.id, name: k.full_name, code: k.student_code, former: k.former })),
+      known: (known ?? []).filter((k) => k.id !== self).map((k) => ({ id: k.id, name: k.full_name, code: k.student_code, former: k.former })),
     };
   }
-  if (error) {
-    const field = error.message === "invalid_phone" ? "phone" : error.message === "name_required" ? "name" : null;
-    return field ? { errors: { [field]: feeActionError(error) }, values } : { message: feeActionError(error), values };
-  }
+  const field = error.message === "invalid_phone" ? "phone" : error.message === "name_required" ? "name" : null;
+  return field ? { errors: { [field]: feeActionError(error) }, values } : { message: feeActionError(error), values };
+}
+
+// Somebody who left before MY ITTC.
+export async function saveFormer(_prev: OtherState, formData: FormData): Promise<OtherState> {
+  await requireRole(CAN.takePayment);
+  const form = read(formData);
+  const requestId = form.get("request_id");
+  if (!UUID.test(requestId)) return { message: again(), values: form.values };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("save_former_student", { ...formerFields(form.get), p_client_request_id: requestId });
+  if (error) return formerError(supabase, error, form);
   revalidatePath("/", "layout");
   redirect(`/counter?id=${data}&done=former`);
+}
+
+// A wrong name or number of a former student.
+export async function correctFormer(studentId: string, _prev: OtherState, formData: FormData): Promise<OtherState> {
+  await requireRole(CAN.editStudents);
+  const form = read(formData);
+  if (!UUID.test(studentId)) return { message: again(), values: form.values };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("correct_former_student", { p_student_id: studentId, ...formerFields(form.get) });
+  if (error) return formerError(supabase, error, form, studentId);
+  revalidatePath("/", "layout");
+  redirect(`/counter?id=${studentId}&done=corrected`);
 }
 
 // What a former student still owed, and where that was read.
@@ -180,4 +200,15 @@ export async function saveOldDue(studentId: string, _prev: OtherState, formData:
   if (error) return error.message === "below_paid" ? { errors: { total: feeActionError(error) }, values } : { message: feeActionError(error), values };
   revalidatePath("/", "layout");
   redirect(`/counter?id=${studentId}&done=due`);
+}
+
+// Dues written for the wrong person go away again, while nothing has been paid of them.
+export async function removeOldDue(studentId: string): Promise<OtherState> {
+  await requireRole(CAN.approve);
+  if (!UUID.test(studentId)) return { message: again() };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_former_due", { p_student_id: studentId, p_total: 0, p_source: "" });
+  if (error) return { message: feeActionError(error) };
+  revalidatePath("/", "layout");
+  redirect(`/counter?id=${studentId}&done=removed`);
 }

@@ -136,7 +136,7 @@ fun drawReceipt(c: Canvas, r: Receipt, student: Student, brand: Brand, savedOn: 
     y += 14
     c.rule(y)
     y += 6
-    val lines = r.lines.ifEmpty { listOf(bd.edu.ittc.my.api.ReceiptLine(if (refund) "Refund" else "Payment", null, r.amount)) }
+    val lines = r.lines.ifEmpty { listOf(bd.edu.ittc.my.api.ReceiptLine(if (refund) "Refund" else "Payment", amount = r.amount)) }
     for (l in lines) {
         val h = maxOf(
             c.text(l.label ?: "", M, y, inner * 0.44f, paint(9.5f)),

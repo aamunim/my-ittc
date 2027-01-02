@@ -60,6 +60,7 @@ import bd.edu.ittc.my.api.Receipt
 import bd.edu.ittc.my.gatewayCharge
 import bd.edu.ittc.my.payOptions
 import bd.edu.ittc.my.receipt.methodName
+import bd.edu.ittc.my.receipt.receiptFor
 import bd.edu.ittc.my.util.dateTime
 import bd.edu.ittc.my.util.shortDate
 import bd.edu.ittc.my.util.taka
@@ -404,7 +405,7 @@ private fun ReceiptRow(r: Receipt, vm: AppViewModel, saving: Boolean, onDownload
                 Badge("", if (r.cancelled) c.onSurfaceVariant else if (refund) Warn else c.primary, icon = if (refund) AppIcons.Back else AppIcons.Receipt)
                 Column(Modifier.weight(1f)) {
                     Text(r.receiptNo, fontWeight = FontWeight.Bold, fontSize = 14.sp, textDecoration = strike)
-                    val what = r.lines.mapNotNull { l -> listOfNotNull(l.label, l.feeHead).joinToString(" · ").ifBlank { null } }.distinct()
+                    val what = receiptFor(r)
                     Text(
                         when {
                             r.cancelled -> say("Cancelled by the office")

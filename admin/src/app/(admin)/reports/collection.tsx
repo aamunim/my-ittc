@@ -308,7 +308,8 @@ export async function CollectionReport({
                       <td className="whitespace-nowrap">
                         <Link href={`/receipts/${r.id}`} className={btn.link}>
                           {r.receipt_no}
-                        </Link>
+                        </Link>{" "}
+                        {(r.purpose ?? "fee") === "fee" ? null : <Badge tone="accent">{purposeName(r.purpose!)}</Badge>}
                       </td>
                       <td className="whitespace-nowrap">
                         {r.student_name} <span className="font-mono text-[12px] text-muted">{r.student_code}</span>

@@ -201,7 +201,7 @@ Answers `{ "students": [ ... ] }`, the same shape as in `verify`.
 } ] }
 ```
 
-- `purpose`: `fee`, `service` (a testimonial, a certificate …) or `old_due`. Only `fee` is part of the fee account; the lines of the others name the service.
+- `purpose`: `fee`, `service` (a testimonial, a certificate …) or `old_due`. Only `fee` is part of the fee account; the lines of the others name the service. Their `label` and `fee_head` are in English, with the Bangla name in `fee_head_bn`.
 
 Newest first. `kind` is `payment` or `refund`. Show a cancelled receipt struck through. `verify_url` is the public check page the QR on the printed receipt opens; it is null until the panel's address is set.
 

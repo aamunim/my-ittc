@@ -1068,6 +1068,8 @@ internal val BANGLA = mapOf(
     "On this phone" to "এই ফোনে আছে",
     "Save {0} on this phone" to "{0} এই ফোনে রাখুন",
     "Hide the versions" to "সংস্করণ লুকান",
+    "Earlier dues" to "পূর্বের বকেয়া",
+    "Services and other" to "সেবা ও অন্যান্য",
     "Earlier versions" to "আগের সংস্করণ",
     "In use" to "এখন চলছে",
     "Common questions" to "সাধারণ প্রশ্ন",

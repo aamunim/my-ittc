@@ -163,14 +163,21 @@ data class PaymentAnswer(val payment: Payment)
 data class Payments(val payments: List<Payment> = emptyList())
 
 @Serializable
-data class ReceiptLine(val label: String? = null, @SerialName("fee_head") val feeHead: String? = null, val amount: Double = 0.0)
+data class ReceiptLine(
+    val label: String? = null,
+    @SerialName("fee_head") val feeHead: String? = null,
+    /** The Bangla name, where [feeHead] is the English one: on receipts for something else than fees. */
+    @SerialName("fee_head_bn") val feeHeadBn: String? = null,
+    val amount: Double = 0.0,
+)
 
-/** kind: payment or refund. */
+/** kind: payment or refund. purpose: fee, service or old_due. */
 @Serializable
 data class Receipt(
     val id: String,
     @SerialName("receipt_no") val receiptNo: String,
     val kind: String = "payment",
+    val purpose: String = "fee",
     val amount: Double = 0.0,
     val method: String? = null,
     @SerialName("received_at") val receivedAt: String? = null,
