@@ -161,7 +161,7 @@ const MESSAGES: Record<string, string> = {
     return say("Money from this receipt has been refunded. Cancel the refund receipt first.", "এই রসিদ থেকে টাকা ফেরত দেওয়া হয়েছে। আগে ফেরতের রসিদটি বাতিল করুন।");
   },
   get refund_already_repaid() {
-    return say("The student has paid again since this refund, so it cannot be cancelled.", "ফেরতের পর স্টুডেন্ট আবার টাকা দিয়েছেন, তাই এই ফেরত বাতিল করা যায় না।");
+    return say("Since this refund the student has paid again or the dues were lowered, so it cannot be cancelled.", "ফেরতের পর স্টুডেন্ট আবার টাকা দিয়েছেন বা বকেয়া কমানো হয়েছে, তাই এই ফেরত বাতিল করা যায় না।");
   },
   get no_students() {
     return say("Nobody is selected.", "কাউকে বাছাই করা হয়নি।");

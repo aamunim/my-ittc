@@ -204,6 +204,21 @@ select public.cancel_receipt_now(tests.id('old_all'), 'mistake');
 select tests.eq(public.former_due_left(tests.id('old')), 900.00, 'a cancelled receipt opens it again');
 select tests.logout();
 
+-- Paid, given back, then the dues removed: the refund stays, or the payment would be for nothing.
+select tests.login('00000000-0000-0000-0000-0000000000a2');
+select public.set_former_due(tests.id('sis'), 500, 'Page 9');
+select tests.keep('gone_rc', (public.take_old_due(tests.id('sis'), 500, 'cash') ->> 'receipt_id')::uuid);
+select tests.keep('gone_rq', public.request_refund(tests.id('gone_rc'), 500, 'cash', 'Somebody else''s'));
+select tests.logout();
+select tests.login('00000000-0000-0000-0000-0000000000a3');
+select public.decide_approval(tests.id('gone_rq'), true, null);
+select public.set_former_due(tests.id('sis'), 0, '');
+select tests.keep('gone_rf', (select id from public.receipts where refund_of = tests.id('gone_rc')));
+select tests.logout();
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+select tests.throws($$select public.cancel_receipt_now(tests.id('gone_rf'), 'mistake')$$, 'refund_already_repaid', 'no dues for it to go back to');
+select tests.logout();
+
 -- The day and the reports: one sum, in three parts; a course counts its fees only.
 select tests.login('00000000-0000-0000-0000-0000000000a2');
 do $$
