@@ -1,6 +1,6 @@
 import type { PDFFont, PDFImage, PDFPage } from "pdf-lib";
 import { CARD_H, CARD_W, type Layer, type Shape, cutMarks, fileEdge, isLatin, sceneSvg } from "@/lib/card-scene";
-import { paginate, sheetGrid } from "@/lib/id-card";
+import { type Sides, sheets } from "@/lib/id-card";
 import { say } from "@/lib/say";
 
 // The college's ID cards as files, made in the browser from card-scene.ts: nothing leaves the office's computer.
@@ -101,15 +101,25 @@ async function pen(fonts: FontBytes, pictures: Pictures) {
   return { doc, card, line };
 }
 
-/** One card to a page. Saved as .ai, Illustrator opens it with each page as an artboard. */
-export async function artboards(scenes: Layer[][], bleed: number, fonts: FontBytes, pictures: Pictures): Promise<Uint8Array> {
+/**
+ * An artboard to each list of cards, side by side on it: a front and its back, or one side alone. Saved as .ai,
+ * Illustrator opens it with each page as an artboard. (It asks which, and takes the first if nobody chooses: so a
+ * card's two sides belong on one.)
+ */
+export async function artboards(boards: Layer[][][], bleed: number, fonts: FontBytes, pictures: Pictures): Promise<Uint8Array> {
   const p = await pen(fonts, pictures);
   const e = fileEdge(bleed);
-  for (const s of scenes) {
-    const page = p.doc.addPage([(CARD_W + 2 * e) * PT, (CARD_H + 2 * e) * PT]);
-    p.card(page, s, e, e);
-    if (bleed) {
-      for (const m of cutMarks(bleed)) p.line(page, m, e, e);
+  const w = CARD_W + 2 * e;
+  // The marks already stand apart; without them leave a gap.
+  const apart = bleed ? 0 : 2 * GAP;
+  for (const cards of boards) {
+    const page = p.doc.addPage([(cards.length * (w + apart) - apart) * PT, (CARD_H + 2 * e) * PT]);
+    cards.forEach((s, i) => {
+      const x = i * (w + apart) + e;
+      p.card(page, s, x, e);
+      if (bleed) for (const m of cutMarks(bleed)) p.line(page, m, x, e);
+    });
+    if (bleed && cards.length === 1) {
       page.setTrimBox(e * PT, e * PT, CARD_W * PT, CARD_H * PT);
       page.setBleedBox((e - bleed) * PT, (e - bleed) * PT, (CARD_W + 2 * bleed) * PT, (CARD_H + 2 * bleed) * PT);
     }
@@ -117,27 +127,21 @@ export async function artboards(scenes: Layer[][], bleed: number, fonts: FontByt
   return p.doc.save({ useObjectStreams: false });
 }
 
-/** A4 pages to print, as the panel prints them: nine cards to a page, each back behind its front. */
-export async function a4(cards: { front: Layer[]; back: Layer[] | null }[], fonts: FontBytes, pictures: Pictures): Promise<Uint8Array> {
+/** A4 pages to print, as the panel prints them. */
+export async function a4(cards: { front: Layer[]; back: Layer[] }[], sides: Sides, fonts: FontBytes, pictures: Pictures): Promise<Uint8Array> {
   const p = await pen(fonts, pictures);
-  const { cols, rows } = sheetGrid("portrait");
-  const left = (210 - cols * CARD_W - (cols - 1) * GAP) / 2;
-  const top = (297 - rows * CARD_H - (rows - 1) * GAP) / 2;
-  const { fronts, backs } = paginate(cards, "portrait");
-  const sheet = (list: (Layer[] | null | undefined)[]) => {
+  for (const { cols, rows, cells } of sheets(cards, "portrait", sides)) {
+    const left = (210 - cols * CARD_W - (cols - 1) * GAP) / 2;
+    const top = (297 - rows * CARD_H - (rows - 1) * GAP) / 2;
     const page = p.doc.addPage([210 * PT, 297 * PT]);
-    list.forEach((s, i) => {
-      if (!s) return;
+    cells.forEach((c, i) => {
+      if (!c) return;
       const x = left + (i % cols) * (CARD_W + GAP);
       const y = top + Math.floor(i / cols) * (CARD_H + GAP);
-      p.card(page, s, x, y);
+      p.card(page, c.back ? c.card.back : c.card.front, x, y);
       for (const m of [[0, 0, CARD_W, 0], [0, CARD_H, CARD_W, CARD_H], [0, 0, 0, CARD_H], [CARD_W, 0, CARD_W, CARD_H]]) p.line(page, m, x, y, [3, 2]);
     });
-  };
-  fronts.forEach((f, i) => {
-    sheet(f.map((c) => c?.front));
-    if (cards.some((c) => c.back)) sheet(backs[i].map((c) => c?.back));
-  });
+  }
   return p.doc.save();
 }
 
@@ -169,7 +173,7 @@ const readMe = () => say(
 3. The text, photo, colour bands and signature are separate and can be changed.
 `,
   `১. আগে "fonts" ফোল্ডারের ফন্টগুলো ইনস্টল করুন।
-২. Adobe Illustrator-এ কার্ড খুলুন। cards.ai খুললে "All" বাছুন, প্রতিটা কার্ড আলাদা আর্টবোর্ডে আসবে।
+২. Adobe Illustrator-এ কার্ড খুলুন। cards.ai খুললে "All" বাছুন, প্রতিটা আলাদা আর্টবোর্ডে আসবে।
 ৩. লেখা, ছবি, রঙের পট্টি আর সই আলাদা আলাদা, সব বদলানো যায়।
 `,
 );

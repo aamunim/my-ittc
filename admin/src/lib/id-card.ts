@@ -272,6 +272,28 @@ export function paginate<T>(items: T[], o: Orientation): { fronts: (T | null)[][
   return { fronts, backs };
 }
 
+/**
+ * together: each back beside its front on the same page, for any printer.
+ * duplex: fronts on one page, their backs on the next, for printing on both sides of the paper.
+ */
+export const SIDES = ["together", "duplex", "front"] as const;
+export type Sides = (typeof SIDES)[number];
+export type SheetPage<T> = { cols: number; rows: number; cells: ({ card: T; back: boolean } | null)[] };
+
+/** The A4 pages for these cards. */
+export function sheets<T>(items: T[], o: Orientation, sides: Sides): SheetPage<T>[] {
+  const { cols, rows } = sheetGrid(o);
+  if (sides === "together") {
+    const out: SheetPage<T>[] = [];
+    for (let i = 0; i < items.length; i += rows)
+      out.push({ cols: 2, rows, cells: items.slice(i, i + rows).flatMap((card) => [{ card, back: false }, { card, back: true }]) });
+    return out;
+  }
+  const { fronts, backs } = paginate(items, o);
+  const page = (list: (T | null)[], back: boolean) => ({ cols, rows, cells: list.map((card) => (card === null ? null : { card, back })) });
+  return fronts.flatMap((f, i) => (sides === "duplex" ? [page(f, false), page(backs[i], true)] : [page(f, false)]));
+}
+
 // Ready-made looks: orientation, colour and what shows. Picking one keeps the title, rules and
 // signature already written.
 type CardLook = Pick<IdCardDesign, "style" | "orientation" | "color" | "show">;

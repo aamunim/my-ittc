@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CODE128_PATTERNS, code128Bars, code128Values } from "@/lib/code128";
-import { DEFAULT_DESIGN, checkDesign, paginate, toDesign } from "@/lib/id-card";
+import { DEFAULT_DESIGN, checkDesign, paginate, toDesign, sheets } from "@/lib/id-card";
 
 describe("code 128", () => {
   it("has 106 symbols of 11 modules each", () => {
@@ -57,5 +57,18 @@ describe("card presets", () => {
       expect(hasCardLook(d, p.look)).toBe(true);
     }
     expect(hasCardLook(DEFAULT_DESIGN, CARD_PRESETS[2].look)).toBe(false);
+  });
+});
+
+describe("sheets", () => {
+  it("puts each back beside its front, or behind it", () => {
+    const [first, last] = sheets([1, 2, 3, 4], "portrait", "together");
+    expect(first).toMatchObject({ cols: 2, rows: 3 });
+    expect(first.cells.map((c) => `${c?.card}${c?.back ? "b" : "f"}`)).toEqual(["1f", "1b", "2f", "2b", "3f", "3b"]);
+    expect(last.cells).toHaveLength(2);
+    const duplex = sheets([1], "portrait", "duplex");
+    expect(duplex.map((p) => p.cells.filter(Boolean))).toEqual([[{ card: 1, back: false }], [{ card: 1, back: true }]]);
+    expect(sheets([1], "portrait", "front")).toHaveLength(1);
+    expect(sheets([1, 2, 3, 4, 5, 6], "landscape", "together")).toHaveLength(2);
   });
 });

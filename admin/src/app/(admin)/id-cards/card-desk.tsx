@@ -7,7 +7,7 @@ import { Notice, btn } from "@/components/ui";
 import { type FontBytes, type Pictures, a4, artboards, bundle, fileName, fontsIn, sourcesIn, svgFile } from "@/lib/card-files";
 import { PHOTO_BOX, backScene, frontScene } from "@/lib/card-scene";
 import { bnNumber } from "@/lib/format";
-import { type IdCardDesign, cardSize, paginate, sheetGrid } from "@/lib/id-card";
+import { type IdCardDesign, SIDES, type SheetPage, type Sides, cardSize, sheets } from "@/lib/id-card";
 import type { Institution } from "@/lib/institution";
 import { photoForFile } from "@/lib/photo-canvas";
 import { plural, say } from "@/lib/say";
@@ -16,29 +16,29 @@ import { plural, say } from "@/lib/say";
 
 export type DeskCard = CardStudent & { id: string };
 
-function Sheet({ cards, design, back, institution, signature, first }: {
+const SMALL = `${btn.secondary} h-9! px-3! text-sm!`;
+
+function Sheet({ page, design, institution, signature, first }: {
   first: boolean;
-  cards: (CardStudent | null)[];
+  page: SheetPage<CardStudent>;
   design: IdCardDesign;
-  back: boolean;
   institution: Institution;
   signature: string | null;
 }) {
   const { w, h } = cardSize(design.orientation);
-  const { cols } = sheetGrid(design.orientation);
   return (
     <div
       className={`mx-auto grid w-fit content-start justify-center gap-[3mm] bg-white p-[4mm] shadow-sm print:p-0 ${first ? "" : "break-before-page"} print:shadow-none`}
-      style={{ gridTemplateColumns: `repeat(${cols}, ${w}mm)`, gridAutoRows: `${h}mm` }}
+      style={{ gridTemplateColumns: `repeat(${page.cols}, ${w}mm)`, gridAutoRows: `${h}mm` }}
     >
-      {cards.map((s, i) =>
-        s ? (
-          // The dashed outline is the cutting line.
-          <div key={i} className="outline outline-dashed -outline-offset-1 outline-neutral-400">
-            {back ? (
-              <IdCardBack design={design} student={s} institution={institution} signature={signature} />
+      {page.cells.map((c, i) =>
+        c ? (
+          // The dashed edge is the cutting line: drawn over the card, and inside it, or a page break leaves it on the page before.
+          <div key={i} className="relative after:pointer-events-none after:absolute after:inset-0 after:border after:border-dashed after:border-neutral-400">
+            {c.back ? (
+              <IdCardBack design={design} student={c.card} institution={institution} signature={signature} />
             ) : (
-              <IdCardFront design={design} student={s} institution={institution} signature={signature} />
+              <IdCardFront design={design} student={c.card} institution={institution} signature={signature} />
             )}
           </div>
         ) : (
@@ -49,23 +49,37 @@ function Sheet({ cards, design, back, institution, signature, first }: {
   );
 }
 
+const sideText = (k: Sides): string =>
+  k === "together"
+    ? say("Front and back side by side, on the same page", "সামনে আর পেছনে পাশাপাশি, একই পাতায়")
+    : k === "duplex"
+      ? say("Backs on a page of their own, for a printer that prints both sides", "পেছনের দিক আলাদা পাতায়, দুই পাশে ছাপে এমন প্রিন্টারের জন্য")
+      : say("Front only", "শুধু সামনে");
+
 /** What the card would show and the student's record does not have. */
-function missing(c: CardStudent, d: IdCardDesign): string[] {
+function missing(c: CardStudent, d: IdCardDesign, back: boolean): string[] {
   return [
     d.show.photo && !c.photo ? say("no photo", "ছবি নেই") : "",
     d.show.blood && !c.blood ? say("no blood group", "রক্তের গ্রুপ নেই") : "",
     d.show.phone && !c.phone ? say("no mobile number", "মোবাইল নম্বর নেই") : "",
-    d.show.back && d.show.guardian && !c.guardian_phone ? say("no guardian's number", "অভিভাবকের নম্বর নেই") : "",
+    back && d.show.guardian && !c.guardian_phone ? say("no guardian's number", "অভিভাবকের নম্বর নেই") : "",
   ].filter(Boolean);
 }
 
 const KINDS = ["ai", "svg", "pdf"] as const;
 type Kind = (typeof KINDS)[number];
-const kindText = (k: Kind): [string, string] =>
+const kindText = (k: Kind, sides: Sides): [string, string] =>
   k === "ai"
-    ? ["Illustrator (.ai)", say("All in one file, each card an artboard of its own", "সবগুলো এক ফাইলে, প্রতি কার্ড আলাদা আর্টবোর্ডে")]
+    ? [
+        "Illustrator (.ai)",
+        sides === "together"
+          ? say("All in one file. Each student has an artboard, front and back side by side", "সবগুলো এক ফাইলে। প্রতি ছাত্রের একটা আর্টবোর্ড, সামনে আর পেছনে পাশাপাশি")
+          : sides === "duplex"
+            ? say("All in one file. Front and back are artboards of their own, so choose “All” when opening", "সবগুলো এক ফাইলে। সামনে আর পেছনে আলাদা আর্টবোর্ডে, তাই খোলার সময় “All” বাছুন")
+            : say("All in one file, each card an artboard of its own", "সবগুলো এক ফাইলে, প্রতি কার্ড আলাদা আর্টবোর্ডে"),
+      ]
     : k === "svg"
-      ? ["SVG", say("A file for each card, named by the Student ID. The easiest to change in Illustrator", "প্রতি কার্ডের আলাদা ফাইল, নাম Student ID দিয়ে। Illustrator-এ বদলানো সবচেয়ে সহজ")]
+      ? ["SVG", say(`${sides === "front" ? "A file" : "Two files, front and back,"} for each card, named by the Student ID. The easiest to change in Illustrator`, `প্রতি কার্ডের ${sides === "front" ? "আলাদা ফাইল" : "দুটো ফাইল (front আর back)"}, নাম Student ID দিয়ে। Illustrator-এ বদলানো সবচেয়ে সহজ`)]
       : ["PDF", say("A4 pages, ready to print", "A4 পাতায় সাজানো, ছাপার জন্য তৈরি")];
 
 async function bytesOf(url: string): Promise<Blob> {
@@ -99,7 +113,7 @@ function save(bytes: Uint8Array, name: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-function Download({ cards, design, institution, signature, both }: { cards: DeskCard[]; design: IdCardDesign; institution: Institution; signature: string | null; both: boolean }) {
+function Download({ cards, design, institution, signature, sides }: { cards: DeskCard[]; design: IdCardDesign; institution: Institution; signature: string | null; sides: Sides }) {
   const [kind, setKind] = useState<Kind>("ai");
   const [bleed, setBleed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -112,22 +126,22 @@ function Download({ cards, design, institution, signature, both }: { cards: Desk
       const b = bleed && kind !== "pdf" ? 3 : 0;
       const all = cards.map((c) => {
         const s = sceneStudent(c);
-        return { code: fileName(c.code), front: frontScene(design, s, signature, b), back: both ? backScene(design, s, institution, b) : null };
+        return { code: fileName(c.code), front: frontScene(design, s, signature, b), back: backScene(design, s, institution, b) };
       });
-      const scenes = all.flatMap((c) => (c.back ? [c.front, c.back] : [c.front]));
+      const scenes = all.flatMap((c) => (sides === "front" ? [c.front] : [c.front, c.back]));
       const [pics, fonts] = await Promise.all([
         pictures(sourcesIn(scenes)),
         Promise.all(fontsIn(scenes).map(async (f) => [f, new Uint8Array(await (await bytesOf(`/fonts/${f}.ttf`)).arrayBuffer())] as const)).then((x): FontBytes => Object.fromEntries(x)),
       ]);
       const name = all.length === 1 ? `id-card-${all[0].code}` : `id-cards-${all.length}`;
-      if (kind === "pdf") save(await a4(all, fonts, pics), `${name}.pdf`, "application/pdf");
+      if (kind === "pdf") save(await a4(all, sides, fonts, pics), `${name}.pdf`, "application/pdf");
       else {
         const files: Record<string, Uint8Array> = {};
-        if (kind === "ai") files["cards.ai"] = await artboards(scenes, b, fonts, pics);
+        if (kind === "ai") files["cards.ai"] = await artboards(sides === "together" ? all.map((c) => [c.front, c.back]) : scenes.map((s) => [s]), b, fonts, pics);
         else
           for (const c of all) {
             files[`${c.code}-front.svg`] = new TextEncoder().encode(svgFile(c.front, b, pics));
-            if (c.back) files[`${c.code}-back.svg`] = new TextEncoder().encode(svgFile(c.back, b, pics));
+            if (sides !== "front") files[`${c.code}-back.svg`] = new TextEncoder().encode(svgFile(c.back, b, pics));
           }
         save(await bundle(files, fonts), `${name}-${kind}.zip`, "application/zip");
       }
@@ -145,7 +159,7 @@ function Download({ cards, design, institution, signature, both }: { cards: Desk
       <fieldset className="flex flex-col">
         <legend className="sr-only">{say("Which file", "কোন ফাইল")}</legend>
         {KINDS.map((k) => {
-          const [name, about] = kindText(k);
+          const [name, about] = kindText(k, sides);
           return (
             <label key={k} className="flex min-h-11 items-start gap-2.5 border-t border-line py-2 first-of-type:border-0">
               <input type="radio" name="kind" value={k} checked={kind === k} onChange={() => setKind(k)} className="mt-1.5" />
@@ -171,20 +185,19 @@ function Download({ cards, design, institution, signature, both }: { cards: Desk
 
 export function CardDesk({ cards, design, institution, signature, back }: { cards: DeskCard[]; design: IdCardDesign; institution: Institution; signature: string | null; back: boolean }) {
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
-  const [both, setBoth] = useState(back);
-  const gaps = new Map(cards.map((c) => [c.id, missing(c, design)]));
+  const [sides, setSides] = useState<Sides>(back ? "together" : "front");
+  const gaps = new Map(cards.map((c) => [c.id, missing(c, design, sides !== "front")]));
   const chosen = cards.filter((c) => !off.has(c.id));
   const noPhoto = design.show.photo ? chosen.filter((c) => !c.photo).length : 0;
   const lacking = cards.filter((c) => gaps.get(c.id)?.length).length;
-  const { fronts, backs } = paginate(chosen, design.orientation);
+  const paper = sheets(chosen, design.orientation, sides);
   const n = bnNumber(chosen.length);
-  const pages = bnNumber(fronts.length);
+  const pages = bnNumber(paper.length);
   const turn = (id: string) => {
     const next = new Set(off);
     if (!next.delete(id)) next.add(id);
     setOff(next);
   };
-  const small = `${btn.secondary} h-9! px-3! text-sm!`;
 
   return (
     <>
@@ -194,14 +207,14 @@ export function CardDesk({ cards, design, institution, signature, back }: { card
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-semibold">{say(`${n} of ${bnNumber(cards.length)} chosen`, `${bnNumber(cards.length)} জনের মধ্যে ${n} জন বাছাই`)}</h2>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className={small} onClick={() => setOff(new Set())}>
+                <button type="button" className={SMALL} onClick={() => setOff(new Set())}>
                   {say("All", "সবাই")}
                 </button>
-                <button type="button" className={small} onClick={() => setOff(new Set(cards.map((c) => c.id)))}>
+                <button type="button" className={SMALL} onClick={() => setOff(new Set(cards.map((c) => c.id)))}>
                   {say("None", "কেউ না")}
                 </button>
                 {lacking ? (
-                  <button type="button" className={small} onClick={() => setOff(new Set(cards.filter((c) => gaps.get(c.id)?.length).map((c) => c.id)))}>
+                  <button type="button" className={SMALL} onClick={() => setOff(new Set(cards.filter((c) => gaps.get(c.id)?.length).map((c) => c.id)))}>
                     {say("Only the complete ones", "যাদের সব আছে")}
                   </button>
                 ) : null}
@@ -239,26 +252,35 @@ export function CardDesk({ cards, design, institution, signature, back }: { card
             ) : null}
           </section>
           <div className="flex flex-col gap-4">
+            <section className="flex flex-col gap-1 rounded-2xl border border-line bg-card p-4">
+              <h2 className="font-semibold" id="card-sides">
+                {say("Which sides", "কোন কোন দিক")}
+              </h2>
+              <div role="radiogroup" aria-labelledby="card-sides">
+                {SIDES.map((k) => (
+                  <label key={k} className="flex min-h-11 items-start gap-2.5 border-t border-line py-2 text-sm first:border-0">
+                    <input type="radio" name="sides" value={k} checked={sides === k} onChange={() => setSides(k)} className="mt-1" />
+                    {sideText(k)}
+                  </label>
+                ))}
+              </div>
+            </section>
             <section className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4">
               <h2 className="font-semibold">{say("Print", "প্রিন্ট")}</h2>
-              <label className="flex items-center gap-2.5 text-sm">
-                <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} />
-                {say("The back side too", "পেছনের দিকও")}
-              </label>
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" className={btn.primary} disabled={!chosen.length} onClick={() => window.print()}>
                   {say(`Print ${n} ${plural(n, "card", "cards")}`, `${n}টা কার্ড প্রিন্ট করুন`)}
                 </button>
-                <span className="text-[14px] text-muted">{say(`${pages} ${plural(pages, "page", "pages")}${both ? ` of fronts + ${pages} of backs` : ""}`, `${pages} পাতা${both ? ` সামনে + ${pages} পাতা পেছনে` : ""}`)}</span>
+                <span className="text-[14px] text-muted">{say(`${pages} ${plural(pages, "page", "pages")}`, `${pages} পাতা`)}</span>
               </div>
               <p className="text-[13px] text-muted">
-                {both
+                {sides === "duplex"
                   ? say("Printing on both sides: choose “Both sides, flip on long edge” in the printer. The backs are in reverse order so that each falls exactly behind its front. Keep the scale at “100%” (Actual size).", "দুই পাশে প্রিন্ট: প্রিন্টারে “দুই পাশে, লম্বা দিকে উল্টানো” বেছে নিন। পেছনের পাতায় কার্ডগুলো উল্টো ক্রমে থাকে, যাতে প্রতিটা পেছন তার সামনের ঠিক পেছনে পড়ে। প্রিন্টারের মাপ “১০০%” (Actual size) রাখুন।")
                   : say("Keep the printer's scale at “100%” (Actual size), or the cards will come out too large or small.", "প্রিন্টারের মাপ “১০০%” (Actual size) রাখুন, নইলে কার্ড ছোট-বড় হবে।")}
               </p>
             </section>
             {design.style === "college" ? (
-              <Download cards={chosen} design={design} institution={institution} signature={signature} both={both} />
+              <Download cards={chosen} design={design} institution={institution} signature={signature} sides={sides} />
             ) : (
               <Notice tone="warn">
                 {say("Files for Illustrator are made from “The college's card”. ", "Illustrator-এর ফাইল নামানো যায় “কলেজের কার্ড” নকশা থেকে। ")}
@@ -271,11 +293,8 @@ export function CardDesk({ cards, design, institution, signature, back }: { card
         </div>
       </div>
       <div className="mt-4 flex flex-col gap-4 overflow-x-auto print:mt-0 print:block print:overflow-visible">
-        {fronts.map((page, i) => (
-          <div key={i} className="contents">
-            <Sheet first={i === 0} cards={page} design={design} back={false} institution={institution} signature={signature} />
-            {both ? <Sheet first={false} cards={backs[i]} design={design} back institution={institution} signature={signature} /> : null}
-          </div>
+        {paper.map((page, i) => (
+          <Sheet key={i} first={i === 0} page={page} design={design} institution={institution} signature={signature} />
         ))}
       </div>
     </>
