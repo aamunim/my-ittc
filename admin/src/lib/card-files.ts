@@ -1,0 +1,183 @@
+import type { PDFFont, PDFImage, PDFPage } from "pdf-lib";
+import { CARD_H, CARD_W, type Layer, type Shape, cutMarks, fileEdge, isLatin, sceneSvg } from "@/lib/card-scene";
+import { paginate, sheetGrid } from "@/lib/id-card";
+import { say } from "@/lib/say";
+
+// The college's ID cards as files, made in the browser from card-scene.ts: nothing leaves the office's computer.
+// pdf-lib, its font reader and the zip come only when a file is made.
+
+/** A letter's outline, as far as the font reader's own types leave it out. */
+type Outline = { scale(x: number, y: number): { toSVG(): string } };
+
+/** mm to PDF points. */
+const PT = 72 / 25.4;
+const GAP = 3;
+
+/** public/fonts, by the name Illustrator knows each by. */
+export const FONTS = ["Roboto-Medium", "Roboto-Bold", "HindSiliguri-Medium", "HindSiliguri-Bold"] as const;
+export type FontName = (typeof FONTS)[number];
+export type FontBytes = Partial<Record<FontName, Uint8Array>>;
+/** Pictures ready to go in a file, by the address the scene has for them. */
+export type Picture = { bytes: Uint8Array; type: "image/jpeg" | "image/png" };
+export type Pictures = Map<string, Picture>;
+
+const fontOf = (s: Extract<Shape, { t: "text" }>): FontName => `${isLatin(s.text) ? "Roboto" : "HindSiliguri"}-${s.weight === 700 ? "Bold" : "Medium"}`;
+/** The fonts the cards use. */
+export const fontsIn = (scenes: Layer[][]): FontName[] => FONTS.filter((f) => scenes.some((s) => s.some((l) => l.shapes.some((x) => x.t === "text" && fontOf(x) === f))));
+/** The pictures the cards use. */
+export const sourcesIn = (scenes: Layer[][]): string[] => [...new Set(scenes.flat().flatMap((l) => l.shapes.flatMap((x) => (x.t === "image" ? [x.src] : []))))];
+
+/** A PDF's pen: writes a card with its top left corner at (ox, oy) mm of the page. */
+async function pen(fonts: FontBytes, pictures: Pictures) {
+  // The font reader's shaping of Bangla was compiled for it, but it does not bring it along.
+  // @ts-expect-error -- it has no types, and nothing of it is used by name
+  await import("regenerator-runtime/runtime");
+  const [{ PDFDocument, rgb }, kit] = await Promise.all([import("pdf-lib"), import("@pdf-lib/fontkit")]);
+  const fontkit = kit.default;
+  const doc = await PDFDocument.create();
+  doc.registerFontkit(fontkit);
+  // Latin as real text, with the whole font (not only the letters used), so that it can be retyped.
+  const latin = new Map<string, PDFFont>();
+  // Bangla as outlines: PDF text would lose how its letters join.
+  const shaped = new Map<string, ReturnType<typeof fontkit.create>>();
+  for (const [name, bytes] of Object.entries(fonts)) {
+    if (name.startsWith("Roboto")) latin.set(name, await doc.embedFont(bytes, { customName: name }));
+    else shaped.set(name, fontkit.create(bytes));
+  }
+  const images = new Map<string, PDFImage>();
+  for (const [src, p] of pictures) images.set(src, p.type === "image/png" ? await doc.embedPng(p.bytes) : await doc.embedJpg(p.bytes));
+  const color = (hex: string) => rgb(parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255);
+
+  function shape(page: PDFPage, s: Shape, ox: number, oy: number) {
+    const x = (ox + s.x) * PT;
+    const y = page.getHeight() - (oy + s.y) * PT;
+    if (s.t === "rect") {
+      page.drawRectangle({
+        x, y: y - s.h * PT, width: s.w * PT, height: s.h * PT,
+        ...(s.fill ? { color: color(s.fill) } : {}),
+        ...(s.stroke ? { borderColor: color(s.stroke), borderWidth: (s.sw ?? 0.1) * PT } : {}),
+      });
+    } else if (s.t === "path") {
+      page.drawSvgPath(s.d, { x, y, scale: s.scale * PT, color: color(s.fill) });
+    } else if (s.t === "image") {
+      const img = images.get(s.src);
+      if (!img) throw new Error("picture missing");
+      // A photo is already cut to its place (photoForFile); a signature keeps its shape, in the lower right.
+      const k = s.fit === "cover" ? null : Math.min((s.w * PT) / img.width, (s.h * PT) / img.height);
+      const w = k ? img.width * k : s.w * PT;
+      const h = k ? img.height * k : s.h * PT;
+      page.drawImage(img, { x: x + s.w * PT - w, y: y - s.h * PT, width: w, height: h });
+    } else {
+      const size = s.size * PT;
+      const name = fontOf(s);
+      const font = latin.get(name);
+      if (font) {
+        const w = font.widthOfTextAtSize(s.text, size);
+        page.drawText(s.text, { x: x - (s.anchor === "middle" ? w / 2 : s.anchor === "end" ? w : 0), y, size, font, color: color(s.fill) });
+        return;
+      }
+      const f = shaped.get(name);
+      if (!f) throw new Error("font missing");
+      const run = f.layout(s.text);
+      const k = size / f.unitsPerEm;
+      const w = run.positions.reduce((n, p) => n + p.xAdvance, 0) * k;
+      let at = x - (s.anchor === "middle" ? w / 2 : s.anchor === "end" ? w : 0);
+      run.glyphs.forEach((g, i) => {
+        const p = run.positions[i];
+        // Turned over, as drawSvgPath takes y downwards and a font has it upwards.
+        const d = (g.path as unknown as Outline).scale(1, -1).toSVG();
+        if (d) page.drawSvgPath(d, { x: at + p.xOffset * k, y: y + p.yOffset * k, scale: k, color: color(s.fill) });
+        at += p.xAdvance * k;
+      });
+    }
+  }
+  const card = (page: PDFPage, scene: Layer[], ox: number, oy: number) => scene.forEach((l) => l.shapes.forEach((s) => shape(page, s, ox, oy)));
+  const line = (page: PDFPage, [x1, y1, x2, y2]: number[], ox: number, oy: number, dash?: number[]) =>
+    page.drawLine({
+      start: { x: (ox + x1) * PT, y: page.getHeight() - (oy + y1) * PT },
+      end: { x: (ox + x2) * PT, y: page.getHeight() - (oy + y2) * PT },
+      thickness: 0.1 * PT, color: color(dash ? "#a3a3a3" : "#000000"), dashArray: dash,
+    });
+  return { doc, card, line };
+}
+
+/** One card to a page. Saved as .ai, Illustrator opens it with each page as an artboard. */
+export async function artboards(scenes: Layer[][], bleed: number, fonts: FontBytes, pictures: Pictures): Promise<Uint8Array> {
+  const p = await pen(fonts, pictures);
+  const e = fileEdge(bleed);
+  for (const s of scenes) {
+    const page = p.doc.addPage([(CARD_W + 2 * e) * PT, (CARD_H + 2 * e) * PT]);
+    p.card(page, s, e, e);
+    if (bleed) {
+      for (const m of cutMarks(bleed)) p.line(page, m, e, e);
+      page.setTrimBox(e * PT, e * PT, CARD_W * PT, CARD_H * PT);
+      page.setBleedBox((e - bleed) * PT, (e - bleed) * PT, (CARD_W + 2 * bleed) * PT, (CARD_H + 2 * bleed) * PT);
+    }
+  }
+  return p.doc.save({ useObjectStreams: false });
+}
+
+/** A4 pages to print, as the panel prints them: nine cards to a page, each back behind its front. */
+export async function a4(cards: { front: Layer[]; back: Layer[] | null }[], fonts: FontBytes, pictures: Pictures): Promise<Uint8Array> {
+  const p = await pen(fonts, pictures);
+  const { cols, rows } = sheetGrid("portrait");
+  const left = (210 - cols * CARD_W - (cols - 1) * GAP) / 2;
+  const top = (297 - rows * CARD_H - (rows - 1) * GAP) / 2;
+  const { fronts, backs } = paginate(cards, "portrait");
+  const sheet = (list: (Layer[] | null | undefined)[]) => {
+    const page = p.doc.addPage([210 * PT, 297 * PT]);
+    list.forEach((s, i) => {
+      if (!s) return;
+      const x = left + (i % cols) * (CARD_W + GAP);
+      const y = top + Math.floor(i / cols) * (CARD_H + GAP);
+      p.card(page, s, x, y);
+      for (const m of [[0, 0, CARD_W, 0], [0, CARD_H, CARD_W, CARD_H], [0, 0, 0, CARD_H], [CARD_W, 0, CARD_W, CARD_H]]) p.line(page, m, x, y, [3, 2]);
+    });
+  };
+  fronts.forEach((f, i) => {
+    sheet(f.map((c) => c?.front));
+    if (cards.some((c) => c.back)) sheet(backs[i].map((c) => c?.back));
+  });
+  return p.doc.save();
+}
+
+function base64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+/** One card as an SVG that needs nothing beside it but the fonts. */
+export function svgFile(scene: Layer[], bleed: number, pictures: Pictures): string {
+  const whole = scene.map((l) => ({
+    ...l,
+    shapes: l.shapes.map((s) => {
+      if (s.t !== "image") return s;
+      const p = pictures.get(s.src);
+      if (!p) throw new Error("picture missing");
+      return { ...s, src: `data:${p.type};base64,${base64(p.bytes)}` };
+    }),
+  }));
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${sceneSvg(whole, { bleed, layers: true })}`;
+}
+
+/** A student ID as a file's name. */
+export const fileName = (code: string) => code.replace(/[^\w.-]+/g, "_") || "card";
+
+const readMe = () => say(
+  `1. Install the fonts in the "fonts" folder first.
+2. Open the card in Adobe Illustrator. For cards.ai choose "All" pages: each card is an artboard.
+3. The text, photo, colour bands and signature are separate and can be changed.
+`,
+  `১. আগে "fonts" ফোল্ডারের ফন্টগুলো ইনস্টল করুন।
+২. Adobe Illustrator-এ কার্ড খুলুন। cards.ai খুললে "All" বাছুন, প্রতিটা কার্ড আলাদা আর্টবোর্ডে আসবে।
+৩. লেখা, ছবি, রঙের পট্টি আর সই আলাদা আলাদা, সব বদলানো যায়।
+`,
+);
+
+/** A zip of the files, with the fonts they need and how to open them. */
+export async function bundle(files: Record<string, Uint8Array>, fonts: FontBytes): Promise<Uint8Array> {
+  const { strToU8, zipSync } = await import("fflate");
+  const all: Record<string, Uint8Array> = { ...files, "READ-ME.txt": strToU8(readMe()) };
+  for (const [name, bytes] of Object.entries(fonts)) all[`fonts/${name}.ttf`] = bytes;
+  return zipSync(all, { level: 6 });
+}

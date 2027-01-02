@@ -57,7 +57,74 @@ export const CARD_SHOW = {
 } as const;
 export type CardShowKey = keyof typeof CARD_SHOW;
 
+/** The words of the college's own card, which is in English (Illustrator often breaks Bangla). */
+export type CollegeWords = {
+  line1: string;
+  line2: string;
+  /** Under them, each course as the card writes it: by the course's id. */
+  courses: Record<string, string>;
+  /** Under the signature. */
+  post: string;
+  rules: string;
+  /** Empty: the college's address and phone from Settings. */
+  addr: string;
+  hole: Hole;
+};
+/** Where the hole for the ribbon comes: shown while designing, never printed. */
+export const HOLES = { get left() {
+    return say("On the left", "বাঁ দিকে");
+  }, get middle() {
+    return say("In the middle", "মাঝখানে");
+  }, get none() {
+    return say("None", "নেই");
+  } } as const;
+export type Hole = keyof typeof HOLES;
+const isHole = (v: unknown): v is Hole => typeof v === "string" && Object.hasOwn(HOLES, v);
+/** classic: the panel's first designs. college: like the college's own printed card (card-scene.ts). */
+export type CardStyle = "classic" | "college";
+
+export const DEFAULT_COLLEGE: CollegeWords = {
+  line1: "IDEAL TEACHERS' TRAINING COLLEGE",
+  line2: "(National University Affiliated)",
+  courses: {},
+  post: "Principal",
+  rules: "Always keep this card with you.\nTell the office if it is lost.\nNobody else may use this card.\nReturn it when the course ends.",
+  addr: "",
+  hole: "left",
+};
+export const COLLEGE_LIMITS = { line1: 60, line2: 60, course: 70, post: 30, rules: 400, addr: 120, courses: 40 } as const;
+
+/** The course as the card writes it: what the office wrote for it, else its name. */
+export function courseLine(c: CollegeWords, id: string | null, name: string | null): string | null {
+  const own = id ? c.courses[id] : undefined;
+  if (own) return own;
+  return name && /^b\.?\s?ed\.?$/i.test(name.trim()) ? "B.Ed (Bachelor of Education, Professional)" : name;
+}
+
+const COURSE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+function toCollege(raw: unknown): CollegeWords {
+  const r = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const text = (k: Exclude<keyof CollegeWords, "courses" | "hole">) => (typeof r[k] === "string" ? r[k].replace(/\r\n/g, "\n").trim().slice(0, COLLEGE_LIMITS[k]) : DEFAULT_COLLEGE[k]);
+  const courses = r.courses && typeof r.courses === "object" && !Array.isArray(r.courses) ? Object.entries(r.courses) : [];
+  return {
+    line1: text("line1") || DEFAULT_COLLEGE.line1,
+    line2: text("line2"),
+    courses: Object.fromEntries(
+      courses
+        .filter((e): e is [string, string] => COURSE_ID.test(e[0]) && typeof e[1] === "string" && e[1].trim() !== "")
+        .slice(0, COLLEGE_LIMITS.courses)
+        .map(([id, v]) => [id, v.trim().slice(0, COLLEGE_LIMITS.course)]),
+    ),
+    post: text("post"),
+    rules: text("rules"),
+    addr: text("addr"),
+    hole: isHole(r.hole) ? r.hole : DEFAULT_COLLEGE.hole,
+  };
+}
+
 export type IdCardDesign = {
+  style: CardStyle;
+  college: CollegeWords;
   orientation: Orientation;
   color: string;
   title: string;
@@ -68,6 +135,8 @@ export type IdCardDesign = {
 };
 
 export const DEFAULT_DESIGN: IdCardDesign = {
+  style: "classic",
+  college: DEFAULT_COLLEGE,
   orientation: "portrait",
   color: "#0f4c81",
   title: "স্টুডেন্ট আইডি কার্ড",
@@ -102,8 +171,12 @@ export function toDesign(raw: unknown): IdCardDesign {
   const r = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const text = (v: unknown, max: number, fallback: string) => (typeof v === "string" ? v.trim().slice(0, max) : fallback);
   const show = r.show && typeof r.show === "object" ? (r.show as Record<string, unknown>) : {};
+  const style: CardStyle = r.style === "college" ? "college" : "classic";
   return {
-    orientation: isOrientation(r.orientation) ? r.orientation : DEFAULT_DESIGN.orientation,
+    style,
+    college: toCollege(r.college),
+    // The college's card is portrait only.
+    orientation: style === "classic" && isOrientation(r.orientation) ? r.orientation : DEFAULT_DESIGN.orientation,
     color: typeof r.color === "string" && COLOR.test(r.color) ? r.color.toLowerCase() : DEFAULT_DESIGN.color,
     title: text(r.title, CARD_LIMITS.title, DEFAULT_DESIGN.title) || DEFAULT_DESIGN.title,
     valid_until: text(r.valid_until, CARD_LIMITS.valid_until, DEFAULT_DESIGN.valid_until),
@@ -119,6 +192,8 @@ export function toDesign(raw: unknown): IdCardDesign {
 }
 
 export type DesignInput = {
+  style?: string;
+  college?: unknown;
   orientation: string;
   color: string;
   title: string;
@@ -142,10 +217,13 @@ export function checkDesign(input: DesignInput): { ok: true; design: IdCardDesig
     errors.signature_label = say(`Write within ${CARD_LIMITS.signature_label} characters.`, `${CARD_LIMITS.signature_label} অক্ষরের মধ্যে লিখুন।`);
   if (Object.keys(errors).length) return { ok: false, errors };
   const shown = new Set(input.show);
+  const style: CardStyle = input.style === "college" ? "college" : "classic";
   return {
     ok: true,
     design: {
-      orientation: input.orientation as Orientation,
+      style,
+      college: toCollege(input.college),
+      orientation: style === "college" ? "portrait" : (input.orientation as Orientation),
       color: input.color.toLowerCase(),
       title,
       valid_until: input.valid_until.trim(),
@@ -196,9 +274,19 @@ export function paginate<T>(items: T[], o: Orientation): { fronts: (T | null)[][
 
 // Ready-made looks: orientation, colour and what shows. Picking one keeps the title, rules and
 // signature already written.
-type CardLook = Pick<IdCardDesign, "orientation" | "color" | "show">;
+type CardLook = Pick<IdCardDesign, "style" | "orientation" | "color" | "show">;
 const shows = (over: Partial<Record<CardShowKey, boolean>>): Record<CardShowKey, boolean> => ({ ...DEFAULT_DESIGN.show, ...over });
 export const CARD_PRESETS = [
+  {
+    key: "college",
+    get name() {
+    return say("The college's card", "কলেজের কার্ড");
+  },
+    get note() {
+    return say("Like the printed one; downloads for Illustrator", "ছাপা কার্ডের মতো; Illustrator-এ নামানো যায়");
+  },
+    look: { style: "college", orientation: "portrait", color: "#0a45b0", show: shows({ phone: true, barcode: false }) },
+  },
   {
     key: "classic",
     get name() {
@@ -207,7 +295,7 @@ export const CARD_PRESETS = [
     get note() {
     return say("Portrait, with photo, barcode and QR", "খাড়া, ছবি, বারকোড আর QR");
   },
-    look: { orientation: "portrait", color: "#0f4c81", show: DEFAULT_DESIGN.show },
+    look: { style: "classic", orientation: "portrait", color: "#0f4c81", show: DEFAULT_DESIGN.show },
   },
   {
     key: "green",
@@ -217,7 +305,7 @@ export const CARD_PRESETS = [
     get note() {
     return say("Landscape, with the student's phone", "আড়াআড়ি, ছাত্রের ফোনসহ");
   },
-    look: { orientation: "landscape", color: "#0f7a4a", show: shows({ phone: true }) },
+    look: { style: "classic", orientation: "landscape", color: "#0f7a4a", show: shows({ phone: true }) },
   },
   {
     key: "maroon",
@@ -227,7 +315,7 @@ export const CARD_PRESETS = [
     get note() {
     return say("Portrait, without a barcode", "খাড়া, বারকোড ছাড়া");
   },
-    look: { orientation: "portrait", color: "#8a1c2b", show: shows({ barcode: false }) },
+    look: { style: "classic", orientation: "portrait", color: "#8a1c2b", show: shows({ barcode: false }) },
   },
   {
     key: "simple",
@@ -237,14 +325,14 @@ export const CARD_PRESETS = [
     get note() {
     return say("Landscape, front side only", "আড়াআড়ি, শুধু সামনের দিক");
   },
-    look: { orientation: "landscape", color: "#333333", show: shows({ name_en: false, blood: false, back: false }) },
+    look: { style: "classic", orientation: "landscape", color: "#333333", show: shows({ name_en: false, blood: false, back: false }) },
   },
 ] as const satisfies readonly { key: string; name: string; note: string; look: CardLook }[];
 
 export function applyCardLook(d: IdCardDesign, look: CardLook): IdCardDesign {
-  return { ...d, orientation: look.orientation, color: look.color, show: { ...look.show } };
+  return { ...d, style: look.style, orientation: look.orientation, color: look.color, show: { ...look.show } };
 }
 
 export function hasCardLook(d: IdCardDesign, look: CardLook): boolean {
-  return d.orientation === look.orientation && d.color.toLowerCase() === look.color && JSON.stringify(d.show) === JSON.stringify(look.show);
+  return d.style === look.style && d.orientation === look.orientation && d.color.toLowerCase() === look.color && (Object.keys(CARD_SHOW) as CardShowKey[]).every((k) => d.show[k] === look.show[k]);
 }

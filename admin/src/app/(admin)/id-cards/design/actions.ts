@@ -12,7 +12,15 @@ export type DesignState = { errors?: Record<string, string>; message?: string } 
 
 export async function saveDesign(_prev: DesignState, formData: FormData): Promise<DesignState> {
   await requireRole(CAN.idCards);
+  let college: unknown;
+  try {
+    college = JSON.parse(String(formData.get("college") ?? "{}"));
+  } catch {
+    college = {};
+  }
   const checked = checkDesign({
+    style: String(formData.get("style") ?? ""),
+    college,
     orientation: String(formData.get("orientation") ?? ""),
     color: String(formData.get("color") ?? ""),
     title: String(formData.get("title") ?? ""),

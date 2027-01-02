@@ -1,4 +1,5 @@
 import { code128Bars } from "@/lib/code128";
+import { type QrShape, type SceneStudent, backScene, frontScene, sceneSvg } from "@/lib/card-scene";
 import { type IdCardDesign, cardSize } from "@/lib/id-card";
 import type { Institution } from "@/lib/institution";
 
@@ -6,6 +7,9 @@ export type CardStudent = {
   code: string;
   name: string;
   course: string | null;
+  /** The course as the college's card writes it. */
+  course_line?: string | null;
+  session?: string | null;
   batch: string | null;
   phone: string | null;
   blood: string | null;
@@ -13,6 +17,8 @@ export type CardStudent = {
   photo: string | null;
   /** The card's QR (an SVG), when the design shows it. */
   qr?: string | null;
+  /** The same QR for the college's card. */
+  qr_shape?: QrShape | null;
   /** The card's serial number, printed small under the QR. */
   serial?: number | null;
 };
@@ -111,9 +117,43 @@ function Rows({ d, s }: { d: IdCardDesign; s: CardStudent }) {
   );
 }
 
+/** What the college's card needs of a student. */
+export const sceneStudent = (s: CardStudent): SceneStudent => ({
+  code: s.code,
+  name: s.name,
+  course: s.course_line ?? s.course,
+  session: s.session ?? null,
+  phone: s.phone,
+  guardian_phone: s.guardian_phone,
+  blood: s.blood,
+  photo: s.photo,
+  qr: s.qr_shape ?? null,
+  serial: s.serial ?? null,
+});
+
+/** The college's own card. Its words are escaped in sceneSvg. */
+function Scene({ svg, hole }: { svg: string; hole?: number | null }) {
+  return (
+    <div className={frame} style={{ width: "54mm", height: "85.6mm" }}>
+      <div className="[&>svg]:block" dangerouslySetInnerHTML={{ __html: svg }} />
+      {hole ? <div aria-hidden className="absolute top-[1.3mm] size-[4mm] rounded-full border border-dashed border-neutral-400 bg-neutral-200 print:hidden" style={{ left: `${hole - 2}mm` }} /> : null}
+    </div>
+  );
+}
+const HOLE_AT = { left: 10.9, middle: 27, none: null } as const;
+
 const frame = "relative overflow-hidden rounded-[2.5mm] bg-white text-black";
 
-export function IdCardFront({ design: d, student: s, institution: inst }: { design: IdCardDesign; student: CardStudent; institution: Institution }) {
+export function IdCardFront({ design: d, student: s, institution: inst, signature = null, guide }: {
+  design: IdCardDesign;
+  student: CardStudent;
+  institution: Institution;
+  /** The college's card has it on the front. */
+  signature?: string | null;
+  /** Show where the ribbon's hole comes. */
+  guide?: boolean;
+}) {
+  if (d.style === "college") return <Scene svg={sceneSvg(frontScene(d, sceneStudent(s), signature))} hole={guide ? HOLE_AT[d.college.hole] : null} />;
   const { w, h } = cardSize(d.orientation);
   const style = { width: `${w}mm`, height: `${h}mm`, ["--cc" as string]: d.color };
   if (d.orientation === "landscape") {
@@ -167,12 +207,18 @@ export function IdCardBack({
   student: s,
   institution: inst,
   signature,
+  guide,
 }: {
   design: IdCardDesign;
   student: CardStudent;
   institution: Institution;
   signature: string | null;
+  guide?: boolean;
 }) {
+  if (d.style === "college") {
+    const at = HOLE_AT[d.college.hole];
+    return <Scene svg={sceneSvg(backScene(d, sceneStudent(s), inst))} hole={guide && at ? 54 - at : null} />;
+  }
   const { w, h } = cardSize(d.orientation);
   const style = { width: `${w}mm`, height: `${h}mm`, ["--cc" as string]: d.color };
   const rules = d.show.rules ? d.rules.split("\n").map((r) => r.trim()).filter(Boolean) : [];
