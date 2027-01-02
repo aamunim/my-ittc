@@ -6,7 +6,7 @@ import { SuccessNotice } from "@/components/toast";
 import { Field, Notice, inputClass } from "@/components/ui";
 import { say } from "@/lib/say";
 import { useResponseKey } from "@/lib/use-response-key";
-import { type AppLoginSettingsState, type AppVersionState, saveAppLogin, saveAppVersion } from "./app-actions";
+import { type AppFeesState, type AppLoginSettingsState, type AppVersionState, saveAppFees, saveAppLogin, saveAppVersion } from "./app-actions";
 
 export function AppLoginForm({ passwordOn, otpWithPassword }: { passwordOn: boolean; otpWithPassword: boolean }) {
   const [state, formAction] = useActionState<AppLoginSettingsState, FormData>(saveAppLogin, undefined);
@@ -42,6 +42,35 @@ export function AppLoginForm({ passwordOn, otpWithPassword }: { passwordOn: bool
       {passwordOn && !password ? (
         <Notice tone="warn">{say("If you turn it off, those signed in with a password will see nothing more. The passwords are kept and work again when you turn it on.", "বন্ধ করলে যারা পাসওয়ার্ড দিয়ে ঢুকে আছে, তারা আর কিছু দেখবে না। পাসওয়ার্ডগুলো মুছবে না, আবার চালু করলে চলবে।")}</Notice>
       ) : null}
+      {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
+      {state?.saved ? <SuccessNotice>{say("Saved.", "সেভ হয়েছে।")}</SuccessNotice> : null}
+      <div>
+        <SubmitButton>{say("Save", "সেভ করুন")}</SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+export function AppFeesForm({ hidden }: { hidden: boolean }) {
+  const [state, formAction] = useActionState<AppFeesState, FormData>(saveAppFees, undefined);
+  const key = useResponseKey(state);
+  const [on, setOn] = useState(hidden);
+
+  return (
+    <form key={key} action={formAction} className="flex max-w-xl flex-col gap-4 text-sm">
+      <label className="flex items-start gap-2">
+        <input type="checkbox" name="hide" checked={on} onChange={(e) => setOn(e.target.checked)} className="mt-1" />
+        <span>
+          <b>{say("Cover the fee amounts in the app", "অ্যাপে ফির টাকা ঢেকে রাখুন")}</b>
+          <span className="block text-[13px] text-muted">
+            {say("So that no student learns another's fee by looking at their phone. The app never shows the total fee, the amount paid in all, the balance or the discount. The instalment to pay now and the receipts open with the phone's fingerprint or PIN. Notices carry no amount, screenshots are blocked on those pages, and the balance is left off printed receipts.", "যাতে এক ছাত্র আরেকজনের ফোন দেখে তার ফি জানতে না পারে। মোট ফি, মোট জমা, বাকি আর ছাড় অ্যাপে কোথাও দেখাবে না। এখনকার কিস্তি আর রসিদ ফোনের আঙুলের ছাপ বা PIN দিলে খুলবে। নোটিফিকেশনে টাকা থাকবে না, ঐ পাতাগুলোর স্ক্রিনশট নেওয়া যাবে না, আর ছাপা রসিদে “এখন মোট বাকি” আসবে না।")}
+          </span>
+        </span>
+      </label>
+      {!on ? <Notice tone="warn">{say("When off, the app shows every amount openly, as it did before.", "বন্ধ থাকলে অ্যাপ আগের মতো সব টাকা খোলা দেখাবে।")}</Notice> : null}
+      <p className="text-[13px] text-muted">
+        {say("Needs app 6.17.0 or newer. An older app shows the amounts whatever is chosen here. A phone follows a change the next time the app opens with the internet on.", "অ্যাপের 6.17.0 বা তার পরের সংস্করণ লাগবে। এর চেয়ে পুরোনো অ্যাপ এখানে যা-ই থাকুক টাকা দেখাবে। বদলালে ইন্টারনেট চালু রেখে অ্যাপ খুললেই ফোনে নতুন নিয়ম চলবে।")}
+      </p>
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
       {state?.saved ? <SuccessNotice>{say("Saved.", "সেভ হয়েছে।")}</SuccessNotice> : null}
       <div>

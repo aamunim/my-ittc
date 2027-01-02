@@ -124,6 +124,11 @@ data class Fees(
     /** Today in Bangladesh, by the server's clock (YYYY-MM-DD). */
     val today: String? = null,
     @SerialName("late_fees") val lateFees: List<LateFee> = emptyList(),
+    /**
+     * The office's rule: no totals, and the amounts covered until the phone's lock is opened. The server then
+     * sends no amount but of what is to be paid now. Unknown (a copy kept by an older app): covered.
+     */
+    @SerialName("hide_fees") val hideFees: Boolean = true,
 )
 
 /** The next late fee the office's nightly run would add to an installment, from [from] on. */
@@ -304,7 +309,12 @@ data class StatementTotals(
 )
 
 @Serializable
-data class Statement(val totals: StatementTotals? = null, val lines: List<StatementLine> = emptyList())
+data class Statement(
+    val totals: StatementTotals? = null,
+    val lines: List<StatementLine> = emptyList(),
+    /** As [Fees.hideFees]: then only what was paid and given back is here. */
+    @SerialName("hide_fees") val hideFees: Boolean = true,
+)
 
 /** What the app shows on opening, in one answer (/v1/home). [studentId]: whose [fees] these are. */
 @Serializable

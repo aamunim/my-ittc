@@ -455,7 +455,7 @@ class LearnTest {
         assertEquals(listOf("learn/subjects/lesson/4", "learn/marks", null, null), listOf(go("lesson", 4), go("marks", null), go("task", null), go("new", 1)))
     }
 
-    private fun fees(payable: Double) = Fees(Student(id = "s1", studentCode = "R-1", fullName = "Test Student"), totals = Totals(payable = payable))
+    private fun fees(payable: Double) = Fees(Student(id = "s1", studentCode = "R-1", fullName = "Test Student"), totals = Totals(payable = payable), hideFees = false)
 
     @Test fun `the rings of the dashboard say how it stands`() {
         fun said(fees: Fees?, today: Today?, lms: Boolean = true) = dials(fees, today, lms).map { Triple(it.big, it.sub, it.low) }
@@ -469,6 +469,10 @@ class LearnTest {
         // Nothing known, nothing taught yet, and a fee that is nearly but not wholly paid.
         assertEquals(listOf("–", "–", "–"), dials(null, Today(), true).map { it.big })
         assertEquals(listOf("No roll call yet", "None yet"), dials(null, Today(attendance = Today.Came(null, 75), finished = Today.Finished()), true).map { it.sub }.take(2))
+        // Covered: how many of the installments, and no amount.
+        val secret = Fees(Student(id = "s1", studentCode = "R-1", fullName = "Test Student"), totals = Totals(payable = 2500.0), installments = List(12) { Installment("$it", "Installment", "2027-01-05", status = if (it < 3) "paid" else "due") })
+        assertEquals("25%" to "3 of 12 installments", dials(secret, today, true).last().let { it.big to it.sub })
+        assertEquals("3 of 12 installments paid", dials(secret, null, false).single().sub)
         assertEquals("99%", dials(paid.copy(totals = Totals(charged = 1000.0, paid = 999.0, balance = 1.0)), null, false).single().big)
         assertEquals("100%", dials(paid.copy(totals = Totals(charged = 1000.0, discounted = 1000.0)), null, false).single().big)
     }

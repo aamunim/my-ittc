@@ -2,17 +2,7 @@ package bd.edu.ittc.my.ui
 
 import bd.edu.ittc.my.util.latinDigits
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import android.app.Activity
-import android.app.KeyguardManager
-import android.content.Context
-import android.hardware.biometrics.BiometricManager.Authenticators
-import android.hardware.biometrics.BiometricPrompt
-import android.os.Build
-import android.os.CancellationSignal
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -39,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -47,12 +36,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +52,6 @@ import androidx.lifecycle.withResumed
 import bd.edu.ittc.my.AppViewModel
 import bd.edu.ittc.my.Screen
 import bd.edu.ittc.my.session.Part
-import bd.edu.ittc.my.util.passwordStrength
 import bd.edu.ittc.my.util.say
 
 // The way into staff attendance: the sign-in, and the phone's own lock the next times.
@@ -194,7 +179,7 @@ internal fun signOutAsk(vm: AppViewModel): String {
 @Composable
 internal fun HeadLock(onOpen: () -> Unit, pill: (@Composable () -> Unit)? = null, onPassword: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    val ask = askLock(onOpen)
+    val ask = askLock(say("Staff attendance"), onNone = onOpen, onOpen = onOpen)
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(Unit) { owner.lifecycle.withResumed { ask() } }
     Box(Modifier.fillMaxSize().background(c.background).statusBarsPadding().navigationBarsPadding(), contentAlignment = Alignment.Center) {
@@ -207,33 +192,4 @@ internal fun HeadLock(onOpen: () -> Unit, pill: (@Composable () -> Unit)? = null
             pill?.invoke()
         }
     }
-}
-
-/** Asks for the fingerprint, the face or the phone's own PIN. A phone that has none opens at once. */
-@Composable
-private fun askLock(onOpen: () -> Unit): () -> Unit {
-    val context = LocalContext.current
-    val open by rememberUpdatedState(onOpen)
-    val older = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == Activity.RESULT_OK) open() }
-    return {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            askNew(context) { open() }
-        } else {
-            @Suppress("DEPRECATION")
-            val intent = context.getSystemService(KeyguardManager::class.java).createConfirmDeviceCredentialIntent(say("Staff attendance"), null)
-            if (intent == null) open() else older.launch(intent)
-        }
-    }
-}
-
-@RequiresApi(Build.VERSION_CODES.R)
-private fun askNew(context: Context, onOpen: () -> Unit) {
-    if (!context.getSystemService(KeyguardManager::class.java).isDeviceSecure) return onOpen()
-    BiometricPrompt.Builder(context)
-        .setTitle(say("Staff attendance"))
-        .setAllowedAuthenticators(Authenticators.BIOMETRIC_WEAK or Authenticators.DEVICE_CREDENTIAL)
-        .build()
-        .authenticate(CancellationSignal(), context.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onOpen()
-        })
 }

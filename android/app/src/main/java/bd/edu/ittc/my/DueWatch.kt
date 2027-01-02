@@ -100,7 +100,7 @@ class DueWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
             } catch (_: ApiException) {
                 continue
             }
-            exams.forEach { exam -> examNews(exam, fees.today)?.let { app.due.show("${one.id}/${exam.id}", name, it) } }
+            exams.forEach { exam -> examNews(exam, fees.today, fees.hideFees)?.let { app.due.show("${one.id}/${exam.id}", name, it) } }
         }
         return Result.success()
     }

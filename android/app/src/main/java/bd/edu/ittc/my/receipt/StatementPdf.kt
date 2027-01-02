@@ -42,9 +42,9 @@ fun statementPdf(st: Statement, p: Profile, brand: Brand, savedOn: String): Byte
         val h = paint(8f, MUTED, bold = true)
         c.text("DATE", colDate, y, 66f, h)
         c.text("DETAILS", colText, y, colDebit - colText - 6, h)
-        c.text("DEBIT", colDebit, y, numW, h, Layout.Alignment.ALIGN_OPPOSITE)
-        c.text("CREDIT", colCredit, y, numW, h, Layout.Alignment.ALIGN_OPPOSITE)
-        c.text("BALANCE", colBal, y, numW, h, Layout.Alignment.ALIGN_OPPOSITE)
+        c.text(if (st.hideFees) "GIVEN BACK" else "DEBIT", colDebit, y, numW, h, Layout.Alignment.ALIGN_OPPOSITE)
+        c.text(if (st.hideFees) "PAID" else "CREDIT", if (st.hideFees) colBal else colCredit, y, numW, h, Layout.Alignment.ALIGN_OPPOSITE)
+        if (!st.hideFees) c.text("BALANCE", colBal, y, numW, h, Layout.Alignment.ALIGN_OPPOSITE)
         y += 14
         rule(y)
         y += 6
@@ -74,7 +74,7 @@ fun statementPdf(st: Statement, p: Profile, brand: Brand, savedOn: String): Byte
     newPage()
 
     // Title and the student.
-    c.text("ACCOUNT STATEMENT", PM, y, inner / 2, paint(13f, bold = true))
+    c.text(if (st.hideFees) "PAYMENTS MADE" else "ACCOUNT STATEMENT", PM, y, inner / 2, paint(13f, bold = true))
     c.text("As of $savedOn", PM + inner / 2, y + 2, inner / 2, paint(9f, MUTED), Layout.Alignment.ALIGN_OPPOSITE)
     y += 24
     val facts = listOfNotNull(
@@ -128,8 +128,8 @@ fun statementPdf(st: Statement, p: Profile, brand: Brand, savedOn: String): Byte
         var h = c.text(title, colText, y, textW, paint(9.5f, bold = l.kind == "payment" || l.kind == "refund"))
         if (note.isNotEmpty()) h += 1 + c.text(note, colText, y + h + 1, textW, paint(8f, MUTED))
         if (l.debit > 0) c.text(taka(l.debit, false).removePrefix("Tk "), colDebit, y, numW, paint(9.5f), Layout.Alignment.ALIGN_OPPOSITE)
-        if (l.credit > 0) c.text(taka(l.credit, false).removePrefix("Tk "), colCredit, y, numW, paint(9.5f), Layout.Alignment.ALIGN_OPPOSITE)
-        c.text(taka(l.balance, false).removePrefix("Tk "), colBal, y, numW, paint(9.5f, bold = true), Layout.Alignment.ALIGN_OPPOSITE)
+        if (l.credit > 0) c.text(taka(l.credit, false).removePrefix("Tk "), if (st.hideFees) colBal else colCredit, y, numW, paint(9.5f), Layout.Alignment.ALIGN_OPPOSITE)
+        if (!st.hideFees) c.text(taka(l.balance, false).removePrefix("Tk "), colBal, y, numW, paint(9.5f, bold = true), Layout.Alignment.ALIGN_OPPOSITE)
         y += maxOf(h, 13f) + 5
         rule(y)
         y += 6
@@ -141,7 +141,7 @@ fun statementPdf(st: Statement, p: Profile, brand: Brand, savedOn: String): Byte
         c.text(taka(t.balance, false), PM + inner / 2, y, inner / 2, paint(11f, bold = true), Layout.Alignment.ALIGN_OPPOSITE)
         y += 22
     }
-    c.text("Debit adds to what is owed; credit takes off it. Amounts in taka.", PM, y, inner, paint(8f, MUTED))
+    c.text(if (st.hideFees) "Amounts in taka. For a full account, please ask the office." else "Debit adds to what is owed; credit takes off it. Amounts in taka.", PM, y, inner, paint(8f, MUTED))
 
     foot()
     doc.finishPage(page)

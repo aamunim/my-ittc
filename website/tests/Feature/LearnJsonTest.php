@@ -16,6 +16,7 @@ use App\Models\Learn\Student;
 use App\Models\Learn\Subject;
 use App\Models\Learn\Task;
 use App\Models\Learn\Taught;
+use App\Support\LearnSync;
 use Illuminate\Http\UploadedFile;
 
 /** The same pages as data, for the app. */
@@ -194,6 +195,12 @@ class LearnJsonTest extends LearnTestCase
         foreach (['/learn', '/learn/subjects', "/learn/work/$task->id"] as $page) {
             $this->getJson($page)->assertOk()->assertJson(['shut' => true, 'fee' => ['act' => 'lock', 'title' => '৳4,000 is 30 days overdue']])->assertDontSee('Case study');
         }
+        // The amounts covered by MY ITTC: none is told here either, in the app or on the pages.
+        $home = $this->home(4000, 30);
+        $home['fees']['hide_fees'] = true;
+        LearnSync::fromApp($home);
+        $this->getJson('/learn')->assertJson(['fee' => ['title' => 'Your fee is 30 days overdue']])->assertDontSee('4,000');
+        $this->get('/learn')->assertSee('Your fee is overdue.')->assertSee('Pay now')->assertDontSee('4,000');
         $this->postJson("/learn/work/$task->id")->assertForbidden();
         $this->flushSession();
         $this->getJson('/learn')->assertUnauthorized();

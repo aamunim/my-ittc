@@ -26,6 +26,18 @@ export async function saveAppLogin(_prev: AppLoginSettingsState, formData: FormD
   return { saved: true };
 }
 
+export type AppFeesState = { message?: string; saved?: boolean } | undefined;
+
+// Whether the students' app covers the fee amounts and leaves the totals out.
+export async function saveAppFees(_prev: AppFeesState, formData: FormData): Promise<AppFeesState> {
+  await requireRole(CAN.manageSettings);
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("app_settings").update({ app_hide_fees: formData.get("hide") === "on" }).eq("id", true).select("id");
+  if (error || !data?.length) return { message: isStepUpError(error?.message) ? stepUpMessage() : say("It could not be saved. Please try again.", "সেভ করা যায়নি। আবার চেষ্টা করুন।") };
+  revalidatePath("/settings");
+  return { saved: true };
+}
+
 export type AppVersionState = { message?: string; saved?: boolean; value?: string } | undefined;
 
 // The oldest version of the app that still works. An older one asks its user to update.

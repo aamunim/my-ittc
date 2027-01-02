@@ -106,6 +106,7 @@ export type Database = {
           partial_payment_enabled: boolean;
           app_otp_with_password: boolean;
           app_min_version: number;
+          app_hide_fees: boolean;
           app_password_login: boolean;
           receipt_footer: string | null;
           receipt_prefix: string;
@@ -139,6 +140,7 @@ export type Database = {
           partial_payment_enabled?: boolean;
           app_otp_with_password?: boolean;
           app_min_version?: number;
+          app_hide_fees?: boolean;
           app_password_login?: boolean;
           receipt_footer?: string | null;
           receipt_prefix?: string;
@@ -171,6 +173,7 @@ export type Database = {
           partial_payment_enabled?: boolean;
           app_otp_with_password?: boolean;
           app_min_version?: number;
+          app_hide_fees?: boolean;
           app_password_login?: boolean;
           receipt_footer?: string | null;
           receipt_prefix?: string;

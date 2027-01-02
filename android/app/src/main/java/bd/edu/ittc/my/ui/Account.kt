@@ -333,8 +333,13 @@ fun StatementPage(s: Screen.Home, vm: AppViewModel) {
     val brand = LocalBrand.current
     AccountPage(say("Statement"), s, vm, ready = st != null && p != null, snack = snack) {
         if (st == null || p == null) return@AccountPage
+        if (st.hideFees) {
+            PrivateScreen()
+            val cover = rememberCover()
+            if (!cover.shown) return@AccountPage Covered(cover, vm, s)
+        }
         Totals(st)
-        SectionTitle(say("All entries"))
+        SectionTitle(if (st.hideFees) say("What you have paid") else say("All entries"))
         if (st.lines.isEmpty()) {
             Text(
                 say("No entries yet."),
@@ -347,11 +352,12 @@ fun StatementPage(s: Screen.Home, vm: AppViewModel) {
                     // Newest first on the screen; the PDF keeps the printed order.
                     st.lines.asReversed().forEachIndexed { i, l ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        LineRow(l)
+                        LineRow(l, st.hideFees)
                     }
                 }
             }
         }
+        if (st.hideFees) Tip(say("For a full account, please ask the office."))
         MainButton(
             if (saver.saving != null) say("Saving…") else say("Download statement (PDF)"),
             { saver.save(SaveJob("statement", statementFileName(p.studentCode), "application/pdf", "statement") { statementPdf(st, p, brand, today()) }) },
@@ -383,7 +389,7 @@ private fun Total(label: String, value: String, color: Color) {
 }
 
 @Composable
-private fun LineRow(l: StatementLine) {
+private fun LineRow(l: StatementLine, hide: Boolean) {
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -391,10 +397,10 @@ private fun LineRow(l: StatementLine) {
             val note = listOf(shortDate(l.date), statementNote(l, { say(it) })).filter { it.isNotEmpty() }.joinToString(" · ")
             Text(note, fontSize = 13.sp, color = c.onSurfaceVariant)
         }
-        Column(horizontalAlignment = Alignment.End) {
-            if (l.debit > 0) Text(taka(l.debit), fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp)
-            if (l.credit > 0) Text("−" + taka(l.credit), fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp, color = c.primary)
-            Text(say("Bal. {0}", taka(l.balance)), fontSize = 11.sp, color = c.onSurfaceVariant)
+        Column(Modifier.padding(start = 10.dp), horizontalAlignment = Alignment.End) {
+            if (l.debit > 0) Text((if (hide) "−" else "") + taka(l.debit), fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp)
+            if (l.credit > 0) Text((if (hide) "" else "−") + taka(l.credit), fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp, color = c.primary)
+            if (!hide) Text(say("Bal. {0}", taka(l.balance)), fontSize = 11.sp, color = c.onSurfaceVariant)
         }
     }
 }

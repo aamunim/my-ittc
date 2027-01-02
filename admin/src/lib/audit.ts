@@ -706,6 +706,9 @@ const FIELD_NAMES: Record<string, string> = {
   get app_min_version() {
     return say("Oldest app version allowed", "অ্যাপের সবচেয়ে পুরোনো চালু সংস্করণ");
   },
+  get app_hide_fees() {
+    return say("App covers the fee amounts", "অ্যাপে ফির টাকা ঢাকা");
+  },
   get app_password_login() {
     return say("App sign-in with a password", "অ্যাপে পাসওয়ার্ডে লগইন");
   },

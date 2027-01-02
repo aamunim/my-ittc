@@ -21,6 +21,11 @@ class LearnSync
         $student = self::fill($one, $one['course'] ?? null, $one['batch'] ?? null);
         $student->setFees($home['fees']['installments'] ?? [], $home['fees']['totals']['balance'] ?? null);
         $student->save();
+        // Does MY ITTC cover the fee amounts? Then these pages tell none either.
+        $cover = ($home['fees']['hide_fees'] ?? false) === true ? '1' : null;
+        if (isset($home['fees']) && Learn::raw('hide_fees') !== $cover) {
+            rescue(fn () => Learn::save('hide_fees', $cover));
+        }
 
         return $student;
     }

@@ -85,6 +85,8 @@ end $$;
 
 -- Late fees off: no hints, but today's date.
 select tests.eq(public.app_fees(tests.id('fee1')) -> 'late_fees', '[]'::jsonb, 'late fees off: no hints');
+select tests.eq(public.app_fees(tests.id('fee1')) -> 'hide_fees', 'true'::jsonb, 'whether the amounts are covered');
+select tests.eq(public.app_statement(tests.id('fee1')) -> 'hide_fees', 'true'::jsonb, 'with the statement too');
 select tests.eq((public.app_fees(tests.id('fee1')) ->> 'today')::date, public.today_dhaka(), 'today in Dhaka');
 select tests.eq(public.app_fees(tests.id('fee1')) -> 'student' ->> 'student_code', 'FEE-0001', 'the rest as before');
 select tests.logout();

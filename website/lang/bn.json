@@ -10,6 +10,8 @@
     "2FA code": "2FA কোড",
     "2nd semester": "২য় সেমিস্টার",
     ":already is already in the reviews, so it is not shown.|:already are already in the reviews, so they are not shown.": ":alreadyটা আগে থেকেই রিভিউয়ে আছে, তাই দেখানো হয়নি।",
+    "Your fee is :days days overdue": "ফি বাকি, :days দিন পার হয়েছে",
+    "Your fee is overdue. It opens by itself about a minute after you pay.": "ফি বাকি আছে। টাকা দেওয়ার মিনিটখানেক পরে নিজে থেকেই খুলবে।",
     ":amount is :days days overdue": ":amount বাকি, :days দিন পার হয়েছে",
     ":amount is overdue. It opens by itself about a minute after you pay.": ":amount বাকি আছে। টাকা দেওয়ার মিনিটখানেক পরে নিজে থেকেই খুলবে।",
     ":bn: drag to move, or press the up and down arrows": ":bn: টেনে সরান, বা ওপরে-নিচে তীর চাপুন",
