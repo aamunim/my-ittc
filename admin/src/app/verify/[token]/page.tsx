@@ -3,6 +3,7 @@ import { PlainShell } from "@/components/auth-shell";
 import { InstitutionHeader } from "@/components/institution-header";
 import { Notice } from "@/components/ui";
 import { bnDate, taka } from "@/lib/format";
+import { purposeName } from "@/lib/labels";
 import { getInstitution } from "@/lib/institution-load";
 import { createClient } from "@/lib/supabase/server";
 import { say } from "@/lib/say";
@@ -42,6 +43,12 @@ export default async function VerifyPage({ params }: PageProps<"/verify/[token]"
             <dd className="font-mono">{r.receipt_no}</dd>
             <dt className="text-muted">{say("Date", "তারিখ")}</dt>
             <dd>{bnDate(r.issued_on)}</dd>
+            {r.purpose ? (
+              <>
+                <dt className="text-muted">{say("For what", "কিসের টাকা")}</dt>
+                <dd>{purposeName(r.purpose)}</dd>
+              </>
+            ) : null}
             <dt className="text-muted">{r.kind === "refund" ? say("Refund", "ফেরত") : say("Paid", "জমা")}</dt>
             <dd>{taka(r.amount)}</dd>
             {Number(r.refunded_amount) > 0 ? (

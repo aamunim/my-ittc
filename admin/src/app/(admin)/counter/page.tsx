@@ -17,8 +17,8 @@ import { say } from "@/lib/say";
 import { takePayment } from "./actions";
 import { CounterDesk } from "./counter-desk";
 import { CounterKeys } from "./counter-keys";
-import { FormerForm, OldDueForm } from "./former-forms";
-import { saveOldDue, takeOldDue, takeServices } from "./other-actions";
+import { FormerDetailsForm, FormerForm, OldDueForm, RemoveDueForm } from "./former-forms";
+import { removeOldDue, saveOldDue, takeOldDue, takeServices } from "./other-actions";
 import { OldDueDesk, ServiceDesk } from "./other-desk";
 
 export function generateMetadata(): Metadata {
@@ -41,6 +41,12 @@ const DONE: Record<string, string> = {
   },
   get due() {
     return say("The earlier dues are written.", "পূর্বের বকেয়া লেখা হয়েছে।");
+  },
+  get corrected() {
+    return say("The details are corrected.", "তথ্য ঠিক করা হয়েছে।");
+  },
+  get removed() {
+    return say("The earlier dues are removed.", "পূর্বের বকেয়া মুছে দেওয়া হয়েছে।");
   },
 };
 
@@ -189,7 +195,7 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
         </div>
 
         {id ? (
-          <StudentDesk id={id} first={first} canDiscount={can(staff.role, "approve")} service={service} done={done} superAdmin={staff.role === "super_admin"} canSetServices={can(staff.role, "editFees")} />
+          <StudentDesk id={id} first={first} canDiscount={can(staff.role, "approve")} service={service} dues={sp.for === "due"} done={done} superAdmin={staff.role === "super_admin"} canSetServices={can(staff.role, "editFees")} />
         ) : addOld ? (
           <section className={`${card} p-5 xl:col-span-2 xl:[grid-area:head]`}>
             <h2 className="text-lg font-bold">{say("A former student", "পুরোনো ছাত্র")}</h2>
@@ -265,6 +271,7 @@ async function StudentDesk({
   first,
   canDiscount,
   service,
+  dues,
   done,
   superAdmin,
   canSetServices,
@@ -273,6 +280,7 @@ async function StudentDesk({
   first: string | null;
   canDiscount: boolean;
   service: boolean;
+  dues: boolean;
   done: string | null;
   superAdmin: boolean;
   canSetServices: boolean;
@@ -325,7 +333,8 @@ async function StudentDesk({
   const archived = s.status === "archived" && !s.former;
   const f = former.data;
   const left = Number(oldLeft.data ?? 0);
-  const other = service || (s.former && f?.due_total != null && left <= 0);
+  // With the earlier dues paid, it opens on the other payments; the tab still shows the dues.
+  const other = service || (s.former && !dues && f?.due_total != null && left <= 0);
   const writer = f?.due_by ? (await supabase.from("staff").select("full_name").eq("user_id", f.due_by).maybeSingle()).data?.full_name : null;
   const tab = "rounded-xl px-4 py-2 text-[14.5px] font-semibold whitespace-nowrap aria-[current=page]:bg-nav aria-[current=page]:text-white";
 
@@ -421,7 +430,7 @@ async function StudentDesk({
         ) : null}
         {archived ? null : (
           <nav aria-label={say("What the money is for", "কিসের টাকা")} className="mt-3.5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl border border-line bg-page p-1">
-            <Link href={`/counter?id=${s.id}`} aria-current={other ? undefined : "page"} className={tab}>
+            <Link href={`/counter?id=${s.id}${s.former ? "&for=due" : ""}`} aria-current={other ? undefined : "page"} className={tab}>
               {s.former ? say("Earlier dues", "পূর্বের বকেয়া") : say("Course fee", "কোর্স ফি")}
             </Link>
             <Link href={`/counter?id=${s.id}&for=service`} aria-current={other ? "page" : undefined} className={tab}>
@@ -429,6 +438,14 @@ async function StudentDesk({
             </Link>
           </nav>
         )}
+        {s.former && canDiscount ? (
+          <details className="mt-3 rounded-2xl border border-line px-3.5 py-2.5 text-sm">
+            <summary className="cursor-pointer">{say("Correct the name, number or details", "নাম, নম্বর বা তথ্য ঠিক করুন")}</summary>
+            <div className="mt-3">
+              <FormerDetailsForm id={s.id} start={{ name: s.full_name, phone: s.phone ?? "", course: f?.course, session: f?.session, roll: f?.roll }} />
+            </div>
+          </details>
+        ) : null}
         {other && !s.former && total > 0 ? (
           <p className="mt-3 rounded-xl bg-warn-soft px-3 py-2 text-[13.5px] text-warn">
             {overdue > 0 ? say(`Course fees of ${taka(overdue)} are overdue. `, `কোর্স ফি-র ${taka(overdue)} মেয়াদ পেরিয়েছে। `) : say(`Course fees of ${taka(total)} are due. `, `কোর্স ফি-র ${taka(total)} বাকি আছে। `)}
@@ -478,6 +495,7 @@ async function StudentDesk({
                     <summary className="cursor-pointer">{say("Correct the amount", "অঙ্ক ঠিক করুন")}</summary>
                     <div className="mt-3">
                       <OldDueForm action={saveOldDue.bind(null, s.id)} total={String(Number(f.due_total))} source={f.due_source ?? ""} />
+                      {Number(f.due_total) - left > 0 ? null : <RemoveDueForm action={removeOldDue.bind(null, s.id)} />}
                     </div>
                   </details>
                 ) : null}

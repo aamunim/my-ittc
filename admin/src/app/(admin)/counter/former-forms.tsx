@@ -3,28 +3,36 @@
 import Link from "next/link";
 import { useState } from "react";
 import { SubmitButton } from "@/components/submit-button";
-import { Field, Notice, inputClass } from "@/components/ui";
+import { Field, Notice, btn, inputClass } from "@/components/ui";
 import { say } from "@/lib/say";
 import { useResponseKey } from "@/lib/use-response-key";
 import { useSafeAction } from "@/lib/use-safe-action";
-import { type OtherState, saveFormer } from "./other-actions";
+import { type OtherState, correctFormer, saveFormer } from "./other-actions";
 
 type Inner = { state: OtherState; formAction: (fd: FormData) => void };
+type Start = { name: string; phone: string; course?: string | null; session?: string | null; roll?: string | null };
 
 /** A former student who is not in the database: name and mobile are enough. */
 export function FormerForm({ phone, name, requestId }: { phone: string; name: string; requestId: string }) {
   const [state, formAction] = useSafeAction<OtherState>(saveFormer);
   const key = useResponseKey(state);
-  return <Former key={key} phone={phone} name={name} requestId={requestId} state={state} formAction={formAction} />;
+  return <Former key={key} start={{ name, phone }} requestId={requestId} state={state} formAction={formAction} />;
 }
 
-function Former({ phone, name, requestId, state, formAction }: { phone: string; name: string; requestId: string } & Inner) {
+/** A former student's name, number and details, corrected. */
+export function FormerDetailsForm({ id, start }: { id: string; start: Start }) {
+  const [state, formAction] = useSafeAction<OtherState>(correctFormer.bind(null, id));
+  const key = useResponseKey(state);
+  return <Former key={key} start={start} state={state} formAction={formAction} />;
+}
+
+function Former({ start, requestId, state, formAction }: { start: Start; requestId?: string } & Inner) {
   const v = state?.values ?? {};
   const e = state?.errors ?? {};
   const known = state?.known ?? [];
   return (
     <form action={formAction} className="flex flex-col gap-3.5">
-      <input type="hidden" name="request_id" value={requestId} />
+      {requestId ? <input type="hidden" name="request_id" value={requestId} /> : null}
       {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
       {known.length > 0 ? (
         <div className="rounded-2xl border border-warn-line bg-warn-soft p-3.5">
@@ -52,26 +60,26 @@ function Former({ phone, name, requestId, state, formAction }: { phone: string; 
       ) : null}
       <div className="grid gap-3.5 sm:grid-cols-2">
         <Field label={say("Name", "নাম")} error={e.name}>
-          <input name="name" required maxLength={120} defaultValue={v.name ?? name} autoComplete="off" className={inputClass} />
+          <input name="name" required maxLength={120} defaultValue={v.name ?? start.name} autoComplete="off" className={inputClass} />
         </Field>
         <Field label={say("Mobile number", "মোবাইল নম্বর")} error={known.length ? undefined : e.phone}>
-          <input name="phone" required inputMode="tel" maxLength={20} defaultValue={v.phone ?? phone} autoComplete="off" className={inputClass} />
+          <input name="phone" required inputMode="tel" maxLength={20} defaultValue={v.phone ?? start.phone} autoComplete="off" className={inputClass} />
         </Field>
       </div>
       <fieldset className="grid gap-3.5 sm:grid-cols-3">
         <legend className="mb-1 text-[13px] text-muted">{say("If known", "জানা থাকলে")}</legend>
         <Field label={say("Course", "কোর্স")}>
-          <input name="course" maxLength={80} defaultValue={v.course ?? ""} autoComplete="off" className={inputClass} />
+          <input name="course" maxLength={80} defaultValue={v.course ?? start.course ?? ""} autoComplete="off" className={inputClass} />
         </Field>
         <Field label={say("Session", "সেশন")}>
-          <input name="session" maxLength={40} defaultValue={v.session ?? ""} autoComplete="off" className={inputClass} />
+          <input name="session" maxLength={40} defaultValue={v.session ?? start.session ?? ""} autoComplete="off" className={inputClass} />
         </Field>
         <Field label={say("Roll", "রোল")}>
-          <input name="roll" maxLength={40} defaultValue={v.roll ?? ""} autoComplete="off" className={inputClass} />
+          <input name="roll" maxLength={40} defaultValue={v.roll ?? start.roll ?? ""} autoComplete="off" className={inputClass} />
         </Field>
       </fieldset>
       <div>
-        <SubmitButton>{say("Save and go to the payment", "সেভ করে টাকা নেওয়ার ঘরে যান")}</SubmitButton>
+        <SubmitButton>{requestId ? say("Save and go to the payment", "সেভ করে টাকা নেওয়ার ঘরে যান") : say("Save", "সেভ করুন")}</SubmitButton>
       </div>
     </form>
   );
@@ -102,6 +110,17 @@ function DueFields({ total, source, state, formAction }: { total?: string; sourc
       <div>
         <SubmitButton>{say("Save the dues", "বকেয়া লিখে রাখুন")}</SubmitButton>
       </div>
+    </form>
+  );
+}
+
+/** Dues written for the wrong person: nobody has paid of them yet. */
+export function RemoveDueForm({ action }: { action: (prev: OtherState, fd: FormData) => Promise<OtherState> }) {
+  const [state, formAction] = useSafeAction<OtherState>(action);
+  return (
+    <form action={formAction} className="mt-3 flex flex-col items-start gap-2 border-t border-line pt-3">
+      {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
+      <SubmitButton className={btn.secondary}>{say("Nothing was due: remove it", "বকেয়া ছিল না: মুছে দিন")}</SubmitButton>
     </form>
   );
 }

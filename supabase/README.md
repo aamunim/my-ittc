@@ -91,7 +91,7 @@ migrations and the tests that check them.
   lines in `receipt_items` and never move a student's dues. `take_service_payment` takes money for
   `services` (below the set price only on a `service_price` approval, usable once within 7 days, or by a
   super admin who notes why). Somebody who left before MY ITTC is a `students` row with `former` set and
-  always archived (`save_former_student`), their old dues are in `former_students` (`set_former_due`,
+  always archived (`save_former_student`, corrected with `correct_former_student`), their old dues are in `former_students` (`set_former_due`,
   `take_old_due`).
 - **Nobody can end up overpaid.** Every step that lowers what a line owes (payment, discount,
   charge reversal, undoing a refund) is checked against what that line still owes.

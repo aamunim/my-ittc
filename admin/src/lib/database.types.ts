@@ -2658,6 +2658,10 @@ export type Database = {
       former_due_left: { Args: { p_student_id: string }; Returns: number | null };
       open_price_approvals: { Args: { p_student_id: string }; Returns: Json };
       request_service_price: { Args: { p_student_id: string; p_items: Json; p_reason: string; p_client_request_id?: string }; Returns: string };
+      correct_former_student: {
+        Args: { p_student_id: string; p_name: string; p_phone: string; p_roll?: string; p_course?: string; p_session?: string; p_another?: boolean };
+        Returns: undefined;
+      };
       save_former_student: {
         Args: { p_name: string; p_phone: string; p_roll?: string; p_course?: string; p_session?: string; p_another?: boolean; p_client_request_id?: string };
         Returns: string;
@@ -2693,6 +2697,7 @@ export type Database = {
           receipt_no: string;
           refunded_amount: number;
           student_name: string;
+          purpose: string;
         }[];
       };
       withdraw_approval: {

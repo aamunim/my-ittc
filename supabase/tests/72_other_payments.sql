@@ -121,6 +121,9 @@ begin
   perform tests.eq((select balance from public.student_balances where student_id = tests.id('oth')), 3000.00, 'dues still the same');
 end $$;
 
+-- The public check page says what it was for.
+select tests.eq((select v.purpose || v.student_name from public.receipts r, public.verify_receipt(r.verify_token) v where r.id = tests.id('oth_rc')), 'serviceService S.', 'for a service');
+select tests.ok(has_function_privilege('anon', 'public.verify_receipt(text)', 'execute'), 'open to everybody');
 -- The student's own app.
 select tests.login('00000000-0000-0000-0000-0000000000e7', 'aal1');
 do $$
@@ -129,7 +132,9 @@ declare
 begin
   perform tests.eq(r ->> 'purpose', 'service', 'the app knows what it was for');
   perform tests.eq(jsonb_array_length(r -> 'lines'), 2, 'with its lines');
-  perform tests.eq(r -> 'lines' -> 0 ->> 'fee_head', 'প্রশংসাপত্র', 'by name');
+  perform tests.eq(r -> 'lines' -> 0 ->> 'fee_head', 'Testimonial', 'by name, in English');
+  perform tests.eq(r -> 'lines' -> 0 ->> 'fee_head_bn', 'প্রশংসাপত্র', 'and in Bangla');
+  perform tests.eq(r -> 'lines' -> 0 ->> 'label', 'Services and other', 'under what it was for');
   perform tests.ok((select count(*) from public.receipt_items) > 0, 'the lines of their own receipts');
   perform tests.eq((select count(*) from public.receipt_items i where i.receipt_id not in (select id from public.receipts)), 0::bigint, 'and no one else''s');
   perform tests.eq((select count(*) from public.services), 0::bigint, 'not the price list');
@@ -152,6 +157,8 @@ select tests.throws($$select public.set_former_due(tests.id('old'), 1500, ' ')$$
 select tests.throws($$select public.set_former_due(tests.id('oth'), 1500, 'page 4')$$, 'student_not_found', 'only for a former student');
 select tests.eq(public.set_former_due(tests.id('old'), 1500, 'Register 4, page 12'), 1500.00, 'the due, once');
 select tests.throws($$select public.set_former_due(tests.id('old'), 500, 'x')$$, 'due_already_set', 'a cashier does not change it');
+select tests.throws($$select public.set_former_due(tests.id('old'), 0, '')$$, 'due_already_set', 'nor remove it');
+select tests.throws($$select public.correct_former_student(tests.id('old'), 'X', '01713000077')$$, 'permission denied%', 'nor their name');
 select tests.keep('old_rc', (public.take_old_due(tests.id('old'), 500, 'cash') ->> 'receipt_id')::uuid);
 select tests.eq(public.former_due_left(tests.id('old')), 1000.00, 'a thousand left');
 select tests.throws($$select public.take_old_due(tests.id('old'), 1001, 'cash')$$, 'amount_exceeds_due', 'not more than that');
@@ -165,7 +172,22 @@ select tests.throws(format('update public.students set former = false, status = 
 select tests.login('00000000-0000-0000-0000-0000000000a2');
 select tests.throws($$select public.add_charge(tests.id('old'), (select id from public.fee_heads where code = 'TUITION'), 100, null, 'x', public.today_dhaka())$$, 'former_student', 'no charge on the ledger');
 select tests.throws($$select public.set_former_due(tests.id('old'), 400, 'x')$$, 'below_paid', 'not below what is paid');
+select tests.throws($$select public.set_former_due(tests.id('old'), 0, '')$$, 'below_paid', 'nor removed once some is paid');
 select tests.eq(public.set_former_due(tests.id('old'), 1200, 'Receipt 88'), 700.00, 'accounts corrects it');
+
+-- Written for the wrong person: accounts removes it, and corrects a name or a number.
+select tests.keep('sis', (select id from public.students where full_name = 'Old Two'));
+select tests.throws($$select public.set_former_due(tests.id('sis'), 0, '')$$, 'invalid_amount', 'nothing to remove');
+select public.set_former_due(tests.id('sis'), 50, 'Page 1');
+select tests.ok(public.set_former_due(tests.id('sis'), 0, '') is null, 'removed');
+select tests.eq((select row(due_total, due_source, due_by, due_at)::text from public.former_students where student_id = tests.id('sis')), '(,,,)', 'as if never written');
+select tests.throws($$select public.correct_former_student(tests.id('oth'), 'X', '01713000078')$$, 'student_not_found', 'only a former student');
+select tests.throws($$select public.correct_former_student(tests.id('sis'), ' ', '01713000078')$$, 'name_required', 'a name');
+select tests.throws($$select public.correct_former_student(tests.id('sis'), 'X', '12')$$, 'invalid_phone', 'a number');
+select tests.throws($$select public.correct_former_student(tests.id('sis'), 'X', '01713000001')$$, 'phone_known', 'not silently somebody else''s number');
+select public.correct_former_student(tests.id('sis'), 'Old Second', '01713000077', '14', 'B.Ed', '2019');
+select public.correct_former_student(tests.id('sis'), 'Old Second', '01713000078', '14', 'B.Ed', '2019');
+select tests.eq((select s.full_name || s.phone || f.roll || f.session || s.status from public.students s join public.former_students f on f.student_id = s.id where s.id = tests.id('sis')), 'Old Second01713000078142019archived', 'corrected, and still a former student');
 
 -- Giving an old due back opens it again; taking that back is refused once it was paid again.
 select tests.keep('old_rq', public.request_refund(tests.id('old_rc'), 200, 'cash', 'Too much'));

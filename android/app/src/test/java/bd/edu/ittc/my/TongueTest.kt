@@ -1,9 +1,12 @@
 package bd.edu.ittc.my
 
+import bd.edu.ittc.my.api.Receipt
+import bd.edu.ittc.my.api.ReceiptLine
 import bd.edu.ittc.my.api.StatementLine
 import bd.edu.ittc.my.api.errorText
 import bd.edu.ittc.my.learn.inTongue
 import bd.edu.ittc.my.receipt.methodName
+import bd.edu.ittc.my.receipt.receiptFor
 import bd.edu.ittc.my.receipt.statementTitle
 import bd.edu.ittc.my.util.BANGLA
 import bd.edu.ittc.my.util.Tongue
@@ -47,6 +50,19 @@ class TongueTest {
         val line = StatementLine(date = "2027-01-10", kind = "payment", receiptNo = "R-1", reversal = true)
         assertEquals("Reversed: Payment · R-1", statementTitle(line))
         assertEquals("বাতিল: পেমেন্ট · R-1", statementTitle(line) { say(it) })
+    }
+
+    @Test
+    fun `a receipt says what it was for, in both languages`() {
+        val fee = Receipt(id = "1", receiptNo = "R-1", lines = listOf(ReceiptLine("Installment 2", "Tuition fee", amount = 1.0), ReceiptLine("Installment 2", "Tuition fee", amount = 2.0)))
+        val service = Receipt(id = "2", receiptNo = "R-2", purpose = "service", lines = listOf(ReceiptLine("Services and other", "Testimonial", "প্রশংসাপত্র", 200.0), ReceiptLine("Services and other", "Mark sheet", "নম্বরপত্র", 500.0)))
+        val old = Receipt(id = "3", receiptNo = "R-3", purpose = "old_due", lines = listOf(ReceiptLine("Earlier dues", "Earlier dues", "পূর্বের বকেয়া", 500.0)))
+        assertEquals(listOf("Installment 2 · Tuition fee"), receiptFor(fee))
+        assertEquals(listOf("Services and other: Testimonial, Mark sheet"), receiptFor(service))
+        assertEquals(listOf("Earlier dues"), receiptFor(old))
+        Tongue.turn(true)
+        assertEquals(listOf("সেবা ও অন্যান্য: প্রশংসাপত্র, নম্বরপত্র"), receiptFor(service))
+        assertEquals(listOf("পূর্বের বকেয়া"), receiptFor(old))
     }
 
     @Test
