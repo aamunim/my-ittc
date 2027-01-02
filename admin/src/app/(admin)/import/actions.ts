@@ -9,10 +9,10 @@ import { createClient } from "@/lib/supabase/server";
 import { say } from "@/lib/say";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TEXT_KEYS = ["student_code", "full_name", "phone", "guardian_name", "guardian_phone", "course_id", "batch_id", "admitted_on", "fee_plan_id"] as const;
+const TEXT_KEYS = ["student_code", "full_name", "phone", "guardian_name", "guardian_phone", "course_id", "batch_id", "admitted_on", "fee_plan_id", "blood_group", "paid_on"] as const;
 
 export type ImportResult =
-  | { ok: true; created: number; updated: number; unchanged: number; skipped: number; openingCount: number; openingTotal: number; plansGiven: number }
+  | { ok: true; created: number; updated: number; unchanged: number; skipped: number; openingCount: number; openingTotal: number; plansGiven: number; paidCount: number; paidTotal: number }
   | { ok: false; message: string };
 
 // Only the shape is checked here; the browser checked the rows and the database checks them
@@ -33,6 +33,10 @@ function cleanRow(x: unknown): ImportPayload | null {
   const due = r.opening_due;
   if (due !== null && (typeof due !== "number" || !Number.isFinite(due) || due <= 0)) return null;
   out.opening_due = due;
+  if (out.paid_on && !/^\d{4}-\d{2}-\d{2}$/.test(out.paid_on as string)) return null;
+  const paid = r.paid_before ?? null;
+  if (paid !== null && (typeof paid !== "number" || !Number.isFinite(paid) || paid <= 0)) return null;
+  out.paid_before = paid;
   return out as ImportPayload;
 }
 
@@ -87,5 +91,7 @@ export async function commitImport(input: {
     openingCount: d.opening_count ?? 0,
     openingTotal: Number(d.opening_total ?? 0),
     plansGiven: d.plans_given ?? 0,
+    paidCount: d.paid_count ?? 0,
+    paidTotal: Number(d.paid_total ?? 0),
   };
 }

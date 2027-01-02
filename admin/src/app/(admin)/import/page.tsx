@@ -32,25 +32,27 @@ export default async function ImportPage() {
   const { data: opening, error: headError } = await supabase.from("fee_heads").select("id").eq("code", "OPENING").maybeSingle();
   if (headError) throw new Error(headError.message);
 
-  const [courses, batches, plans, students, openingRows, history] = await Promise.all([
+  const [courses, batches, plans, students, openingRows, paidRows, history] = await Promise.all([
     supabase.from("courses").select("id, name, code").order("name"),
     supabase.from("batches").select("id, name, course_id").order("name"),
-    supabase.from("fee_plans").select("id, name, course_id").eq("active", true).is("student_id", null).order("name"),
+    supabase.from("fee_plans").select("id, name, course_id, fee_plan_installments(fee_plan_items(amount))").eq("active", true).is("student_id", null).order("name"),
     all((from, to) =>
       supabase
         .from("students")
-        .select("id, student_code, full_name, phone, guardian_name, guardian_phone, course_id, batch_id, admitted_on")
+        .select("id, student_code, full_name, phone, guardian_name, guardian_phone, course_id, batch_id, admitted_on, blood_group")
         .order("id")
         .range(from, to),
     ),
     opening
       ? all((from, to) => supabase.from("ledger_entries").select("student_id").eq("fee_head_id", opening.id).order("id").range(from, to))
       : Promise.resolve([] as { student_id: string }[]),
+    all((from, to) => supabase.from("receipts").select("student_id").eq("kind", "payment").eq("purpose", "fee").is("cancelled_at", null).order("id").range(from, to)),
     supabase.from("import_batches").select("id, file_name, counts, created_at, created_by").order("created_at", { ascending: false }).limit(20),
   ]);
   for (const r of [courses, batches, plans, history]) if (r.error) throw new Error(r.error.message);
 
   const withOpening = new Set(openingRows.map((r) => r.student_id));
+  const withPaid = new Set(paidRows.map((r) => r.student_id));
   const existing: Record<string, ExistingStudent> = {};
   for (const s of students) {
     existing[s.student_code.toUpperCase()] = {
@@ -63,6 +65,8 @@ export default async function ImportPage() {
       batch_id: s.batch_id,
       admitted_on: s.admitted_on,
       hasOpening: withOpening.has(s.id),
+      blood_group: s.blood_group,
+      hasPaid: withPaid.has(s.id),
     };
   }
   const people = [...new Set((history.data ?? []).map((h) => h.created_by).filter((x): x is string => !!x))];
@@ -78,7 +82,12 @@ export default async function ImportPage() {
       <ImportWizard
         courses={(courses.data ?? []) as CourseRef[]}
         batches={(batches.data ?? []) as BatchRef[]}
-        plans={(plans.data ?? []) as PlanRef[]}
+        plans={(plans.data ?? []).map((p): PlanRef => ({
+          id: p.id,
+          name: p.name,
+          course_id: p.course_id,
+          total: p.fee_plan_installments.flatMap((i) => i.fee_plan_items).reduce((t, x) => t + Number(x.amount), 0),
+        }))}
         existing={existing}
         requestId={crypto.randomUUID()}
       />

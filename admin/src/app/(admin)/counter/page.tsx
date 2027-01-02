@@ -88,6 +88,7 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
       .eq("kind", "payment")
       .eq("received_by", staff.id)
       .is("cancelled_at", null)
+      .is("import_batch_id", null)
       .gte("received_at", `${todayDhaka()}T00:00:00+06:00`)
       .order("received_at", { ascending: false })
       .limit(500),
