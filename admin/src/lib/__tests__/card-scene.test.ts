@@ -10,7 +10,7 @@ const design = applyCardLook(DEFAULT_DESIGN, CARD_PRESETS[0].look);
 const inst = { ...DEFAULT_INSTITUTION, address: "1 Sample Road", phone: "01700000000", web: "https://example.edu/" };
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const student: SceneStudent = {
-  code: "27001", name: "STUDENT NAME", course: "B.Ed", session: "২০২৭", phone: "01700000001", guardian_phone: "01700000002", blood: "AB-", photo: null,
+  code: "27001", name: "STUDENT NAME", course: "B.Ed", batch: "২০২৭", phone: "01700000001", guardian_phone: "01700000002", blood: "AB-", photo: null,
   qr: qrShape(QRCode.create("https://example.edu/c/1").modules), serial: 7,
 };
 const texts = (s: Layer[]) => s.flatMap((l) => l.shapes.flatMap((x) => (x.t === "text" ? [x.text] : [])));
@@ -21,7 +21,7 @@ describe("the college's card", () => {
   it("writes what the college's printed card does", () => {
     expect(texts(frontScene(design, student, null))).toEqual([
       "IDEAL TEACHERS' TRAINING COLLEGE", "(National University Affiliated)", "B.Ed", "Photo", "STUDENT NAME",
-      "Roll", ":", "27001", "Session", ":", "2027", "Mobile", ":", "01700000001", "Blood Group", ":", "AB -(ve)", "Principal",
+      "Roll", ":", "27001", "Batch", ":", "2027", "Mobile", ":", "01700000001", "Blood Group", ":", "AB -(ve)", "Principal",
     ]);
     expect(bloodText("A+")).toBe("A +(ve)");
     const back = texts(backScene(design, student, inst));
@@ -29,7 +29,7 @@ describe("the college's card", () => {
   });
 
   it("leaves out what is unknown or switched off", () => {
-    const bare = { ...student, session: null, phone: null, blood: null, guardian_phone: null, qr: null };
+    const bare = { ...student, batch: null, phone: null, blood: null, guardian_phone: null, qr: null };
     expect(texts(frontScene(design, bare, null))).not.toEqual(expect.arrayContaining(["Mobile"]));
     const none = { ...design, show: { ...design.show, phone: false, blood: false, guardian: false, qr: false, rules: false, address: false } };
     expect(texts(frontScene(none, student, null))).toEqual(expect.not.arrayContaining(["Mobile", "Blood Group"]));
@@ -81,7 +81,7 @@ describe("the college's card", () => {
 describe("the design of the college's card", () => {
   const id = "00000000-0000-4000-8000-000000000001";
   it("keeps its words, and cleans what is wrong", () => {
-    const d = toDesign({ style: "college", orientation: "landscape", college: { line1: "", hole: "top", courses: { [id]: " Bachelor ", bad: "x" }, post: "Head" } });
+    const d = toDesign({ style: "college", orientation: "landscape", college: { line1: "", hole: "top", courses: { [id]: " Bachelor ", bad: "x" }, post: "Head", batch_label: " " } });
     expect(d.orientation).toBe("portrait");
     expect(d.college).toEqual({ ...DEFAULT_COLLEGE, courses: { [id]: "Bachelor" }, post: "Head" });
     expect(toDesign(d)).toEqual(d);
