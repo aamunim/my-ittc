@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { Badge, Notice, inputClass } from "@/components/ui";
-import { printSlips } from "@/components/password-slips";
+import { AppLinkField, useAppLink } from "@/components/app-link-field";
+import { linkQr, printSlips, slipWhatsApp } from "@/components/password-slips";
 import { type AppLogin, LOGIN_STATE, loginState } from "@/lib/app-login";
 import { bnDateTime } from "@/lib/format";
 import { say } from "@/lib/say";
@@ -15,6 +16,7 @@ export function AppLoginCard({
   studentId,
   studentCode,
   studentName,
+  phone,
   login,
   passwordOn,
   canEdit,
@@ -22,6 +24,7 @@ export function AppLoginCard({
   studentId: string;
   studentCode: string;
   studentName: string;
+  phone: string | null;
   login: AppLogin | null;
   passwordOn: boolean;
   canEdit: boolean;
@@ -31,6 +34,9 @@ export function AppLoginCard({
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
   const [pending, start] = useTransition();
+  const { link } = useAppLink();
+  const slip = shown?.password ? { code: studentCode, name: studentName, password: shown.password } : null;
+  const wa = slip ? slipWhatsApp(slip, phone, link) : null;
   const state = loginState(login);
   const s = LOGIN_STATE[state];
 
@@ -91,25 +97,31 @@ export function AppLoginCard({
         </dl>
       ) : null}
 
-      {shown?.password ? (
+      {slip ? (
         <div className="flex flex-col gap-2 rounded-xl border border-accent bg-accent-soft p-3">
           <span className="text-[13px]">{say("New password (seen only once, right now):", "নতুন পাসওয়ার্ড (শুধু এখন একবার দেখা যাবে):")}</span>
-          <b className="text-center font-mono text-2xl tracking-widest">{shown.password}</b>
+          <b className="text-center font-mono text-2xl tracking-widest">{slip.password}</b>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               className={small}
-              onClick={() => {
-                if (!printSlips([{ code: studentCode, name: studentName, password: shown.password! }]))
+              onClick={async () => {
+                if (!printSlips([slip], await linkQr(link).catch(() => null)))
                   setMessage(say("The browser did not allow a new window. Allow pop-ups and try again.", "ব্রাউজার নতুন জানালা খুলতে দেয়নি। পপ-আপ চালু করে আবার চেষ্টা করুন।"));
               }}
             >
               {say("Print the slip", "স্লিপ প্রিন্ট")}
             </button>
+            {wa ? (
+              <a href={wa} target="_blank" rel="noopener noreferrer" className={small}>
+                {say(`WhatsApp to ${phone}`, `WhatsApp-এ পাঠান (${phone})`)}
+              </a>
+            ) : null}
             <button type="button" className={small} onClick={() => setShown(undefined)}>
               {say("Hide", "লুকান")}
             </button>
           </div>
+          <AppLinkField />
         </div>
       ) : null}
 

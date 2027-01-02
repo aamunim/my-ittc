@@ -44,7 +44,7 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
   const [students, overview, recent, logins, appSettings, planRows] = await Promise.all([
     supabase
       .from("students")
-      .select("id, student_code, full_name, status")
+      .select("id, student_code, full_name, status, phone")
       .eq("batch_id", b.id)
       .neq("status", "archived")
       .order("student_code"),
@@ -67,6 +67,7 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
 
   // Money per student: balances and overdue installments, read in chunks to keep URLs short.
   const list = students.data ?? [];
+  const phoneOf = new Map(list.map((s) => [s.id, s.phone]));
   const money = new Map<string, Money>();
   for (const ids of chunks(list.map((s) => s.id))) {
     const [bal, late] = await Promise.all([
@@ -283,13 +284,16 @@ export default async function BatchPage({ params }: PageProps<"/courses/batches/
           <Card className="p-4">
             <BatchAppLogins
               batchId={b.id}
+              batchName={[b.courses?.name, b.name].filter(Boolean).join(" · ")}
               canEdit={can(staff.role, "editStudents")}
               passwordOn={appSettings.data?.app_password_login ?? false}
               rows={(logins.data ?? []).map((r) => ({
                 id: r.student_id,
                 code: r.student_code,
                 name: r.full_name,
+                phone: phoneOf.get(r.student_id) ?? null,
                 state: loginState(r.has_login ? r : null),
+                entered: r.has_login && !r.must_change,
               }))}
             />
           </Card>
