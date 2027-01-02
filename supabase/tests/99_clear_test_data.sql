@@ -31,7 +31,7 @@ do $$
 declare
   r record;
   v_now bigint;
-  v_gone text[] := '{academic_sessions,batches,courses,discount_rules,fee_plan_installments,fee_plan_items,fee_plan_versions,fee_plans,late_fee_exemptions,app_otp_requests,app_password_tries,app_student_logins,approval_messages,approvals,audit_log,bank_deposits,cash_closings,discount_rule_uses,exam_students,exams,import_batches,import_rows,integrity_checks,late_fee_charges,ledger_entries,online_payments,pay_links,plan_updates,receipt_paper_checks,receipt_prints,receipt_series_counters,receipts,rpc_requests,sms_messages,student_cards,student_installments,student_plan_versions,students}';
+  v_gone text[] := '{academic_sessions,batches,courses,discount_rules,fee_plan_installments,fee_plan_items,fee_plan_versions,fee_plans,former_students,other_amounts,receipt_items,late_fee_exemptions,app_otp_requests,app_password_tries,app_student_logins,approval_messages,approvals,audit_log,bank_deposits,cash_closings,discount_rule_uses,exam_students,exams,import_batches,import_rows,integrity_checks,late_fee_charges,ledger_entries,online_payments,pay_links,plan_updates,receipt_paper_checks,receipt_prints,receipt_series_counters,receipts,rpc_requests,sms_messages,student_cards,student_installments,student_plan_versions,students}';
   -- Lose only some rows: voice_use those of sign-ins that are gone.
   v_partly text[] := '{attendance_voice_use,campuses,fee_heads}';
 begin

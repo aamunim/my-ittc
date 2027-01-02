@@ -14,7 +14,6 @@ export async function saveGeneral(_prev: GeneralState, formData: FormData): Prom
   await requireRole(CAN.manageSettings);
   const checked = checkGeneral({
     threshold: String(formData.get("threshold") ?? ""),
-    partial: formData.get("partial") === "on",
   });
   if (!checked.ok) return { errors: checked.errors };
   const supabase = await createClient();

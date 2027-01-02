@@ -161,8 +161,9 @@ class LearnPeopleTest extends LearnTestCase
         ]);
         $this->as($me)->post('/learn/pay')->assertOk()->assertSee('https://pay.test/x', false)->assertSee('2,500');
         Http::assertSent(fn (Sent $r) => str_ends_with($r->url(), '/pay') && $r['amount'] === 2500);
+        // Also without "another amount": only what is overdue, never everything.
         $this->post('/learn/pay')->assertRedirect()->assertSessionHas('notice', 'Paying online is off now. Please pay at the office.');
-        Http::assertSent(fn (Sent $r) => str_ends_with($r->url(), '/pay') && $r['amount'] === 7500);
+        Http::assertNotSent(fn (Sent $r) => str_ends_with($r->url(), '/pay') && $r['amount'] !== 2500);
         $this->as($this->teacher())->post('/learn/pay')->assertNotFound();
     }
 

@@ -5,10 +5,9 @@ import { say } from "@/lib/say";
 // (The receipt number's prefix now belongs to the receipt series: see lib/receipt-series.)
 export type GeneralSettings = {
   discount_approval_threshold: number;
-  partial_payment_enabled: boolean;
 };
 
-export function checkGeneral(input: { threshold: string; partial: boolean }):
+export function checkGeneral(input: { threshold: string }):
   | { ok: true; value: GeneralSettings }
   | { ok: false; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
@@ -20,7 +19,6 @@ export function checkGeneral(input: { threshold: string; partial: boolean }):
     ok: true,
     value: {
       discount_approval_threshold: threshold!,
-      partial_payment_enabled: input.partial,
     },
   };
 }

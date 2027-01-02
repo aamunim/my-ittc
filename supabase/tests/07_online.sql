@@ -70,10 +70,10 @@ select tests.throws($$select public.online_payment_finish('x', 'paid')$$, 'permi
 select tests.logout();
 
 set role service_role;
--- Without part payments: everything, or one whole installment.
-update public.app_settings set partial_payment_enabled = false;
+-- Another amount is not allowed by itself: everything, or one whole installment.
+select tests.eq((public.pay_link_info((select token from t_link)) ->> 'partial_allowed')::boolean, false, 'the page does not offer another amount');
 select tests.throws($$select public.online_payment_start((select token from t_link), 1000)$$, 'partial_not_allowed',
-  'no part payment when switched off');
+  'no part payment unless allowed');
 select tests.throws(format('select public.online_payment_start((select token from t_link), 1000, %L)', tests.id('onl_i1')),
   'partial_not_allowed', 'not part of an installment either');
 select tests.throws($$select public.online_payment_start((select token from t_link), 6000)$$, 'amount_exceeds_due', 'not more than owed');
@@ -88,7 +88,8 @@ begin
   perform tests.keep('tran_a', (select id from public.online_payments where tran_id = a ->> 'tran_id'));
   perform tests.keep('tran_b', (select id from public.online_payments where tran_id = b ->> 'tran_id'));
 end $$;
-update public.app_settings set partial_payment_enabled = true;
+insert into public.other_amounts (student_id, once) values (tests.id('onl'), false);
+select tests.eq((public.pay_link_info((select token from t_link)) ->> 'partial_allowed')::boolean, true, 'now it does');
 select tests.eq((select status::text from public.online_payments where id = tests.id('tran_b')), 'started', 'attempt started');
 
 -- Checks before a receipt.

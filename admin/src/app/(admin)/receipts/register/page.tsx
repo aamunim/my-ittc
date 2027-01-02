@@ -5,7 +5,7 @@ import { PrintButton } from "@/app/(admin)/receipts/[id]/print-button";
 import { Badge, EmptyState, PageHeader, Table, btn } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { bnDateTime, bnNumber, taka } from "@/lib/format";
-import { METHOD_NAMES } from "@/lib/labels";
+import { METHOD_NAMES, purposeName } from "@/lib/labels";
 import {
   type SeriesRow,
   type SeriesYear,
@@ -29,6 +29,7 @@ type Row = {
   receipt_no: string;
   serial_no: number;
   kind: "payment" | "refund";
+  purpose: string;
   amount: number;
   method: keyof typeof METHOD_NAMES;
   received_at: string;
@@ -81,7 +82,7 @@ export default async function RegisterPage({ searchParams }: PageProps<"/receipt
   const [list, gaps] = await Promise.all([
     supabase
       .from("receipts")
-      .select("id, receipt_no, serial_no, kind, amount, method, received_at, received_by, cancelled_at, cancel_reason, replaces_id, students(student_code, full_name)")
+      .select("id, receipt_no, serial_no, kind, purpose, amount, method, received_at, received_by, cancelled_at, cancel_reason, replaces_id, students(student_code, full_name)")
       .eq("series_id", s.id)
       .eq("serial_year", y.year)
       .gte("serial_no", range.from)
@@ -211,6 +212,7 @@ export default async function RegisterPage({ searchParams }: PageProps<"/receipt
                 <td>{it.row.received_by ? (names.get(it.row.received_by) ?? say("Unknown", "অজানা")) : say("Online", "অনলাইন")}</td>
                 <td className="text-[13px]">
                   <div className="flex flex-wrap gap-1">
+                    {it.row.purpose === "fee" ? null : <Badge tone="accent">{purposeName(it.row.purpose)}</Badge>}
                     {it.row.kind === "refund" ? <Badge tone="warn">{say("Refund", "ফেরত")}</Badge> : null}
                     {it.row.cancelled_at ? <Badge tone="bad">{say("Cancelled", "বাতিল")}</Badge> : <Badge tone="ok">{say("Valid", "বৈধ")}</Badge>}
                   </div>

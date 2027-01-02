@@ -25,6 +25,7 @@ export function ReceiptRequests({
   refundable,
   defaultMethod,
   initial = null,
+  service = false,
 }: {
   cancelAction: Action;
   /** The cancel happens at once (a super admin), not as a request. */
@@ -36,6 +37,8 @@ export function ReceiptRequests({
   defaultMethod: string;
   /** A form to open at once (from the scan popup). */
   initial?: "cancel" | "refund" | null;
+  /** Money for services: outside the student's dues. */
+  service?: boolean;
 }) {
   const [open, setOpen] = useState<"cancel" | "refund" | null>(initial);
   return (
@@ -58,20 +61,20 @@ export function ReceiptRequests({
         ) : null}
       </div>
       {open === "refund" && refundAction ? (
-        <RefundForm action={refundAction} refundable={refundable} defaultMethod={defaultMethod} onClose={() => setOpen(null)} />
+        <RefundForm action={refundAction} refundable={refundable} defaultMethod={defaultMethod} service={service} onClose={() => setOpen(null)} />
       ) : null}
       {open === "cancel" ? (
         cancelBlocked ? (
           <Notice tone="warn">{cancelBlocked}</Notice>
         ) : (
-          <CancelForm action={cancelAction} direct={direct} onClose={() => setOpen(null)} />
+          <CancelForm action={cancelAction} direct={direct} service={service} onClose={() => setOpen(null)} />
         )
       ) : null}
     </div>
   );
 }
 
-function CancelForm({ action, direct, onClose }: { action: Action; direct: boolean; onClose: () => void }) {
+function CancelForm({ action, direct, service, onClose }: { action: Action; direct: boolean; service: boolean; onClose: () => void }) {
   const [state, formAction] = useSafeAction<MoneyFormState>(action);
   const key = useResponseKey(state);
   const v = state?.values ?? {};
@@ -85,7 +88,7 @@ function CancelForm({ action, direct, onClose }: { action: Action; direct: boole
           <input name="reason" defaultValue={v.reason ?? ""} maxLength={300} className={inputClass} />
         </Field>
         <p className="text-sm text-muted">
-          {say(`${direct ? "Right now" : "Once approved"} the receipt is marked “বাতিল”, its money is due again, and the QR check also shows it as cancelled.${direct ? " Requests waiting to cancel or refund this receipt are closed too. This cannot be undone." : ""}`, `${direct ? "এখনই" : "অনুমোদন হলে"} রসিদে “বাতিল” ছাপ পড়বে, এর টাকা আবার বাকিতে যোগ হবে, আর QR যাচাইয়েও বাতিল দেখাবে।${direct ? " এই রসিদের অপেক্ষায় থাকা বাতিল বা ফেরতের অনুরোধও বন্ধ হবে। এটা ফেরানো যায় না।" : ""}`)}
+          {say(`${direct ? "Right now" : "Once approved"} the receipt is marked “বাতিল”, ${service ? "the student's dues do not change" : "its money is due again"}, and the QR check also shows it as cancelled.${direct ? " Requests waiting to cancel or refund this receipt are closed too. This cannot be undone." : ""}`, `${direct ? "এখনই" : "অনুমোদন হলে"} রসিদে “বাতিল” ছাপ পড়বে, ${service ? "স্টুডেন্টের বাকি বদলাবে না" : "এর টাকা আবার বাকিতে যোগ হবে"}, আর QR যাচাইয়েও বাতিল দেখাবে।${direct ? " এই রসিদের অপেক্ষায় থাকা বাতিল বা ফেরতের অনুরোধও বন্ধ হবে। এটা ফেরানো যায় না।" : ""}`)}
         </p>
         <div className="flex flex-wrap gap-2">
           {direct ? (
@@ -108,11 +111,13 @@ function RefundForm({
   action,
   refundable,
   defaultMethod,
+  service,
   onClose,
 }: {
   action: Action;
   refundable: number;
   defaultMethod: string;
+  service: boolean;
   onClose: () => void;
 }) {
   const [state, formAction] = useSafeAction<MoneyFormState>(action);
@@ -150,7 +155,9 @@ function RefundForm({
           </Field>
         </div>
         <p className="text-sm text-muted sm:col-span-2">
-          {say("Once approved, a separate refund receipt is made, and the refunded amount is due from the student again.", "অনুমোদন হলে ফেরতের আলাদা রসিদ তৈরি হবে, আর ফেরতের টাকা স্টুডেন্টের বাকিতে আবার যোগ হবে।")}
+          {service
+            ? say("Once approved, a separate refund receipt is made. The student's dues do not change.", "অনুমোদন হলে ফেরতের আলাদা রসিদ তৈরি হবে। স্টুডেন্টের বাকি বদলাবে না।")
+            : say("Once approved, a separate refund receipt is made, and the refunded amount is due from the student again.", "অনুমোদন হলে ফেরতের আলাদা রসিদ তৈরি হবে, আর ফেরতের টাকা স্টুডেন্টের বাকিতে আবার যোগ হবে।")}
         </p>
         <div className="flex flex-wrap gap-2 sm:col-span-2">
           <SubmitButton disabled={over}>{say("Send for approval", "অনুমোদনে পাঠান")}</SubmitButton>

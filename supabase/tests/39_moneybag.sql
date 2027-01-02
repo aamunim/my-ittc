@@ -11,6 +11,7 @@ begin
   insert into public.students (student_code, full_name, phone) values ('MB-0001', 'Moneybag Test', '01700000009') returning id into v_s;
   perform tests.keep('mb', v_s);
 end $$;
+insert into public.other_amounts (student_id, once) select tests.id('mb'), false;
 select tests.login('00000000-0000-0000-0000-0000000000a2');
 select public.add_charge(tests.id('mb'), (select id from public.fee_heads where code = 'TUITION'), 600000, null, 'কিস্তি ১', public.today_dhaka());
 create temp table t_mb as select public.staff_pay_link(tests.id('mb')) as token;
@@ -24,7 +25,7 @@ select tests.throws($$select public.save_payment_gateway('moneybag', false, 'htt
 select tests.logout();
 
 select tests.login('00000000-0000-0000-0000-0000000000a1'); -- super admin
-update public.app_settings set gateway_charge_payer = 'institute', gateway_charge_percent = 0, partial_payment_enabled = true;
+update public.app_settings set gateway_charge_payer = 'institute', gateway_charge_percent = 0;
 select tests.throws($$select public.save_payment_gateway('moneybag', true, 'https://panel.example.com', false, false)$$,
   'gateway_not_set', 'Moneybag cannot be switched on without its key');
 select tests.throws($$select public.save_payment_gateway('paypal', false, 'https://panel.example.com', false, false)$$,

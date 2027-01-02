@@ -23,16 +23,9 @@ export function GeneralForm({ initial }: { initial: GeneralSettings }) {
       >
         <input name="threshold" inputMode="decimal" defaultValue={String(initial.discount_approval_threshold)} className={`${inputClass} max-w-48`} />
       </Field>
-      <fieldset className="flex flex-col gap-1.5 text-sm">
-        <legend className="mb-1 font-medium">{say("Online payment", "অনলাইন পেমেন্ট")}</legend>
-        <label className="flex items-start gap-2">
-          <input type="checkbox" name="partial" defaultChecked={initial.partial_payment_enabled} className="mt-1" />
-          <span>
-            {say("Students can pay a part online", "ছাত্ররা অনলাইনে আংশিক টাকা দিতে পারবে")}
-            <span className="block text-[13px] text-muted">{say("When off, they must pay the whole balance or one whole instalment. Part payments always work at the counter.", "বন্ধ থাকলে পুরো বাকি বা একটা পুরো কিস্তি দিতে হবে। কাউন্টারে আংশিক পেমেন্ট সবসময় চলবে।")}</span>
-          </span>
-        </label>
-      </fieldset>
+      <p className="rounded-xl border border-line p-3 text-sm text-muted">
+        {say("Online, a student pays the set instalments or everything due. To let one student pay another amount, turn it on on that student's page, under Receipts → Paying online.", "অনলাইনে ছাত্র ঠিক করা কিস্তি বা পুরো বাকি দেবে। কোনো একজনকে অন্য পরিমাণ দিতে দিলে সেই ছাত্রের পাতায় রিসিট → অনলাইনে টাকা দেওয়া অংশে চালু করুন।")}
+      </p>
       <p className="rounded-xl border border-line p-3 text-sm text-muted">
         {say("Late fees are now ", "বিলম্ব ফি এখন ")}
         <Link href="/fees?tab=late" className="text-accent underline">

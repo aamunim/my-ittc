@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { OnlineRecheck } from "@/app/(admin)/online-payments/recheck";
 import { ApprovalCard } from "@/app/(admin)/approvals/approval-card";
 import { loadApprovals } from "@/app/(admin)/approvals/load";
@@ -11,6 +11,7 @@ import { bnDate, bnDateTime, bnNumber, taka, todayDhaka } from "@/lib/format";
 import { APPROVAL_KIND_NAMES, ENTRY_KIND_NAMES, METHOD_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
 import { photoLinks } from "@/lib/photo";
 import { type Gateway, ONLINE_STATUS, gatewayName, standing } from "@/lib/online-payments";
+import { formerHref, sumTaka } from "@/lib/other-pay";
 import { can } from "@/lib/roles";
 import { CARD_REVOKE_REASONS, isRevokeReason } from "@/lib/scan-types";
 import {
@@ -26,6 +27,7 @@ import { createClient } from "@/lib/supabase/server";
 import { revokeCard } from "./card-actions";
 import { type CardRow, CardPanel } from "./card-panel";
 import { MoreMenu, type MoreLink } from "./more-menu";
+import { OtherAmount } from "./other-amount";
 import { PayLink } from "./pay-link";
 import { AppLoginCard } from "./app-login-card";
 import type { AppLogin } from "@/lib/app-login";
@@ -100,14 +102,16 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   const { data: s, error } = await supabase
     .from("students")
     .select(
-      "id, student_code, full_name, phone, guardian_name, guardian_phone, admitted_on, status, photo_path, blood_group, created_at, courses(name), batches(name)",
+      "id, student_code, full_name, phone, guardian_name, guardian_phone, admitted_on, status, former, photo_path, blood_group, created_at, courses(name), batches(name)",
     )
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!s) notFound();
+  // A former student has no fee account: the counter shows what there is.
+  if (s.former) redirect(formerHref(s.id, s.student_code, can(staff.role, "takePayment")));
 
-  const [pending, balance, installments, receipts, entries, heads, online, settings, lateFees, cardRows, approvals, staffRows, appLogin] =
+  const [pending, balance, installments, receipts, entries, heads, online, settings, lateFees, cardRows, approvals, staffRows, appLogin, otherAmount] =
     await Promise.all([
       loadApprovals({ tab: "student", studentId: id }),
       supabase.from("student_balances").select("charged, discounted, paid, refunded, balance").eq("student_id", id).maybeSingle(),
@@ -119,7 +123,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
       supabase
         .from("receipts")
         .select(
-          "id, receipt_no, kind, amount, method, reference, received_at, received_by, cancelled_at, cancelled_by, external_receipt_no",
+          "id, receipt_no, kind, purpose, amount, method, reference, received_at, received_by, cancelled_at, cancelled_by, external_receipt_no",
         )
         .eq("student_id", id)
         .order("received_at", { ascending: false }),
@@ -156,8 +160,9 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
         .limit(50),
       supabase.from("staff").select("user_id, full_name"),
       supabase.rpc("staff_app_login", { p_student_id: id }),
+      supabase.from("other_amounts").select("once, note, created_by, created_at").eq("student_id", id).maybeSingle(),
     ]);
-  for (const r of [balance, installments, receipts, entries, heads, online, lateFees, cardRows, approvals, staffRows, appLogin]) {
+  for (const r of [balance, installments, receipts, entries, heads, online, lateFees, cardRows, approvals, staffRows, appLogin, otherAmount]) {
     if (r.error) throw new Error(r.error.message);
   }
   const receiptRows = receipts.data ?? [];
@@ -252,6 +257,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     no: r.receipt_no,
     oldNo: r.external_receipt_no,
     kind: r.kind,
+    purpose: r.purpose,
     amount: Number(r.amount),
     at: r.received_at,
     method: METHOD_NAMES[r.method],
@@ -261,7 +267,11 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
     checked: checked.has(r.id),
   }));
   const goodPayments = receiptRows.filter((r) => r.kind === "payment" && !r.cancelled_at);
-  const lastPayment = goodPayments[0] ?? null;
+  const lastPayment = goodPayments.find((r) => r.purpose === "fee") ?? null;
+  // What was paid, refunds taken off: course fees and the rest apart.
+  const netOf = (fee: boolean) =>
+    sumTaka(receiptRows.filter((r) => !r.cancelled_at && (r.purpose === "fee") === fee).map((r) => (r.kind === "refund" ? -1 : 1) * Number(r.amount)));
+  const paidOther = netOf(false);
 
   // The "আরও" menu: jobs used now and then.
   const more: MoreLink[] = [];
@@ -271,6 +281,8 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
   more.push({ href: `/students/${s.id}/statement`, label: say("Print the statement", "হিসাব বিবরণী প্রিন্ট") });
   if (can(staff.role, "approve") && live) more.push({ href: `/sms?student=${s.id}`, label: say("Send an SMS about dues", "বকেয়ার SMS পাঠান") });
   if (canPay) more.push({ href: `${tabHref(s.id, "receipts")}#online`, label: say("Payment link", "পেমেন্ট লিংক") });
+  if (canPay) more.push({ href: `/counter?id=${s.id}&for=service`, label: say("Other payment", "অন্যান্য পেমেন্ট") });
+  if (can(staff.role, "editFees") && live) more.push({ href: `${tabHref(s.id, "receipts")}#other-amount`, label: say("Another amount online", "অনলাইনে অন্য পরিমাণ") });
   if (can(staff.role, "idCards") && live) more.push({ href: `/id-cards?student=${s.id}`, label: say("Print the ID card", "আইডি কার্ড প্রিন্ট") });
   if (can(staff.role, "editStudents")) more.push({ href: `/students/${s.id}/edit`, label: say("Change details", "তথ্য বদলান") });
   if (can(staff.role, "editStudents") && live) more.push({ href: `${tabHref(s.id, "card")}#app-login`, label: say("App passwords", "অ্যাপের পাসওয়ার্ড") });
@@ -519,7 +531,8 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
             aside={
               receiptItems.length > 0 ? (
                 <span className="text-[13px] text-muted">
-                  {say(`${bnNumber(goodPayments.length)} ${plural(bnNumber(goodPayments.length), "payment", "payments")} · ${taka(goodPayments.reduce((t, r) => t + Number(r.amount), 0))} in all`, `${bnNumber(goodPayments.length)}টি জমা · মোট ${taka(goodPayments.reduce((t, r) => t + Number(r.amount), 0))}`)}
+                  {say(`Course fee ${taka(netOf(true))}`, `কোর্স ফি ${taka(netOf(true))}`)}
+                  {paidOther ? say(` · other ${taka(paidOther)}`, ` · অন্যান্য ${taka(paidOther)}`) : null}
                 </span>
               ) : null
             }
@@ -532,6 +545,24 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
               {canPay ? (
                 <Card className="p-4">
                   <PayLink studentId={s.id} enabled={settings.data?.online_payment_enabled ?? false} />
+                </Card>
+              ) : null}
+              {live ? (
+                <Card className="p-4">
+                  <OtherAmount
+                    studentId={s.id}
+                    editable={can(staff.role, "editFees")}
+                    now={
+                      otherAmount.data
+                        ? {
+                            once: otherAmount.data.once,
+                            note: otherAmount.data.note,
+                            by: otherAmount.data.created_by ? (who.get(otherAmount.data.created_by) ?? null) : null,
+                            at: bnDateTime(otherAmount.data.created_at),
+                          }
+                        : null
+                    }
+                  />
                 </Card>
               ) : null}
               {(online.data ?? []).length > 0 ? (

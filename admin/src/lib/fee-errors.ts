@@ -4,6 +4,51 @@ import { say } from "@/lib/say";
 
 // The database's error codes for fees, discounts and approvals, in Bangla.
 const MESSAGES: Record<string, string> = {
+  get former_student() {
+    return say("This is a former student: only services and earlier dues can be taken.", "ইনি পুরোনো ছাত্র: শুধু সেবা আর পূর্বের বকেয়ার টাকা নেওয়া যায়।");
+  },
+  get service_required() {
+    return say("Choose at least one service.", "অন্তত একটি সেবা বাছুন।");
+  },
+  get service_not_found() {
+    return say("A chosen service is turned off or was not found. Open the page again.", "বাছাই করা একটি সেবা বন্ধ বা পাওয়া যায়নি। পাতাটি আবার খুলুন।");
+  },
+  get service_name_used() {
+    return say("There is already a service with this name.", "এই নামে একটি সেবা আগেই আছে।");
+  },
+  get price_approval_needed() {
+    return say("The amount is less than the set price. Send it for approval first.", "টাকা ঠিক করা দামের চেয়ে কম। আগে অনুমোদনে পাঠান।");
+  },
+  get price_approval_closed() {
+    return say("This approval has been used, is more than a week old, or has not been given yet.", "এই অনুমোদন ব্যবহার হয়ে গেছে, এক সপ্তাহের বেশি পুরোনো, বা এখনো দেওয়া হয়নি।");
+  },
+  get price_not_lower() {
+    return say("The amounts are not below the set prices, so no approval is needed.", "টাকা ঠিক করা দামের কম নয়, তাই অনুমোদন লাগবে না।");
+  },
+  get price_request_waiting() {
+    return say("A request for this person is already waiting.", "এই জনের একটি অনুরোধ আগে থেকেই অপেক্ষায় আছে।");
+  },
+  get name_required() {
+    return say("Write the name.", "নাম লিখুন।");
+  },
+  get invalid_phone() {
+    return say("Enter a right mobile number (11 digits, starting 01).", "ঠিক মোবাইল নম্বর লিখুন (০১ দিয়ে শুরু, ১১ সংখ্যা)।");
+  },
+  get phone_known() {
+    return say("Somebody is already saved with this mobile number.", "এই মোবাইল নম্বরে একজন আগে থেকেই আছেন।");
+  },
+  get source_required() {
+    return say("Write where the dues were found: the register's page or the old receipt's number.", "বকেয়া কোথায় পেলেন লিখুন: রেজিস্টারের পাতা বা পুরোনো রসিদ নম্বর।");
+  },
+  get due_already_set() {
+    return say("The earlier dues are already written. Only accounts or the super admin can change them.", "পূর্বের বকেয়া আগেই লেখা আছে। বদলাতে পারবেন শুধু হিসাব বা সুপার অ্যাডমিন।");
+  },
+  get below_paid() {
+    return say("More than this has already been paid of the earlier dues.", "পূর্বের বকেয়ার এর চেয়ে বেশি টাকা আগেই জমা হয়েছে।");
+  },
+  get reissue_fee_only() {
+    return say("Only a course fee receipt is corrected in one step. Cancel this one and take the money again.", "এক ধাপে সংশোধন শুধু কোর্স ফি-র রসিদে হয়। এটি বাতিল করে টাকা আবার নিন।");
+  },
   get student_not_found() {
     return say("The student was not found.", "স্টুডেন্টকে পাওয়া যায়নি।");
   },

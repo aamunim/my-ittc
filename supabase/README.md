@@ -83,7 +83,16 @@ migrations and the tests that check them.
   first receipt (and says whether it has been cancelled since). Every other RPC that changes
   money or asks for approval takes an optional `p_client_request_id` too: send a fresh uuid per
   action and the same one on a retry, and the action happens once. Part payments are always
-  allowed at the counter; `app_settings.partial_payment_enabled` is for online payments.
+  allowed at the counter; online a student pays whole instalments or all dues, unless the office has
+  allowed them another amount (`other_amounts`, `set_other_amount`; `app_settings.partial_payment_enabled`
+  is no longer read).
+- **Receipts outside the fee account.** `receipts.purpose` is `fee`, `service` or `old_due`, all in the
+  same number series and the same day's cash. Only `fee` has ledger entries; the other two keep their
+  lines in `receipt_items` and never move a student's dues. `take_service_payment` takes money for
+  `services` (below the set price only on a `service_price` approval, usable once within 7 days, or by a
+  super admin who notes why). Somebody who left before MY ITTC is a `students` row with `former` set and
+  always archived (`save_former_student`), their old dues are in `former_students` (`set_former_due`,
+  `take_old_due`).
 - **Nobody can end up overpaid.** Every step that lowers what a line owes (payment, discount,
   charge reversal, undoing a refund) is checked against what that line still owes.
 - **Maker-checker.** Discounts and charge reversals wait in `approvals` for a second person

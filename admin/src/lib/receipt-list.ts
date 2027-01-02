@@ -1,6 +1,6 @@
 // The receipts page's search and filters, read from and written back to the URL.
 import type { Database } from "@/lib/database.types";
-import { METHOD_NAMES } from "@/lib/labels";
+import { METHOD_NAMES, type Purpose, isPurpose } from "@/lib/labels";
 import { addDays, parseDate } from "@/lib/money";
 import { say } from "@/lib/say";
 
@@ -28,6 +28,7 @@ export type ReceiptParams = {
   from: string;
   to: string;
   kind: ReceiptKind | "";
+  purpose: Purpose | "";
   method: Method | "";
   state: ReceiptState | "";
   staff: string; // a staff user id, or "online" for receipts nobody took by hand
@@ -42,6 +43,7 @@ export function readReceiptParams(raw: Raw): ReceiptParams {
   let to = parseDate(one(raw.to)) ?? "";
   if (from && to && from > to) [from, to] = [to, from];
   const kind = one(raw.kind);
+  const purpose = one(raw.purpose);
   const method = one(raw.method);
   const state = one(raw.state);
   const staff = one(raw.staff);
@@ -50,6 +52,7 @@ export function readReceiptParams(raw: Raw): ReceiptParams {
     from,
     to,
     kind: Object.hasOwn(RECEIPT_KINDS, kind) ? (kind as ReceiptKind) : "",
+    purpose: isPurpose(purpose) ? purpose : "",
     method: Object.hasOwn(METHOD_NAMES, method) ? (method as Method) : "",
     state: Object.hasOwn(RECEIPT_STATES, state) ? (state as ReceiptState) : "",
     staff: staff === "online" || UUID.test(staff) ? staff : "",
@@ -64,6 +67,7 @@ export function receiptListHref(p: ReceiptParams, change: Partial<ReceiptParams>
   if (n.from) sp.set("from", n.from);
   if (n.to) sp.set("to", n.to);
   if (n.kind) sp.set("kind", n.kind);
+  if (n.purpose) sp.set("purpose", n.purpose);
   if (n.method) sp.set("method", n.method);
   if (n.state) sp.set("state", n.state);
   if (n.staff) sp.set("staff", n.staff);
@@ -73,7 +77,7 @@ export function receiptListHref(p: ReceiptParams, change: Partial<ReceiptParams>
 }
 
 export function hasReceiptFilters(p: ReceiptParams): boolean {
-  return Boolean(p.q || p.from || p.to || p.kind || p.method || p.state || p.staff);
+  return Boolean(p.q || p.from || p.to || p.kind || p.purpose || p.method || p.state || p.staff);
 }
 
 const BN_DIGITS = "০১২৩৪৫৬৭৮৯";

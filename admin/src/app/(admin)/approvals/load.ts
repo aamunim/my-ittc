@@ -8,6 +8,7 @@ import { ENTRY_KIND_NAMES } from "@/lib/labels";
 import { addDays } from "@/lib/money";
 import type { Database } from "@/lib/database.types";
 import { METHOD_NAMES } from "@/lib/labels";
+import type { PriceLine } from "@/lib/other-pay";
 import { createClient } from "@/lib/supabase/server";
 import { say, headLabel } from "@/lib/say";
 
@@ -51,7 +52,7 @@ export type ApprovalItem = {
 };
 
 const SELECT =
-  "id, kind, status, amount, reason, payload, requested_by, requested_at, decided_by, decided_at, decision_note, approved_amount, question_open, student_id, students!approvals_student_id_fkey(student_code, full_name), receipts!approvals_receipt_id_fkey(id, receipt_no, amount, kind, received_at, received_by, reissued_by), entry_id";
+  "id, kind, status, amount, reason, payload, requested_by, requested_at, decided_by, decided_at, decision_note, approved_amount, question_open, student_id, students!approvals_student_id_fkey(student_code, full_name), receipts!approvals_receipt_id_fkey(id, receipt_no, amount, kind, purpose, received_at, received_by, reissued_by), entry_id";
 
 export type ApprovalFilter =
   | { tab: "pending" }
@@ -159,6 +160,11 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
     } else if (r.kind === "student_plan") {
       const p = planOf(r.payload);
       detail = p.total !== null && p.baseTotal !== null ? say(`Own plan ${taka(p.total)} (usual plan ${taka(p.baseTotal)})`, `নিজস্ব প্ল্যান ${taka(p.total)} (মূল প্ল্যান ${taka(p.baseTotal)})`) : say("Own plan", "নিজস্ব প্ল্যান");
+    } else if (r.kind === "service_price") {
+      const lines = ((r.payload as { lines?: PriceLine[] } | null)?.lines ?? []) as PriceLine[];
+      detail = lines
+        .map((l) => `${say(l.name_en, l.name_bn)} ${taka(l.amount)}${Number(l.amount) < Number(l.list_price) ? say(` (price ${taka(l.list_price)})`, ` (দাম ${taka(l.list_price)})`) : ""}`)
+        .join(" + ");
     }
     const value = Number(r.amount ?? r.receipts?.amount ?? 0);
     const receipt = r.receipts
@@ -212,6 +218,7 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
           : balanceAfter(r.kind, value, bal, {
               entrySigned: e?.signed_amount ?? null,
               receiptKind: receipt?.kind,
+              purpose: r.receipts?.purpose,
               planTotal: r.kind === "student_plan" ? planOf(r.payload).total : null,
             }),
       flags:
@@ -224,6 +231,7 @@ export async function loadApprovals(filter: ApprovalFilter, limit = 100): Promis
               ...sums,
               balance: bal,
               recentDirect: direct.get(r.student_id) ?? 0,
+              purpose: r.receipts?.purpose,
               otherPending: waiting.filter((w) => w.student_id === r.student_id && w.id !== r.id).length,
               receipt: receipt
                 ? {

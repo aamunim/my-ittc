@@ -1,10 +1,15 @@
 import { takaInWords } from "@/lib/bangla-words";
 import { printed } from "@/lib/format";
+import type { Purpose } from "@/lib/labels";
 import { type Institution, contactLine } from "@/lib/institution";
 import { PRINTED_COPY_NAMES, type CopyKind, type ReceiptTemplate, type ShowKey, copiesOf, printOrdinal, showsOn } from "@/lib/receipt-template";
 
+const PURPOSE_ON_PAPER: Record<Purpose, string> = { fee: "কোর্স ফি", service: "সেবা ও অন্যান্য", old_due: "পূর্বের বকেয়া" };
+
 export type ReceiptData = {
   kind: "payment" | "refund";
+  /** What the money is for; printed large. */
+  purpose?: Purpose;
   receipt_no: string;
   received_at: string;
   student_name: string;
@@ -16,7 +21,10 @@ export type ReceiptData = {
   method: string;
   reference: string | null;
   note: string | null;
-  balance: number;
+  /** Course fees still due; null on a receipt for something else. */
+  balance: number | null;
+  /** What is left of a former student's earlier dues. */
+  old_due_left?: number | null;
   receiver: string;
   external_receipt_no: string | null;
   cancelled: boolean;
@@ -92,6 +100,9 @@ function Copy({
         ) : null}
       </header>
       <div className="mt-2 text-center font-semibold text-(--rc)">{d.kind === "refund" ? t.refund_title : t.title}</div>
+      {d.purpose ? (
+        <div className={`mx-auto mt-1 w-fit rounded-md border-2 px-3 text-center font-bold ${sz.title} ${thermal ? "border-black" : "border-(--rc) text-(--rc)"}`}>{PURPOSE_ON_PAPER[d.purpose]}</div>
+      ) : null}
       {label && thermal ? <div className="text-center">[ {label} ]</div> : null}
       {d.cancelled && thermal ? <div className="my-1 border-[3px] border-black text-center text-xl font-bold">বাতিল</div> : null}
       <div className={`mt-3 flex flex-wrap justify-between gap-x-2 ${thermal ? "flex-col" : ""}`}>
@@ -150,7 +161,13 @@ function Copy({
       ) : null}
       <footer className={`mt-4 flex items-end justify-between gap-4 ${thermal ? "flex-col items-center text-center" : ""}`}>
         <div className={sz.small}>
-          {on("balance") ? (
+          {d.old_due_left != null ? (
+            <>
+              পূর্বের বকেয়ার এখনো বাকি: {printed.taka(d.old_due_left)}
+              <br />
+            </>
+          ) : null}
+          {on("balance") && d.balance !== null ? (
             <>
               এখন মোট বাকি: {printed.taka(d.balance)}
               <br />

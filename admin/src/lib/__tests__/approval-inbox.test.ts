@@ -55,6 +55,7 @@ describe("approval flags", () => {
   it("warns about refunds above what was paid", () => {
     expect(approvalFlags({ ...base, kind: "refund", value: 8000 })[0]?.tone).toBe("bad");
     expect(approvalFlags({ ...base, kind: "refund", value: 7000 })).toEqual([]);
+    expect(approvalFlags({ ...base, kind: "refund", value: 8000, purpose: "service" })).toEqual([]);
   });
 
   it("warns when the cashier cancels their own old receipt", () => {
@@ -89,6 +90,8 @@ describe("balance after approval", () => {
   it("follows the request", () => {
     expect(balanceAfter("discount", 1000, 8000)).toBe(7000);
     expect(balanceAfter("refund", 1000, 8000)).toBe(9000);
+    expect(balanceAfter("refund", 1000, 8000, { purpose: "service" })).toBeNull();
+    expect(balanceAfter("service_price", 100, 8000)).toBeNull();
     expect(balanceAfter("cancel_receipt", 1000, 8000, { receiptKind: "payment" })).toBe(9000);
     expect(balanceAfter("cancel_receipt", 1000, 8000, { receiptKind: "refund" })).toBe(7000);
     expect(balanceAfter("reverse_entry", 1750, 8000, { entrySigned: 1750 })).toBe(6250);

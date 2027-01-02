@@ -4,7 +4,7 @@
 set client_min_messages = warning;
 update public.staff set signed_out_at = null;
 update public.app_settings
-set online_payment_enabled = true, partial_payment_enabled = true, public_site_url = 'https://pay.example.com',
+set online_payment_enabled = true, public_site_url = 'https://pay.example.com',
     online_gateway = 'sslcommerz', gateway_charge_payer = 'institute';
 
 -- A student owing 3000 (overdue) and 2000 (later); the student, their guardian and a stranger signed in by phone.
@@ -86,8 +86,10 @@ set role service_role;
 select tests.throws($$select public.online_payment_start((select token from t_app_token), 100, null, 'web')$$, 'invalid_source',
   'only link or app');
 create temp table t_app_pay as
-  select public.online_payment_start((select token from t_app_token), 3000, null, 'app') ->> 'tran_id' as tran_id;
+  select public.online_payment_start((select token from t_app_token), 3000, tests.id('fee_i1'), 'app') ->> 'tran_id' as tran_id;
 select tests.eq((select source from public.online_payments where tran_id = (select tran_id from t_app_pay)), 'app', 'marked as from the app');
+select tests.throws($$select public.online_payment_start((select token from t_app_token), 500)$$, 'partial_not_allowed', 'another amount needs the office''s yes');
+insert into public.other_amounts (student_id) values (tests.id('fee1'));
 select tests.eq((public.online_payment_start((select token from t_app_token), 500) ->> 'amount')::numeric, 500.00,
   'the pay link still works without a source');
 select public.online_payment_finish((select tran_id from t_app_pay), 'paid', 3000, 'BDT', 'VAL-APP-1', 'BKASH-BKash', 'BANK-1');

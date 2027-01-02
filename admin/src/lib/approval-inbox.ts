@@ -4,7 +4,7 @@
 import { bnNumber, taka } from "@/lib/format";
 import { plural, say } from "@/lib/say";
 
-export type ApprovalKind = "discount" | "refund" | "cancel_receipt" | "reverse_entry" | "student_plan";
+export type ApprovalKind = "discount" | "refund" | "cancel_receipt" | "reverse_entry" | "student_plan" | "service_price";
 
 // Discounts that bring the total off a student's fee to this share or more get a warning.
 export const DISCOUNT_SHARE_ALERT = 0.25;
@@ -17,6 +17,8 @@ const DAY = 24 * HOUR;
 export type Flag = { tone: "bad" | "warn"; text: string };
 
 export type FlagInput = {
+  /** What the receipt is for; course fees when left out. */
+  purpose?: string | null;
   kind: ApprovalKind;
   value: number; // the request's amount, or the receipt's for a cancellation
   requestedBy: string;
@@ -61,7 +63,8 @@ export function approvalFlags(i: FlagInput): Flag[] {
       text: say(`In the last 30 days, ${taka(i.recentDirect)} was already taken off as discount or cancelled charges without approval.`, `গত ৩০ দিনে অনুমোদন ছাড়াই আগে ${taka(i.recentDirect)} ছাড় বা চার্জ বাতিল হয়েছে।`),
     });
   }
-  if (i.kind === "refund" && i.value > i.paid) {
+  // What a service cost is not in the fee account's "paid".
+  if (i.kind === "refund" && (i.purpose ?? "fee") === "fee" && i.value > i.paid) {
     flags.push({
       tone: "bad",
       text: say(`The student has paid ${taka(i.paid)} in all; the refund asked for is more than that.`, `ছাত্র মোট জমা দিয়েছে ${taka(i.paid)}, ফেরত চাওয়া হচ্ছে তার চেয়ে বেশি।`),
@@ -92,11 +95,13 @@ export function balanceAfter(
   kind: ApprovalKind,
   value: number,
   balance: number,
-  extra: { entrySigned?: number | null; receiptKind?: string | null; planTotal?: number | null } = {},
+  extra: { entrySigned?: number | null; receiptKind?: string | null; planTotal?: number | null; purpose?: string | null } = {},
 ): number | null {
   if (kind === "discount") return balance - value;
   // A student's own plan: its charges are added once approved.
   if (kind === "student_plan") return typeof extra.planTotal === "number" ? balance + extra.planTotal : null;
+  // Services and a former student's earlier dues are outside the fee account.
+  if (kind === "service_price" || (extra.purpose && extra.purpose !== "fee")) return null;
   if (kind === "refund") return balance + value;
   if (kind === "cancel_receipt") return extra.receiptKind === "refund" ? balance - value : balance + value;
   if (extra.entrySigned === null || extra.entrySigned === undefined) return null;
@@ -182,7 +187,7 @@ export function addNote(current: string, chip: string): string {
   return say(`${t.replace(/[।.]$/, "")}. ${chip}`, `${t.replace(/[।.]$/, "")}। ${chip}`);
 }
 
-export const KIND_FILTERS = ["discount", "refund", "cancel_receipt", "reverse_entry", "student_plan"] as const;
+export const KIND_FILTERS = ["discount", "refund", "cancel_receipt", "reverse_entry", "student_plan", "service_price"] as const;
 
 export function kindFilter(raw: unknown): ApprovalKind | "flagged" | null {
   if (raw === "flagged") return "flagged";

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Badge, EmptyState, Table, btn } from "@/components/ui";
 import type { Database } from "@/lib/database.types";
 import { bnDate, bnDateTime, bnNumber, taka } from "@/lib/format";
-import { METHOD_NAMES } from "@/lib/labels";
+import { METHOD_NAMES, purposeName } from "@/lib/labels";
 import { change, fillDays } from "@/lib/report-view";
 import type { Preset } from "@/lib/reports";
 import { createClient } from "@/lib/supabase/server";
@@ -17,12 +17,15 @@ type Collection = {
   totals: { paid: number; paid_count: number; refunded: number; refunded_count: number };
   cancelled_count: number;
   by_method: { method: Method; paid: number; refunded: number }[];
+  // Missing until the database has it.
+  by_purpose?: { purpose: string; count: number; paid: number; refunded: number }[];
   by_staff: { user_id: string | null; name: string | null; paid: number; refunded: number; cash: number }[];
   by_day: { day: string; count: number; paid: number; refunded: number }[];
   receipts: {
     id: string;
     receipt_no: string;
     kind: "payment" | "refund";
+    purpose?: string;
     amount: number;
     method: Method;
     received_at: string;
@@ -73,11 +76,12 @@ export async function CollectionReport({
             <CsvButton
               fileName={`jama-${range.from}-${range.to}.csv`}
               rows={[
-                [say("Time", "সময়"), say("Receipt", "রসিদ"), say("Type", "ধরন"), say("Student ID", "স্টুডেন্ট ID"), say("Student", "স্টুডেন্ট"), say("Method", "পদ্ধতি"), say("Who took it", "কে নিয়েছেন"), say("Amount", "টাকা")],
+                [say("Time", "সময়"), say("Receipt", "রসিদ"), say("Type", "ধরন"), say("For what", "কিসের টাকা"), say("Student ID", "স্টুডেন্ট ID"), say("Student", "স্টুডেন্ট"), say("Method", "পদ্ধতি"), say("Who took it", "কে নিয়েছেন"), say("Amount", "টাকা")],
                 ...c.receipts.map((r) => [
                   bnDateTime(r.received_at),
                   r.receipt_no,
                   r.kind === "refund" ? say("Refund", "ফেরত") : say("Paid", "জমা"),
+                  purposeName(r.purpose ?? "fee"),
                   r.student_code,
                   r.student_name,
                   METHOD_NAMES[r.method],
@@ -116,6 +120,17 @@ export async function CollectionReport({
           sub={<span className="text-[12.5px] text-muted">{say(`${bnNumber(c.cancelled_count)} cancelled ${plural(bnNumber(c.cancelled_count), "receipt is", "receipts are")} not counted`, `বাতিল রিসিট ${bnNumber(c.cancelled_count)}টি, হিসাবে ধরা হয়নি`)}</span>}
         />
       </div>
+
+      {(c.by_purpose ?? []).some((x) => x.purpose !== "fee") ? (
+        <div className="flex flex-wrap gap-2">
+          {c.by_purpose!.map((x) => (
+            <Link key={x.purpose} href={`/receipts?purpose=${x.purpose}&from=${range.from}&to=${range.to}`} className="rounded-2xl border border-line bg-card px-4 py-2.5 text-[14px] hover:border-accent">
+              <span className="text-muted">{purposeName(x.purpose)}</span> <b>{taka(n(x.paid) - n(x.refunded))}</b>{" "}
+              <span className="text-[12.5px] text-muted">{say(`· ${bnNumber(x.count)} ${plural(bnNumber(x.count), "receipt", "receipts")}`, `· ${bnNumber(x.count)}টি রসিদ`)}</span>
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
       {c.receipt_total === 0 ? (
         <EmptyState art="money" title={say("No payments or refunds in this time", "এই সময়ে কোনো জমা বা ফেরত নেই")}>

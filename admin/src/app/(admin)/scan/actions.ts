@@ -46,6 +46,7 @@ async function studentSummary(supabase: Supabase, id: string): Promise<ScanStude
       .select("amount, received_at")
       .eq("student_id", id)
       .eq("kind", "payment")
+      .eq("purpose", "fee")
       .is("cancelled_at", null)
       .order("received_at", { ascending: false })
       .limit(1)
