@@ -5,10 +5,15 @@ import { type CardStudent, IdCardBack, IdCardFront } from "@/components/id-card-
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Notice, btn, inputClass } from "@/components/ui";
 import { Thumb } from "@/components/thumb";
+import type { QrShape } from "@/lib/card-scene";
 import {
   CARD_LIMITS,
   CARD_PRESETS,
   CARD_SHOW,
+  COLLEGE_LIMITS,
+  type CollegeWords,
+  HOLES,
+  type Hole,
   type CardShowKey,
   type IdCardDesign,
   ORIENTATIONS,
@@ -16,6 +21,7 @@ import {
   SIGNATURE_MAX_CHARS,
   applyCardLook,
   cardSize,
+  courseLine,
   hasCardLook,
 } from "@/lib/id-card";
 import type { Institution } from "@/lib/institution";
@@ -34,6 +40,10 @@ const SAMPLE: CardStudent = {
   guardian_phone: "01XXXXXXXXX",
   photo: null,
 };
+
+const COLLEGE_SAMPLE: CardStudent = { ...SAMPLE, code: "27001", name: "STUDENT NAME", session: "2027" };
+/** What the college's card can leave out; the rest of CARD_SHOW is for the other designs. */
+const COLLEGE_SHOW: CardShowKey[] = ["phone", "blood", "signature", "back", "rules", "guardian", "qr", "address"];
 
 /** Shrink a signature picture to at most 600 x 200 and keep it as PNG (transparent stays transparent). */
 async function signatureDataUrl(file: File): Promise<string> {
@@ -59,19 +69,32 @@ export function DesignEditor({
   signature: initialSignature,
   institution,
   sampleQr,
+  sampleQrShape,
+  courses,
 }: {
   initial: IdCardDesign;
   signature: string | null;
   institution: Institution;
   sampleQr: string;
+  sampleQrShape: QrShape;
+  courses: { id: string; name: string }[];
 }) {
-  const sample: CardStudent = { ...SAMPLE, qr: sampleQr, serial: 1 };
   const [state, formAction] = useActionState<DesignState, FormData>(saveDesign, undefined);
   const key = useResponseKey(state);
   const [d, setD] = useState<IdCardDesign>(initial);
   const [signature, setSignature] = useState<string | null>(initialSignature);
   const [sigError, setSigError] = useState<string | null>(null);
   const e = state?.errors ?? {};
+  const college = d.style === "college";
+  const word = <K extends keyof CollegeWords>(k: K, v: CollegeWords[K]) => setD({ ...d, college: { ...d.college, [k]: v } });
+  // The course being written shows on the sample.
+  const [courseId, setCourseId] = useState(courses[0]?.id ?? "");
+  const course = courses.find((c) => c.id === courseId);
+  const sampleOf = (x: IdCardDesign): CardStudent =>
+    x.style === "college"
+      ? { ...COLLEGE_SAMPLE, course_line: courseLine(x.college, course?.id ?? null, course?.name ?? "Course name"), qr_shape: sampleQrShape, serial: 1 }
+      : { ...SAMPLE, qr: sampleQr, serial: 1 };
+  const sample = sampleOf(d);
   const set = <K extends keyof IdCardDesign>(k: K, v: IdCardDesign[K]) => setD({ ...d, [k]: v });
 
   async function pickSignature(ev: React.ChangeEvent<HTMLInputElement>) {
@@ -107,7 +130,7 @@ export function DesignEditor({
                 className={`flex w-48 shrink-0 flex-col gap-2 rounded-2xl border bg-card p-2.5 text-left hover:border-accent ${on ? "border-accent ring-2 ring-accent/30" : "border-line"}`}
               >
                 <Thumb width={w} scale={look.orientation === "portrait" ? 0.5 : 0.52} height={180}>
-                  <IdCardFront design={look} student={sample} institution={institution} />
+                  <IdCardFront design={look} student={sampleOf(look)} institution={institution} signature={signature} />
                 </Thumb>
                 <span className="px-1">
                   <span className="flex items-center gap-1.5 text-sm font-semibold">
@@ -124,7 +147,21 @@ export function DesignEditor({
       <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <style>{"@media print { @page { size: A4; margin: 10mm; } }"}</style>
         <form key={key} action={formAction} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 print:hidden">
+          <input type="hidden" name="style" value={d.style} />
+          <input type="hidden" name="college" value={JSON.stringify(d.college)} />
           <div className="grid grid-cols-[1fr_auto] gap-3">
+            {college ? (
+              <Field label={say("Hole for the ribbon", "ফিতার ছিদ্র")} hint={say("Shown here only, never printed", "শুধু এখানে দেখা যায়, ছাপায় আসে না")}>
+                <input type="hidden" name="orientation" value="portrait" />
+                <select value={d.college.hole} onChange={(ev) => word("hole", ev.target.value as Hole)} className={inputClass}>
+                  {Object.entries(HOLES).map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            ) : (
             <Field label={say("Direction", "দিক")} error={e.orientation}>
               <select
                 name="orientation"
@@ -139,6 +176,7 @@ export function DesignEditor({
                 ))}
               </select>
             </Field>
+            )}
             <Field label={say("Colour", "রং")} error={e.color}>
               <input
                 type="color"
@@ -149,6 +187,43 @@ export function DesignEditor({
               />
             </Field>
           </div>
+          {college ? (
+            <>
+              {/* The other designs' words, kept for them. */}
+              <input type="hidden" name="title" value={d.title} />
+              <input type="hidden" name="rules" value={d.rules} />
+              <input type="hidden" name="signature_label" value={d.signature_label} />
+              <Field label={say("First line", "প্রথম লাইন")}>
+                <input value={d.college.line1} maxLength={COLLEGE_LIMITS.line1} required onChange={(ev) => word("line1", ev.target.value)} className={inputClass} />
+              </Field>
+              <Field label={say("Second line", "দ্বিতীয় লাইন")}>
+                <input value={d.college.line2} maxLength={COLLEGE_LIMITS.line2} onChange={(ev) => word("line2", ev.target.value)} className={inputClass} />
+              </Field>
+              {course ? (
+                <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3">
+                  <Field label={say("Course", "কোর্স")}>
+                    <select value={course.id} onChange={(ev) => setCourseId(ev.target.value)} className={inputClass}>
+                      {courses.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label={say("Its full name on the card", "কার্ডে এর পুরো নাম")}>
+                    <input
+                      value={d.college.courses[course.id] ?? ""}
+                      placeholder={courseLine({ ...d.college, courses: {} }, null, course.name) ?? ""}
+                      maxLength={COLLEGE_LIMITS.course}
+                      onChange={(ev) => word("courses", { ...d.college.courses, [course.id]: ev.target.value })}
+                      className={inputClass}
+                    />
+                  </Field>
+                </div>
+              ) : null}
+              <p className="text-[13px] text-muted">{say("Write in English: Illustrator often breaks Bangla, so on a download Bangla comes as shapes, which cannot be retyped.", "ইংরেজিতে লিখুন: Illustrator-এ বাংলা প্রায়ই ভেঙে যায়। তাই নামানো AI ও PDF ফাইলে বাংলা লেখা আঁকা হয়ে আসে, সেটা আর টাইপ করে বদলানো যায় না।")}</p>
+            </>
+          ) : (
           <Field label={say("Title", "শিরোনাম")} error={e.title}>
             <input
               name="title"
@@ -158,6 +233,7 @@ export function DesignEditor({
               className={inputClass}
             />
           </Field>
+          )}
           <Field label={say("Valid until (not shown if empty)", "মেয়াদ (ফাঁকা রাখলে দেখাবে না)")} hint={say("For example: 31 December 2027", "যেমন: ৩১ ডিসেম্বর ২০২৭")} error={e.valid_until}>
             <input
               name="valid_until"
@@ -169,10 +245,10 @@ export function DesignEditor({
           </Field>
           <fieldset className="flex flex-col gap-1 border-t border-line pt-3 text-sm">
             <legend className="mb-1 font-medium">{say("What to show", "কী কী থাকবে")}</legend>
-            {(Object.keys(CARD_SHOW) as CardShowKey[]).map((k) => (
+            {(college ? COLLEGE_SHOW : (Object.keys(CARD_SHOW) as CardShowKey[])).map((k) => (
               <label
                 key={k}
-                className={`flex items-center gap-2 ${!d.show.back && ["rules", "guardian", "address", "signature"].includes(k) ? "opacity-50" : ""}`}
+                className={`flex items-center gap-2 ${!d.show.back && (college ? ["rules", "guardian", "address", "qr"] : ["rules", "guardian", "address", "signature"]).includes(k) ? "opacity-50" : ""}`}
               >
                 <input
                   type="checkbox"
@@ -181,10 +257,26 @@ export function DesignEditor({
                   checked={d.show[k]}
                   onChange={(ev) => set("show", { ...d.show, [k]: ev.target.checked })}
                 />
-                {CARD_SHOW[k]}
+                {college && k === "signature" ? say("The principal's signature", "অধ্যক্ষের সই") : CARD_SHOW[k]}
               </label>
             ))}
           </fieldset>
+          {/* Kept as they are while they are not in the list. */}
+          {college ? (Object.keys(CARD_SHOW) as CardShowKey[]).filter((k) => !COLLEGE_SHOW.includes(k) && d.show[k]).map((k) => <input key={k} type="hidden" name="show" value={k} />) : null}
+          {college ? (
+            <>
+              <Field label={say("Rules (one on each line)", "নিয়মাবলি (প্রতি লাইনে একটা)")}>
+                <textarea value={d.college.rules} maxLength={COLLEGE_LIMITS.rules} rows={4} onChange={(ev) => word("rules", ev.target.value)} className={`${inputClass} h-auto py-2`} />
+              </Field>
+              <Field label={say("Address on the back", "পেছনের ঠিকানা")} hint={say("If empty, the address and phone from Settings", "ফাঁকা রাখলে সেটিংয়ের ঠিকানা ও ফোন আসবে")}>
+                <input value={d.college.addr} maxLength={COLLEGE_LIMITS.addr} onChange={(ev) => word("addr", ev.target.value)} className={inputClass} />
+              </Field>
+              <Field label={say("Text under the signature", "সইয়ের নিচের লেখা")}>
+                <input value={d.college.post} maxLength={COLLEGE_LIMITS.post} onChange={(ev) => word("post", ev.target.value)} className={inputClass} />
+              </Field>
+            </>
+          ) : (
+          <>
           <Field label={say("Rules (one on each line)", "নিয়মাবলি (প্রতি লাইনে একটা)")} error={e.rules}>
             <textarea
               name="rules"
@@ -204,6 +296,8 @@ export function DesignEditor({
               className={inputClass}
             />
           </Field>
+          </>
+          )}
           <Field label={say("Picture of the signature", "সইয়ের ছবি")} hint={say("Sign on white paper and take a photo or scan it", "সাদা কাগজে সই করে ছবি তুলুন বা স্ক্যান করুন")} error={e.signature ?? sigError ?? undefined}>
             <div className="flex flex-wrap items-center gap-2">
               <label className={`${btn.secondary} cursor-pointer`}>
@@ -231,14 +325,14 @@ export function DesignEditor({
           <div className="flex flex-wrap items-start gap-6">
             <div className="grid justify-items-center gap-1">
               <div className="shadow-md print:shadow-none print:outline print:outline-dashed print:outline-neutral-400">
-                <IdCardFront design={d} student={sample} institution={institution} />
+                <IdCardFront design={d} student={sample} institution={institution} signature={signature} guide />
               </div>
               <span className="text-[13px] text-muted print:hidden">{say("Front", "সামনে")}</span>
             </div>
             {d.show.back ? (
               <div className="grid justify-items-center gap-1">
                 <div className="shadow-md print:shadow-none print:outline print:outline-dashed print:outline-neutral-400">
-                  <IdCardBack design={d} student={sample} institution={institution} signature={signature} />
+                  <IdCardBack design={d} student={sample} institution={institution} signature={signature} guide />
                 </div>
                 <span className="text-[13px] text-muted print:hidden">{say("Back", "পেছনে")}</span>
               </div>

@@ -4,6 +4,8 @@ import QRCode from "qrcode";
 import Link from "next/link";
 import { PageHeader, btn } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
+import { qrShape } from "@/lib/card-scene";
+import { loadCourseOptions } from "@/lib/courses";
 import { publicSiteUrl } from "@/lib/env";
 import { toDesign } from "@/lib/id-card";
 import { getInstitution } from "@/lib/institution-load";
@@ -22,18 +24,16 @@ export default async function IdCardDesignPage({ searchParams }: PageProps<"/id-
   await requireRole(CAN.idCards);
   const saved = (await searchParams).saved === "1";
   const supabase = await createClient();
-  const [{ data, error }, institution] = await Promise.all([
+  const [{ data, error }, institution, { courses }] = await Promise.all([
     supabase.from("id_card_design").select("config, signature").maybeSingle(),
     getInstitution(),
+    loadCourseOptions(),
   ]);
   if (error) throw new Error(error.message);
   // A QR of the right size for the preview; it opens no real card.
   const h = await headers();
-  const sampleQr = await QRCode.toString(`${publicSiteUrl(h.get("x-forwarded-host") ?? h.get("host"))}${cardPath("0".repeat(24))}`, {
-    type: "svg",
-    margin: 0,
-    errorCorrectionLevel: "M",
-  });
+  const url = `${publicSiteUrl(h.get("x-forwarded-host") ?? h.get("host"))}${cardPath("0".repeat(24))}`;
+  const sampleQr = await QRCode.toString(url, { type: "svg", margin: 0, errorCorrectionLevel: "M" });
   return (
     <>
       <PageHeader
@@ -46,7 +46,7 @@ export default async function IdCardDesignPage({ searchParams }: PageProps<"/id-
         }
       />
       {saved ? <SuccessNotice>{say("The design is saved.", "নকশা সেভ হয়েছে।")}</SuccessNotice> : null}
-      <DesignEditor sampleQr={sampleQr} initial={toDesign(data?.config)} signature={data?.signature ?? null} institution={institution} />
+      <DesignEditor sampleQr={sampleQr} sampleQrShape={qrShape(QRCode.create(url, { errorCorrectionLevel: "M" }).modules)} courses={courses.map((c) => ({ id: c.id, name: c.name }))} initial={toDesign(data?.config)} signature={data?.signature ?? null} institution={institution} />
     </>
   );
 }

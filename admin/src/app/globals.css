@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* The college's ID card (lib/card-scene.ts). The same files go to Illustrator with the cards. */
+@font-face { font-family: "Roboto"; font-weight: 500; src: url("/fonts/Roboto-Medium.ttf") format("truetype"); }
+@font-face { font-family: "Roboto"; font-weight: 700; src: url("/fonts/Roboto-Bold.ttf") format("truetype"); }
+
 /* dark: follows the panel's own switch, not the computer's setting. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 

@@ -41,3 +41,23 @@ export async function cropToJpeg(img: HTMLImageElement, crop: Crop): Promise<Blo
   }
   throw new Error("too big");
 }
+
+/** A photo cut to the card's place for it: as wide as it is, from the top, the way the card shows it. */
+export async function photoForFile(blob: Blob, ratio: number): Promise<Uint8Array> {
+  const img = await loadImage(blob);
+  try {
+    const w = Math.min(img.naturalWidth, img.naturalHeight * ratio);
+    const h = w / ratio;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(w);
+    canvas.height = Math.round(h);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("no canvas");
+    ctx.drawImage(img, (img.naturalWidth - w) / 2, 0, w, h, 0, 0, canvas.width, canvas.height);
+    const out = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.95));
+    if (!out) throw new Error("no picture");
+    return new Uint8Array(await out.arrayBuffer());
+  } finally {
+    releaseImage(img);
+  }
+}

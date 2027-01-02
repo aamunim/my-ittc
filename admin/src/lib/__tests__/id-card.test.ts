@@ -56,6 +56,6 @@ describe("card presets", () => {
       expect(d.rules).toBe("নিয়ম");
       expect(hasCardLook(d, p.look)).toBe(true);
     }
-    expect(hasCardLook(DEFAULT_DESIGN, CARD_PRESETS[1].look)).toBe(false);
+    expect(hasCardLook(DEFAULT_DESIGN, CARD_PRESETS[2].look)).toBe(false);
   });
 });
