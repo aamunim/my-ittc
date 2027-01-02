@@ -21,6 +21,8 @@ export const IMPORT_FIELDS = [
   "guardian_name",
   "guardian_phone",
   "fee_plan",
+  "paid_on",
+  "blood_group",
 ] as const;
 export type ImportField = (typeof IMPORT_FIELDS)[number];
 export type Mapping = Record<ImportField, number | null>;
@@ -62,6 +64,12 @@ export const FIELD_LABELS: Record<ImportField, string> = {
   get fee_plan() {
     return say("Fee plan", "ফি প্ল্যান");
   },
+  get paid_on() {
+    return say("Paid up to (date)", "জমার তারিখ");
+  },
+  get blood_group() {
+    return say("Blood group", "রক্তের গ্রুপ");
+  },
 };
 
 export const REQUIRED_FIELDS: ImportField[] = ["student_code", "full_name"];
@@ -81,6 +89,8 @@ const ALIASES: Record<ImportField, string[]> = {
   guardian_name: ["guardian", "guardianname", "father", "fathername", "fathersname", "অভিভাবক", "অভিভাবকেরনাম", "পিতারনাম"],
   guardian_phone: ["guardianphone", "guardianmobile", "guardiancontact", "fatherphone", "fathermobile", "অভিভাবকেরফোন", "অভিভাবকেরমোবাইল"],
   fee_plan: ["plan", "feeplan", "planname", "paymentplan", "প্ল্যান", "ফিপ্ল্যান", "প্ল্যানেরনাম"],
+  paid_on: ["paidon", "paidupto", "paiddate", "paymentdate", "জমারতারিখ"],
+  blood_group: ["blood", "bloodgroup", "রক্তেরগ্রুপ", "রক্ত"],
 };
 
 function squash(s: string): string {
@@ -174,6 +184,15 @@ export function phoneCell(v: Cell): { text: string; phone: string | null } {
   return { text, phone: normalizeBdPhone(/^1[3-9]\d{8}$/.test(ascii) ? `0${ascii}` : ascii) };
 }
 
+// A blood group as the ID cards write it, "B +(ve)" or "B+"; "" for an empty cell or a line to write on,
+// null when it cannot be read.
+export function bloodCell(v: Cell): string | null {
+  const s = cellText(v).toUpperCase().replace(/[−–]/g, "-");
+  if (/^[\s_.\-]*$/.test(s)) return "";
+  const m = /^(A|B|AB|O)([+-])$/.exec(s.replace(/[\s()]|VE/g, ""));
+  return m ? m[1] + m[2] : null;
+}
+
 // A small CSV reader: quoted fields, doubled quotes, commas and line breaks inside quotes.
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
@@ -225,7 +244,7 @@ export function toCsv(rows: (string | number)[][]): string {
 export type CourseRef = { id: string; name: string; code: string | null };
 export type BatchRef = { id: string; name: string; course_id: string };
 // A course's shared, active plan; a row's plan is found by name within its course.
-export type PlanRef = { id: string; name: string; course_id: string };
+export type PlanRef = { id: string; name: string; course_id: string; total?: number };
 export type ExistingStudent = {
   id: string;
   full_name: string;
@@ -236,6 +255,9 @@ export type ExistingStudent = {
   batch_id: string | null;
   admitted_on: string | null;
   hasOpening: boolean;
+  blood_group?: string | null;
+  /** A fee payment of theirs is in MY ITTC already. */
+  hasPaid?: boolean;
 };
 
 // What goes to import_students for one row. Empty strings mean "leave as it is".
@@ -251,6 +273,10 @@ export type ImportPayload = {
   admitted_on: string;
   opening_due: number | null;
   fee_plan_id: string;
+  blood_group: string;
+  /** Paid before MY ITTC: taken off the instalments of the plan. */
+  paid_before: number | null;
+  paid_on: string;
 };
 
 export type RowStatus = "new" | "update" | "same" | "problem";
@@ -261,7 +287,8 @@ export type PreviewRow = {
   name: string;
   course: string;
   batch: string;
-  due: number | null; // what will be added as the old balance
+  due: number | null; // what will be added as the old balance, or what is left of the plan
+  paid: number | null; // what will be set as paid before
   status: RowStatus;
   problems: string[];
   notes: string[];
@@ -358,9 +385,36 @@ export function checkRows({
     const admitted = parseDateCell(get("admitted_on"));
     if (admitted === null) problems.push(say(`The admission date could not be read: "${cellText(get("admitted_on"))}".`, `ভর্তির তারিখ পড়া যায়নি: "${cellText(get("admitted_on"))}"।`));
 
-    // The old balance: the due column, or total fee minus paid.
+    const blood = bloodCell(get("blood_group"));
+    if (blood === null) problems.push(say(`The blood group could not be read: "${cellText(get("blood_group"))}".`, `রক্তের গ্রুপ পড়া যায়নি: "${cellText(get("blood_group"))}"।`));
+
+    // With a plan and a column for what was paid, the plan is the fee and the paid goes off its instalments.
     let due: number | null = null;
-    if (mapping.opening_due !== null) {
+    let paid: number | null = null;
+    let paidOn = "";
+    const byPlan = Boolean(plan) && mapping.paid !== null;
+    if (byPlan) {
+      const p = parseMoneyCell(get("paid"));
+      const t = parseMoneyCell(get("total_fee"));
+      const on = parseDateCell(get("paid_on"));
+      const total = plan!.total;
+      if (p === null || (p !== "" && p < 0)) problems.push(say(`The amount paid could not be read: "${cellText(get("paid"))}".`, `জমা পড়া যায়নি: "${cellText(get("paid"))}"।`));
+      if (t === null) problems.push(say(`The total fee could not be read: "${cellText(get("total_fee"))}".`, `মোট ফি পড়া যায়নি: "${cellText(get("total_fee"))}"।`));
+      if (on === null) problems.push(say(`The date of the payment could not be read: "${cellText(get("paid_on"))}".`, `জমার তারিখ পড়া যায়নি: "${cellText(get("paid_on"))}"।`));
+      if (t && total !== undefined && t !== total)
+        problems.push(say(`The total fee is ${t}, but the plan "${plan!.name}" is ${total}.`, `মোট ফি ${t}, কিন্তু প্ল্যান "${plan!.name}" ${total} টাকার।`));
+      else if (p && total !== undefined && p > total)
+        problems.push(say(`Paid ${p} is more than the plan's ${total}.`, `জমা ${p}, প্ল্যানের ${total} টাকার চেয়ে বেশি।`));
+      if (old?.hasPaid) notes.push(say("They have payments in MY ITTC already, so nothing is set as paid before.", "এঁর জমা MY ITTC-তে আগেই আছে, তাই আগের জমা আবার বসবে না।"));
+      else {
+        paid = p || null;
+        paidOn = (paid && on) || "";
+        if (total !== undefined) due = Math.round((total - (p || 0)) * 100) / 100 || null;
+        if (paid) notes.push(say(`Paid before: ${paid}`, `আগের জমা: ${paid}`));
+      }
+    }
+    // Otherwise the old balance: the due column, or total fee minus paid.
+    else if (mapping.opening_due !== null) {
       const d = parseMoneyCell(get("opening_due"));
       if (d === null) problems.push(say(`The amount due could not be read: "${cellText(get("opening_due"))}".`, `বাকি টাকা পড়া যায়নি: "${cellText(get("opening_due"))}"।`));
       else if (d !== "") due = d;
@@ -379,7 +433,7 @@ export function checkRows({
       problems.push(say("The amount due is far too large.", "বাকি টাকা অনেক বড়।"));
       due = null;
     }
-    if (due !== null && old?.hasOpening) {
+    if (due !== null && !byPlan && old?.hasOpening) {
       notes.push(say("The old dues were entered before and will not be entered again.", "পুরনো বাকি আগেই বসানো, আবার বসবে না।"));
       due = null;
     }
@@ -392,7 +446,7 @@ export function checkRows({
     };
 
     if (problems.length) {
-      out.push({ rowNo, ...shown, due: null, status: "problem", problems, notes, payload: null, raw });
+      out.push({ rowNo, ...shown, due: null, paid: null, status: "problem", problems, notes, payload: null, raw });
       return;
     }
 
@@ -406,8 +460,11 @@ export function checkRows({
       course_id: course?.id ?? "",
       batch_id: batchId,
       admitted_on: admitted || "",
-      opening_due: due,
+      opening_due: byPlan ? null : due,
       fee_plan_id: plan?.id ?? "",
+      blood_group: blood || "",
+      paid_before: paid,
+      paid_on: paidOn,
     };
     if (plan) notes.push(say(`Plan: ${plan.name} (not given again if they already have it)`, `প্ল্যান: ${plan.name} (আগে থেকে থাকলে আবার বসবে না)`));
 
@@ -424,6 +481,7 @@ export function checkRows({
       diff(say("Guardian", "অভিভাবক"), old.guardian_name, gName);
       diff(say("Guardian's phone", "অভিভাবকের ফোন"), old.guardian_phone, payload.guardian_phone);
       diff(say("Admission", "ভর্তি"), old.admitted_on, payload.admitted_on);
+      diff(say("Blood group", "রক্তের গ্রুপ"), old.blood_group ?? null, payload.blood_group);
       if (course && course.id !== old.course_id) {
         changes.push(say(`Course: ${(old.course_id && courseName.get(old.course_id)) || "—"} → ${course.name}`, `কোর্স: ${(old.course_id && courseName.get(old.course_id)) || "—"} → ${course.name}`));
         if ((old.batch_id ?? "") !== batchId)
@@ -433,9 +491,9 @@ export function checkRows({
       }
       notes.unshift(...changes);
       status = changes.length || due !== null || plan ? "update" : "same";
-      if (!changes.length && due !== null) notes.unshift(say("Only the old dues will be entered.", "শুধু পুরনো বাকি বসবে।"));
+      if (!changes.length && due !== null && !byPlan) notes.unshift(say("Only the old dues will be entered.", "শুধু পুরনো বাকি বসবে।"));
     }
-    out.push({ rowNo, ...shown, due, status, problems, notes, payload, raw });
+    out.push({ rowNo, ...shown, due, paid, status, problems, notes, payload, raw });
   });
   return out;
 }
@@ -449,5 +507,7 @@ export function summarize(rows: PreviewRow[]) {
     problem: count("problem"),
     dueTotal: Math.round(rows.reduce((sum, r) => sum + (r.due ?? 0), 0) * 100) / 100,
     dueCount: rows.filter((r) => r.due !== null).length,
+    paidTotal: Math.round(rows.reduce((sum, r) => sum + (r.paid ?? 0), 0) * 100) / 100,
+    paidCount: rows.filter((r) => r.paid !== null).length,
   };
 }

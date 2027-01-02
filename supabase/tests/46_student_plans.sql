@@ -158,3 +158,86 @@ begin
     'import_row_invalid', 'an own plan is not given by import');
 end $$;
 select tests.logout();
+
+-- A batch that began before MY ITTC: the plan, with what was paid before taken off its first instalments.
+select tests.login('00000000-0000-0000-0000-0000000000a2');
+do $$
+declare
+  v jsonb;
+  v_rows jsonb;
+  v_id uuid;
+  v_last text := (select max(receipt_no) from public.receipts where series_id is not null);
+  v_cash jsonb := public.my_cash_today();
+  v_day jsonb := public.report_collection(public.today_dhaka() - 100, public.today_dhaka()) -> 'totals';
+  rc public.receipts;
+begin
+  v_rows := jsonb_build_array(
+    jsonb_build_object('row_no', 1, 'student_code', 'PB-1', 'full_name', 'Paid Some', 'course_id', tests.id('pc'), 'batch_id', tests.id('pb'),
+      'fee_plan_id', tests.id('exam'), 'paid_before', 1000, 'paid_on', public.today_dhaka() - 70, 'blood_group', 'B+'),
+    jsonb_build_object('row_no', 2, 'student_code', 'PB-2', 'full_name', 'Paid All', 'course_id', tests.id('pc'), 'batch_id', tests.id('pb'),
+      'fee_plan_id', tests.id('exam'), 'paid_before', 3000),
+    jsonb_build_object('row_no', 3, 'student_code', 'PB-3', 'full_name', 'Paid None', 'course_id', tests.id('pc'), 'batch_id', tests.id('pb'),
+      'fee_plan_id', tests.id('exam')));
+  v := public.import_students('before.xlsx', v_rows);
+  perform tests.eq((v ->> 'plans_given')::int, 3, 'three plans');
+  perform tests.eq((v ->> 'paid_count')::int, 2, 'two had paid');
+  perform tests.eq((v ->> 'paid_total')::numeric, 4000::numeric, 'in all');
+  select id into v_id from public.students where student_code = 'PB-1';
+  perform tests.eq((select blood_group from public.students where id = v_id), 'B+', 'with the blood group');
+  perform tests.eq((select balance from public.student_balances where student_id = v_id), 2000::numeric, 'the rest is due');
+  select * into rc from public.receipts where student_id = v_id;
+  perform tests.eq(rc.receipt_no, 'PRE-PB-1', 'a receipt of its own kind');
+  perform tests.ok(rc.series_id is null and rc.serial_no is null, 'outside the series');
+  perform tests.eq((rc.received_at at time zone 'Asia/Dhaka')::date, public.today_dhaka() - 70, 'on its own day');
+  perform tests.eq((select max(receipt_no) from public.receipts where series_id is not null), v_last, 'no number of a series is used');
+  perform tests.eq(public.my_cash_today(), v_cash, 'not in the drawer');
+  perform tests.eq(public.report_collection(public.today_dhaka() - 100, public.today_dhaka()) -> 'totals', v_day, 'nor in the collection');
+
+  v := public.import_students('before.xlsx', v_rows);
+  perform tests.eq((v ->> 'paid_count')::int, 0, 'the same file again pays nothing twice');
+  perform tests.eq((v ->> 'unchanged')::int, 3, 'and changes nothing');
+  perform tests.eq((select balance from public.student_balances where student_id = v_id), 2000::numeric, 'still the same due');
+
+  perform tests.throws(format($q$select public.import_students('bad.xlsx', %L)$q$, jsonb_build_array(
+    jsonb_build_object('row_no', 1, 'student_code', 'PB-4', 'full_name', 'Too Much', 'course_id', tests.id('pc'),
+      'fee_plan_id', tests.id('exam'), 'paid_before', 3001))), 'import_row_invalid', 'not more than the fee');
+  perform tests.throws(format($q$select public.import_students('bad.xlsx', %L)$q$, jsonb_build_array(
+    jsonb_build_object('row_no', 1, 'student_code', 'PB-4', 'full_name', 'Later', 'course_id', tests.id('pc'),
+      'fee_plan_id', tests.id('exam'), 'paid_before', 10, 'paid_on', public.today_dhaka() + 1))), 'import_row_invalid', 'nor paid tomorrow');
+  perform tests.eq((select count(*)::int from public.students where student_code = 'PB-4'), 0, 'nothing imported');
+
+  -- The counter goes on from there, with the next number of the series.
+  perform tests.ok((public.record_payment(v_id, 500, 'cash') ->> 'receipt_no') not like 'PRE-%', 'a payment now has a usual number');
+  perform tests.eq((select balance from public.student_balances where student_id = v_id), 1500::numeric, 'and lowers the rest');
+end $$;
+select tests.logout();
+select tests.throws($$insert into public.receipts (receipt_no, kind, student_id, amount, method) select 'PRE-X', 'payment', id, 1, 'cash' from public.students limit 1$$,
+  'receipt_no_not_issued', 'only an import does without a number');
+
+-- A wrong one is cancelled like any other, and can be brought in again.
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+select public.cancel_receipt_now((select id from public.receipts where receipt_no = 'PRE-PB-2'), 'wrong amount');
+do $$
+declare
+  v jsonb := public.import_students('again.xlsx', jsonb_build_array(jsonb_build_object('row_no', 1, 'student_code', 'PB-2', 'paid_before', 2500)));
+begin
+  perform tests.eq((v ->> 'paid_count')::int, 1, 'set again');
+  perform tests.ok(exists (select 1 from public.receipts where receipt_no = 'PRE-PB-2-2' and amount = 2500), 'with a number of its own');
+end $$;
+select tests.logout();
+
+-- Corrected by a super admin: the new receipt stays outside the day's cash as the first one was.
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+do $$
+declare
+  rc public.receipts;
+  n public.receipts;
+  v jsonb;
+begin
+  select * into rc from public.receipts where receipt_no = 'PRE-PB-1';
+  v := public.reissue_receipt(rc.id, 'wrong amount', rc.student_id, 900, 'cash');
+  select * into n from public.receipts where id = (v ->> 'receipt_id')::uuid;
+  perform tests.eq(n.import_batch_id, rc.import_batch_id, 'still paid before MY ITTC');
+  perform tests.eq(n.received_at, rc.received_at, 'on the same day');
+end $$;
+select tests.logout();

@@ -66,6 +66,7 @@ migrations and the tests that check them.
 | `20270218090000_lms_trainees` | `lms_trainees()`: what the website's LMS holds of each student (roll, name, status, batch, overdue instalments) and the names of all batches, for active staff. The one thing a website session can read while the IP list is on, as the panel's server never approves it; with `ip_lock_website` its address must be listed. Null when the session does not count. |
 | `20270219090000_attendance_look` | For the app's pictures: `attendance_month()` has each person's month as a line of letters, `attendance_day()` says when somebody who has not come usually does, `attendance_my_day()` has one's own times of today. |
 | `20270220090000_sms_retry` | `sms_retry()` no longer sends a dues reminder that is out of date (the student has something new in the ledger, is archived or was reminded meanwhile, or the message is over two days old): it stays failed and says so, and the office writes a new one. `attendance_day()` works out when somebody usually comes from working days only |
+| `20270303090000_import_paid_before` | `import_students()` also takes `paid_before` and `paid_on` (what a student had paid before MY ITTC: one receipt `PRE-<student ID>` of the import, off the earliest instalments, with no series number and outside every day's cash and collection, once per student) and `blood_group`. A correction of such a receipt stays outside too |
 
 ## Rules the schema keeps
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ExistingStudent, autoMap, checkRows, parseCsv, parseDateCell, parseMoneyCell, phoneCell, summarize, toCsv } from "@/lib/import";
+import { type ExistingStudent, autoMap, bloodCell, checkRows, parseCsv, parseDateCell, parseMoneyCell, phoneCell, summarize, toCsv } from "@/lib/import";
 
 const C1 = "11111111-1111-4111-8111-111111111111";
 const C2 = "22222222-2222-4222-8222-222222222222";
@@ -126,7 +126,7 @@ describe("checkRows", () => {
     expect(out[7]).toMatchObject({ rowNo: 10, status: "same" });
   });
   it("totals", () => {
-    expect(summarize(out)).toEqual({ new: 2, update: 1, same: 1, problem: 4, dueTotal: 4500, dueCount: 1 });
+    expect(summarize(out)).toEqual({ new: 2, update: 1, same: 1, problem: 4, dueTotal: 4500, dueCount: 1, paidTotal: 0, paidCount: 0 });
   });
   it("works out the balance from total and paid when there is no due column", () => {
     const m = autoMap(["ID", "Name", "Total Fee", "Paid"]);
@@ -158,5 +158,39 @@ describe("checkRows", () => {
     expect(r[2].problems[0]).toContain("কোর্স নেই");
     expect(r[3]).toMatchObject({ status: "update" });
     expect(r[3].payload?.fee_plan_id).toBe("p1");
+  });
+});
+
+describe("a batch that began before MY ITTC", () => {
+  const m = autoMap(["Roll", "Student ID", "Name", "Course", "Fee Plan", "Total Fee", "Paid", "Paid on", "Due", "Blood group"]);
+  const plans = [{ id: "p1", name: "Fee 25000", course_id: C1, total: 25000 }];
+  const row = (id: string, total: number | string, paid: number | string, blood = "", on = "21/10/2026") => ["", id, "Somebody", "CO", "Fee 25000", total, paid, on, "", blood];
+  const known: ExistingStudent = { id: "s", full_name: "Somebody", phone: null, guardian_name: null, guardian_phone: null, course_id: C1, batch_id: null, admitted_on: null, hasOpening: false, blood_group: "B+", hasPaid: true };
+  const run = (rows: (string | number)[][]) => checkRows({ rows, mapping: { ...m, student_code: 1 }, courses, batches, plans, existing: new Map([["K-1", known]]) });
+
+  it("takes what was paid off the plan, and adds no old balance", () => {
+    const [r] = run([row("N-1", 25000, 6000, "AB +(ve)")]);
+    expect(r).toMatchObject({ status: "new", paid: 6000, due: 19000 });
+    expect(r.payload).toMatchObject({ opening_due: null, fee_plan_id: "p1", paid_before: 6000, paid_on: "2026-10-21", blood_group: "AB+" });
+    expect(summarize([r])).toMatchObject({ paidTotal: 6000, paidCount: 1, dueTotal: 19000 });
+  });
+  it("is a whole due with nothing paid, and none when all is paid", () => {
+    const out = run([row("N-1", 25000, 0), row("N-2", 25000, 25000)]);
+    expect(out[0]).toMatchObject({ paid: null, due: 25000 });
+    expect(out[0].payload).toMatchObject({ paid_before: null, paid_on: "" });
+    expect(out[1]).toMatchObject({ paid: 25000, due: null });
+  });
+  it("stops a fee that is not the plan's, more paid than the fee, and what cannot be read", () => {
+    const out = run([row("N-1", 250000, 6000), row("N-2", "", 26000), row("N-3", 25000, "six"), row("N-4", 25000, 1, "Z+"), row("N-5", 25000, 1, "", "soon")]);
+    expect(out.map((r) => [r.status, r.problems.length])).toEqual(out.map(() => ["problem", 1]));
+    expect(out[0].problems[0]).toContain("250000");
+  });
+  it("sets nothing for somebody whose payment is here already", () => {
+    const [r] = run([row("K-1", 25000, 6000, "B+")]);
+    expect(r).toMatchObject({ paid: null, due: null });
+    expect(r.payload?.paid_before).toBeNull();
+  });
+  it("reads blood groups as the ID cards write them", () => {
+    expect(["B +(ve)", "o-", "AB + (Ve)", "", "______", "B", "A−"].map(bloodCell)).toEqual(["B+", "O-", "AB+", "", "", null, "A-"]);
   });
 });

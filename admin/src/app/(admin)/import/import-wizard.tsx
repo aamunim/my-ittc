@@ -232,6 +232,7 @@ export function ImportWizard({
     const msg =
       say(`${bnNumber(toSend.length)} ${plural(bnNumber(toSend.length), "row", "rows")} will be imported: ${bnNumber(sum.new)} new, ${bnNumber(sum.update)} changed, ${bnNumber(sum.same)} the same.`, `${bnNumber(toSend.length)}টি সারি ইমপোর্ট হবে: নতুন ${bnNumber(sum.new)}, বদল ${bnNumber(sum.update)}, একই ${bnNumber(sum.same)}।`) +
       (sum.dueCount ? say(` Dues of ${taka(sum.dueTotal)} in all will be set for ${bnNumber(sum.dueCount)} ${plural(bnNumber(sum.dueCount), "student", "students")}.`, ` ${bnNumber(sum.dueCount)} জনের মোট ${taka(sum.dueTotal)} বাকি বসবে।`) : "") +
+      (sum.paidCount ? say(` ${taka(sum.paidTotal)} in all will be set as paid before for ${bnNumber(sum.paidCount)} ${plural(bnNumber(sum.paidCount), "student", "students")}.`, ` ${bnNumber(sum.paidCount)} জনের মোট ${taka(sum.paidTotal)} আগের জমা হিসেবে বসবে।`) : "") +
       (sum.problem ? say(` ${bnNumber(sum.problem)} ${plural(bnNumber(sum.problem), "row", "rows")} with problems will be left out.`, ` সমস্যার ${bnNumber(sum.problem)}টি সারি বাদ যাবে।`) : "") +
       say(" Are you sure?", " নিশ্চিত?");
     if (!window.confirm(msg)) return;
@@ -258,9 +259,9 @@ export function ImportWizard({
         <SuccessNotice>
           {say(`${bnNumber(result.created)} new, ${bnNumber(result.updated)} changed, ${bnNumber(result.unchanged)} the same.${result.openingCount
             ? ` Dues of ${taka(result.openingTotal)} in all have been set for ${bnNumber(result.openingCount)} ${plural(bnNumber(result.openingCount), "student", "students")} in the instalment "পূর্বের হিসাব" (due today).`
-            : ""}${result.plansGiven ? ` The fee plan has been given to ${bnNumber(result.plansGiven)} ${plural(bnNumber(result.plansGiven), "student", "students")}.` : ""}${result.skipped ? ` ${bnNumber(result.skipped)} ${plural(bnNumber(result.skipped), "row", "rows")} with problems left out.` : ""}`, `নতুন ${bnNumber(result.created)} জন, বদলানো ${bnNumber(result.updated)} জন, একই ${bnNumber(result.unchanged)} জন।${result.openingCount
+            : ""}${result.plansGiven ? ` The fee plan has been given to ${bnNumber(result.plansGiven)} ${plural(bnNumber(result.plansGiven), "student", "students")}.` : ""}${result.paidCount ? ` ${taka(result.paidTotal)} in all has been set as paid before for ${bnNumber(result.paidCount)} ${plural(bnNumber(result.paidCount), "student", "students")}.` : ""}${result.skipped ? ` ${bnNumber(result.skipped)} ${plural(bnNumber(result.skipped), "row", "rows")} with problems left out.` : ""}`, `নতুন ${bnNumber(result.created)} জন, বদলানো ${bnNumber(result.updated)} জন, একই ${bnNumber(result.unchanged)} জন।${result.openingCount
             ? ` ${bnNumber(result.openingCount)} জনের মোট ${taka(result.openingTotal)} বাকি "পূর্বের হিসাব" কিস্তিতে বসেছে (শেষ তারিখ আজ)।`
-            : ""}${result.plansGiven ? ` ${bnNumber(result.plansGiven)} জনকে ফি প্ল্যান দেওয়া হয়েছে।` : ""}${result.skipped ? ` সমস্যার ${bnNumber(result.skipped)}টি সারি বাদ গেছে।` : ""}`)}
+            : ""}${result.plansGiven ? ` ${bnNumber(result.plansGiven)} জনকে ফি প্ল্যান দেওয়া হয়েছে।` : ""}${result.paidCount ? ` ${bnNumber(result.paidCount)} জনের মোট ${taka(result.paidTotal)} আগের জমা হিসেবে বসেছে।` : ""}${result.skipped ? ` সমস্যার ${bnNumber(result.skipped)}টি সারি বাদ গেছে।` : ""}`)}
         </SuccessNotice>
         <div className="flex flex-wrap gap-2">
           {problems.length ? (
@@ -328,7 +329,9 @@ export function ImportWizard({
             {IMPORT_FIELDS.map((f) => {
               const col = mapping[f];
               const sample = col === null ? "" : cellText(sheet.rows.find((r) => cellText(r[col]) !== "")?.[col]);
-              const disabled = (f === "total_fee" || f === "paid") && mapping.opening_due !== null;
+              // With a plan, what was paid goes off its instalments and the dues are worked out.
+              const byPlan = mapping.fee_plan !== null && mapping.paid !== null;
+              const disabled = mapping.fee_plan === null ? (f === "total_fee" || f === "paid") && mapping.opening_due !== null : f === "opening_due" && byPlan;
               return (
                 <label key={f} className="grid grid-cols-[140px_1fr] items-center gap-2 text-sm">
                   <span className={disabled ? "text-muted" : "font-medium"}>
@@ -415,6 +418,7 @@ export function ImportWizard({
                   <th>{say("Row", "সারি")}</th>
                   <th>{say("ID · Name", "ID · নাম")}</th>
                   <th>{say("Course › Batch", "কোর্স › ব্যাচ")}</th>
+                  {mapping.fee_plan !== null && mapping.paid !== null ? <th className="text-right!">{say("Paid before", "আগের জমা")}</th> : null}
                   <th className="text-right!">{say("Dues to set", "বাকি বসবে")}</th>
                   <th>{say("Result", "ফল")}</th>
                 </tr>
@@ -431,6 +435,7 @@ export function ImportWizard({
                         {r.course || "—"}
                         {r.batch ? ` › ${r.batch}` : ""}
                       </td>
+                      {mapping.fee_plan !== null && mapping.paid !== null ? <td className="text-right whitespace-nowrap">{r.paid !== null ? taka(r.paid) : "—"}</td> : null}
                       <td className="text-right whitespace-nowrap">{r.due !== null ? taka(r.due) : "—"}</td>
                       <td>
                         <Badge tone={STATUS_BADGE[r.status].tone}>{STATUS_BADGE[r.status].label}</Badge>
@@ -458,7 +463,7 @@ export function ImportWizard({
                     </tr>
                     {editing === r.rowNo ? (
                       <tr className="bg-page">
-                        <td colSpan={5}>
+                        <td colSpan={6}>
                           <div className="grid gap-2 py-1 sm:grid-cols-2 lg:grid-cols-3">
                             {IMPORT_FIELDS.filter((f) => mapping[f] !== null).map((f) => {
                               const col = mapping[f]!;
@@ -487,7 +492,7 @@ export function ImportWizard({
                 ))}
                 {shown.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="text-muted">
+                    <td colSpan={6} className="text-muted">
                       {say("There are no rows in this part.", "এই ভাগে কোনো সারি নেই।")}
                     </td>
                   </tr>

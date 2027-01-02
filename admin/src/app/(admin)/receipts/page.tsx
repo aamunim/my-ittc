@@ -42,6 +42,7 @@ type Row = {
   received_by: string | null;
   cancelled_at: string | null;
   students: { student_code: string; full_name: string } | null;
+  import_batch_id: string | null;
   receipt_paper_checks: { receipt_id: string } | null;
 };
 
@@ -75,7 +76,7 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
   let q = supabase
     .from("receipts")
     .select(
-      "id, receipt_no, external_receipt_no, kind, purpose, amount, method, received_at, received_by, cancelled_at, students(student_code, full_name), receipt_paper_checks!left(receipt_id)",
+      "id, receipt_no, external_receipt_no, kind, purpose, amount, method, received_at, received_by, cancelled_at, import_batch_id, students(student_code, full_name), receipt_paper_checks!left(receipt_id)",
       { count: "exact" },
     );
   if (search) q = q.or(search);
@@ -90,7 +91,7 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
   if (p.state === "cancelled") q = q.not("cancelled_at", "is", null);
   if (p.state === "unchecked") {
     // Taken at the counter, still standing, and its office copy not yet matched.
-    q = q.eq("kind", "payment").is("cancelled_at", null).not("received_by", "is", null).is("receipt_paper_checks", null);
+    q = q.eq("kind", "payment").is("cancelled_at", null).not("received_by", "is", null).is("import_batch_id", null).is("receipt_paper_checks", null);
   }
 
   const [list, people] = await Promise.all([
@@ -271,7 +272,7 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
                       {r.kind === "refund" ? <Badge tone="warn">{say("Refund", "ফেরত")}</Badge> : null}
                       {r.cancelled_at ? (
                         <Badge tone="bad">{say("Cancelled", "বাতিল")}</Badge>
-                      ) : r.kind === "payment" && r.received_by && !r.receipt_paper_checks ? (
+                      ) : r.kind === "payment" && r.received_by && !r.import_batch_id && !r.receipt_paper_checks ? (
                         <Badge>{say("Office copy to match", "অফিস কপি বাকি")}</Badge>
                       ) : (
                         <Badge tone="ok">{say("Valid", "চালু")}</Badge>
