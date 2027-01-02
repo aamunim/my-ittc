@@ -9,7 +9,6 @@ export type CardStudent = {
   course: string | null;
   /** The course as the college's card writes it. */
   course_line?: string | null;
-  session?: string | null;
   batch: string | null;
   phone: string | null;
   blood: string | null;
@@ -122,7 +121,7 @@ export const sceneStudent = (s: CardStudent): SceneStudent => ({
   code: s.code,
   name: s.name,
   course: s.course_line ?? s.course,
-  session: s.session ?? null,
+  batch: s.batch,
   phone: s.phone,
   guardian_phone: s.guardian_phone,
   blood: s.blood,

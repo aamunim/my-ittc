@@ -25,7 +25,7 @@ export type SceneStudent = {
   name: string;
   /** The course as the card writes it. */
   course: string | null;
-  session: string | null;
+  batch: string | null;
   phone: string | null;
   guardian_phone: string | null;
   blood: string | null;
@@ -84,7 +84,7 @@ const paper = (bleed: number): Shape => ({ t: "rect", x: -bleed, y: -bleed, w: C
 export function frontScene(d: IdCardDesign, s: SceneStudent, signature: string | null, bleed = 0): Layer[] {
   const c: CollegeWords = d.college;
   const rows: [string, string, string][] = [["Roll", s.code, INK]];
-  if (s.session) rows.push(["Session", toAsciiDigits(s.session), INK]);
+  if (s.batch) rows.push([c.batch_label, toAsciiDigits(s.batch), INK]);
   if (d.show.phone && s.phone) rows.push(["Mobile", s.phone, INK]);
   if (d.show.blood && s.blood) rows.push(["Blood Group", bloodText(s.blood), RED]);
   const box = PHOTO_BOX;
@@ -110,7 +110,7 @@ export function frontScene(d: IdCardDesign, s: SceneStudent, signature: string |
       name: "Details",
       shapes: rows.flatMap(([label, value, fill], i) => {
         const y = 59 + i * (rows.length > 3 ? 5 : 5.8);
-        return [text(label, 2.6, y, 3.2, { weight: 500 }), text(":", 21.2, y, 3.2), text(value, 22.9, y, fitSize(value, 700, 3.3, 28.5), { fill })];
+        return [text(label, 2.6, y, fitSize(label, 500, 3.2, 18), { weight: 500 }), text(":", 21.2, y, 3.2), text(value, 22.9, y, fitSize(value, 700, 3.3, 28.5), { fill })];
       }),
     },
     {

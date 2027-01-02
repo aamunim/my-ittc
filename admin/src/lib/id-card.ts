@@ -63,6 +63,8 @@ export type CollegeWords = {
   line2: string;
   /** Under them, each course as the card writes it: by the course's id. */
   courses: Record<string, string>;
+  /** What the row with the student's batch is called. */
+  batch_label: string;
   /** Under the signature. */
   post: string;
   rules: string;
@@ -87,12 +89,13 @@ export const DEFAULT_COLLEGE: CollegeWords = {
   line1: "IDEAL TEACHERS' TRAINING COLLEGE",
   line2: "(National University Affiliated)",
   courses: {},
+  batch_label: "Batch",
   post: "Principal",
   rules: "Always keep this card with you.\nTell the office if it is lost.\nNobody else may use this card.\nReturn it when the course ends.",
   addr: "",
   hole: "left",
 };
-export const COLLEGE_LIMITS = { line1: 60, line2: 60, course: 70, post: 30, rules: 400, addr: 120, courses: 40 } as const;
+export const COLLEGE_LIMITS = { line1: 60, line2: 60, course: 70, batch_label: 14, post: 30, rules: 400, addr: 120, courses: 40 } as const;
 
 /** The course as the card writes it: what the office wrote for it, else its name. */
 export function courseLine(c: CollegeWords, id: string | null, name: string | null): string | null {
@@ -115,6 +118,7 @@ function toCollege(raw: unknown): CollegeWords {
         .slice(0, COLLEGE_LIMITS.courses)
         .map(([id, v]) => [id, v.trim().slice(0, COLLEGE_LIMITS.course)]),
     ),
+    batch_label: text("batch_label") || DEFAULT_COLLEGE.batch_label,
     post: text("post"),
     rules: text("rules"),
     addr: text("addr"),

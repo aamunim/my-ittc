@@ -41,7 +41,7 @@ const SAMPLE: CardStudent = {
   photo: null,
 };
 
-const COLLEGE_SAMPLE: CardStudent = { ...SAMPLE, code: "27001", name: "STUDENT NAME", session: "2027" };
+const COLLEGE_SAMPLE: CardStudent = { ...SAMPLE, code: "27001", name: "STUDENT NAME", batch: "2027" };
 /** What the college's card can leave out; the rest of CARD_SHOW is for the other designs. */
 const COLLEGE_SHOW: CardShowKey[] = ["phone", "blood", "signature", "back", "rules", "guardian", "qr", "address"];
 
@@ -270,6 +270,9 @@ export function DesignEditor({
               </Field>
               <Field label={say("Address on the back", "পেছনের ঠিকানা")} hint={say("If empty, the address and phone from Settings", "ফাঁকা রাখলে সেটিংয়ের ঠিকানা ও ফোন আসবে")}>
                 <input value={d.college.addr} maxLength={COLLEGE_LIMITS.addr} onChange={(ev) => word("addr", ev.target.value)} className={inputClass} />
+              </Field>
+              <Field label={say("Name of the batch's row", "ব্যাচের সারির নাম")} hint={say("The student's batch comes beside it", "পাশে ছাত্রের ব্যাচ বসবে")}>
+                <input value={d.college.batch_label} maxLength={COLLEGE_LIMITS.batch_label} required onChange={(ev) => word("batch_label", ev.target.value)} className={inputClass} />
               </Field>
               <Field label={say("Text under the signature", "সইয়ের নিচের লেখা")}>
                 <input value={d.college.post} maxLength={COLLEGE_LIMITS.post} onChange={(ev) => word("post", ev.target.value)} className={inputClass} />
