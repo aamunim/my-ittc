@@ -88,6 +88,7 @@ import bd.edu.ittc.my.learn.Lecture
 import bd.edu.ittc.my.learn.Line
 import bd.edu.ittc.my.learn.TODAY
 import bd.edu.ittc.my.learn.Today
+import bd.edu.ittc.my.owing
 import bd.edu.ittc.my.payOptions
 import bd.edu.ittc.my.pillars
 import bd.edu.ittc.my.util.dateTime
@@ -255,9 +256,13 @@ internal fun dials(fees: Fees?, today: Today?, lms: Boolean): List<Dial> {
     // What is to be paid in all: a student with a full discount has paid it.
     val whole = fees?.let { it.totals.charged - it.totals.discounted } ?: 0.0
     // 100 only when nothing is left.
-    val paid = fees?.takeIf { it.installments.isNotEmpty() || it.totals.charged > 0 }?.let { if (it.totals.balance <= 0) 100 else (100 * it.totals.paid / whole).toInt().coerceIn(0, 99) }
+    val hide = fees?.hideFees == true
+    // Covered: how many of the installments, for the amounts tell what the whole is.
+    val settled = fees?.installments?.count { !it.owing() } ?: 0
+    val of = fees?.installments?.size ?: 0
+    val paid = if (hide) (if (of == 0) null else 100 * settled / of) else fees?.takeIf { it.installments.isNotEmpty() || it.totals.charged > 0 }?.let { if (it.totals.balance <= 0) 100 else (100 * it.totals.paid / whole).toInt().coerceIn(0, 99) }
     // With nothing to pay now, the day of the next installment.
-    val next = fees?.takeIf { it.totals.payable <= 0 }?.installments?.filter { it.balance > 0 && !it.dueOn.isNullOrBlank() }?.minByOrNull { it.dueOn.orEmpty() }
+    val next = fees?.takeIf { it.totals.payable <= 0 && !hide }?.installments?.filter { it.balance > 0 && !it.dueOn.isNullOrBlank() }?.minByOrNull { it.dueOn.orEmpty() }
         ?.let { say("Next: {0}", shortDate(it.dueOn).substringBeforeLast(' ')) }
     return listOfNotNull(
         Dial(
@@ -270,7 +275,7 @@ internal fun dials(fees: Fees?, today: Today?, lms: Boolean): List<Dial> {
             came?.part, "learn/attendance", low = came?.part != null && came.part < came.need,
         ).takeIf { lms },
         Dial(say("Lessons"), percent(lessons), if (done == null) "" else if (done.all == 0) say("None yet") else say("{0} of {1}", done.done, done.all), lessons, "learn/subjects").takeIf { lms },
-        Dial(say("Fees paid"), percent(paid), if (fees == null || paid == null) "" else if (lms) next ?: taka(fees.totals.paid) else listOfNotNull(say("{0} of {1} paid", taka(fees.totals.paid), taka(whole)), next).joinToString("\n"), paid, null),
+        Dial(say("Fees paid"), percent(paid), if (fees == null || paid == null) "" else if (hide) (if (lms) say("{0} of {1} installments", settled, of) else say("{0} of {1} installments paid", settled, of)) else if (lms) next ?: taka(fees.totals.paid) else listOfNotNull(say("{0} of {1} paid", taka(fees.totals.paid), taka(whole)), next).joinToString("\n"), paid, null),
     )
 }
 
@@ -334,7 +339,9 @@ private fun ToDo(s: Screen.Home, today: Today?, lms: Leaf?, vm: AppViewModel) {
             val late = alert?.tone == Tone.Bad
             // Straight to paying where it is open; else the fees page says why it is not.
             val ready = pay.online.enabled && !s.stale && payOptions(pay).isNotEmpty()
-            JobRow(AppIcons.Card, say("Pay {0}", taka(pay.totals.payable)), (if (late) alert.title else alert?.sub).orEmpty(), if (ready) say("Pay") else say("See"), late, main = true) { if (ready) vm.openPay() else vm.showPage(Page.Fees) }
+            // Covered: what is due and when; the amount is on the fees page, behind the phone's lock.
+            if (pay.hideFees) JobRow(AppIcons.Card, alert?.title ?: say("Fees"), alert?.sub.orEmpty(), say("Open fees"), late, main = true) { vm.showPage(Page.Fees) }
+            else JobRow(AppIcons.Card, say("Pay {0}", taka(pay.totals.payable)), (if (late) alert.title else alert?.sub).orEmpty(), if (ready) say("Pay") else say("See"), late, main = true) { if (ready) vm.openPay() else vm.showPage(Page.Fees) }
         }
         // Few enough that today's classes stay near.
         val some = work.take(if (pay != null) 2 else 3)
@@ -439,20 +446,27 @@ private fun NewsRow(one: Line, onOpen: (String) -> Unit) {
 
 /** What is due now, and the most pressing thing about the fees as the server's rules say. */
 @Composable
-private fun DueNow(s: Screen.Home, fees: Fees) {
+private fun DueNow(s: Screen.Home, fees: Fees, cover: Cover, onShow: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val alert = dueAlert(fees)
     Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
+        val covered = fees.hideFees && !cover.shown && fees.totals.payable > 0
+        if (fees.hideFees && fees.totals.payable > 0) Text(say("To pay now"), color = c.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         BasicText(
-            if (fees.totals.payable > 0) taka(fees.totals.payable) else say("Nothing due"),
+            if (covered) say("Tk {0}", "••••") else if (fees.totals.payable > 0) taka(fees.totals.payable) else say("Nothing due"),
             style = TextStyle(color = c.onBackground, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em),
             maxLines = 1,
             autoSize = TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = if (fees.totals.payable > 0) 66.sp else 40.sp),
-            modifier = Modifier.semantics { contentDescription = say("Due now: {0}", taka(fees.totals.payable)) },
+            modifier = Modifier.semantics { contentDescription = if (covered) say("The amount is covered") else say("Due now: {0}", taka(fees.totals.payable)) },
         )
+        if (covered) {
+            QuietButton(say("Show amount"), onShow, Modifier.padding(top = 4.dp, bottom = 10.dp))
+        } else if (fees.hideFees && fees.totals.payable > 0) {
+            Text(say("Hides in {0}s", cover.left), color = c.primary, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp))
+        }
         if (alert != null) {
             // The figure above already says how much is due; only an overdue or a coming one is named.
-            if (alert.tone != Tone.Warn) {
+            if (alert.tone != Tone.Warn || fees.hideFees) {
                 Text(alert.title, color = if (alert.tone == Tone.Bad) c.error else c.onBackground, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
             Text(alert.sub, color = if (alert.tone == Tone.Warn) c.error else c.onSurfaceVariant, fontWeight = if (alert.tone == Tone.Warn) FontWeight.Bold else FontWeight.Normal, fontSize = 15.sp)
@@ -631,11 +645,13 @@ private fun FeesPage(s: Screen.Home, vm: AppViewModel) {
                     }
                     else -> {
                         val pillars = pillars(fees)
-                        DueNow(s, fees)
+                        if (fees.hideFees) PrivateScreen()
+                        val cover = rememberCover(SHOWN_SECONDS)
+                        DueNow(s, fees, cover, askToSee(vm, s) { cover.show() })
                         if (s.error != null) Box(Modifier.padding(bottom = 12.dp)) { ErrorText(s.error) }
                         PillarChart(pillars)
                         Spacer(Modifier.height(16.dp))
-                        PayHere(s, fees, vm::openPay)
+                        PayHere(s, fees) { vm.openPay(open = cover.shown) }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Paper(AppIcons.Receipt, say("Receipts"), Modifier.weight(1f), vm::openReceipts)
                             Paper(AppIcons.Document, say("Statement"), Modifier.weight(1f)) { vm.showPage(Page.Statement) }
@@ -643,7 +659,8 @@ private fun FeesPage(s: Screen.Home, vm: AppViewModel) {
                         Heading(say("Installments"))
                         val t = fees.totals
                         Text(
-                            listOfNotNull(say("{0} of {1} paid", taka(t.paid), taka(t.charged - t.discounted)), say("{0} left", taka(t.balance)).takeIf { t.balance > 0 }).joinToString(", "),
+                            if (fees.hideFees) say("{0} of {1} installments paid", fees.installments.count { !it.owing() }, fees.installments.size)
+                            else listOfNotNull(say("{0} of {1} paid", taka(t.paid), taka(t.charged - t.discounted)), say("{0} left", taka(t.balance)).takeIf { t.balance > 0 }).joinToString(", "),
                             color = c.onSurfaceVariant,
                             fontSize = 14.sp,
                             modifier = Modifier.padding(bottom = 6.dp),
@@ -651,8 +668,9 @@ private fun FeesPage(s: Screen.Home, vm: AppViewModel) {
                         if (fees.installments.isEmpty()) Text(say("No installments yet."), color = c.onSurfaceVariant, modifier = Modifier.padding(vertical = 20.dp))
                         fees.installments.forEachIndexed { i, one ->
                             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.outlineVariant))
-                            InstallmentRow(one, pillars[i])
+                            InstallmentRow(one, pillars[i], fees.hideFees)
                         }
+                        if (fees.hideFees) Text(say("For a full account, please ask the office."), color = c.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp))
                     }
                 }
                 Spacer(Modifier.height(MenuSpace))
@@ -669,14 +687,14 @@ private fun PayHere(s: Screen.Home, fees: Fees, onPay: () -> Unit) {
         when {
             // Never pay against the kept copy.
             s.stale -> Tip(say("Paying opens once the latest amount is in. Pull down to refresh."))
-            fees.online.enabled -> MainButton(say("Pay {0}", taka(fees.totals.payable)), onPay)
+            fees.online.enabled -> MainButton(if (!fees.hideFees) say("Pay {0}", taka(fees.totals.payable)) else if (fees.dueNow.size == 1) say("Pay this installment") else say("Pay now"), onPay)
             else -> Tip(say("Online payment is off right now. Please pay at the office."))
         }
     }
 }
 
 @Composable
-private fun InstallmentRow(i: Installment, p: Pillar) {
+private fun InstallmentRow(i: Installment, p: Pillar, hide: Boolean) {
     val c = MaterialTheme.colorScheme
     val due = if (i.dueOn.isNullOrBlank()) null else shortDate(i.dueOn)
     val line = when (i.status) {
@@ -700,7 +718,7 @@ private fun InstallmentRow(i: Installment, p: Pillar) {
             Text(line, fontSize = 13.5.sp, color = if (now) c.error else c.onSurfaceVariant)
             if (i.discounted > 0) Text(say("Discount {0}", taka(i.discounted)), fontSize = 13.sp, color = c.onSurfaceVariant)
         }
-        Column(horizontalAlignment = Alignment.End) {
+        if (!hide) Column(horizontalAlignment = Alignment.End) {
             Text(taka(i.charged - i.discounted), fontWeight = FontWeight.Bold, fontSize = 17.sp, color = if (now) c.error else c.onBackground)
             if (i.balance > 0 && i.paid > 0) Text(say("{0} left", taka(i.balance)), fontSize = 13.sp, color = c.onSurfaceVariant)
         }

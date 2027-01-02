@@ -177,10 +177,17 @@ Answers `{ "students": [ ... ] }`, the same shape as in `verify`.
   "due_now": [ { "id": "...", "label": "কিস্তি ২", "due_on": "2027-02-10", "due": 2000 } ],
   "online": { "enabled": true, "partial_allowed": false, "charge_percent": 0, "gateway": "moneybag", "test_mode": false },
   "today": "2027-01-10",
+  "hide_fees": true,
   "late_fees": [ { "installment_id": "...", "amount": 200, "from": "2027-02-16" } ]
 }
 ```
 
+- `hide_fees`: the office's rule that the amounts are covered (panel: Settings → The students' app; on from the start). The app then shows no total, covers the amount to pay now until the phone's own lock is opened, and blocks screenshots there. An app that knows how sends the header `X-Covers-Fees: 1` with every request, and while the rule is on it gets less:
+  - `totals` holds only `payable`, the sum of what is to be paid now;
+  - `due_now` holds the installments due by today or, with none, the next one;
+  - `installments` have no amounts, only `id`, `label`, `due_on` and `status`.
+
+  Without the header the answer is always the whole one (an older app, and the website's LMS, which needs to know what is overdue).
 - `status` of an installment: `paid`, `overdue`, `partly_paid` or `due`. Cancelled installments are left out.
 - `payable` is the most that can be paid now. `due_now` lists what each installment needs now; these are the choices on the pay screen.
 - `partial_allowed`: the office has let this student pay another amount (for one payment, or until turned off). False for everybody else: offer only the installments and the whole due. Without it `partial_not_allowed` answers any other amount; the sum of the first whole installments, oldest first, is accepted.
@@ -230,7 +237,7 @@ The photo itself (`image/jpeg`, about 300 x 360), or `not_found` when there is n
 - `color` (`#RRGGBB`) and `valid_until` come from the card design on the panel; either may be null.
 
 #### `GET /v1/students/<id>/statement`
-`{ "totals": { "charged", "discounted", "paid", "balance" }, "lines": [ { "date", "kind", "reversal", "installments", "heads", "receipt_no", "method", "debit", "credit", "balance" } ] }`: the same account statement the panel prints, oldest first. Entries written together are one line (a payment by its receipt). `kind` is `charge`, `late_fee`, `discount`, `payment` or `refund`; `debit` adds to what is owed, `credit` takes off it, `balance` runs after each line. `paid` is net of refunds.
+`{ "totals": { "charged", "discounted", "paid", "balance" }, "lines": [ { "date", "kind", "reversal", "installments", "heads", "receipt_no", "method", "debit", "credit", "balance" } ] }`: the same account statement the panel prints, oldest first. Entries written together are one line (a payment by its receipt). `kind` is `charge`, `late_fee`, `discount`, `payment` or `refund`; `debit` adds to what is owed, `credit` takes off it, `balance` runs after each line. `paid` is net of refunds. `hide_fees` is here too: while it is on, an app that sends `X-Covers-Fees` gets `totals` null and only the `payment` and `refund` lines, without `balance`.
 
 #### `GET /v1/students/<id>/exams`
 `{ "exams": [ { "id", "name", "starts_on", "subjects", "routine_url", "may_sit", "attendance", "opens_on", "state", "allowed", "installment_id", "fee", "fee_due_on", "need_fee", "fee_left", "need_dues", "dues_left", "dues_since", "need_photo", "has_photo" } ] }`: the exams the office finished the list of and decided this student on, the next one first, until the office closes the exam (at most 60 days after its first day).

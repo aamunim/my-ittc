@@ -117,7 +117,7 @@ class LearnJson
     {
         $phone = app(Site::class)->get('phone');
 
-        return ['shut' => true, 'title' => $d['title'], 'text' => __(':amount is overdue. It opens by itself about a minute after you pay.', ['amount' => Local::money(Learn::me()->overdue)]),
+        return ['shut' => true, 'title' => $d['title'], 'text' => Learn::lockText(Learn::me()),
             'phone' => $phone ? ['text' => $phone, 'dial' => '+'.Site::dial($phone)] : null];
     }
 
@@ -566,7 +566,7 @@ class LearnJson
         $me = Learn::me();
         $act = $me->feeAct();
 
-        return $act === 'none' ? null : ['act' => $act, 'title' => __(':amount is :days days overdue', ['amount' => Local::money($me->overdue), 'days' => Local::digits($me->lateDays())]), 'text' => match ($act) {
+        return $act === 'none' ? null : ['act' => $act, 'title' => Learn::lateText($me), 'text' => match ($act) {
             'remind' => __('Your classes stay open. Please pay when you can.'), 'lock' => __('The LMS is closed until it is paid.'), default => __('Some parts are closed until it is paid.')
         }];
     }

@@ -19,6 +19,7 @@ import java.time.LocalDate
 class DueTest {
     @Test fun pillarsArePaidToPayNowOrLater() {
         val f = Fees(
+            hideFees = false,
             student = st,
             installments = listOf(
                 Installment("a", "ভর্তির সময়", "2026-01-10", charged = 5000.0, discounted = 500.0, paid = 4500.0, status = "paid"),
@@ -40,11 +41,11 @@ class DueTest {
     }
 
     @Test fun aFeeIsToldOnceBeforeItsDayOnItAndWeeklyWhenLate() {
-        fun on(day: String, status: String = "due") = dueNews(Fees(student = st, today = day, installments = listOf(Installment("a", "Installment 1", "2026-03-10", charged = 5000.0, balance = 5000.0, status = status))))?.key
+        fun on(day: String, status: String = "due") = dueNews(Fees(hideFees = false, student = st, today = day, installments = listOf(Installment("a", "Installment 1", "2026-03-10", charged = 5000.0, balance = 5000.0, status = status))))?.key
         assertNull(on("2026-03-06"))
         assertEquals(listOf("soon:a", "soon:a", "today:a"), listOf(on("2026-03-07"), on("2026-03-09"), on("2026-03-10")))
         assertEquals(listOf("late:a:0", "late:a:0", "late:a:1"), listOf("2026-03-11", "2026-03-16", "2026-03-17").map { on(it, "overdue") })
-        assertNull(dueNews(Fees(student = st, today = "2026-03-10", installments = listOf(Installment("a", "Installment 1", "2026-03-10", charged = 5000.0, paid = 5000.0, status = "paid")))))
+        assertNull(dueNews(Fees(hideFees = false, student = st, today = "2026-03-10", installments = listOf(Installment("a", "Installment 1", "2026-03-10", charged = 5000.0, paid = 5000.0, status = "paid")))))
     }
 
     @Test fun pillarNumbersFollowTheOfficesNames() {
@@ -53,9 +54,34 @@ class DueTest {
         assertEquals(listOf("11th", "12th", "13th", "21st", "22nd", "23rd"), listOf(11, 12, 13, 21, 22, 23).map(::ordinal))
     }
 
+    /** As the server sends them while the office covers the amounts. */
+    private fun covered(today: String, vararg i: Installment, now: List<DueNow>) = Fees(student = st, today = today, totals = Totals(payable = now.sumOf { it.due }), installments = i.toList(), dueNow = now)
+
+    @Test fun coveredFeesAreToldWithoutAnyAmount() {
+        val one = Installment("a", "Installment 1", "2026-01-05", status = "paid")
+        val two = Installment("b", "Installment 2", "2026-02-05")
+        val three = Installment("c", "Installment 3", "2026-03-05")
+        val due = listOf(DueNow("b", "Installment 2", "2026-02-05", 2500.0))
+
+        val coming = covered("2026-02-02", one, two, three, now = due)
+        assertEquals(DueAlert(Tone.Info, "⏳", "Next: Installment 2", "due in 3 days (5 Feb 2026)"), dueAlert(coming))
+        assertEquals("soon:b", dueNews(coming)?.key)
+        assertEquals(listOf(PillarKind.Paid, PillarKind.Now, PillarKind.Later), pillars(coming).map { it.kind })
+        assertEquals(DueAlert(Tone.Warn, "৳", "Installment 2 is due now", "due today"), dueAlert(coming.copy(today = "2026-02-05")))
+
+        val late = two.copy(status = "overdue")
+        val fee = listOf(LateFee("b", 200.0, "2026-02-16"))
+        assertEquals(DueAlert(Tone.Bad, "!", "Installment 2 is overdue", "5 days overdue", "Pay by 15 Feb 2026 to avoid a late fee"), dueAlert(covered("2026-02-10", one, late, three, now = due).copy(lateFees = fee)))
+        assertEquals("A late fee will be added", dueAlert(covered("2026-02-20", one, late, three, now = due).copy(lateFees = fee))?.lateFee)
+        val both = dueAlert(covered("2026-03-10", one, late, three.copy(status = "overdue"), now = due))
+        assertEquals("2 installments are overdue" to "Overdue since 5 Feb 2026", both?.title to both?.sub)
+        assertEquals(Tone.Good, dueAlert(covered("2026-03-10", one, now = emptyList()))?.tone)
+    }
+
     private val st = Student("s1", "ITTC-1", "Student Name")
 
     private fun fees(vararg i: Installment, payable: Double = 0.0, late: List<LateFee> = emptyList()) = Fees(
+        hideFees = false,
         student = st,
         totals = Totals(charged = i.sumOf { it.charged }, balance = i.sumOf { it.balance }, payable = payable),
         installments = i.toList(),

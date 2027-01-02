@@ -249,7 +249,7 @@ class LearnQuizTest extends LearnTestCase
         $this->staff()->get("$url/$one->id")->assertOk()->assertSee('চারটি');
         $new = "/staff/lms/quiz?subject={$this->subject->id}";
         $this->staff()->get($new)->assertOk();
-        $this->staff()->post($new, ['title' => 'সাপ্তাহিক', 'opens_at' => '2027-01-01T10:00', 'closes_at' => '2027-01-02T10:00', 'questions' => [$one->id]])->assertSessionHasNoErrors();
+        $this->staff()->post($new, ['title' => 'সাপ্তাহিক', 'opens_at' => now()->subHour()->format('Y-m-d\TH:i'), 'closes_at' => now()->addDay()->format('Y-m-d\TH:i'), 'questions' => [$one->id]])->assertSessionHasNoErrors();
         $quiz = Quiz::sole();
         $this->staff()->get('/staff/lms/quizzes')->assertSee('সাপ্তাহিক');
         $this->staff()->delete("$url/$one->id")->assertSessionHas('notice');

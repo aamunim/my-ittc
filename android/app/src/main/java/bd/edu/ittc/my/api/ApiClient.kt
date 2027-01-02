@@ -194,6 +194,8 @@ class ApiClient(
     private suspend inline fun <reified T> call(builder: Request.Builder, token: String?, by: OkHttpClient = http): T {
         if (token != null) builder.header("Authorization", "Bearer $token")
         builder.header("Accept", "application/json")
+        // This app can cover the fee amounts: the server leaves the totals out while the office asks for it.
+        builder.header("X-Covers-Fees", "1")
         val (status, text) = withContext(Dispatchers.IO) {
             try {
                 by.newCall(builder.build()).execute().use { it.code to it.body.string() }

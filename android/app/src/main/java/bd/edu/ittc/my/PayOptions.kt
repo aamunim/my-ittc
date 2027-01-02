@@ -1,6 +1,7 @@
 package bd.edu.ittc.my
 
 import bd.edu.ittc.my.util.say
+import bd.edu.ittc.my.api.Exam
 import bd.edu.ittc.my.api.Fees
 import bd.edu.ittc.my.util.latinDigits
 import bd.edu.ittc.my.util.shortDate
@@ -23,8 +24,11 @@ data class PayOption(
 /** The least the server takes online at once (amount_too_small in docs/app-api.md). */
 const val MIN_ONLINE = 10.0
 
-/** The choices, from the fees' due_now (docs/app-api.md): what the API will accept. */
-fun payOptions(fees: Fees): List<PayOption> {
+/**
+ * The choices, from the fees' due_now (docs/app-api.md): what the API will accept. Covered fees have only
+ * what is to be paid now there: the fee of the [exam] they came to pay for is added.
+ */
+fun payOptions(fees: Fees, exam: Exam? = null): List<PayOption> {
     val payable = fees.totals.payable
     if (payable <= 0) return emptyList()
     val byId = fees.installments.associateBy { it.id }
@@ -39,7 +43,14 @@ fun payOptions(fees: Fees): List<PayOption> {
     }.toMutableList()
     val onlyOneSame = list.size == 1 && kotlin.math.abs(list[0].amount!! - payable) < 0.005
     if (!onlyOneSame) list += PayOption(say("All due now"), say("Everything due now"), payable)
-    if (fees.online.partialAllowed && payable > MIN_ONLINE) list += PayOption(say("Another amount"), say("Tk 10 to {0}", taka(payable)), null, other = true)
+    if (fees.hideFees && exam?.installmentId != null && exam.feeLeft > 0 && list.none { it.installmentId == exam.installmentId }) {
+        list += PayOption(say("Exam fee"), exam.name, exam.feeLeft, exam.installmentId)
+    }
+    if (fees.online.partialAllowed && fees.hideFees) {
+        list += PayOption(say("Another amount"), say("Tk 10 or more"), null, other = true)
+    } else if (fees.online.partialAllowed && payable > MIN_ONLINE) {
+        list += PayOption(say("Another amount"), say("Tk 10 to {0}", taka(payable)), null, other = true)
+    }
     return list
 }
 

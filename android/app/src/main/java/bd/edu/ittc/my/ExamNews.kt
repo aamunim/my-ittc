@@ -23,10 +23,10 @@ fun steps(e: Exam): Pair<Int, Int> {
     return list.count { it } to list.size
 }
 
-/** One line of where the card stands. */
-fun standing(e: Exam): String = when (e.state) {
+/** One line of where the card stands; [hide]: without the amount. */
+fun standing(e: Exam, hide: Boolean): String = when (e.state) {
     "open" -> say("Your admit card is open")
-    "fee", "dues" -> say("Admit card locked: {0} to pay", taka(toPay(e)))
+    "fee", "dues" -> if (hide) say("Admit card locked: a fee is not paid yet") else say("Admit card locked: {0} to pay", taka(toPay(e)))
     "photo" -> say("Admit card locked: a photo is needed")
     "waiting" -> say("Admit card") + ": " + say("Opens on {0}", shortDate(e.opensOn))
     "inactive" -> say("You are not studying now. Please contact the office.")
@@ -47,14 +47,14 @@ fun payFor(e: Exam, options: List<PayOption>): Pair<Int, String> {
     return options.indexOfFirst { e.feeLeft > 0 && it.installmentId == e.installmentId }.coerceAtLeast(0) to ""
 }
 
-/** To tell once each: they may sit and what to pay, that the card waits for them on its day, and that it is open. */
-fun examNews(e: Exam, today: String?): DueNews? {
+/** To tell once each: they may sit and what to pay, that the card waits for them on its day, and that it is open. [hide]: without the amount. */
+fun examNews(e: Exam, today: String?, hide: Boolean): DueNews? {
     if (today == null || e.startsOn < today) return null
     val starts = say("{0} starts on {1}.", e.name, shortDate(e.startsOn))
     return when (e.state) {
         "open" -> DueNews("open", say("Your admit card is open"), "$starts " + say("Save or print it before the exam."), null)
         "fee", "dues", "photo" -> {
-            val how = if (e.state == "photo") say("Give your photo to the office to open your admit card.") else say("Pay {0} to open your admit card.", taka(toPay(e)))
+            val how = if (e.state == "photo") say("Give your photo to the office to open your admit card.") else if (hide) say("Pay your fee to open your admit card.") else say("Pay {0} to open your admit card.", taka(toPay(e)))
             if (e.opensOn <= today) DueNews("late", say("Your admit card is still locked"), "$starts $how", null) else DueNews("asked", say("You may sit in {0}", e.name), "$starts $how", null)
         }
         else -> null

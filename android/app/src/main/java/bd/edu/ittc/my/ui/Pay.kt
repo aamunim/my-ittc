@@ -74,7 +74,12 @@ import kotlinx.coroutines.launch
 fun PayScreen(s: Screen.Pay, vm: AppViewModel) {
     BackHandler(enabled = !s.busy, onBack = vm::closePay)
     val c = MaterialTheme.colorScheme
-    val options = payOptions(s.fees)
+    if (s.fees.hideFees) {
+        PrivateScreen()
+        val cover = rememberCover(open = s.open)
+        if (!cover.shown) return CoveredPage(say("Pay online"), vm::closePay, cover, vm, s.home)
+    }
+    val options = payOptions(s.fees, s.exam)
     val amount = vm.chosenAmount(s)
     val percent = s.fees.online.chargePercent
     val charge = amount?.let { gatewayCharge(it, percent) } ?: 0.0
@@ -171,6 +176,7 @@ private fun Line(label: String, value: String, bold: Boolean = false, muted: Boo
 @Composable
 fun PayResultScreen(s: Screen.PayResult, vm: AppViewModel) {
     BackHandler(onBack = vm::closeResult)
+    if (s.home.fees?.hideFees != false) PrivateScreen()
     val c = MaterialTheme.colorScheme
     val p = s.payment
     val snack = remember { SnackbarHostState() }
@@ -290,6 +296,11 @@ private fun Ticket(p: Payment?) {
 @Composable
 fun ReceiptsScreen(s: Screen.ReceiptList, vm: AppViewModel) {
     BackHandler(onBack = vm::closeReceipts)
+    if (s.home.fees?.hideFees != false) {
+        PrivateScreen()
+        val cover = rememberCover()
+        if (!cover.shown) return CoveredPage(say("Receipts"), vm::closeReceipts, cover, vm, s.home)
+    }
     val c = MaterialTheme.colorScheme
     val snack = remember { SnackbarHostState() }
     val saver = rememberReceiptSaver(snack)

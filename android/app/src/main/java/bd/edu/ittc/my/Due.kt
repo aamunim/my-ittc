@@ -37,6 +37,7 @@ fun lateFeeNote(fees: Fees, installmentId: String): String? {
     val fee = fees.lateFees.firstOrNull { it.installmentId == installmentId } ?: return null
     val from = date(fee.from) ?: return null
     if (fee.amount <= 0) return null
+    if (fees.hideFees) return if (from.isAfter(today)) say("Pay by {0} to avoid a late fee", shortDate(from.minusDays(1).toString())) else say("A late fee will be added")
     return if (from.isAfter(today)) {
         say("Pay by {0} to avoid a {1} late fee", shortDate(from.minusDays(1).toString()), taka(fee.amount))
     } else {
@@ -44,16 +45,20 @@ fun lateFeeNote(fees: Fees, installmentId: String): String? {
     }
 }
 
+/** Something is left of it. By its status: covered fees come without the amounts. */
+fun Installment.owing(): Boolean = status != "paid"
+
 /** The installments still owing, the earliest due first (those with no date last). */
 private fun owing(fees: Fees): List<Installment> =
-    fees.installments.filter { it.balance > 0 }.sortedWith(compareBy(nullsLast()) { date(it.dueOn) })
+    fees.installments.filter { it.owing() }.sortedWith(compareBy(nullsLast()) { date(it.dueOn) })
 
-/** The most pressing thing about the fees: overdue, due now, the next one coming, or all paid. */
+/** The most pressing thing about the fees: overdue, due now, the next one coming, or all paid. No amount while they are covered. */
 fun dueAlert(fees: Fees): DueAlert? {
     val today = date(fees.today)
     val overdue = fees.installments.filter { it.status == "overdue" }
     val next = owing(fees).firstOrNull()
     val nextDue = date(next?.dueOn)
+    val hide = fees.hideFees
     return when {
         overdue.size == 1 -> {
             val i = overdue[0]
@@ -62,7 +67,7 @@ fun dueAlert(fees: Fees): DueAlert? {
                 Tone.Bad,
                 "!",
                 say("{0} is overdue", i.label),
-                listOfNotNull(taka(i.balance), if (today != null && due != null) countdown(today, due) else say("due {0}", shortDate(i.dueOn)))
+                listOfNotNull(taka(i.balance).takeIf { !hide }, if (today != null && due != null) countdown(today, due) else say("due {0}", shortDate(i.dueOn)))
                     .joinToString(" · "),
                 lateFeeNote(fees, i.id),
             )
@@ -71,24 +76,25 @@ fun dueAlert(fees: Fees): DueAlert? {
             Tone.Bad,
             "!",
             say("{0} installments are overdue", overdue.size),
-            say("{0} overdue", taka(overdue.sumOf { it.balance })),
+            if (hide) say("Overdue since {0}", shortDate(overdue.mapNotNull { it.dueOn }.minOrNull())) else say("{0} overdue", taka(overdue.sumOf { it.balance })),
             overdue.firstNotNullOfOrNull { lateFeeNote(fees, it.id) },
         )
-        fees.totals.payable > 0 -> DueAlert(
+        // Covered, one that is still to come is told as the next below.
+        fees.totals.payable > 0 && !(hide && today != null && nextDue?.isAfter(today) == true) -> DueAlert(
             Tone.Warn,
             "৳",
-            say("{0} is due now", taka(fees.totals.payable)),
-            if (next != null && today != null && nextDue != null) "${next.label} · ${countdown(today, nextDue)}" else say("Tap to see your installments"),
+            say("{0} is due now", if (hide) next?.label ?: say("Your fee") else taka(fees.totals.payable)),
+            if (next != null && today != null && nextDue != null) listOfNotNull(next.label.takeIf { !hide }, countdown(today, nextDue)).joinToString(" · ") else say("Tap to see your installments"),
             next?.let { lateFeeNote(fees, it.id) },
         )
         next != null && today != null && nextDue != null -> DueAlert(
             Tone.Info,
             "⏳",
             say("Next: {0}", next.label),
-            "${taka(next.balance)} · ${countdown(today, nextDue)} (${shortDate(next.dueOn)})",
+            listOfNotNull(taka(next.balance).takeIf { !hide }, "${countdown(today, nextDue)} (${shortDate(next.dueOn)})").joinToString(" · "),
             lateFeeNote(fees, next.id),
         )
-        fees.totals.balance <= 0 && fees.installments.isNotEmpty() -> DueAlert(Tone.Good, "✓", say("All fees are paid"), say("Thank you!"))
+        (if (hide) next == null else fees.totals.balance <= 0) && fees.installments.isNotEmpty() -> DueAlert(Tone.Good, "✓", say("All fees are paid"), say("Thank you!"))
         else -> null
     }
 }
@@ -100,7 +106,7 @@ data class DueNews(val key: String, val title: String, val text: String, val lat
 fun dueNews(fees: Fees): DueNews? {
     val today = date(fees.today) ?: return null
     val alert = dueAlert(fees) ?: return null
-    val overdue = fees.installments.filter { it.status == "overdue" && it.balance > 0 }
+    val overdue = fees.installments.filter { it.status == "overdue" }
     val key = if (overdue.isNotEmpty()) {
         val oldest = overdue.mapNotNull { date(it.dueOn) }.minOrNull() ?: today
         "late:${overdue.map { it.id }.sorted().joinToString(",")}:${ChronoUnit.DAYS.between(oldest, today) / 7}"
@@ -134,11 +140,11 @@ fun pillars(fees: Fees): List<Pillar> {
             mark = marks[n],
             month = shortDate(i.dueOn).split(' ').getOrNull(1).orEmpty(),
             kind = when {
-                i.balance <= 0 -> PillarKind.Paid
+                !i.owing() -> PillarKind.Paid
                 i.status == "overdue" || i.id in now -> PillarKind.Now
                 else -> PillarKind.Later
             },
-            part = if (i.balance <= 0 || net <= 0) 1f else ((net - i.balance) / net).toFloat().coerceIn(0f, 1f),
+            part = if (!i.owing()) 1f else if (fees.hideFees) 0f else if (net <= 0) 1f else ((net - i.balance) / net).toFloat().coerceIn(0f, 1f),
         )
     }
 }

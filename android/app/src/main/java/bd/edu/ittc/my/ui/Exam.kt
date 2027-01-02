@@ -108,7 +108,7 @@ internal fun ExamTiles(s: Screen.Home, onOpen: (String) -> Unit) {
                     repeat(all) { Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (it < done) Color.White else Color.White.copy(alpha = 0.3f))) }
                 }
             }
-            Text(standing(e), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)
+            Text(standing(e, s.fees?.hideFees != false), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)
         }
     }
 }
@@ -130,12 +130,13 @@ fun ExamPage(s: Screen.Home, vm: AppViewModel) {
             Text(e.name, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 29.sp, color = c.onBackground, modifier = Modifier.semantics { heading() })
             Text(listOf(say("Starts {0}", shortDate(e.startsOn)), count).joinToString(" · "), fontSize = 15.sp, color = c.onSurfaceVariant)
         }
-        Steps(e, s.fees?.today ?: LocalDate.now(ZoneId.of("Asia/Dhaka")).toString())
+        val hide = s.fees?.hideFees != false
+        Steps(e, hide, s.fees?.today ?: LocalDate.now(ZoneId.of("Asia/Dhaka")).toString())
         if (e.allowed && e.maySit && e.feeLeft + e.duesLeft > 0) Tip(say("The college has given you special permission. What is left must still be paid."), mark = "i")
         val need = toPay(e)
         val online = s.fees?.let { it.online.enabled && !s.stale && payOptions(it).isNotEmpty() } == true
         if (e.state == "open") MainButton(say("See my admit card"), { vm.showPage(Page.ExamCard) })
-        if (need > 0 && online) MainButton(say("Pay {0}", taka(need)), { vm.openPay(e) })
+        if (need > 0 && online) MainButton(if (hide) say("Pay now") else say("Pay {0}", taka(need)), { vm.openPay(e) })
         if (e.routineUrl != null) OpenRow(AppIcons.Calendar, say("Exam routine"), say("From the notice")) { vm.openLink(e.routineUrl) }
         when {
             need > 0 -> Hint(if (online) say("You can also pay at the college counter. The card opens by itself right after.") else say("Please pay at the college counter. The card opens by itself right after."))
@@ -177,7 +178,7 @@ private fun OpenRow(icon: ImageVector, title: String, sub: String, onOpen: () ->
 
 /** What the card needs, one under the other: done, missing, or still to come. */
 @Composable
-private fun Steps(e: Exam, today: String) {
+private fun Steps(e: Exam, hide: Boolean, today: String) {
     val came = e.attendance?.let { say("Attendance {0}%", digits("${it.roundToInt()}")) }
     if (!e.maySit) {
         StepRow(Step.Missing, say("You may not sit in this exam"), listOfNotNull(came, say("Please talk to the office.")).joinToString(" · "), last = true)
@@ -189,7 +190,7 @@ private fun Steps(e: Exam, today: String) {
         add(Triple(Step.Done, say("You may sit"), came ?: say("The college allowed it")))
         if (e.fee > 0) {
             val paid = e.feeLeft <= 0
-            add(Triple(if (e.needFee) of(paid) else if (paid) Step.Done else Step.Later, say("Exam fee"), if (paid) say("{0} paid", taka(e.fee)) else if (e.feeDueOn == null) taka(e.feeLeft) else say("{0}, pay by {1}", taka(e.feeLeft), shortDate(e.feeDueOn))))
+            add(Triple(if (e.needFee) of(paid) else if (paid) Step.Done else Step.Later, say("Exam fee"), if (hide) (if (paid) say("Paid") else if (e.feeDueOn == null) say("Not paid yet") else say("Pay by {0}", shortDate(e.feeDueOn))) else if (paid) say("{0} paid", taka(e.fee)) else if (e.feeDueOn == null) taka(e.feeLeft) else say("{0}, pay by {1}", taka(e.feeLeft), shortDate(e.feeDueOn))))
         }
         if (e.needDues) {
             val since = e.duesSince
@@ -198,6 +199,9 @@ private fun Steps(e: Exam, today: String) {
                     of(e.duesLeft <= 0), say("Older dues"),
                     when {
                         e.duesLeft <= 0 -> say("Nothing due")
+                        hide && since == null -> say("Not paid yet")
+                        hide && since.orEmpty() < today -> say("Overdue since {0}", shortDate(since))
+                        hide -> say("Due {0}", shortDate(since))
                         since == null -> taka(e.duesLeft)
                         since < today -> say("{0} due since {1}", taka(e.duesLeft), shortDate(since))
                         else -> say("{0}, due {1}", taka(e.duesLeft), shortDate(since))

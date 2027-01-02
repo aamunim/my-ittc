@@ -288,3 +288,35 @@ export function readHook(raw: Record<string, unknown> | null): { phone: string; 
 }
 
 export const otpMessage = (otp: string) => `MY ITTC লগইন কোড: ${otp}। কাউকে বলবেন না। ৫ মিনিট পর্যন্ত চলবে।`;
+
+// The fee amounts are covered (Settings → The students' app). An app that knows how says so with this header,
+// and is not even sent what it must not show; to any other the answer stays as it always was.
+export const COVERS = "x-covers-fees";
+
+const list = (v: unknown) => (Array.isArray(v) ? v as Record<string, unknown>[] : []);
+
+/** The fees without a total: of the instalments only which are paid, and to pay only the one(s) due by today, or the next. */
+export function coverFees(fees: Record<string, unknown>): Record<string, unknown> {
+  if (fees.hide_fees !== true) return fees;
+  const today = String(fees.today ?? "");
+  // The earliest first, as the database gives them: these are always the first ones, which pay_start takes together.
+  const now = list(fees.due_now).filter((d, i) => i === 0 || (typeof d.due_on === "string" && d.due_on <= today));
+  const payable = Number((fees.totals as { payable?: unknown } | null)?.payable ?? 0);
+  const sum = Math.round(now.reduce((n, d) => n + Number(d.due), 0) * 100) / 100;
+  return {
+    ...fees,
+    totals: { payable: Math.min(sum, payable) },
+    installments: list(fees.installments).map((i) => ({ id: i.id, label: i.label, due_on: i.due_on, status: i.status })),
+    due_now: now,
+  };
+}
+
+/** The statement without a total: what was paid and given back, and nothing of what was charged. */
+export function coverStatement(statement: Record<string, unknown>): Record<string, unknown> {
+  if (statement.hide_fees !== true) return statement;
+  return {
+    hide_fees: true,
+    totals: null,
+    lines: list(statement.lines).filter((l) => l.kind === "payment" || l.kind === "refund").map(({ balance: _, ...l }) => l),
+  };
+}

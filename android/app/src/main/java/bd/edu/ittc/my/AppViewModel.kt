@@ -215,6 +215,10 @@ sealed interface Screen {
         val fees: Fees,
         val choice: Int = 0,
         val other: String = "",
+        /** The exam they came to pay for. */
+        val exam: Exam? = null,
+        /** The phone's lock was opened just before, for the amount on the fees page. */
+        val open: Boolean = false,
         val busy: Boolean = false,
         val error: String? = null,
     ) : Screen
@@ -1339,6 +1343,15 @@ class AppViewModel(
         }
     }
 
+    /** On a phone with no lock, the app's own password opens the amounts. Null: it is right; else why not. */
+    suspend fun checkPassword(roll: String, password: String): String? = try {
+        // The session this makes is not needed: it ends at once.
+        api.logout(api.passwordLogin(roll, password).session.accessToken)
+        null
+    } catch (e: ApiException) {
+        e.message ?: say("It could not be checked. Please try again.")
+    }
+
     /** From the menu: change one's password (only for a password sign-in; the API says if not). */
     fun changePasswordFromMenu() {
         val home = _screen.value as? Screen.Home ?: return
@@ -1706,19 +1719,19 @@ class AppViewModel(
 
     // Paying online.
 
-    fun openPay() {
+    fun openPay(open: Boolean = false) {
         val home = _screen.value as? Screen.Home ?: return
         val fees = home.fees ?: return
         // Never pay against the kept copy.
         if (home.stale) return
         if (payOptions(fees).isEmpty()) return
-        _screen.value = Screen.Pay(home = home.copy(notice = null), fees = fees)
+        _screen.value = Screen.Pay(home = home.copy(notice = null), fees = fees, open = open)
     }
 
     /** What is left for an exam's card, chosen already on the pay screen. */
     fun openPay(exam: Exam) {
         openPay()
-        _screen.update { if (it is Screen.Pay) payFor(exam, payOptions(it.fees)).let { (n, other) -> it.copy(choice = n, other = other) } else it }
+        _screen.update { if (it is Screen.Pay) payFor(exam, payOptions(it.fees, exam)).let { (n, other) -> it.copy(choice = n, other = other, exam = exam) } else it }
     }
 
     fun onPayChoice(index: Int) = _screen.update { if (it is Screen.Pay) it.copy(choice = index, error = null) else it }
@@ -1727,17 +1740,17 @@ class AppViewModel(
 
     /** The amount the current choice pays, or null while "another amount" is not a valid one. */
     fun chosenAmount(s: Screen.Pay): Double? {
-        val option = payOptions(s.fees).getOrNull(s.choice) ?: return null
-        return if (option.other) readAmount(s.other, s.fees.totals.payable) else option.amount
+        val option = payOptions(s.fees, s.exam).getOrNull(s.choice) ?: return null
+        return if (option.other) readAmount(s.other, if (s.fees.hideFees) Double.MAX_VALUE else s.fees.totals.payable) else option.amount
     }
 
     fun startPay() {
         val s = _screen.value as? Screen.Pay ?: return
         if (s.busy) return
-        val option = payOptions(s.fees).getOrNull(s.choice) ?: return
+        val option = payOptions(s.fees, s.exam).getOrNull(s.choice) ?: return
         val amount = chosenAmount(s)
         if (amount == null) {
-            _screen.value = s.copy(error = say("Enter an amount from Tk 10 to {0}.", bd.edu.ittc.my.util.taka(s.fees.totals.payable)))
+            _screen.value = s.copy(error = if (s.fees.hideFees) say("Enter an amount of Tk 10 or more.") else say("Enter an amount from Tk 10 to {0}.", bd.edu.ittc.my.util.taka(s.fees.totals.payable)))
             return
         }
         _screen.value = s.copy(busy = true, error = null)

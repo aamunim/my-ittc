@@ -52,6 +52,9 @@
 // and the routes that need one check it through the database.
 import { phonesOf, push, readAccount } from "../_shared/push.ts";
 import {
+  coverFees,
+  COVERS,
+  coverStatement,
   API_VERSION,
   ERRORS,
   bearer,
@@ -699,7 +702,7 @@ const isRecord = (v: unknown) => v !== null && typeof v === "object" && !Array.i
 // Everything the app shows on opening, asked of the database side by side. Each call is made with
 // the student's token, as on the single routes. The profile and card are a head start: without
 // them the app still opens.
-async function home(e: Env, token: string, wanted: string | null): Promise<Response> {
+async function home(e: Env, token: string, wanted: string | null, covers: boolean): Promise<Response> {
   const [conf, mine] = await Promise.all([config(e), myStudents(e, token)]);
   if ("fail" in mine) return mine.fail;
   if (!conf) return fail("unavailable");
@@ -720,7 +723,7 @@ async function home(e: Env, token: string, wanted: string | null): Promise<Respo
     config: conf,
     students: mine.students,
     student_id: id,
-    fees: fees.data,
+    fees: covers ? coverFees(fees.data as Record<string, unknown>) : fees.data,
     profile: "data" in profile && isRecord(profile.data) ? profile.data : null,
     card: "data" in card && isRecord(card.data) ? card.data : null,
     helplines: "data" in help && Array.isArray(help.data) ? help.data : null,
@@ -846,7 +849,11 @@ async function idRoutes(e: Env, req: Request, route: NonNullable<ReturnType<type
     if ("fail" in r) return r.fail;
   }
   const isObject = r.data !== null && typeof r.data === "object" && !Array.isArray(r.data);
-  if (route.part === "fees" || route.part === "statement") return isObject ? ok(r.data) : fail("unavailable");
+  if (route.part === "fees" || route.part === "statement") {
+    if (!isRecord(r.data)) return fail("unavailable");
+    const all = r.data as Record<string, unknown>;
+    return ok(!req.headers.has(COVERS) ? all : route.part === "fees" ? coverFees(all) : coverStatement(all));
+  }
   if (route.part === "profile") return isObject ? ok({ profile: r.data }) : fail("unavailable");
   if (route.part === "id-card") return isObject ? ok({ card: r.data }) : fail("unavailable");
   return Array.isArray(r.data) ? ok({ [route.part]: r.data }) : fail("unavailable");
@@ -878,7 +885,7 @@ Deno.serve(async (req) => {
     if (route === "/v1/home") {
       if (method !== "GET") return fail("method_not_allowed");
       const token = bearer(req.headers.get("Authorization"));
-      return token ? await home(e, token, new URL(req.url).searchParams.get("student")) : fail("unauthorized");
+      return token ? await home(e, token, new URL(req.url).searchParams.get("student"), req.headers.has(COVERS)) : fail("unauthorized");
     }
     if (route === "/v1/helplines") {
       if (method !== "GET") return fail("method_not_allowed");

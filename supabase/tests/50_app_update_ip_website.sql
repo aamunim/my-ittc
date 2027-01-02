@@ -17,6 +17,19 @@ select tests.logout();
 select tests.eq((public.app_config() ->> 'min_version')::integer, 1571, 'the app is told');
 update public.app_settings set app_min_version = 1 where id;
 
+-- The fee amounts covered in the app: on from the start, turned off and on by a super admin only, and told
+-- with the fees and the statement.
+select tests.eq((select app_hide_fees from public.app_settings), true, 'covered from the start');
+select tests.login('00000000-0000-0000-0000-0000000000a2');
+update public.app_settings set app_hide_fees = false where id;
+select tests.logout();
+select tests.eq((select app_hide_fees from public.app_settings), true, 'others do not turn it off');
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+update public.app_settings set app_hide_fees = false where id;
+select tests.logout();
+select tests.eq((select app_hide_fees from public.app_settings), false, 'a super admin does');
+update public.app_settings set app_hide_fees = true where id;
+
 select tests.login('00000000-0000-0000-0000-0000000000a1');
 select public.add_allowed_ip('203.0.113.77/32', 'Website test');
 select public.set_ip_lock_website(true);

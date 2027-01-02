@@ -97,6 +97,25 @@ class Learn
         app(Site::class)->save("learn_$key", $value);
     }
 
+    /** What a trainee owes late, in words: without the amount while MY ITTC covers the fee amounts (its Settings → The students' app). */
+    public static function lateText(Student $me): string
+    {
+        $days = ['days' => Local::digits($me->lateDays())];
+
+        return self::raw('hide_fees') === '1' ? __('Your fee is :days days overdue', $days) : __(':amount is :days days overdue', ['amount' => Local::money($me->overdue)] + $days);
+    }
+
+    /** Why the LMS is closed to them. */
+    public static function lockText(Student $me): string
+    {
+        return self::raw('hide_fees') === '1' ? __('Your fee is overdue. It opens by itself about a minute after you pay.') : __(':amount is overdue. It opens by itself about a minute after you pay.', ['amount' => Local::money($me->overdue)]);
+    }
+
+    public static function payText(Student $me): string
+    {
+        return self::raw('hide_fees') === '1' ? __('Pay now') : __('Pay :amount', ['amount' => Local::money($me->overdue)]);
+    }
+
     /** The one signed in to the LMS: set by EnsureLearner. */
     public static function me(): Student|Teacher|null
     {

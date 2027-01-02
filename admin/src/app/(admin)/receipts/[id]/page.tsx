@@ -102,6 +102,7 @@ export default async function ReceiptPage({
     items,
     former,
     oldLeft,
+    rule,
   ] = await Promise.all([
     supabase
       .from("ledger_entries")
@@ -156,11 +157,12 @@ export default async function ReceiptPage({
     supabase.from("receipt_items").select("line, name_bn, amount").eq("receipt_id", r.id).order("line"),
     supabase.from("former_students").select("roll, course, session").eq("student_id", r.student_id).maybeSingle(),
     supabase.rpc("former_due_left", { p_student_id: r.student_id }),
+    supabase.from("app_settings").select("app_hide_fees").single(),
   ]);
   const template = toTemplate(design.data?.config);
   const templateName = design.data?.receipt_templates?.name ?? null;
   const templateVersion = design.data?.version ?? null;
-  for (const x of [lines, balance, people, refunds, original, paper, replaced, replacedBy, prints, items, former, oldLeft])
+  for (const x of [lines, balance, people, refunds, original, paper, replaced, replacedBy, prints, items, former, oldLeft, rule])
     if (x.error) throw new Error(x.error.message);
   const who = new Map((people.data ?? []).map((p) => [p.user_id, p.full_name]));
   const receiverName = r.received_by ? (who.get(r.received_by) ?? null) : null;
@@ -298,7 +300,8 @@ export default async function ReceiptPage({
                   method: PRINTED_METHOD_NAMES[r.method],
                   reference: r.reference,
                   note: r.note,
-                  balance: purpose === "fee" ? Number(balance.data?.balance ?? 0) : null,
+                  // Not on paper while the amounts are covered: whoever sees it would learn what is left.
+                  balance: purpose === "fee" && !rule.data?.app_hide_fees ? Number(balance.data?.balance ?? 0) : null,
                   old_due_left: purpose === "old_due" ? oldDueLeft : null,
                   receiver: receiverName ?? (r.received_by ? "—" : "অনলাইন"),
                   external_receipt_no: r.external_receipt_no,

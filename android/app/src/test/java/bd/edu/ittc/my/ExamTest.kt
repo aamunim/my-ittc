@@ -6,6 +6,7 @@ import bd.edu.ittc.my.receipt.admitFileName
 import bd.edu.ittc.my.receipt.cardNumber
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -37,13 +38,15 @@ class ExamTest {
     }
 
     @Test fun eachNewsHasItsOwnKey() {
-        assertEquals("asked", examNews(one, "2027-05-01")?.key)
-        assertEquals("late", examNews(one, "2027-05-05")?.key)
-        assertEquals("open", examNews(one.copy(state = "open"), "2027-05-10")?.key)
-        assertNull(examNews(one.copy(state = "open"), "2027-05-11"))
-        assertNull(examNews(one.copy(state = "waiting"), "2027-05-01"))
-        assertNull(examNews(one.copy(state = "not_allowed", maySit = false), "2027-05-01"))
-        assertNull(examNews(one, null))
+        assertEquals("asked", examNews(one, "2027-05-01", false)?.key)
+        assertEquals("late", examNews(one, "2027-05-05", false)?.key)
+        assertEquals("open", examNews(one.copy(state = "open"), "2027-05-10", false)?.key)
+        assertNull(examNews(one.copy(state = "open"), "2027-05-11", false))
+        assertNull(examNews(one.copy(state = "waiting"), "2027-05-01", false))
+        assertNull(examNews(one.copy(state = "not_allowed", maySit = false), "2027-05-01", false))
+        assertNull(examNews(one, null, false))
+        // Covered: no amount in the notice nor on the card.
+        assertFalse(listOf(examNews(one, "2027-05-01", true)!!.text, standing(one, true)).any { "Tk" in it })
     }
 
     @Test fun theServersAnswerIsRead() {

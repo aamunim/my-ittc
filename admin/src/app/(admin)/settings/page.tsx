@@ -21,7 +21,7 @@ import { createClient } from "@/lib/supabase/server";
 import { supabaseEnv } from "@/lib/env";
 import { type GatewayStatus, GatewayForm } from "./gateway-form";
 import { GeneralForm } from "./general-form";
-import { AppLoginForm, AppVersionForm } from "./app-form";
+import { AppFeesForm, AppLoginForm, AppVersionForm } from "./app-form";
 import { HelplineSettings } from "./helpline-form";
 import { AttendanceSettings } from "./attendance-form";
 import type { AttendanceStatus } from "@/lib/attendance";
@@ -143,7 +143,7 @@ export default async function SettingsPage({
       .from("receipt_series")
       .select("id, prefix, yearly_reset, start_no, start_year, note, started_at, started_by, closed_at, closed_by"),
     supabase.rpc("receipt_series_overview"),
-    supabase.from("app_settings").select("app_password_login, app_otp_with_password, app_min_version").single(),
+    supabase.from("app_settings").select("app_password_login, app_otp_with_password, app_min_version, app_hide_fees").single(),
     supabase.rpc("app_login_overview"),
     supabase.from("app_helplines").select("id, title, name, phone, sort_order, active").order("sort_order").order("title"),
     supabase.rpc("staff_attendance_status"),
@@ -420,6 +420,9 @@ export default async function SettingsPage({
               </Card>
               <Card className="p-5">
                 <AppLoginForm passwordOn={app.app_password_login} otpWithPassword={app.app_otp_with_password} />
+              </Card>
+              <Card className="p-5">
+                <AppFeesForm hidden={app.app_hide_fees} />
               </Card>
               <Card className="p-5">
                 <AppVersionForm version={app.app_min_version} />

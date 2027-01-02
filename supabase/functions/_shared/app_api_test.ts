@@ -1,6 +1,8 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   bearer,
+  coverFees,
+  coverStatement,
   dbError,
   e164,
   ERRORS,
@@ -195,4 +197,40 @@ Deno.test("the student /v1/home answers for", () => {
 Deno.test("only a no of Supabase Auth ends a sign-in, not a bad moment of it", () => {
   for (const status of [429, 500, 502, 503, 504]) assertEquals(refused(status, "unauthorized"), "unavailable");
   for (const status of [400, 401, 403, 404]) assertEquals(refused(status, "unauthorized"), "unauthorized");
+});
+
+Deno.test("covered fees leave without a total, and only what is to be paid now", () => {
+  const inst = (id: string, due_on: string, status: string) => ({ id, label: id, due_on, charged: 3000, discounted: 0, paid: 0, balance: 3000, status });
+  const due = (id: string, due_on: string, sum = 3000) => ({ id, label: id, due_on, due: sum });
+  const fees = {
+    hide_fees: true,
+    today: "2027-02-05",
+    totals: { charged: 12000, discounted: 500, paid: 2000, balance: 10000, payable: 10000 },
+    installments: [inst("a", "2027-01-05", "overdue"), inst("b", "2027-02-05", "due"), inst("c", "2027-03-05", "due"), inst("d", "2027-04-05", "due")],
+    due_now: [due("a", "2027-01-05", 1000), due("b", "2027-02-05"), due("c", "2027-03-05"), due("d", "2027-04-05")],
+    late_fees: [],
+  };
+  const covered = coverFees(fees);
+  assertEquals(covered.totals, { payable: 4000 });
+  assertEquals((covered.due_now as { id: string }[]).map((d) => d.id), ["a", "b"]);
+  assertEquals((covered.installments as unknown[])[2], { id: "c", label: "c", due_on: "2027-03-05", status: "due" });
+  // Nothing due yet: the next one alone.
+  const next = coverFees({ ...fees, today: "2027-01-01" });
+  assertEquals([next.totals, (next.due_now as unknown[]).length], [{ payable: 1000 }, 1]);
+  // All paid, and never more than the whole.
+  assertEquals(coverFees({ ...fees, due_now: [], totals: { payable: 0 } }).totals, { payable: 0 });
+  assertEquals(coverFees({ ...fees, totals: { payable: 3500 } }).totals, { payable: 3500 });
+  // The rule off: as it always was.
+  const open = { ...fees, hide_fees: false };
+  assertEquals(coverFees(open), open);
+});
+
+Deno.test("a covered statement tells only what was paid", () => {
+  const line = (kind: string) => ({ date: "2027-01-05", kind, debit: 0, credit: 2000, balance: 10000 });
+  const s = { hide_fees: true, totals: { charged: 12000 }, lines: [line("charge"), line("discount"), line("payment"), line("late_fee"), line("refund")] };
+  const covered = coverStatement(s);
+  assertEquals(covered.totals, null);
+  assertEquals((covered.lines as { kind: string }[]).map((l) => l.kind), ["payment", "refund"]);
+  assert(!("balance" in (covered.lines as object[])[0]));
+  assertEquals(coverStatement({ ...s, hide_fees: false }).lines, s.lines);
 });
