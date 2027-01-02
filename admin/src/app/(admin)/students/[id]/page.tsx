@@ -704,6 +704,7 @@ export default async function StudentPage({ params, searchParams }: PageProps<"/
                   studentId={s.id}
                   studentCode={s.student_code}
                   studentName={s.full_name}
+                  phone={s.phone}
                   login={(appLogin.data as AppLogin | null) ?? null}
                   passwordOn={settings.data?.app_password_login ?? false}
                   canEdit={can(staff.role, "editStudents") && live}
