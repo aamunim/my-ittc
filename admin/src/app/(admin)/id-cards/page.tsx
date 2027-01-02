@@ -163,7 +163,7 @@ export default async function IdCardsPage({ searchParams }: PageProps<"/id-cards
 
       {cards.length > 0 ? (
         // A key of its own for each list: who was unticked in the last one is not kept.
-        <CardDesk key={`${course}|${batch}|${student}|${ids.join()}`} cards={cards} design={design} institution={institution} signature={signature} back={one(params.sides) ? one(params.sides) === "both" : design.show.back} />
+        <CardDesk key={`${course}|${batch}|${student}|${ids.join()}`} cards={cards} design={design} institution={institution} signature={signature} back={one(params.sides) ? one(params.sides) !== "front" : design.show.back} />
       ) : null}
     </>
   );

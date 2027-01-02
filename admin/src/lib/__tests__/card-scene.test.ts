@@ -108,7 +108,7 @@ describe("the files", () => {
     const { PDFDocument } = await import("pdf-lib");
     expect(fontsIn([front, back])).toEqual(["Roboto-Medium", "Roboto-Bold"]);
     expect(sourcesIn([front, back])).toEqual([PNG]);
-    const bytes = await artboards([front, back], 3, fonts(["Roboto-Medium", "Roboto-Bold"]), pictures);
+    const bytes = await artboards([[front], [back]], 3, fonts(["Roboto-Medium", "Roboto-Bold"]), pictures);
     expect(new TextDecoder("latin1").decode(bytes)).toMatch(/\/BaseFont \/Roboto-Bold/);
     const doc = await PDFDocument.load(bytes);
     expect(doc.getPageCount()).toBe(2);
@@ -116,20 +116,24 @@ describe("the files", () => {
     expect(trim.width).toBeCloseTo((CARD_W * 72) / 25.4);
     expect(trim.height).toBeCloseTo((CARD_H * 72) / 25.4);
     expect(doc.getPage(0).getWidth()).toBeCloseTo(((CARD_W + 14) * 72) / 25.4);
+    // Both sides of a card on one artboard.
+    const pair = await PDFDocument.load(await artboards([[front, back]], 0, fonts(["Roboto-Medium", "Roboto-Bold"]), pictures));
+    expect(pair.getPageCount()).toBe(1);
+    expect(pair.getPage(0).getWidth()).toBeCloseTo(((2 * CARD_W + 6) * 72) / 25.4);
   });
 
   it("writes Bangla too", async () => {
     const s = frontScene(design, { ...student, name: "ছাত্রের নাম" }, null);
     expect(fontsIn([s])).toContain("HindSiliguri-Bold");
-    expect((await artboards([s], 0, fonts(FONTS), new Map())).length).toBeGreaterThan(1000);
+    expect((await artboards([[s]], 0, fonts(FONTS), new Map())).length).toBeGreaterThan(1000);
   });
 
   it("puts nine on an A4 page, and the backs on their own", async () => {
     const { PDFDocument } = await import("pdf-lib");
     const f = fonts(["Roboto-Medium", "Roboto-Bold"]);
     const ten = Array.from({ length: 10 }, () => ({ front: frontScene(design, student, null), back: backScene(design, student, inst) }));
-    expect((await PDFDocument.load(await a4(ten, f, new Map()))).getPageCount()).toBe(4);
-    expect((await PDFDocument.load(await a4(ten.map((c) => ({ ...c, back: null })), f, new Map()))).getPageCount()).toBe(2);
+    for (const [sides, pages] of [["duplex", 4], ["front", 2], ["together", 4]] as const)
+      expect((await PDFDocument.load(await a4(ten, sides, f, new Map()))).getPageCount(), sides).toBe(pages);
   });
 
   it("makes an SVG that stands alone, its layers named", () => {
