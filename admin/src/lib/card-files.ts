@@ -101,30 +101,60 @@ async function pen(fonts: FontBytes, pictures: Pictures) {
   return { doc, card, line };
 }
 
+/** On the sheet with all cards: how many students to a row, and the space after a front and after a student. */
+const ROW = 10;
+const SPACE = { side: 6, student: 14 } as const;
+
 /**
- * An artboard to each list of cards, side by side on it: a front and its back, or one side alone. Saved as .ai,
- * Illustrator opens it with each page as an artboard. (It asks which, and takes the first if nobody chooses: so a
- * card's two sides belong on one.)
+ * Cards on one single page, each student's sides next to each other and apart from the rest. Saved as .ai, Illustrator
+ * opens it with everything on it ready to change. Never more pages than one: a file of many it may open
+ * as links ("Import PDF Pages as Links"), where a whole page is one locked picture.
  */
-export async function artboards(boards: Layer[][][], bleed: number, fonts: FontBytes, pictures: Pictures): Promise<Uint8Array> {
+export async function artboard(students: Layer[][][], bleed: number, fonts: FontBytes, pictures: Pictures): Promise<Uint8Array> {
   const p = await pen(fonts, pictures);
   const e = fileEdge(bleed);
+  const sides = Math.max(...students.map((s) => s.length));
   const w = CARD_W + 2 * e;
-  // The marks already stand apart; without them leave a gap.
-  const apart = bleed ? 0 : 2 * GAP;
-  for (const cards of boards) {
-    const page = p.doc.addPage([(cards.length * (w + apart) - apart) * PT, (CARD_H + 2 * e) * PT]);
+  const stepX = sides * w + (sides - 1) * SPACE.side + SPACE.student;
+  const stepY = CARD_H + 2 * e + SPACE.student;
+  const cols = Math.min(ROW, students.length);
+  const page = p.doc.addPage([(cols * stepX - SPACE.student) * PT, (Math.ceil(students.length / ROW) * stepY - SPACE.student) * PT]);
+  students.forEach((cards, n) =>
     cards.forEach((s, i) => {
-      const x = i * (w + apart) + e;
-      p.card(page, s, x, e);
-      if (bleed) for (const m of cutMarks(bleed)) p.line(page, m, x, e);
-    });
-    if (bleed && cards.length === 1) {
-      page.setTrimBox(e * PT, e * PT, CARD_W * PT, CARD_H * PT);
-      page.setBleedBox((e - bleed) * PT, (e - bleed) * PT, (CARD_W + 2 * bleed) * PT, (CARD_H + 2 * bleed) * PT);
-    }
+      const x = (n % ROW) * stepX + i * (w + SPACE.side) + e;
+      const y = Math.floor(n / ROW) * stepY + e;
+      p.card(page, s, x, y);
+      if (bleed) for (const m of cutMarks(bleed)) p.line(page, m, x, y);
+    }),
+  );
+  if (bleed && students.length === 1 && sides === 1) {
+    page.setTrimBox(e * PT, e * PT, CARD_W * PT, CARD_H * PT);
+    page.setBleedBox((e - bleed) * PT, (e - bleed) * PT, (CARD_W + 2 * bleed) * PT, (CARD_H + 2 * bleed) * PT);
   }
   return p.doc.save({ useObjectStreams: false });
+}
+
+/** The .ai files for these students: a file for each side of each card, and one with all of them. */
+export async function illustratorFiles(
+  students: { code: string; scenes: Layer[][] }[],
+  bleed: number,
+  fonts: FontBytes,
+  pictures: Pictures,
+  done: (n: number) => void = () => {},
+): Promise<Record<string, Uint8Array>> {
+  const files: Record<string, Uint8Array> = {};
+  if (students.length > 1) files["all-cards.ai"] = await artboard(students.map((s) => s.scenes), bleed, fonts, pictures);
+  for (const [n, s] of students.entries()) {
+    for (const [i, scene] of s.scenes.entries()) {
+      const used = new Set<string>(fontsIn([scene]));
+      const pics = sourcesIn([scene]).flatMap((src) => (pictures.has(src) ? [[src, pictures.get(src)!] as const] : []));
+      files[`one-by-one/${s.code}-${i ? "back" : "front"}.ai`] = await artboard([[scene]], bleed, Object.fromEntries(Object.entries(fonts).filter(([f]) => used.has(f))), new Map(pics));
+    }
+    done(n + 1);
+    // Let the page draw how far it is.
+    await new Promise((r) => setTimeout(r));
+  }
+  return files;
 }
 
 /** A4 pages to print, as the panel prints them. */
@@ -169,12 +199,16 @@ export const fileName = (code: string) => code.replace(/[^\w.-]+/g, "_") || "car
 
 const readMe = () => say(
   `1. Install the fonts in the "fonts" folder first.
-2. Open the card in Adobe Illustrator. For cards.ai choose "All" pages: each card is an artboard.
-3. The text, photo, colour bands and signature are separate and can be changed.
+2. AI: all-cards.ai has every card in one file; "one-by-one" has a file for each side of each card. Open them with File > Open, not Place.
+3. SVG: a file for each side of each card.
+4. Every text, the photo, the colour bands and the signature are separate and can be changed.
+   If a whole side is chosen at once: Object > Ungroup, or Object > Clipping Mask > Release.
 `,
   `১. আগে "fonts" ফোল্ডারের ফন্টগুলো ইনস্টল করুন।
-২. Adobe Illustrator-এ কার্ড খুলুন। cards.ai খুললে "All" বাছুন, প্রতিটা আলাদা আর্টবোর্ডে আসবে।
-৩. লেখা, ছবি, রঙের পট্টি আর সই আলাদা আলাদা, সব বদলানো যায়।
+২. AI: all-cards.ai ফাইলে সব কার্ড একসাথে; "one-by-one" ফোল্ডারে প্রতি কার্ডের সামনে আর পেছনের আলাদা ফাইল। File > Open দিয়ে খুলবেন, Place দিয়ে নয়।
+৩. SVG: প্রতি কার্ডের সামনে আর পেছনের আলাদা ফাইল।
+৪. প্রতিটা লেখা, ছবি, রঙের পট্টি আর সই আলাদা আলাদা, সব বদলানো যায়।
+   একসাথে পুরো দিকটা বাছা হয়ে গেলে: Object > Ungroup, বা Object > Clipping Mask > Release।
 `,
 );
 

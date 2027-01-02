@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { type CardStudent, IdCardBack, IdCardFront, sceneStudent } from "@/components/id-card-view";
 import { Notice, btn } from "@/components/ui";
-import { type FontBytes, type Pictures, a4, artboards, bundle, fileName, fontsIn, sourcesIn, svgFile } from "@/lib/card-files";
+import { type FontBytes, type Pictures, a4, bundle, fileName, fontsIn, illustratorFiles, sourcesIn, svgFile } from "@/lib/card-files";
 import { PHOTO_BOX, backScene, frontScene } from "@/lib/card-scene";
 import { bnNumber } from "@/lib/format";
 import { type IdCardDesign, SIDES, type SheetPage, type Sides, cardSize, sheets } from "@/lib/id-card";
@@ -72,15 +72,14 @@ const kindText = (k: Kind, sides: Sides): [string, string] =>
   k === "ai"
     ? [
         "Illustrator (.ai)",
-        sides === "together"
-          ? say("All in one file. Each student has an artboard, front and back side by side", "সবগুলো এক ফাইলে। প্রতি ছাত্রের একটা আর্টবোর্ড, সামনে আর পেছনে পাশাপাশি")
-          : sides === "duplex"
-            ? say("All in one file. Front and back are artboards of their own, so choose “All” when opening", "সবগুলো এক ফাইলে। সামনে আর পেছনে আলাদা আর্টবোর্ডে, তাই খোলার সময় “All” বাছুন")
-            : say("All in one file, each card an artboard of its own", "সবগুলো এক ফাইলে, প্রতি কার্ড আলাদা আর্টবোর্ডে"),
+        say(
+          `One file with all the cards, and a file for each ${sides === "front" ? "card" : "side of each card"}. Every part can be changed`,
+          `সব কার্ডের একটা ফাইল, সাথে প্রতি কার্ডের ${sides === "front" ? "আলাদা ফাইল" : "সামনে আর পেছনের আলাদা ফাইল"}। ভেতরের সব কিছু বদলানো যায়`,
+        ),
       ]
     : k === "svg"
       ? ["SVG", say(`${sides === "front" ? "A file" : "Two files, front and back,"} for each card, named by the Student ID. The easiest to change in Illustrator`, `প্রতি কার্ডের ${sides === "front" ? "আলাদা ফাইল" : "দুটো ফাইল (front আর back)"}, নাম Student ID দিয়ে। Illustrator-এ বদলানো সবচেয়ে সহজ`)]
-      : ["PDF", say("A4 pages, ready to print", "A4 পাতায় সাজানো, ছাপার জন্য তৈরি")];
+      : ["PDF", say("A4 pages, ready to print. Not for changing in Illustrator", "A4 পাতায় সাজানো, শুধু ছাপার জন্য। Illustrator-এ বদলাতে AI বা SVG নিন")];
 
 async function bytesOf(url: string): Promise<Blob> {
   // no-store: the copy the browser kept for the screen may not be given to a script.
@@ -117,10 +116,12 @@ function Download({ cards, design, institution, signature, sides }: { cards: Des
   const [kind, setKind] = useState<Kind>("ai");
   const [bleed, setBleed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(0);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
 
   async function make() {
     setBusy(true);
+    setDone(0);
     setNote(null);
     try {
       const b = bleed && kind !== "pdf" ? 3 : 0;
@@ -136,8 +137,8 @@ function Download({ cards, design, institution, signature, sides }: { cards: Des
       const name = all.length === 1 ? `id-card-${all[0].code}` : `id-cards-${all.length}`;
       if (kind === "pdf") save(await a4(all, sides, fonts, pics), `${name}.pdf`, "application/pdf");
       else {
-        const files: Record<string, Uint8Array> = {};
-        if (kind === "ai") files["cards.ai"] = await artboards(sides === "together" ? all.map((c) => [c.front, c.back]) : scenes.map((s) => [s]), b, fonts, pics);
+        let files: Record<string, Uint8Array> = {};
+        if (kind === "ai") files = await illustratorFiles(all.map((c) => ({ code: c.code, scenes: sides === "front" ? [c.front] : [c.front, c.back] })), b, fonts, pics, setDone);
         else
           for (const c of all) {
             files[`${c.code}-front.svg`] = new TextEncoder().encode(svgFile(c.front, b, pics));
@@ -176,7 +177,7 @@ function Download({ cards, design, institution, signature, sides }: { cards: Des
         {say("For a press: 3 mm extra colour around it, and cutting marks", "প্রেসের জন্য: চারপাশে ৩ মিমি বাড়তি রং আর কাটার দাগ")}
       </label>
       <button type="button" className={`${btn.primary} self-start`} disabled={busy || !cards.length} onClick={make}>
-        {busy ? say("Making the file…", "ফাইল তৈরি হচ্ছে…") : say(`Download ${bnNumber(cards.length)} ${plural(bnNumber(cards.length), "card", "cards")}`, `${bnNumber(cards.length)}টা কার্ড নামান`)}
+        {busy ? `${say("Making the file…", "ফাইল তৈরি হচ্ছে…")}${done ? ` ${bnNumber(done)}/${bnNumber(cards.length)}` : ""}` : say(`Download ${bnNumber(cards.length)} ${plural(bnNumber(cards.length), "card", "cards")}`, `${bnNumber(cards.length)}টা কার্ড নামান`)}
       </button>
       <div role="status">{note ? <Notice tone={note.bad ? "bad" : "ok"}>{note.text}</Notice> : null}</div>
     </section>

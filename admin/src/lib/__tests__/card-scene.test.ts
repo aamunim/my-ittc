@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import QRCode from "qrcode";
 import { describe, expect, it } from "vitest";
-import { type FontBytes, FONTS, a4, artboards, bundle, fileName, fontsIn, sourcesIn, svgFile } from "@/lib/card-files";
+import { type FontBytes, FONTS, a4, artboard, bundle, fileName, fontsIn, illustratorFiles, sourcesIn, svgFile } from "@/lib/card-files";
 import { CARD_H, CARD_W, type Layer, type SceneStudent, backScene, bloodText, fitSize, frontScene, qrShape, sceneSvg, textWidth, wrapText } from "@/lib/card-scene";
 import { CARD_PRESETS, DEFAULT_COLLEGE, DEFAULT_DESIGN, applyCardLook, checkDesign, courseLine, toDesign } from "@/lib/id-card";
 import { DEFAULT_INSTITUTION } from "@/lib/institution";
@@ -104,28 +104,39 @@ describe("the files", () => {
   const front = frontScene(design, student, PNG, 3);
   const back = backScene(design, student, inst, 3);
 
-  it("has a page for each side, with real text and the press's boxes", async () => {
+  it("is one page with real text, and the press's boxes for a single side", async () => {
     const { PDFDocument } = await import("pdf-lib");
     expect(fontsIn([front, back])).toEqual(["Roboto-Medium", "Roboto-Bold"]);
     expect(sourcesIn([front, back])).toEqual([PNG]);
-    const bytes = await artboards([[front], [back]], 3, fonts(["Roboto-Medium", "Roboto-Bold"]), pictures);
+    const two = fonts(["Roboto-Medium", "Roboto-Bold"]);
+    const bytes = await artboard([[front]], 3, two, pictures);
     expect(new TextDecoder("latin1").decode(bytes)).toMatch(/\/BaseFont \/Roboto-Bold/);
     const doc = await PDFDocument.load(bytes);
-    expect(doc.getPageCount()).toBe(2);
     const trim = doc.getPage(0).getTrimBox();
     expect(trim.width).toBeCloseTo((CARD_W * 72) / 25.4);
     expect(trim.height).toBeCloseTo((CARD_H * 72) / 25.4);
     expect(doc.getPage(0).getWidth()).toBeCloseTo(((CARD_W + 14) * 72) / 25.4);
-    // Both sides of a card on one artboard.
-    const pair = await PDFDocument.load(await artboards([[front, back]], 0, fonts(["Roboto-Medium", "Roboto-Bold"]), pictures));
-    expect(pair.getPageCount()).toBe(1);
-    expect(pair.getPage(0).getWidth()).toBeCloseTo(((2 * CARD_W + 6) * 72) / 25.4);
+  });
+
+  // Illustrator opens a file of many pages as links, which cannot be changed; and no page may pass 14400 points.
+  it("never makes an .ai of more pages than one, nor one too big", async () => {
+    const { PDFDocument } = await import("pdf-lib");
+    const plain = [frontScene(design, student, null, 3), backScene(design, student, inst, 3)];
+    const two = fonts(["Roboto-Medium", "Roboto-Bold"]);
+    const all = await PDFDocument.load(await artboard(Array.from({ length: 270 }, () => plain), 3, two, new Map()));
+    expect(all.getPageCount()).toBe(1);
+    expect(all.getPage(0).getWidth()).toBeLessThan(14400);
+    expect(all.getPage(0).getHeight()).toBeLessThan(14400);
+    const files = await illustratorFiles([1, 2].map((n) => ({ code: `2700${n}`, scenes: [front, back] })), 3, two, pictures);
+    expect(Object.keys(files)).toEqual(["all-cards.ai", "one-by-one/27001-front.ai", "one-by-one/27001-back.ai", "one-by-one/27002-front.ai", "one-by-one/27002-back.ai"]);
+    for (const f of Object.values(files)) expect((await PDFDocument.load(f)).getPageCount()).toBe(1);
+    expect(Object.keys(await illustratorFiles([{ code: "1", scenes: [front] }], 0, two, pictures))).toEqual(["one-by-one/1-front.ai"]);
   });
 
   it("writes Bangla too", async () => {
     const s = frontScene(design, { ...student, name: "ছাত্রের নাম" }, null);
     expect(fontsIn([s])).toContain("HindSiliguri-Bold");
-    expect((await artboards([[s]], 0, fonts(FONTS), new Map())).length).toBeGreaterThan(1000);
+    expect((await artboard([[s]], 0, fonts(FONTS), new Map())).length).toBeGreaterThan(1000);
   });
 
   it("puts nine on an A4 page, and the backs on their own", async () => {
