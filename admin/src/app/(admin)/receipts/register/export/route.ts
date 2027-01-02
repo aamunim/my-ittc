@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { requireStaff } from "@/lib/auth";
-import { METHOD_NAMES } from "@/lib/labels";
+import { METHOD_NAMES, purposeName } from "@/lib/labels";
 import { formatReceiptNo } from "@/lib/receipt-series";
 import { csvField } from "@/lib/student-list";
 import { createClient } from "@/lib/supabase/server";
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
   for (let from = 0; ; from += CHUNK) {
     const { data, error } = await supabase
       .from("receipts")
-      .select("id, receipt_no, serial_no, kind, amount, method, received_at, received_by, cancelled_at, cancel_reason, replaces_id, students(student_code, full_name)")
+      .select("id, receipt_no, serial_no, kind, purpose, amount, method, received_at, received_by, cancelled_at, cancel_reason, replaces_id, students(student_code, full_name)")
       .eq("series_id", series)
       .eq("serial_year", year)
       .order("serial_no")
@@ -55,6 +55,7 @@ export async function GET(request: NextRequest) {
       r.students?.student_code ?? "",
       r.students?.full_name ?? "",
       r.kind === "refund" ? say("Refund", "ফেরত") : say("Paid", "জমা"),
+      purposeName(r.purpose),
       METHOD_NAMES[r.method],
       Number(r.amount),
       r.received_by ? (names.get(r.received_by) ?? "") : say("Online", "অনলাইন"),
@@ -64,10 +65,10 @@ export async function GET(request: NextRequest) {
     ],
   }));
   for (const g of gaps.data ?? [])
-    lines.push({ at: g.from_no, cells: [g.from_no === g.to_no ? fmt(g.from_no) : `${fmt(g.from_no)} – ${fmt(g.to_no)}`, "", "", "", "", "", null, "", say("No number", "নম্বর নেই"), "", ""] });
+    lines.push({ at: g.from_no, cells: [g.from_no === g.to_no ? fmt(g.from_no) : `${fmt(g.from_no)} – ${fmt(g.to_no)}`, "", "", "", "", "", "", null, "", say("No number", "নম্বর নেই"), "", ""] });
   lines.sort((a, b) => a.at - b.at);
 
-  const head = [say("Receipt no.", "রসিদ নং"), say("Date and time", "তারিখ ও সময়"), "Student ID", say("Name", "নাম"), say("Type", "ধরন"), say("Method", "পদ্ধতি"), say("Amount", "টাকা"), say("Taken by", "নিয়েছেন"), say("Status", "অবস্থা"), say("Reason for cancelling", "বাতিলের কারণ"), say("Correction", "সংশোধন")];
+  const head = [say("Receipt no.", "রসিদ নং"), say("Date and time", "তারিখ ও সময়"), "Student ID", say("Name", "নাম"), say("Type", "ধরন"), say("For what", "কিসের টাকা"), say("Method", "পদ্ধতি"), say("Amount", "টাকা"), say("Taken by", "নিয়েছেন"), say("Status", "অবস্থা"), say("Reason for cancelling", "বাতিলের কারণ"), say("Correction", "সংশোধন")];
   const body = [head, ...lines.map((l) => l.cells)].map((c) => c.map(csvField).join(","));
   return new Response(`\uFEFF${body.join("\r\n")}\r\n`, {
     headers: {

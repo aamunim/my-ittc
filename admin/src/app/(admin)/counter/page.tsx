@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Icon } from "@/components/icons";
+import { SuccessNotice } from "@/components/toast";
 import { Notice, btn } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
 import { tallyByMethod } from "@/lib/counter";
 import { bnDate, bnNumber, bnTime, taka, todayDhaka } from "@/lib/format";
-import { METHOD_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
+import { METHOD_NAMES, STUDENT_STATUS_NAMES, purposeName } from "@/lib/labels";
+import { type PriceApproval, formerDetails } from "@/lib/other-pay";
 import { photoLinks } from "@/lib/photo";
 import { CAN, can } from "@/lib/roles";
 import { studentSearchFilter } from "@/lib/search";
@@ -15,6 +17,9 @@ import { say } from "@/lib/say";
 import { takePayment } from "./actions";
 import { CounterDesk } from "./counter-desk";
 import { CounterKeys } from "./counter-keys";
+import { FormerForm, OldDueForm } from "./former-forms";
+import { saveOldDue, takeOldDue, takeServices } from "./other-actions";
+import { OldDueDesk, ServiceDesk } from "./other-desk";
 
 export function generateMetadata(): Metadata {
   return { title: say("Counter mode", "কাউন্টার মোড") };
@@ -27,24 +32,40 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const card = "rounded-[20px] border border-line bg-card";
 
+const DONE: Record<string, string> = {
+  get asked() {
+    return say("Sent for approval. Once it is approved, take the money here.", "অনুমোদনে পাঠানো হয়েছে। অনুমোদন হলে এখান থেকেই টাকা নিন।");
+  },
+  get former() {
+    return say("The former student is saved. Now take the money.", "পুরোনো ছাত্র সেভ হয়েছে। এবার টাকা নিন।");
+  },
+  get due() {
+    return say("The earlier dues are written.", "পূর্বের বকেয়া লেখা হয়েছে।");
+  },
+};
+
 export default async function CounterPage({ searchParams }: PageProps<"/counter">) {
   const staff = await requireRole(CAN.takePayment);
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 60) : "";
   const id = typeof sp.id === "string" && UUID.test(sp.id) ? sp.id : null;
   const first = typeof sp.first === "string" && UUID.test(sp.first) ? sp.first : null;
+  const service = sp.for === "service";
+  const done = typeof sp.done === "string" && Object.hasOwn(DONE, sp.done) ? DONE[sp.done] : null;
+  const addOld = !id && sp.new === "old";
   const supabase = await createClient();
 
   // A search with exactly one match (a scanned code, a phone number) opens that student.
-  let matches: { id: string; student_code: string; full_name: string; phone: string | null; status: string }[] = [];
-  if (!id && q) {
+  let matches: { id: string; student_code: string; full_name: string; phone: string | null; status: string; former: boolean }[] = [];
+  if (!id && !addOld && q) {
     const filter = studentSearchFilter(q);
     if (filter) {
       const { data, error } = await supabase
         .from("students")
-        .select("id, student_code, full_name, phone, status")
+        .select("id, student_code, full_name, phone, status, former")
         .or(filter)
-        .neq("status", "archived")
+        // Former students are archived for every list but this one.
+        .or("status.neq.archived,former.is.true")
         .order("student_code")
         .limit(20);
       if (error) throw new Error(error.message);
@@ -168,12 +189,27 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
         </div>
 
         {id ? (
-          <StudentDesk id={id} first={first} canDiscount={can(staff.role, "approve")} />
+          <StudentDesk id={id} first={first} canDiscount={can(staff.role, "approve")} service={service} done={done} superAdmin={staff.role === "super_admin"} canSetServices={can(staff.role, "editFees")} />
+        ) : addOld ? (
+          <section className={`${card} p-5 xl:col-span-2 xl:[grid-area:head]`}>
+            <h2 className="text-lg font-bold">{say("A former student", "পুরোনো ছাত্র")}</h2>
+            <p className="mb-4 text-[14px] text-muted">
+              {say("For somebody who left before MY ITTC and is not in the database. They are saved once and found by their mobile number next time. They are not counted among the students, and get no SMS and no sign-in.", "যিনি MY ITTC-র আগেই পড়া শেষ করেছেন, ডাটাবেসে নেই। একবার সেভ করলে পরে মোবাইল নম্বর দিয়েই পাওয়া যাবে। ছাত্রসংখ্যা, বকেয়ার তালিকা, SMS বা লগইন কোথাও তিনি আসবেন না।")}
+            </p>
+            <FormerForm phone={/^[০-৯0-9+ -]+$/.test(q) ? q : ""} name={/[০-৯0-9]/.test(q) ? "" : q} requestId={crypto.randomUUID()} />
+          </section>
         ) : (
           <div className="xl:col-span-2 xl:[grid-area:head]">
             {q ? (
               matches.length === 0 ? (
-                <Notice tone="warn">{say(`Nobody found for “${q}”.`, `“${q}” দিয়ে কাউকে পাওয়া যায়নি।`)}</Notice>
+                <div className="flex flex-col items-start gap-3">
+                  <div className="w-full">
+                    <Notice tone="warn">{say(`Nobody found for “${q}”.`, `“${q}” দিয়ে কাউকে পাওয়া যায়নি।`)}</Notice>
+                  </div>
+                  <Link href={`/counter?new=old&q=${encodeURIComponent(q)}`} className={btn.secondary}>
+                    {say("+ Add as a former student", "+ পুরোনো ছাত্র হিসেবে যোগ করুন")}
+                  </Link>
+                </div>
               ) : (
                 <div className={`${card} p-2`}>
                   <ul>
@@ -188,7 +224,7 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
                               {m.phone ? ` · ${m.phone}` : ""}
                             </span>
                           </span>
-                          <span className="text-[13px] text-muted">{STUDENT_STATUS_NAMES[m.status as keyof typeof STUDENT_STATUS_NAMES] ?? m.status}</span>
+                          <span className="text-[13px] text-muted">{m.former ? say("Former student", "পুরোনো ছাত্র") : (STUDENT_STATUS_NAMES[m.status as keyof typeof STUDENT_STATUS_NAMES] ?? m.status)}</span>
                         </Link>
                       </li>
                     ))}
@@ -203,6 +239,9 @@ export default async function CounterPage({ searchParams }: PageProps<"/counter"
                 </span>
                 <p className="mt-3 text-lg font-semibold">{say("Scan the student's ID card", "স্টুডেন্টের আইডি কার্ড স্ক্যান করুন")}</p>
                 <p className="text-sm text-muted">{say("Or type a name, code or phone number in the box above and press Enter.", "অথবা উপরের ঘরে নাম, কোড বা ফোন নম্বর লিখে Enter চাপুন।")}</p>
+                <Link href="/counter?new=old" className={`${btn.secondary} mt-5`}>
+                  {say("A former student who is not in the database", "পুরোনো ছাত্র, ডাটাবেসে নেই")}
+                </Link>
               </div>
             )}
           </div>
@@ -221,12 +260,28 @@ function Kbd({ k, children }: { k: string; children: React.ReactNode }) {
   );
 }
 
-async function StudentDesk({ id, first, canDiscount }: { id: string; first: string | null; canDiscount: boolean }) {
+async function StudentDesk({
+  id,
+  first,
+  canDiscount,
+  service,
+  done,
+  superAdmin,
+  canSetServices,
+}: {
+  id: string;
+  first: string | null;
+  canDiscount: boolean;
+  service: boolean;
+  done: string | null;
+  superAdmin: boolean;
+  canSetServices: boolean;
+}) {
   const supabase = await createClient();
-  const [student, balance, installments, receipts, settings] = await Promise.all([
+  const [student, balance, installments, receipts, settings, former, oldLeft, services, prices] = await Promise.all([
     supabase
       .from("students")
-      .select("id, student_code, full_name, phone, status, photo_path, courses(name), batches(name)")
+      .select("id, student_code, full_name, phone, status, former, photo_path, courses(name), batches(name)")
       .eq("id", id)
       .maybeSingle(),
     supabase.from("student_balances").select("charged, discounted, paid, refunded, balance").eq("student_id", id).maybeSingle(),
@@ -239,13 +294,17 @@ async function StudentDesk({ id, first, canDiscount }: { id: string; first: stri
       .order("seq"),
     supabase
       .from("receipts")
-      .select("id, receipt_no, kind, amount, method, received_at, cancelled_at")
+      .select("id, receipt_no, kind, purpose, amount, method, received_at, cancelled_at")
       .eq("student_id", id)
       .order("received_at", { ascending: false })
       .limit(3),
     supabase.from("app_settings").select("online_payment_enabled").maybeSingle(),
+    supabase.from("former_students").select("roll, course, session, due_total, due_source, due_by, due_at").eq("student_id", id).maybeSingle(),
+    supabase.rpc("former_due_left", { p_student_id: id }),
+    supabase.from("services").select("id, name_bn, name_en, price").eq("active", true).order("sort_order").order("name_bn"),
+    supabase.rpc("open_price_approvals", { p_student_id: id }),
   ]);
-  for (const r of [student, balance, installments, receipts, settings]) if (r.error) throw new Error(r.error.message);
+  for (const r of [student, balance, installments, receipts, settings, former, oldLeft, services, prices]) if (r.error) throw new Error(r.error.message);
   const s = student.data;
   if (!s)
     return (
@@ -263,11 +322,21 @@ async function StudentDesk({ id, first, canDiscount }: { id: string; first: stri
   const overdue = due.filter((i) => i.status === "overdue").reduce((t, i) => t + Number(i.balance), 0);
   const last = (receipts.data ?? []).find((r) => r.kind === "payment" && !r.cancelled_at);
   const photo = s.photo_path ? ((await photoLinks(supabase, [s.photo_path])).get(s.photo_path) ?? null) : null;
-  const archived = s.status === "archived";
+  const archived = s.status === "archived" && !s.former;
+  const f = former.data;
+  const left = Number(oldLeft.data ?? 0);
+  const other = service || (s.former && f?.due_total != null && left <= 0);
+  const writer = f?.due_by ? (await supabase.from("staff").select("full_name").eq("user_id", f.due_by).maybeSingle()).data?.full_name : null;
+  const tab = "rounded-xl px-4 py-2 text-[14.5px] font-semibold whitespace-nowrap aria-[current=page]:bg-nav aria-[current=page]:text-white";
 
   return (
     <>
       <section aria-label={say("Student", "স্টুডেন্ট")} className={`${card} p-4.5 xl:[grid-area:head]`}>
+        {done ? (
+          <div className="mb-3">
+            <SuccessNotice>{done}</SuccessNotice>
+          </div>
+        ) : null}
         <div className="flex items-center gap-4">
           {photo ? (
             // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link
@@ -279,17 +348,22 @@ async function StudentDesk({ id, first, canDiscount }: { id: string; first: stri
           )}
           <div className="min-w-0">
             <h2 className="text-[21px] leading-tight font-bold">
-              <Link href={`/students/${s.id}`} className="hover:text-accent">
-                {s.full_name}
-              </Link>{" "}
+              {s.former ? (
+                s.full_name
+              ) : (
+                <Link href={`/students/${s.id}`} className="hover:text-accent">
+                  {s.full_name}
+                </Link>
+              )}{" "}
               <span className="font-mono text-[15px] font-normal whitespace-nowrap text-muted">{s.student_code}</span>
             </h2>
             <p className="text-muted">
-              {s.courses?.name ?? say("No course", "কোর্স নেই")}
+              {s.former ? formerDetails(f, say("Roll", "রোল")) || say("Former student", "পুরোনো ছাত্র") : (s.courses?.name ?? say("No course", "কোর্স নেই"))}
               {s.batches?.name ? ` › ${s.batches.name}` : ""}
               {s.phone ? ` · ${s.phone}` : ""}
             </p>
             <div className="mt-1.5 flex flex-wrap gap-1.5 text-[12px]">
+              {s.former ? <span className="rounded-full border border-line bg-page px-2.5">{say("Former student", "পুরোনো ছাত্র")}</span> : null}
               {archived ? <span className="rounded-full border border-bad/30 bg-bad-soft px-2.5 text-bad">{say("Archived", "আর্কাইভ")}</span> : null}
               {overdue > 0 ? <span className="rounded-full border border-warn-line bg-warn-soft px-2.5 text-warn">{say(`⚠ Overdue ${taka(overdue)}`, `⚠ মেয়াদ পার ${taka(overdue)}`)}</span> : null}
               {Number(b?.discounted ?? 0) > 0 ? <span className="rounded-full border border-line bg-page px-2.5">{say(`Discount ${taka(b?.discounted)}`, `ডিসকাউন্ট ${taka(b?.discounted)}`)}</span> : null}
@@ -301,29 +375,68 @@ async function StudentDesk({ id, first, canDiscount }: { id: string; first: stri
             </div>
           </div>
         </div>
-        <div className="mt-3.5 grid grid-cols-3 gap-2.5">
-          <div className="rounded-xl bg-page px-3 py-2">
-            <div className="text-[12.5px] text-muted">{say("Total fee", "মোট ফি")}</div>
-            <div className="text-lg font-bold">{taka(Number(b?.charged ?? 0) - Number(b?.discounted ?? 0))}</div>
+        {s.former ? (
+          f?.due_total != null ? (
+            <div className="mt-3.5 grid grid-cols-3 gap-2.5">
+              <div className="rounded-xl bg-page px-3 py-2">
+                <div className="text-[12.5px] text-muted">{say("Earlier dues", "পূর্বের বকেয়া")}</div>
+                <div className="text-lg font-bold">{taka(f.due_total)}</div>
+              </div>
+              <div className="rounded-xl bg-page px-3 py-2">
+                <div className="text-[12.5px] text-muted">{say("Paid of it", "তার মধ্যে জমা")}</div>
+                <div className="text-lg font-bold">{taka(Number(f.due_total) - left)}</div>
+              </div>
+              <div className={`rounded-xl px-3 py-2 ${left > 0 ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok"}`}>
+                <div className="text-[12.5px]">{say("Still due", "এখনো বাকি")}</div>
+                <div className="text-lg font-bold">{taka(left)}</div>
+              </div>
+            </div>
+          ) : null
+        ) : (
+          <div className="mt-3.5 grid grid-cols-3 gap-2.5">
+            <div className="rounded-xl bg-page px-3 py-2">
+              <div className="text-[12.5px] text-muted">{say("Total fee", "মোট ফি")}</div>
+              <div className="text-lg font-bold">{taka(Number(b?.charged ?? 0) - Number(b?.discounted ?? 0))}</div>
+            </div>
+            <div className="rounded-xl bg-page px-3 py-2">
+              <div className="text-[12.5px] text-muted">{say("Paid", "জমা")}</div>
+              <div className="text-lg font-bold">{taka(Number(b?.paid ?? 0) - Number(b?.refunded ?? 0))}</div>
+            </div>
+            <div className={`rounded-xl px-3 py-2 ${total > 0 ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok"}`}>
+              <div className="text-[12.5px]">{say("Due", "বাকি")}</div>
+              <div className="text-lg font-bold">{taka(total)}</div>
+            </div>
           </div>
-          <div className="rounded-xl bg-page px-3 py-2">
-            <div className="text-[12.5px] text-muted">{say("Paid", "জমা")}</div>
-            <div className="text-lg font-bold">{taka(Number(b?.paid ?? 0) - Number(b?.refunded ?? 0))}</div>
-          </div>
-          <div className={`rounded-xl px-3 py-2 ${total > 0 ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok"}`}>
-            <div className="text-[12.5px]">{say("Due", "বাকি")}</div>
-            <div className="text-lg font-bold">{taka(total)}</div>
-          </div>
-        </div>
+        )}
         {(receipts.data ?? []).length > 0 ? (
           <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[12.5px]">
             <span className="text-muted">{say("Last receipt:", "শেষ রসিদ:")}</span>
             {(receipts.data ?? []).map((r) => (
               <Link key={r.id} href={`/receipts/${r.id}`} className={`rounded-lg bg-page px-2 py-0.5 hover:text-accent ${r.cancelled_at ? "line-through opacity-60" : ""}`}>
                 {r.receipt_no} · {taka(r.amount)} · {r.kind === "refund" ? say("Refund", "রিফান্ড") : METHOD_NAMES[r.method]}
+                {r.purpose === "fee" ? "" : ` · ${purposeName(r.purpose)}`}
               </Link>
             ))}
           </div>
+        ) : null}
+        {archived ? null : (
+          <nav aria-label={say("What the money is for", "কিসের টাকা")} className="mt-3.5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl border border-line bg-page p-1">
+            <Link href={`/counter?id=${s.id}`} aria-current={other ? undefined : "page"} className={tab}>
+              {s.former ? say("Earlier dues", "পূর্বের বকেয়া") : say("Course fee", "কোর্স ফি")}
+            </Link>
+            <Link href={`/counter?id=${s.id}&for=service`} aria-current={other ? "page" : undefined} className={tab}>
+              {say("Other payment", "অন্যান্য পেমেন্ট")}
+            </Link>
+          </nav>
+        )}
+        {other && !s.former && total > 0 ? (
+          <p className="mt-3 rounded-xl bg-warn-soft px-3 py-2 text-[13.5px] text-warn">
+            {overdue > 0 ? say(`Course fees of ${taka(overdue)} are overdue. `, `কোর্স ফি-র ${taka(overdue)} মেয়াদ পেরিয়েছে। `) : say(`Course fees of ${taka(total)} are due. `, `কোর্স ফি-র ${taka(total)} বাকি আছে। `)}
+            {say("What you take here does not go to that. ", "এখানে নেওয়া টাকা সেখানে যাবে না। ")}
+            <Link href={`/counter?id=${s.id}`} className="font-semibold underline">
+              {say("Take the course fee →", "কোর্স ফি নিন →")}
+            </Link>
+          </p>
         ) : null}
       </section>
 
@@ -331,6 +444,48 @@ async function StudentDesk({ id, first, canDiscount }: { id: string; first: stri
         <div className="xl:[grid-area:inst]">
           <Notice tone="warn">{say("Money cannot be taken from an archived student.", "আর্কাইভ করা স্টুডেন্টের টাকা নেওয়া যায় না।")}</Notice>
         </div>
+      ) : other ? (
+        <ServiceDesk
+          action={takeServices.bind(null, s.id)}
+          services={(services.data ?? []).map((x) => ({ id: x.id, name: say(x.name_en, x.name_bn), price: Number(x.price) }))}
+          approvals={prices.data as unknown as PriceApproval[]}
+          requestId={crypto.randomUUID()}
+          superAdmin={superAdmin}
+          canSetServices={canSetServices}
+        />
+      ) : s.former ? (
+        <>
+          <section className={`${card} p-4.5 xl:[grid-area:inst]`}>
+            <h2 className="text-[15.5px] font-semibold">{say("Dues from before MY ITTC", "MY ITTC-র আগের বকেয়া")}</h2>
+            {f?.due_total == null ? (
+              <>
+                <p className="mb-3 text-[13px] text-muted">
+                  {say("Write how much was still due in all, and where you found it. Your name is kept with it, and only accounts can change it later. If nothing was due, use “Other payment”.", "মোট কত বাকি ছিল আর কোথায় পেলেন, লিখুন। আপনার নাম সাথে থাকবে, পরে শুধু হিসাব বদলাতে পারবেন। বকেয়া না থাকলে “অন্যান্য পেমেন্ট” চাপুন।")}
+                </p>
+                <OldDueForm action={saveOldDue.bind(null, s.id)} />
+              </>
+            ) : (
+              <>
+                <p className="mt-1 text-[14px]">
+                  {say("Found in: ", "পাওয়া গেছে: ")}
+                  <b>{f.due_source}</b>
+                  <span className="block text-[13px] text-muted">
+                    {say(`Written by ${writer ?? "—"}${f.due_at ? `, ${bnDate(f.due_at)}` : ""}`, `লিখেছেন ${writer ?? "—"}${f.due_at ? `, ${bnDate(f.due_at)}` : ""}`)}
+                  </span>
+                </p>
+                {canDiscount ? (
+                  <details className="mt-3 rounded-2xl border border-line px-3.5 py-2.5 text-sm">
+                    <summary className="cursor-pointer">{say("Correct the amount", "অঙ্ক ঠিক করুন")}</summary>
+                    <div className="mt-3">
+                      <OldDueForm action={saveOldDue.bind(null, s.id)} total={String(Number(f.due_total))} source={f.due_source ?? ""} />
+                    </div>
+                  </details>
+                ) : null}
+              </>
+            )}
+          </section>
+          {left > 0 ? <OldDueDesk key={left} action={takeOldDue.bind(null, s.id)} left={left} requestId={crypto.randomUUID()} /> : null}
+        </>
       ) : total <= 0 ? (
         <div className="xl:[grid-area:inst]">
           <Notice tone="ok">{say("Nothing is due. ", "কোনো বাকি নেই। ")}</Notice>

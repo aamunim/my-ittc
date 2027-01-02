@@ -14,10 +14,12 @@ const ID = "11111111-2222-3333-4444-555555555555";
 
 describe("receipt list params", () => {
   it("reads only known values and puts a reversed range right", () => {
-    const p = readReceiptParams({ q: "  MI-2026  ", from: "2026-12-10", to: "2026-12-01", kind: "x", method: "cash", state: "cancelled", staff: "nope", page: "3" });
-    expect(p).toEqual({ q: "MI-2026", from: "2026-12-01", to: "2026-12-10", kind: "", method: "cash", state: "cancelled", staff: "", page: 3 });
+    const p = readReceiptParams({ q: "  MI-2026  ", from: "2026-12-10", to: "2026-12-01", kind: "x", purpose: "zz", method: "cash", state: "cancelled", staff: "nope", page: "3" });
+    expect(p).toEqual({ q: "MI-2026", from: "2026-12-01", to: "2026-12-10", kind: "", purpose: "", method: "cash", state: "cancelled", staff: "", page: 3 });
     expect(readReceiptParams({ staff: "online" }).staff).toBe("online");
     expect(readReceiptParams({ staff: ID }).staff).toBe(ID);
+    expect(readReceiptParams({ purpose: "old_due" }).purpose).toBe("old_due");
+    expect(receiptListHref(readReceiptParams({ purpose: "service" }))).toBe("/receipts?purpose=service");
     expect(readReceiptParams({ page: "-4" }).page).toBe(1);
   });
 

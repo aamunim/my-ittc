@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { Badge } from "@/components/ui";
 import { bnDate, bnNumber, bnTime, taka, bnShortDay } from "@/lib/format";
-import { INSTALLMENT_STATUS } from "@/lib/labels";
+import { INSTALLMENT_STATUS, purposeName } from "@/lib/labels";
 import { type Money, type TimelineEvent, groupByDay, paidPercent, paidShare } from "@/lib/student-profile";
 import { say } from "@/lib/say";
 
@@ -422,6 +422,7 @@ export type ReceiptItem = {
   no: string;
   oldNo: string | null;
   kind: string;
+  purpose: string;
   amount: number;
   at: string;
   method: string;
@@ -451,6 +452,7 @@ export function ReceiptList({ items }: { items: ReceiptItem[] }) {
               </Link>
               {r.oldNo ? <span className="text-[12.5px] text-muted">{say(`(before ${r.oldNo})`, `(আগের ${r.oldNo})`)}</span> : null}
               {r.cancelled ? <Badge tone="bad">{say("Cancelled", "বাতিল")}</Badge> : r.kind === "refund" ? <Badge tone="warn">{say("Refund", "রিফান্ড")}</Badge> : null}
+              {r.purpose === "fee" ? null : <Badge tone="accent">{purposeName(r.purpose)}</Badge>}
               {r.checked ? <Badge tone="ok">{say("Papers matched", "কাগজ মিলেছে")}</Badge> : null}
             </div>
             <div className="text-[12.5px] text-muted">

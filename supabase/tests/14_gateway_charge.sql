@@ -3,7 +3,7 @@
 \set QUIET on
 set client_min_messages = warning;
 
-update public.app_settings set online_payment_enabled = true, partial_payment_enabled = true;
+update public.app_settings set online_payment_enabled = true;
 select tests.throws($$update public.app_settings set gateway_charge_payer = 'student', gateway_charge_percent = 0$$,
   '%app_settings_gateway_charge%', 'the student pays only with a rate set');
 select tests.throws($$update public.app_settings set gateway_charge_percent = 6$$, '%check%', 'at most 5%');
@@ -15,6 +15,7 @@ begin
   insert into public.students (student_code, full_name) values ('GWC-0001', 'Gateway Charge Test') returning id into v_s;
   perform tests.keep('gwc', v_s);
 end $$;
+insert into public.other_amounts (student_id, once) select tests.id('gwc'), false;
 select tests.login('00000000-0000-0000-0000-0000000000a2');
 select public.add_charge(tests.id('gwc'), (select id from public.fee_heads where code = 'TUITION'), 3000, null, 'কিস্তি ১', public.today_dhaka());
 create temp table t_gwc as select public.staff_pay_link(tests.id('gwc')) as token;

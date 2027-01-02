@@ -1167,6 +1167,7 @@ export type Database = {
           mismatch_currency: string | null;
           mismatch_ref: string | null;
           note: string | null;
+          other_amount: boolean;
           receipt_id: string | null;
           resolved_at: string | null;
           resolved_by: string | null;
@@ -1222,6 +1223,95 @@ export type Database = {
           version: number;
         };
         ComputedFields: never;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      former_students: {
+        Row: {
+          course: string | null;
+          created_at: string;
+          created_by: string | null;
+          due_at: string | null;
+          due_by: string | null;
+          due_source: string | null;
+          due_total: number | null;
+          roll: string | null;
+          session: string | null;
+          student_id: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "former_students_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: true;
+            referencedRelation: "students";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      other_amounts: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          note: string | null;
+          once: boolean;
+          student_id: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "other_amounts_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: true;
+            referencedRelation: "students";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      receipt_items: {
+        Row: {
+          amount: number;
+          line: number;
+          list_price: number | null;
+          name_bn: string;
+          name_en: string;
+          receipt_id: string;
+          service_id: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "receipt_items_receipt_id_fkey";
+            columns: ["receipt_id"];
+            isOneToOne: false;
+            referencedRelation: "receipts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "receipt_items_service_id_fkey";
+            columns: ["service_id"];
+            isOneToOne: false;
+            referencedRelation: "services";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      services: {
+        Row: {
+          active: boolean;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          name_bn: string;
+          name_en: string;
+          price: number;
+          sort_order: number;
+        };
         Insert: never;
         Update: never;
         Relationships: [];
@@ -1466,6 +1556,8 @@ export type Database = {
           method: Database["public"]["Enums"]["payment_method"];
           note: string | null;
           pdf_path: string | null;
+          price_approval_id: string | null;
+          purpose: string;
           receipt_no: string;
           received_at: string;
           received_by: string | null;
@@ -1495,6 +1587,8 @@ export type Database = {
           method: Database["public"]["Enums"]["payment_method"];
           note?: string | null;
           pdf_path?: string | null;
+          price_approval_id?: string | null;
+          purpose?: string;
           receipt_no: string;
           received_at?: string;
           received_by?: string | null;
@@ -1518,6 +1612,8 @@ export type Database = {
           method?: Database["public"]["Enums"]["payment_method"];
           note?: string | null;
           pdf_path?: string | null;
+          price_approval_id?: string | null;
+          purpose?: string;
           receipt_no?: string;
           received_at?: string;
           received_by?: string | null;
@@ -1721,6 +1817,7 @@ export type Database = {
           course_id: string | null;
           created_at: string;
           created_by: string | null;
+          former: boolean;
           full_name: string;
           guardian_name: string | null;
           guardian_phone: string | null;
@@ -1741,6 +1838,7 @@ export type Database = {
           course_id?: string | null;
           created_at?: string;
           created_by?: string | null;
+          former?: boolean;
           full_name: string;
           guardian_name?: string | null;
           guardian_phone?: string | null;
@@ -1760,6 +1858,7 @@ export type Database = {
           course_id?: string | null;
           created_at?: string;
           created_by?: string | null;
+          former?: boolean;
           full_name?: string;
           guardian_name?: string | null;
           guardian_phone?: string | null;
@@ -2556,6 +2655,32 @@ export type Database = {
         Returns: { day: string; amount: number; online: number; receipts: number }[];
       };
       staff_dashboard: { Args: Record<PropertyKey, never>; Returns: Json };
+      former_due_left: { Args: { p_student_id: string }; Returns: number | null };
+      open_price_approvals: { Args: { p_student_id: string }; Returns: Json };
+      request_service_price: { Args: { p_student_id: string; p_items: Json; p_reason: string; p_client_request_id?: string }; Returns: string };
+      save_former_student: {
+        Args: { p_name: string; p_phone: string; p_roll?: string; p_course?: string; p_session?: string; p_another?: boolean; p_client_request_id?: string };
+        Returns: string;
+      };
+      save_service: { Args: { p_id: string | null; p_name_bn: string; p_name_en: string; p_price: number; p_active?: boolean; p_sort_order?: number }; Returns: string };
+      set_former_due: { Args: { p_student_id: string; p_total: number; p_source: string }; Returns: number };
+      set_other_amount: { Args: { p_student_id: string; p_allow: boolean; p_once?: boolean; p_note?: string }; Returns: undefined };
+      take_old_due: {
+        Args: { p_student_id: string; p_amount: number; p_method: Database["public"]["Enums"]["payment_method"]; p_reference?: string; p_note?: string; p_client_request_id?: string };
+        Returns: Json;
+      };
+      take_service_payment: {
+        Args: {
+          p_student_id: string;
+          p_items: Json;
+          p_method: Database["public"]["Enums"]["payment_method"];
+          p_reference?: string;
+          p_note?: string;
+          p_approval_id?: string;
+          p_client_request_id?: string;
+        };
+        Returns: Json;
+      };
       staff_pay_link: { Args: { p_student_id: string; p_renew?: boolean }; Returns: string };
       today_dhaka: { Args: Record<PropertyKey, never>; Returns: string };
       verify_receipt: {
@@ -2576,7 +2701,7 @@ export type Database = {
       };
     };
     Enums: {
-      approval_kind: "discount" | "refund" | "cancel_receipt" | "reverse_entry" | "student_plan";
+      approval_kind: "discount" | "refund" | "cancel_receipt" | "reverse_entry" | "student_plan" | "service_price";
       approval_status: "pending" | "approved" | "rejected" | "withdrawn";
       entry_kind: "charge" | "discount" | "payment" | "refund";
       gateway_charge_payer: "institute" | "student";
@@ -2723,7 +2848,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      approval_kind: ["discount", "refund", "cancel_receipt", "reverse_entry", "student_plan"],
+      approval_kind: ["discount", "refund", "cancel_receipt", "reverse_entry", "student_plan", "service_price"],
       approval_status: ["pending", "approved", "rejected", "withdrawn"],
       entry_kind: ["charge", "discount", "payment", "refund"],
       gateway_charge_payer: ["institute", "student"],

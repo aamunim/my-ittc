@@ -45,6 +45,9 @@ alter table public.import_rows disable trigger user;
 alter table public.plan_updates disable trigger user;
 alter table public.sms_messages disable trigger user;
 alter table public.student_cards disable trigger user;
+alter table public.former_students disable trigger user;
+alter table public.receipt_items disable trigger user;
+alter table public.other_amounts disable trigger user;
 alter table public.cash_closings disable trigger user;
 alter table public.app_student_logins disable trigger user;
 alter table public.exam_students disable trigger user;
@@ -71,6 +74,7 @@ where not exists (select 1 from public.staff s where s.user_id = u.id)
 
 -- approvals and ledger_entries point at each other; break that link first.
 update public.approvals set entry_id = null where entry_id is not null;
+update public.receipts set price_approval_id = null where price_approval_id is not null;  -- and these two
 
 delete from public.exam_students;
 delete from public.exams;
@@ -87,11 +91,14 @@ delete from public.student_cards;
 delete from public.app_student_logins;
 delete from public.ledger_entries;
 delete from public.approvals;
+delete from public.receipt_items;
 delete from public.receipts;
 delete from public.plan_updates;
 delete from public.student_plan_versions;
 delete from public.student_installments;
 delete from public.fee_plans where student_id is not null;  -- made for one student: before the students
+delete from public.former_students;
+delete from public.other_amounts;
 delete from public.students;
 delete from public.import_batches;
 
@@ -141,6 +148,9 @@ alter table public.import_rows enable trigger user;
 alter table public.plan_updates enable trigger user;
 alter table public.sms_messages enable trigger user;
 alter table public.student_cards enable trigger user;
+alter table public.former_students enable trigger user;
+alter table public.receipt_items enable trigger user;
+alter table public.other_amounts enable trigger user;
 alter table public.cash_closings enable trigger user;
 alter table public.app_student_logins enable trigger user;
 alter table public.exam_students enable trigger user;

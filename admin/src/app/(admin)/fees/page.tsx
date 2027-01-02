@@ -10,6 +10,7 @@ import { LateTab } from "./late-tab";
 import { OverviewTab } from "./overview-tab";
 import { PlansTab } from "./plans-tab";
 import { RulesTab } from "./rules-tab";
+import { ServicesTab } from "./services-tab";
 import { SuccessNotice } from "@/components/toast";
 import { say } from "@/lib/say";
 
@@ -89,6 +90,7 @@ export default async function FeesPage({ searchParams }: PageProps<"/fees">) {
       {tab === "heads" ? <HeadsTab editable={editable} /> : null}
       {tab === "rules" ? <RulesTab editable={editable} /> : null}
       {tab === "late" ? <LateTab editable={editable} settingsEditable={can(staff.role, "manageSettings")} /> : null}
+      {tab === "services" ? <ServicesTab editable={editable} /> : null}
       {tab === "assign" ? (
         <AssignTab
           editable={editable}

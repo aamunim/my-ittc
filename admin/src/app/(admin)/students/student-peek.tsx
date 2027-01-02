@@ -24,6 +24,7 @@ export async function StudentPeek({ id, closeHref, canTake }: { id: string; clos
       .select("received_at")
       .eq("student_id", id)
       .eq("kind", "payment")
+      .eq("purpose", "fee")
       .is("cancelled_at", null)
       .order("received_at", { ascending: false })
       .limit(1)

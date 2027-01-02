@@ -15,6 +15,7 @@ const KIND_TONE = {
   cancel_receipt: "bad",
   reverse_entry: "neutral",
   student_plan: "accent",
+  service_price: "warn",
 } as const;
 
 // One request. Buttons follow who is looking: the person who asked may take it back, another

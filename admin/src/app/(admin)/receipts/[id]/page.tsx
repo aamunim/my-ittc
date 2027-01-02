@@ -18,7 +18,8 @@ import { requireStaff } from "@/lib/auth";
 import { publicSiteUrl } from "@/lib/env";
 import { getInstitution } from "@/lib/institution-load";
 import { bnDateTime, bnNumber, taka } from "@/lib/format";
-import { METHOD_NAMES, PRINTED_METHOD_NAMES } from "@/lib/labels";
+import { METHOD_NAMES, PRINTED_METHOD_NAMES, isPurpose, purposeName } from "@/lib/labels";
+import { formerDetails, formerHref } from "@/lib/other-pay";
 import { PAGE_MARGIN, PAGE_SIZE, toTemplate } from "@/lib/receipt-template";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
@@ -40,7 +41,7 @@ const DONE: Record<string, string> = {
     return say("The request to cancel has gone for approval. The receipt is cancelled once someone else approves.", "বাতিলের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে রসিদ বাতিল হবে।");
   },
   get cancelled() {
-    return say("The receipt is cancelled. Its money is due again.", "রসিদটি বাতিল হয়েছে। এর টাকা আবার বাকিতে যোগ হয়েছে।");
+    return say("The receipt is cancelled.", "রসিদটি বাতিল হয়েছে।");
   },
   get refund() {
     return say("The request for a refund has gone for approval. The refund receipt is made once someone else approves.", "ফেরতের অনুরোধ অনুমোদনে গেছে। অন্য একজন অনুমোদন দিলে ফেরতের রসিদ তৈরি হবে।");
@@ -78,7 +79,7 @@ export default async function ReceiptPage({
   const { data: r, error } = await supabase
     .from("receipts")
     .select(
-      "id, receipt_no, kind, amount, method, refund_of, reference, note, received_at, received_by, verify_token, cancelled_at, cancelled_by, cancel_reason, external_receipt_no, import_batch_id, student_id, template_version_id, replaces_id, reissued_by, students(student_code, full_name, courses(name), batches(name))",
+      "id, receipt_no, kind, purpose, amount, method, refund_of, reference, note, received_at, received_by, verify_token, cancelled_at, cancelled_by, cancel_reason, external_receipt_no, import_batch_id, student_id, template_version_id, replaces_id, reissued_by, students(student_code, full_name, former, courses(name), batches(name))",
     )
     .eq("id", id)
     .maybeSingle();
@@ -98,6 +99,9 @@ export default async function ReceiptPage({
     replaced,
     replacedBy,
     prints,
+    items,
+    former,
+    oldLeft,
   ] = await Promise.all([
     supabase
       .from("ledger_entries")
@@ -149,11 +153,14 @@ export default async function ReceiptPage({
       .eq("receipt_id", r.id)
       .order("printed_at", { ascending: false })
       .limit(5),
+    supabase.from("receipt_items").select("line, name_bn, amount").eq("receipt_id", r.id).order("line"),
+    supabase.from("former_students").select("roll, course, session").eq("student_id", r.student_id).maybeSingle(),
+    supabase.rpc("former_due_left", { p_student_id: r.student_id }),
   ]);
   const template = toTemplate(design.data?.config);
   const templateName = design.data?.receipt_templates?.name ?? null;
   const templateVersion = design.data?.version ?? null;
-  for (const x of [lines, balance, people, refunds, original, paper, replaced, replacedBy, prints])
+  for (const x of [lines, balance, people, refunds, original, paper, replaced, replacedBy, prints, items, former, oldLeft])
     if (x.error) throw new Error(x.error.message);
   const who = new Map((people.data ?? []).map((p) => [p.user_id, p.full_name]));
   const receiverName = r.received_by ? (who.get(r.received_by) ?? null) : null;
@@ -170,7 +177,7 @@ export default async function ReceiptPage({
   // Correct a wrong payment receipt: a super admin cancels and reissues in one step; once it is
   // cancelled (e.g. after approval), anyone who takes payments issues the right one.
   const reissue =
-    r.kind === "payment" && !replacedBy.data && activeRefunds.length === 0
+    r.purpose === "fee" && r.kind === "payment" && !replacedBy.data && activeRefunds.length === 0
       ? r.cancelled_at
         ? can(staff.role, "takePayment")
           ? "after"
@@ -187,7 +194,10 @@ export default async function ReceiptPage({
   if (printError) throw new Error(printError.message);
   const printed = printCount ?? 0;
 
-  const rows = (lines.data ?? [])
+  const purpose = isPurpose(r.purpose) ? r.purpose : "fee";
+  const oldDueLeft = oldLeft.data === null ? null : Number(oldLeft.data);
+  const itemRows = (items.data ?? []).map((i) => ({ text: i.name_bn, amount: Number(i.amount) }));
+  const feeRows = (lines.data ?? [])
     .map((l) => ({
       seq: l.student_installments?.seq ?? 0,
       sort: l.fee_heads?.sort_order ?? 0,
@@ -201,6 +211,7 @@ export default async function ReceiptPage({
     errorCorrectionLevel: "M",
   });
   const s = r.students;
+  const personHref = s?.former ? formerHref(r.student_id, s.student_code, can(staff.role, "takePayment")) : `/students/${r.student_id}`;
 
   const paperCheck = paper.data;
   const status = r.cancelled_at
@@ -239,7 +250,7 @@ export default async function ReceiptPage({
       ) : null}
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         <nav aria-label={say("You are here", "অবস্থান")} className="text-[13px] text-muted">
-          <Link href={`/students/${r.student_id}`} className="hover:text-ink">
+          <Link href={personHref} className="hover:text-ink">
             {s?.full_name ?? say("Student", "স্টুডেন্ট")}
           </Link>{say(" › Receipts ", " › রসিদ ")}<span className="font-mono">{r.receipt_no}</span>
         </nav>
@@ -275,18 +286,20 @@ export default async function ReceiptPage({
                 qr={qr}
                 data={{
                   kind: r.kind,
+                  purpose,
                   receipt_no: r.receipt_no,
                   received_at: r.received_at,
                   student_name: s?.full_name ?? "",
                   student_code: s?.student_code ?? "",
-                  course: s?.courses?.name ?? null,
+                  course: s?.former ? formerDetails(former.data, "রোল") || null : (s?.courses?.name ?? null),
                   batch: s?.batches?.name ?? null,
-                  rows,
+                  rows: purpose === "fee" ? feeRows : itemRows,
                   amount: Number(r.amount),
                   method: PRINTED_METHOD_NAMES[r.method],
                   reference: r.reference,
                   note: r.note,
-                  balance: Number(balance.data?.balance ?? 0),
+                  balance: purpose === "fee" ? Number(balance.data?.balance ?? 0) : null,
+                  old_due_left: purpose === "old_due" ? oldDueLeft : null,
                   receiver: receiverName ?? (r.received_by ? "—" : "অনলাইন"),
                   external_receipt_no: r.external_receipt_no,
                   cancelled: Boolean(r.cancelled_at),
@@ -333,6 +346,7 @@ export default async function ReceiptPage({
               {taka(r.amount)}
             </div>
             <dl className="mt-2 grid gap-1 text-[13.5px]">
+              <Row label={say("For what", "কিসের টাকা")}>{purposeName(purpose)}</Row>
               <Row label={say("Method", "মাধ্যম")}>
                 {METHOD_NAMES[r.method]}
                 {r.reference ? ` · ${r.reference}` : ""}
@@ -541,6 +555,7 @@ export default async function ReceiptPage({
                       : requestReceiptCancel.bind(null, r.id)
                   }
                   direct={cancelNow}
+                  service={purpose === "service"}
                   refundAction={
                     r.kind === "payment" && refundable > 0
                       ? requestRefund.bind(null, r.id)
@@ -567,13 +582,17 @@ export default async function ReceiptPage({
           ) : null}
 
           <Link
-            href={`/students/${r.student_id}`}
+            href={personHref}
             className="rounded-[20px] border border-line bg-card p-4 hover:bg-page"
           >
             <span className="text-[12.5px] text-muted">{say("Student", "স্টুডেন্ট")}</span>
             <b className="block">{s?.full_name ?? "—"}</b>
             <span className="text-[12.5px] text-muted">
-              <span className="font-mono">{s?.student_code}</span>{say(` · due now ${taka(balance.data?.balance ?? 0)} →`, ` · এখন বাকি ${taka(balance.data?.balance ?? 0)} →`)}
+              <span className="font-mono">{s?.student_code}</span>{s?.former
+                ? oldDueLeft === null
+                  ? say(" · former student →", " · পুরোনো ছাত্র →")
+                  : say(` · earlier dues left ${taka(oldDueLeft)} →`, ` · পূর্বের বকেয়া বাকি ${taka(oldDueLeft)} →`)
+                : say(` · due now ${taka(balance.data?.balance ?? 0)} →`, ` · এখন বাকি ${taka(balance.data?.balance ?? 0)} →`)}
             </span>
           </Link>
           {can(staff.role, "viewAudit") ? (

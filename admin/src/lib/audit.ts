@@ -3,7 +3,7 @@
 import { APPROVAL_STATUS } from "@/lib/approvals";
 import { EXAM_STATUS } from "@/lib/exams";
 import { bnDateTime, bnNumber } from "@/lib/format";
-import { APPROVAL_KIND_NAMES, STUDENT_STATUS_NAMES } from "@/lib/labels";
+import { APPROVAL_KIND_NAMES, STUDENT_STATUS_NAMES, purposeName } from "@/lib/labels";
 import { parseDate } from "@/lib/money";
 import { ROLE_NAMES, type StaffRole } from "@/lib/roles";
 import { say } from "@/lib/say";
@@ -14,7 +14,7 @@ export const AUDIT_PAGE_SIZE = 50;
 export const AUDIT_GROUPS = {
   students: { get label() {
     return say("Student", "ছাত্র");
-  }, tables: ["students", "student_cards"] },
+  }, tables: ["students", "student_cards", "former_students", "other_amounts"] },
   installments: { get label() {
     return say("Instalment", "কিস্তি");
   }, tables: ["student_installments"] },
@@ -31,7 +31,7 @@ export const AUDIT_GROUPS = {
     get label() {
     return say("Fee plans, fee heads, discount rules, late fees", "ফি প্ল্যান, ফি-র খাত, ছাড়ের নিয়ম, বিলম্ব ফি");
   },
-    tables: ["fee_plans", "fee_plan_installments", "fee_plan_items", "fee_heads", "discount_rules", "late_fee_exemptions", "plan_updates"],
+    tables: ["fee_plans", "fee_plan_installments", "fee_plan_items", "fee_heads", "discount_rules", "late_fee_exemptions", "plan_updates", "services"],
   },
   staff: { get label() {
     return say("Staff", "স্টাফ");
@@ -99,6 +99,15 @@ export type AuditAction = keyof typeof AUDIT_ACTIONS;
 export const isAuditAction = (v: unknown): v is AuditAction => typeof v === "string" && Object.hasOwn(AUDIT_ACTIONS, v);
 
 const TABLE_NAMES: Record<string, string> = {
+  get former_students() {
+    return say("Former student's details", "পুরোনো ছাত্রের তথ্য");
+  },
+  get other_amounts() {
+    return say("Another amount online", "অনলাইনে অন্য পরিমাণ");
+  },
+  get services() {
+    return say("Service", "সেবা");
+  },
   get students() {
     return say("Student", "ছাত্র");
   },
@@ -320,6 +329,39 @@ const FIELD_NAMES: Record<string, string> = {
   },
   get role() {
     return say("Role", "ভূমিকা");
+  },
+  get former() {
+    return say("Former student", "পুরোনো ছাত্র");
+  },
+  get purpose() {
+    return say("For what", "কিসের টাকা");
+  },
+  get course() {
+    return say("Course", "কোর্স");
+  },
+  get session() {
+    return say("Session", "সেশন");
+  },
+  get roll() {
+    return say("Roll", "রোল");
+  },
+  get due_total() {
+    return say("Earlier dues", "পূর্বের বকেয়া");
+  },
+  get due_source() {
+    return say("Found in", "কোথায় পাওয়া গেছে");
+  },
+  get due_by() {
+    return say("Dues written by", "বকেয়া লিখেছেন");
+  },
+  get due_at() {
+    return say("Dues written at", "বকেয়া লেখার সময়");
+  },
+  get price() {
+    return say("Price", "দাম");
+  },
+  get once() {
+    return say("For one payment", "একবারের জন্য");
   },
   get cancelled_at() {
     return say("Cancelled at", "বাতিলের সময়");
@@ -735,16 +777,16 @@ const HIDDEN = new Set(["failed_count", "locked_until", "last_login_at",
   "template_version_id", "import_batch_id", "exam_id", "installment_id", "gateway_updated_at", "gateway_updated_by", "requested_by",
   "requested_at", "student_id", "receipt_id", "entry_id", "payload", "counts", "undone_by", "user_id",
   "plan_installment_id", "source", "notes", "token", "client_request_id", "series_id", "serial_year", "serial_no",
-  "approval_id", "sms_updated_at", "sms_updated_by", "security_updated_at", "security_updated_by",
+  "approval_id", "price_approval_id", "sms_updated_at", "sms_updated_by", "security_updated_at", "security_updated_by",
 ]);
 // Shown only as "changed".
 const BULKY = new Set(["institution_logo", "photo_path", "config"]);
 const STAFF_FIELDS = new Set([
   "cancelled_by", "decided_by", "staff_id", "issued_by", "revoked_by", "checked_by", "started_by", "closed_by", "received_by", "reissued_by",
-  "author", "smtp_confirmed_by", "opened_by", "allowed_by",
+  "author", "smtp_confirmed_by", "opened_by", "allowed_by", "due_by",
 ]);
 const MONEY = new Set([
-  "amount", "default_amount", "discount_approval_threshold", "late_fee_amount", "opening", "cash_in", "cash_out", "expected", "counted", "difference", "amount_change", "late_fee_tier2_amount",
+  "amount", "default_amount", "discount_approval_threshold", "late_fee_amount", "opening", "cash_in", "cash_out", "expected", "counted", "difference", "amount_change", "late_fee_tier2_amount", "price", "due_total",
   "cash_book_opening", "daily_refund_approve_limit", "large_discount_alert", "fee",
 ]);
 
@@ -780,6 +822,7 @@ export function formatValue(field: string, value: unknown, names: Names): string
   if (field === "status" && Object.hasOwn(EXAM_STATUS, s)) return EXAM_STATUS[s as keyof typeof EXAM_STATUS].label;
   if (field === "status") return STUDENT_STATUS_NAMES[s as keyof typeof STUDENT_STATUS_NAMES] ?? APPROVAL_STATUS[s]?.label ?? s;
   if (field === "role") return ROLE_NAMES[s as StaffRole] ?? s;
+  if (field === "purpose") return purposeName(s);
   if (field === "kind") return APPROVAL_KIND_NAMES[s as keyof typeof APPROVAL_KIND_NAMES] ?? s;
   if (field === "course_id") return names.courses.get(s) ?? say("Another course", "অন্য কোর্স");
   if (field === "batch_id") return names.batches.get(s) ?? say("Another batch", "অন্য ব্যাচ");
@@ -848,6 +891,14 @@ export function describe(row: AuditRow, names: Names): AuditLine {
         return { title: `${what}: ${str("full_name")} · ${SECURITY_EVENTS[str("event")] ?? str("event")}`, link: null, changes: [] };
       }
       title = `${what}: ${str("full_name")}`;
+      break;
+    case "former_students":
+    case "other_amounts":
+      link = str("student_id") ? `/students/${str("student_id")}` : null;
+      break;
+    case "services":
+      title = `${what}: ${str("name_bn")}`;
+      link = "/fees?tab=services";
       break;
     case "student_cards":
       title = `${what} ${str("serial")}`;

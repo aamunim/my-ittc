@@ -11,6 +11,7 @@ begin
   insert into public.students (student_code, full_name, phone) values ('EPS-0001', 'EPS Test', '01700000008') returning id into v_s;
   perform tests.keep('eps', v_s);
 end $$;
+insert into public.other_amounts (student_id, once) select tests.id('eps'), false;
 select tests.login('00000000-0000-0000-0000-0000000000a2');
 select public.add_charge(tests.id('eps'), (select id from public.fee_heads where code = 'TUITION'), 600000, null, 'কিস্তি ১', public.today_dhaka());
 create temp table t_eps as select public.staff_pay_link(tests.id('eps')) as token;
@@ -20,7 +21,7 @@ select tests.logout();
 grant select on t_eps to anon, service_role;
 
 select tests.login('00000000-0000-0000-0000-0000000000a1'); -- super admin
-update public.app_settings set gateway_charge_payer = 'institute', gateway_charge_percent = 0, partial_payment_enabled = true;
+update public.app_settings set gateway_charge_payer = 'institute', gateway_charge_percent = 0;
 select tests.eq(public.gateway_test_allowed(), true, 'a super admin may test the connection');
 select tests.throws($$select public.save_eps_settings(false, 'bad id')$$, 'invalid_eps_merchant_id', 'an ID has no spaces');
 select tests.throws($$select public.save_eps_settings(false, null, null, null, null, 'bad key')$$, 'invalid_eps_hash_key', 'a key has no spaces');

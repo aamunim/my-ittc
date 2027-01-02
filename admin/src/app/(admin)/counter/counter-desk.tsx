@@ -2,56 +2,22 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PayLink } from "@/app/(admin)/students/[id]/pay-link";
 import { Icon } from "@/components/icons";
 import { SubmitButton } from "@/components/submit-button";
 import { Notice, inputClass } from "@/components/ui";
-import { METHOD_KEYS, changeDue, clickInstallment, coverage, nextRound, payOrder } from "@/lib/counter";
+import { METHOD_KEYS, clickInstallment, coverage, payOrder } from "@/lib/counter";
 import { bnNumber, taka } from "@/lib/format";
-import { METHOD_NAMES } from "@/lib/labels";
 import { parseAmount } from "@/lib/money";
 import { useTypedEarly } from "@/lib/use-typed-early";
 import { useResponseKey } from "@/lib/use-response-key";
 import { newRequestId, useSafeAction } from "@/lib/use-safe-action";
 import { plural, say } from "@/lib/say";
 import type { PaymentState } from "./actions";
+import { CashGiven, MethodPicker, money, typing, useAutoNext } from "./pay-parts";
 
 export type DeskInstallment = { id: string; label: string; dueOn: string; balance: number; overdue: boolean };
-
-const MAIN_METHODS = ["cash", "bkash", "nagad", "bank"] as const;
-const MORE_METHODS = ["rocket", "card", "other"] as const;
-const KEY_OF: Record<string, string> = { cash: "F1", bkash: "F2", nagad: "F3", bank: "F4" };
-
-// "After the receipt prints, straight back for the next student", kept per browser.
-const NEXT_KEY = "counter-auto-next";
-function subscribe(fn: () => void) {
-  window.addEventListener("storage", fn);
-  window.addEventListener(NEXT_KEY, fn);
-  return () => {
-    window.removeEventListener("storage", fn);
-    window.removeEventListener(NEXT_KEY, fn);
-  };
-}
-function useAutoNext(): [boolean, (on: boolean) => void] {
-  const on = useSyncExternalStore(
-    subscribe,
-    () => localStorage.getItem(NEXT_KEY) === "1",
-    () => false,
-  );
-  const set = (v: boolean) => {
-    localStorage.setItem(NEXT_KEY, v ? "1" : "0");
-    window.dispatchEvent(new Event(NEXT_KEY));
-  };
-  return [on, set];
-}
-
-function typing(t: EventTarget | null): boolean {
-  return t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
-}
-
-// The amount box shows Bangla digits with commas, as the rest of the panel; parseAmount reads both.
-const money = (n: number) => (n > 0 ? taka(n).replace("৳", "").trim() : "");
 
 type Props = {
   action: (prev: PaymentState, formData: FormData) => Promise<PaymentState>;
@@ -118,7 +84,6 @@ function Desk({
   const tooMuch = n !== null && n > due;
   const coverInOrder = coverage(balances, n);
   const cover = installments.map((_, i) => coverInOrder[order.indexOf(i)]);
-  const change = method === "cash" ? changeDue(parseAmount(given), n) : null;
   const paidThrough = coverInOrder.filter((c) => c === "full").length;
   const coveredLabel =
     n === null
@@ -293,62 +258,10 @@ function Desk({
           <div className="flex flex-col gap-3 px-4.5 pt-3.5 pb-4.5">
             {state?.message ? <Notice tone="bad">{state.message}</Notice> : null}
             {e.amount ? <Notice tone="bad">{e.amount}</Notice> : null}
-            <fieldset>
-              <legend className="mb-1.5 text-[13px] text-muted">{say("Method", "মাধ্যম")}</legend>
-              <div className="grid grid-cols-4 gap-1.5">
-                {MAIN_METHODS.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    aria-pressed={method === m}
-                    onClick={() => setMethod(m)}
-                    className={`rounded-xl border-[1.5px] px-1 py-1.5 text-[13px] leading-tight ${
-                      method === m ? "border-accent bg-accent-soft font-semibold text-accent" : "border-line hover:border-accent"
-                    }`}
-                  >
-                    {METHOD_NAMES[m]}
-                    <kbd className="block font-sans text-[10px] text-muted">{KEY_OF[m]}</kbd>
-                  </button>
-                ))}
-              </div>
-              <div className="mt-1.5 flex gap-1.5">
-                {MORE_METHODS.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    aria-pressed={method === m}
-                    onClick={() => setMethod(m)}
-                    className={`flex-1 rounded-lg border px-1 py-1 text-[12.5px] ${
-                      method === m ? "border-accent bg-accent-soft font-semibold text-accent" : "border-line text-muted hover:border-accent"
-                    }`}
-                  >
-                    {METHOD_NAMES[m]}
-                  </button>
-                ))}
-              </div>
-              {e.method ? <span className="text-[13px] text-bad">{e.method}</span> : null}
-            </fieldset>
+            <MethodPicker method={method} onPick={setMethod} error={e.method} />
 
             {method === "cash" ? (
-              <div>
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="rounded-xl border border-line px-3 py-1.5">
-                    <span className="block text-[12.5px] text-muted">{say("Student gave", "স্টুডেন্ট দিলেন")}</span>
-                    <input
-                      value={given}
-                      onChange={(ev) => setGiven(ev.target.value)}
-                      inputMode="decimal"
-                      autoComplete="off"
-                      placeholder="—"
-                      className="w-full bg-transparent text-lg font-bold"
-                      style={{ outline: "none" }}
-                    />
-                  </label>
-                  <div aria-live="polite" className={`rounded-xl border px-3 py-1.5 ${change !== null ? "border-ok-line bg-ok-soft text-ok" : "border-line text-muted"}`}>
-                    <span className="block text-[12.5px]">{say("Give back", "ফেরত দিন")}</span>
-                    <b className="text-lg">{change !== null ? taka(change) : "—"}</b>
-                  </div>
-                </div>
+              <CashGiven given={given} onGiven={setGiven} amount={n}>
                 {n === null && givenAmount !== null ? (
                   <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-2 text-[13px] text-warn">
                     <span className="flex-1">{say("This box is only for working out the change. Enter what you will take in the “To take” box above.", "এই ঘর শুধু ভাংতি হিসাবের জন্য। কত টাকা নেবেন, তা উপরের “নেওয়া হবে” ঘরে লিখুন।")}</span>
@@ -361,21 +274,7 @@ function Desk({
                     </button>
                   </div>
                 ) : null}
-                {n !== null ? (
-                  <div className="mt-1.5 flex gap-1.5">
-                    {[...new Set([n, nextRound(n, 500), nextRound(n, 1000)])].map((x) => (
-                      <button
-                        key={x}
-                        type="button"
-                        onClick={() => setGiven(String(x))}
-                        className="flex-1 rounded-lg border border-dashed border-field py-0.5 text-[12.5px] hover:border-accent"
-                      >
-                        {x === n ? say("Exact", "ঠিক ঠিক") : taka(x)}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
+              </CashGiven>
             ) : (
               <label className="flex flex-col gap-1 text-sm">
                 <span className="font-medium">{method === "other" ? say("Reference (optional)", "রেফারেন্স (ঐচ্ছিক)") : say("Reference / TrxID", "রেফারেন্স / TrxID")}</span>

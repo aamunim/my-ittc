@@ -5,6 +5,8 @@ import { btn } from "@/components/ui";
 import { requireRole } from "@/lib/auth";
 import { DENOMINATIONS, verdict } from "@/lib/cash-close";
 import { bnDate, bnNumber, bnTime, taka, todayDhaka } from "@/lib/format";
+import { purposeName } from "@/lib/labels";
+import { splitByPurpose } from "@/lib/other-pay";
 import { CAN, can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { plural, say } from "@/lib/say";
@@ -30,7 +32,7 @@ export default async function CashClosePage() {
     // Today's receipts of mine and whether their office copy was checked.
     supabase
       .from("receipts")
-      .select("id, amount, receipt_paper_checks(receipt_id)")
+      .select("id, kind, purpose, amount, receipt_paper_checks(receipt_id)")
       .eq("received_by", staff.id)
       .is("cancelled_at", null)
       .is("import_batch_id", null)
@@ -103,6 +105,17 @@ export default async function CashClosePage() {
         ) : null}
         <span className="text-[14px] font-semibold text-accent">{say("Match →", "মেলান →")}</span>
       </Link>
+
+      <section aria-label={say("What today's money was for", "আজকের টাকা কিসের")} className="grid gap-3 sm:grid-cols-3">
+        {splitByPurpose(paperRows.map((r) => ({ purpose: r.purpose, kind: r.kind, amount: Number(r.amount) }))).map((x) => (
+          <Link key={x.purpose} href={`/receipts?purpose=${x.purpose}&from=${todayDhaka()}&to=${todayDhaka()}&staff=${staff.id}`} className="rounded-[20px] border border-line bg-card px-4 py-3 hover:border-accent">
+            <span className="text-[13px] text-muted">{purposeName(x.purpose)}</span>
+            <b className="block text-[20px]">{taka(x.net)}</b>
+            <span className="text-[12.5px] text-muted">{say(`${bnNumber(x.count)} ${plural(bnNumber(x.count), "receipt", "receipts")}`, `${bnNumber(x.count)}টি রসিদ`)}</span>
+          </Link>
+        ))}
+        <p className="text-[12.5px] text-muted sm:col-span-3">{say("By every method, refunds taken off. The cash below is counted together.", "সব মাধ্যম মিলিয়ে, ফেরত বাদে। নিচের নগদ একসাথেই গোনা হয়।")}</p>
+      </section>
 
       <CloseForm today={{ cashIn: Number(t.cash_in), cashOut: Number(t.cash_out), receipts: Number(t.receipts) }} start={start} />
 

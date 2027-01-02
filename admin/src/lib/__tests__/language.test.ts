@@ -86,7 +86,7 @@ describe("the panel's texts", () => {
     "lib/plan-builder.ts": /ভর্তির সময়|কিস্তি/,
     "lib/money-safety.ts": /রাত|সকাল|দুপুর|বিকাল|সন্ধ্যা/,
     "app/(admin)/settings/sms-actions.ts": /MY ITTC: SMS/,
-    "app/(admin)/receipts/[id]/page.tsx": /অনলাইন/,
+    "app/(admin)/receipts/[id]/page.tsx": /অনলাইন|^"রোল"$/,
     "app/(admin)/settings/institution-form.tsx": /টাকা জমার রসিদ/,
     "components/language-button.tsx": /বাংলা/,
     // English sentences that name a Bangla word people see on paper or in a ledger.

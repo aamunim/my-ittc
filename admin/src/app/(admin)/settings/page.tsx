@@ -102,7 +102,7 @@ export default async function SettingsPage({
     supabase
       .from("app_settings")
       .select(
-        "discount_approval_threshold, partial_payment_enabled, gateway_charge_payer, gateway_charge_percent",
+        "discount_approval_threshold, gateway_charge_payer, gateway_charge_percent",
       )
       .single(),
     supabase
@@ -336,7 +336,6 @@ export default async function SettingsPage({
                     discount_approval_threshold: Number(
                       g.discount_approval_threshold,
                     ),
-                    partial_payment_enabled: g.partial_payment_enabled,
                   }}
                 />
               </Card>

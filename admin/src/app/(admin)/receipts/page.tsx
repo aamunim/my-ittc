@@ -6,7 +6,7 @@ import { Icon } from "@/components/icons";
 import { Badge, EmptyState, PageHeader, Table, btn, inputClass } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { bnDateTime, bnNumber, taka } from "@/lib/format";
-import { METHOD_NAMES } from "@/lib/labels";
+import { METHOD_NAMES, PURPOSE_NAMES, purposeName } from "@/lib/labels";
 import {
   RECEIPT_KINDS,
   RECEIPT_STATES,
@@ -35,6 +35,7 @@ type Row = {
   receipt_no: string;
   external_receipt_no: string | null;
   kind: "payment" | "refund";
+  purpose: string;
   amount: number;
   method: keyof typeof METHOD_NAMES;
   received_at: string;
@@ -74,13 +75,14 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
   let q = supabase
     .from("receipts")
     .select(
-      "id, receipt_no, external_receipt_no, kind, amount, method, received_at, received_by, cancelled_at, students(student_code, full_name), receipt_paper_checks!left(receipt_id)",
+      "id, receipt_no, external_receipt_no, kind, purpose, amount, method, received_at, received_by, cancelled_at, students(student_code, full_name), receipt_paper_checks!left(receipt_id)",
       { count: "exact" },
     );
   if (search) q = q.or(search);
   if (start) q = q.gte("received_at", start);
   if (end) q = q.lt("received_at", end);
   if (p.kind) q = q.eq("kind", p.kind);
+  if (p.purpose) q = q.eq("purpose", p.purpose);
   if (p.method) q = q.eq("method", p.method);
   if (p.staff === "online") q = q.is("received_by", null);
   else if (p.staff) q = q.eq("received_by", p.staff);
@@ -138,7 +140,7 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
             {say("Search", "খুঁজুন")}
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
           <label className="flex flex-col gap-1 text-[13px] text-muted">
             {say("From the date", "যে তারিখ থেকে")}
             <input type="date" name="from" defaultValue={p.from} className={inputClass} />
@@ -152,6 +154,17 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
             <select name="kind" defaultValue={p.kind} className={inputClass}>
               <option value="">{say("All", "সব")}</option>
               {Object.entries(RECEIPT_KINDS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[13px] text-muted">
+            {say("For what", "কিসের টাকা")}
+            <select name="purpose" defaultValue={p.purpose} className={inputClass}>
+              <option value="">{say("All", "সব")}</option>
+              {Object.entries(PURPOSE_NAMES).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
                 </option>
@@ -254,6 +267,7 @@ export default async function ReceiptsPage({ searchParams }: PageProps<"/receipt
                   <td>{r.received_by ? (names.get(r.received_by) ?? say("Unknown", "অজানা")) : say("Online", "অনলাইন")}</td>
                   <td>
                     <div className="flex flex-wrap gap-1">
+                      {r.purpose === "fee" ? null : <Badge tone="accent">{purposeName(r.purpose)}</Badge>}
                       {r.kind === "refund" ? <Badge tone="warn">{say("Refund", "ফেরত")}</Badge> : null}
                       {r.cancelled_at ? (
                         <Badge tone="bad">{say("Cancelled", "বাতিল")}</Badge>

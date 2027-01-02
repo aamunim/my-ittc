@@ -58,6 +58,9 @@ export const APPROVAL_KIND_NAMES: Record<Enums["approval_kind"], string> = {
   get student_plan() {
     return say("Own plan", "নিজস্ব প্ল্যান");
   },
+  get service_price() {
+    return say("Lower price", "কম দামে সেবা");
+  },
 };
 
 export const STUDENT_STATUS_NAMES: Record<Enums["student_status"], string> = {
@@ -107,3 +110,20 @@ export const ENTRY_KIND_NAMES: Record<Enums["entry_kind"], string> = {
     return say("Refund", "রিফান্ড");
   },
 };
+
+// What a receipt is for. Only course fees are on the student's fee account.
+export const PURPOSES = ["fee", "service", "old_due"] as const;
+export type Purpose = (typeof PURPOSES)[number];
+export const isPurpose = (v: unknown): v is Purpose => (PURPOSES as readonly unknown[]).includes(v);
+export const PURPOSE_NAMES: Record<Purpose, string> = {
+  get fee() {
+    return say("Course fee", "কোর্স ফি");
+  },
+  get service() {
+    return say("Services and other", "সেবা ও অন্যান্য");
+  },
+  get old_due() {
+    return say("Earlier dues", "পূর্বের বকেয়া");
+  },
+};
+export const purposeName = (v: string) => PURPOSE_NAMES[isPurpose(v) ? v : "fee"];

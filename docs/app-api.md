@@ -175,7 +175,7 @@ Answers `{ "students": [ ... ] }`, the same shape as in `verify`.
     { "id": "...", "label": "কিস্তি ১", "due_on": "2027-01-10", "charged": 3000, "discounted": 0, "paid": 3000, "balance": 0, "status": "paid" }
   ],
   "due_now": [ { "id": "...", "label": "কিস্তি ২", "due_on": "2027-02-10", "due": 2000 } ],
-  "online": { "enabled": true, "partial_allowed": true, "charge_percent": 0, "gateway": "moneybag", "test_mode": false },
+  "online": { "enabled": true, "partial_allowed": false, "charge_percent": 0, "gateway": "moneybag", "test_mode": false },
   "today": "2027-01-10",
   "late_fees": [ { "installment_id": "...", "amount": 200, "from": "2027-02-16" } ]
 }
@@ -183,6 +183,7 @@ Answers `{ "students": [ ... ] }`, the same shape as in `verify`.
 
 - `status` of an installment: `paid`, `overdue`, `partly_paid` or `due`. Cancelled installments are left out.
 - `payable` is the most that can be paid now. `due_now` lists what each installment needs now; these are the choices on the pay screen.
+- `partial_allowed`: the office has let this student pay another amount (for one payment, or until turned off). False for everybody else: offer only the installments and the whole due. Without it `partial_not_allowed` answers any other amount; the sum of the first whole installments, oldest first, is accepted.
 - `online.enabled` false: show "pay at the office" and no pay button.
 - `charge_percent` above 0: the gateway's charge is added on top of the amount, and the student pays it. Show the total before paying.
 - `test_mode`: the gateway is in its test mode and takes no real money. Show a warning.
@@ -193,12 +194,14 @@ Answers `{ "students": [ ... ] }`, the same shape as in `verify`.
 
 ```json
 { "receipts": [ {
-  "id": "...", "receipt_no": "...", "kind": "payment", "amount": 3000, "method": "online",
+  "id": "...", "receipt_no": "...", "kind": "payment", "purpose": "fee", "amount": 3000, "method": "online",
   "received_at": "2027-01-05T10:00:00+06:00", "cancelled": false,
   "verify_url": "https://<panel>/verify/<token>",
   "lines": [ { "label": "কিস্তি ১", "fee_head": "টিউশন ফি", "amount": 3000 } ]
 } ] }
 ```
+
+- `purpose`: `fee`, `service` (a testimonial, a certificate …) or `old_due`. Only `fee` is part of the fee account; the lines of the others name the service.
 
 Newest first. `kind` is `payment` or `refund`. Show a cancelled receipt struck through. `verify_url` is the public check page the QR on the printed receipt opens; it is null until the panel's address is set.
 

@@ -19,6 +19,9 @@ export const FEE_TABS = {
   get late() {
     return say("Late fee", "বিলম্ব ফি");
   },
+  get services() {
+    return say("Services", "সেবা ও দাম");
+  },
   get assign() {
     return say("Give plans", "প্ল্যান প্রয়োগ");
   },
